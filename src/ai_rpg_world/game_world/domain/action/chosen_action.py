@@ -81,7 +81,11 @@ class ChosenActionReading:
         attempt, offered = chosen
         # 読まない引数を黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない。
         read = {SAY_INLINE.name, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
-        unread = sorted(name for name in arguments if name not in read)
+        unread = sorted(name for name, value in arguments.items() if name not in read and not _left_blank(value))
+        # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
+        longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
+        if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
+            return MisfitChosenAction(_unpicked(kind, longer, arguments))
         if unread:
             return MisfitChosenAction(f"「{kind.label}」では「{unread[0]}」を選べない。")
         values: dict[str, _ChosenValue] = {}
@@ -100,6 +104,10 @@ class ChosenActionReading:
         if not isinstance(said, str):
             return MisfitChosenAction("添える一言は文字で書く。")
         return (SpeechAttempt(self._actor, OrdinaryVoice(), SpeechContent(said)),)
+
+
+def _left_blank(value: JsonValue) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
 
 
 def _picks_every_step(steps: tuple[OfferedStep, ...], arguments: Mapping[str, JsonValue]) -> bool:

@@ -1103,6 +1103,26 @@ class TestListAvailableBallots:
         assert isinstance(chosen, ChosenActionAttempts)
         assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
 
+    def test_vote_for_a_choice_not_offered_is_refused_as_that_choice_not_as_abstaining(self) -> None:
+        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、書いた値は文に戻さない。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="棄権する")
+
+        assert chosen == MisfitChosenAction("「投票する」の「選び先」に選んだものは、いま選べない。")
+
+    @pytest.mark.parametrize("left_out", [None, "", " "])
+    def test_vote_with_a_blank_choice_is_read_as_abstaining(self, left_out: JsonValue) -> None:
+        """選び先を null や空の文字で送っても、省いたのと同じく棄権の票として読む。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice=left_out)
+
+        assert isinstance(chosen, ChosenActionAttempts)
+        assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
+
     def test_vote_with_a_choice_is_read_as_a_vote_for_that_person_not_as_abstaining(self) -> None:
         """棄権が人への票より先に並んでいても、選び先にナツを書けば、決めごとだけで当たる棄権ではなく、ナツへの票として読む。"""
         village = _Village()
