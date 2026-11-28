@@ -268,18 +268,13 @@ def refusal_texts() -> RefusalTexts:
 
 
 def action_texts() -> ActionTexts:
-    """要約は「{行の書き方}した」、成功の文は「{行の書き方}できた。」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
+    """要約は「{行の書き方}した」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
 
     def names(key: ActionTextKey) -> str:
         return "".join(f" {{{name}}}" for name in sorted(key.nameable - {"actor"}))
 
     return ActionTexts(
-        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey},
-        done={
-            key: TextWithUnassignedPeople(f"{key.written_as}できた。{names(key)}")
-            for key in ActionTextKey
-            if not key.done_by_author
-        },
+        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey}
     )
 
 

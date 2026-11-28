@@ -58,6 +58,8 @@ class DescribeActionTaken:
             time=time,
             order=order,
         )
+        if body is None:
+            return ActionTakenForActor(taken=taken, noticed=None)
         noticed = Observation(
             body=body,
             route=OwnAction(),
@@ -73,9 +75,9 @@ class DescribeActionTaken:
 
     def _read(
         self, session: WorldSession, reply: ActionReply | TurnGuidance
-    ) -> tuple[str | TextWithPeople, TextWithPeople | None, ObservedTime, OccurrenceOrder]:
+    ) -> tuple[str | TextWithPeople | None, TextWithPeople | None, ObservedTime, OccurrenceOrder]:
         view = WorldPerceptionSenses(session.facts()).view_for(reply.actor())
         now = session.clock().now()
         time = self._clock.observed_time_at(now, self._day_night)
         order = OccurrenceOrder(environment=self._world.value, value=now.value)
-        return reply.result_for_actor(view), reply.summary_for_actor(view), time, order
+        return reply.noticed_for_actor(view), reply.summary_for_actor(view), time, order

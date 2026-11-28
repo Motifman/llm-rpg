@@ -54,7 +54,7 @@ class ActionRefusal:
             if situation.knows_every_item_of(self.attempt)
             else UnsummarizedAction()
         )
-        return ActionOutcomeForActor(result=self.text, summary=summary)
+        return ActionOutcomeForActor(noticed=self.text, summary=summary)
 
     def stimuli_at(
         self,

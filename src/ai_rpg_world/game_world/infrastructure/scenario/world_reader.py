@@ -148,18 +148,14 @@ def action_texts(node: YamlNode) -> ActionTexts:
     keys = {key.written_as: key for key in ActionTextKey}
     rows = node.fields(*keys)
     summaries = {}
-    done = {}
     refused_summaries = {}
     for written_as, key in keys.items():
-        row = rows.required(written_as).fields("summary", "done", "refused_summary")
+        row = rows.required(written_as).fields("summary", "refused_summary")
         summaries[key] = people_text(row.required("summary"))
-        written_done = row.optional("done")
-        if written_done is not None:
-            done[key] = people_text(written_done)
         written_refused = row.optional("refused_summary")
         if written_refused is not None:
             refused_summaries[key] = people_text(written_refused)
-    return node.build(lambda: ActionTexts(summaries=summaries, done=done, refused_summaries=refused_summaries))
+    return node.build(lambda: ActionTexts(summaries=summaries, refused_summaries=refused_summaries))
 
 
 _ITEM_JOINER = "item_joiner"

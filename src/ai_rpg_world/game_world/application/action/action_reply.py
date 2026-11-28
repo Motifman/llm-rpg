@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import final
 
 from ai_rpg_world.being.contract import TextWithPeople
-from ai_rpg_world.game_world.application.observation_exit import action_summary_of, text_with_people
+from ai_rpg_world.game_world.application.observation_exit import action_summary_of, noticed_by_actor
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal
@@ -27,8 +27,8 @@ class ActionDone:
     def actor(self) -> PersonId:
         return self.attempt.actor
 
-    def result_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople:
-        return text_with_people(self.outcome.result.seen_by(view))
+    def noticed_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople | None:
+        return noticed_by_actor(self.outcome.noticed, view)
 
     def summary_for_actor(self, view: PeopleAsSeen) -> TextWithPeople | None:
         return action_summary_of(self.outcome.summary, view)
@@ -49,8 +49,8 @@ class ActionRefused:
     def actor(self) -> PersonId:
         return self.refusal.attempt.actor
 
-    def result_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople:
-        return text_with_people(self.outcome.result.seen_by(view))
+    def noticed_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople | None:
+        return noticed_by_actor(self.outcome.noticed, view)
 
     def summary_for_actor(self, view: PeopleAsSeen) -> TextWithPeople | None:
         return action_summary_of(self.outcome.summary, view)

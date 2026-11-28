@@ -13,7 +13,7 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
     UnidentifiedPerson,
 )
-from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import UnsummarizedAction
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed, UnsummarizedAction
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     ClockWording,
     DayNightDeclaration,
@@ -61,6 +61,14 @@ def text_with_people(text: TextWithAssignedPeople) -> TextWithPeople:
     return TextWithPeople(
         template=text.template, people={key: _person_in_text(person) for key, person in text.people.items()}
     )
+
+
+def noticed_by_actor(noticed: TextAboutPeople | NothingNoticed, view: PeopleAsSeen) -> TextWithPeople | None:
+    match noticed:
+        case NothingNoticed():
+            return None
+        case _:
+            return text_with_people(noticed.seen_by(view))
 
 
 def action_summary_of(summary: TextAboutPeople | UnsummarizedAction, view: PeopleAsSeen) -> TextWithPeople | None:

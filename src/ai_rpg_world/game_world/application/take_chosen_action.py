@@ -91,7 +91,7 @@ class TurnGuidance:
     def actor(self) -> PersonId:
         return self.person
 
-    def result_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople:
+    def noticed_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople | None:
         return self.text
 
     def summary_for_actor(self, view: PeopleAsSeen) -> None:
