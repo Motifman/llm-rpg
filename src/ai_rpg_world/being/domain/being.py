@@ -14,6 +14,7 @@ from ai_rpg_world.domain.being.exception.being_exceptions import (
     BeingAlreadyAttachedException,
     BeingIntroducedToItselfException,
     BeingNotAttachedException,
+    BeingValidationException,
 )
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 
@@ -27,11 +28,13 @@ class Being(AggregateRoot[DomainEvent]):
     ) -> None:
         super().__init__()
         if not isinstance(being_id, BeingId):
-            raise TypeError(f"being_id must be BeingId, got {type(being_id).__name__}")
+            raise BeingValidationException(f"being_id must be BeingId, got {type(being_id).__name__}")
         if not isinstance(persona, Persona):
-            raise TypeError(f"persona must be Persona, got {type(persona).__name__}")
+            raise BeingValidationException(f"persona must be Persona, got {type(persona).__name__}")
         if attachment is not None and not isinstance(attachment, BeingAttachment):
-            raise TypeError(f"attachment must be BeingAttachment or None, got {type(attachment).__name__}")
+            raise BeingValidationException(
+                f"attachment must be BeingAttachment or None, got {type(attachment).__name__}"
+            )
         self._being_id = being_id
         self._persona = persona
         self._attachment: BeingAttachment | None = attachment
@@ -68,7 +71,7 @@ class Being(AggregateRoot[DomainEvent]):
     def attach(self, attachment: BeingAttachment) -> None:
         """乗り換えるときは先に ``detach`` する。同時に入れる環境は 1 つまで。"""
         if not isinstance(attachment, BeingAttachment):
-            raise TypeError(f"attachment must be BeingAttachment, got {type(attachment).__name__}")
+            raise BeingValidationException(f"attachment must be BeingAttachment, got {type(attachment).__name__}")
         if self._attachment is not None:
             raise BeingAlreadyAttachedException(
                 f"Being({self._being_id}) is already attached to {self._attachment}; detach first to switch"
@@ -98,7 +101,7 @@ class Being(AggregateRoot[DomainEvent]):
     def move_to(self, attachment: BeingAttachment) -> None:
         """入っていれば外してから入り、入っていなければそのまま入る。"""
         if not isinstance(attachment, BeingAttachment):
-            raise TypeError(f"attachment must be BeingAttachment, got {type(attachment).__name__}")
+            raise BeingValidationException(f"attachment must be BeingAttachment, got {type(attachment).__name__}")
         self._attachment = None
         self.attach(attachment)
 

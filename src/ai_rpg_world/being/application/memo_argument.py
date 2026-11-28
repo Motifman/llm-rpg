@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
 from ai_rpg_world.being.domain.memo_book import (
     KIND_LIMITS,
     MEMO_TEXT_MAX_LENGTH,
@@ -14,11 +15,7 @@ from ai_rpg_world.being.domain.memo_book import (
 
 MEMO_FIELD_NAME = "memo"
 
-_LIMITS_TEXT = (
-    f"やること {KIND_LIMITS[MemoKind.TODO]} 件・"
-    f"分かったこと {KIND_LIMITS[MemoKind.FACT]} 件・"
-    f"人について {KIND_LIMITS[MemoKind.PERSON]} 件"
-)
+_LIMITS_TEXT = "・".join(f"{name} {KIND_LIMITS[kind]} 件" for kind, name in MEMO_KIND_NAMES.items())
 
 
 def memo_field_property(*, episode_source_offered: bool) -> dict[str, Any]:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.memo_book import MemoAdded, MemoBook, MemoKind
+from ai_rpg_world.being.domain.memo_book import MemoAddedEvent, MemoBook, MemoKind
 from ai_rpg_world.being.infrastructure.in_memory_memo_book_repository import (
     InMemoryMemoBookRepository,
 )
@@ -108,17 +108,17 @@ class TestTheRepositoryHandsOutCopies:
 
 
 class TestHandoff:
-    """メモ帳を保存するときに、ためたイベント (MemoAdded など) を取り出して配り手に渡すことを保証する (design_decisions D1837 の 6)。"""
+    """メモ帳を保存するときに、ためたイベント (MemoAddedEvent など) を取り出して配り手に渡すことを保証する (design_decisions D1837 の 6)。"""
 
     def test_saved_events_are_handed_off_and_cleared(self) -> None:
-        """メモを足したメモ帳を保存すると、MemoAdded が配り手に渡り、呼び手のメモ帳のイベントは空になる。"""
+        """メモを足したメモ帳を保存すると、MemoAddedEvent が配り手に渡り、呼び手のメモ帳のイベントは空になる。"""
         handed: list[object] = []
         repository = InMemoryMemoBookRepository(handoff=handed.extend)
         book = _book()
 
         repository.save(book)
 
-        assert [type(e) for e in handed] == [MemoAdded]
+        assert [type(e) for e in handed] == [MemoAddedEvent]
         assert book.get_events() == []
 
     def test_pending_events_without_handoff_stop_before_saving(self) -> None:

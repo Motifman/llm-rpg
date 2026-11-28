@@ -33,6 +33,18 @@ class BeingDomainException(DomainException):
 # ===== 具体的な例外クラス =====
 
 
+class BeingValidationException(BeingDomainException, ValidationException):
+    """Being に、型の違う ID・人柄・居場所を渡した。"""
+
+    error_code = "BEING.VALIDATION"
+
+
+class MemoryTurnValidationException(BeingDomainException, ValidationException):
+    """記憶のターン数が 0 以上の int でない。"""
+
+    error_code = "BEING.MEMORY_TURN_VALIDATION"
+
+
 class BeingIdValidationException(BeingDomainException, ValidationException):
     """BeingId バリデーション例外。"""
 
