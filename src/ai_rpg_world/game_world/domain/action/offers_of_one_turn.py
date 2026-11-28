@@ -73,7 +73,11 @@ class OffersOfOneTurn:
             if isinstance(standing, NotNow):
                 not_now.append((offered, standing))
             else:
-                root.add(offered.steps, offered.inputs)
+                root.add(
+                    offered.steps,
+                    offered.inputs,
+                    None if offered.ends_early_as is None else offered.ends_early_as.text,
+                )
         unavailable = dict.fromkeys(
             UnavailableAction(
                 picked=tuple(_label(step.candidate) for step in offered.steps),
@@ -128,8 +132,11 @@ class _Node:
     children: dict[str, dict[object, _Child]] = field(default_factory=dict)
     inputs: dict[str, ChoiceValue] = field(default_factory=dict)
     is_reached: bool = False
+    ends_early_as: str | None = None
 
-    def add(self, steps: tuple[OfferedStep, ...], inputs: tuple[OfferedInput, ...]) -> None:
+    def add(
+        self, steps: tuple[OfferedStep, ...], inputs: tuple[OfferedInput, ...], ends_early_as: str | None = None
+    ) -> None:
         leaf_values = tuple(_input(offered) for offered in inputs)
         # 暗がりの相手のように品物の候補が出せない道筋を残すと、契約が行き止まりとして拒む。
         if any(isinstance(value, PickOne) and not value.candidates for value in leaf_values):
@@ -145,6 +152,8 @@ class _Node:
             node = child.node
         node.is_reached = True
         node.inputs.update((value.name, value) for value in leaf_values)
+        if ends_early_as is not None:
+            node.ends_early_as = ends_early_as
 
     def reaches(self, keys: tuple[object, ...]) -> bool:
         node = self
@@ -155,12 +164,13 @@ class _Node:
             node = found[0].node
         return node.is_reached
 
-    def pick(self, value: OfferedValue, writes: str | None = None) -> PickOne:
+    def pick(self, value: OfferedValue, writes: str | None = None, omitted_means: str | None = None) -> PickOne:
         children = self.children.get(value.name, {})
         return PickOne(
             name=value.name,
             label=value.label,
             writes=writes,
+            omitted_means=omitted_means,
             candidates=tuple(
                 Candidate(
                     label=_label(child.label),
@@ -173,7 +183,10 @@ class _Node:
         )
 
     def choice_values(self) -> tuple[ChoiceValue, ...]:
-        return (*(self.pick(value) for value in self.values.values()), *self.inputs.values())
+        return (
+            *(self.pick(value, omitted_means=self.ends_early_as) for value in self.values.values()),
+            *self.inputs.values(),
+        )
 
 
 def _shown_under(steps: tuple[OfferedStep, ...]) -> str | None:

@@ -73,11 +73,11 @@ class ChosenActionReading:
         if not offers:
             return MisfitChosenAction(f"いまは「{kind.label}」で選べるものが無い。")
         # 同じ名前の品物は 1 つの候補なので、世界が並べた順で先のもの (古いもの) を使う (D2226)。
-        chosen = next(
-            ((attempt, offered) for attempt, offered in offers if _picks_every_step(offered.steps, arguments)), None
-        )
-        if chosen is None:
+        # 途中で止める道筋 (棄権) は、その先まで書いた道筋 (人への票) にも当たるので、長い道筋を先に当てる。
+        picked = [(attempt, offered) for attempt, offered in offers if _picks_every_step(offered.steps, arguments)]
+        if not picked:
             return MisfitChosenAction(_unpicked(kind, offers, arguments))
+        chosen = max(picked, key=lambda offer: len(offer[1].steps))
         attempt, offered = chosen
         # 読まない引数を黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない。
         read = {SAY_INLINE.name, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}

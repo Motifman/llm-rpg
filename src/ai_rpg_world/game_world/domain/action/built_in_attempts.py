@@ -694,8 +694,10 @@ class GroupDecisionBallotAttempt(_BuiltInAttempt):
         return facts.rules().duration_of(self.kind(), DefaultDuration())
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
-        choice = wording.person(self.choice.person) if isinstance(self.choice, VoteFor) else wording.abstain()
-        return OfferedAction(self._CHOICE, (OfferedStep(DECISION, self.decision.name), OfferedStep(BALLOT, choice)))
+        decision = OfferedStep(DECISION, self.decision.name)
+        if isinstance(self.choice, VoteFor):
+            return OfferedAction(self._CHOICE, (decision, OfferedStep(BALLOT, wording.person(self.choice.person))))
+        return OfferedAction(self._CHOICE, (decision,), ends_early_as=wording.abstain())
 
     def _text_key(self) -> ActionTextKey:
         return ActionTextKey.VOTE_FOR if isinstance(self.choice, VoteFor) else ActionTextKey.CAST_BALLOT

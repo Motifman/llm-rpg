@@ -392,8 +392,8 @@ class TestCandidateTable:
         assert _table(move)[0] == 'set_sub_location: "外へ出る"'
 
     def test_first_step_with_listed_values_below_is_folded_into_one_line(self) -> None:
-        """決めごとの下に選び先も並べるなら、「vote "誰を残すか": "ミオ", "棄権する"」のように 1 行にまとめる。"""
-        ballot = PickOne(name="choice", label="選び先", candidates=(Candidate(label=MIO), Candidate(label="棄権する")))
+        """決めごとの下に選び先も並べるなら、「vote "誰を残すか": "ミオ", "ゲン"」のように 1 行にまとめる。"""
+        ballot = PickOne(name="choice", label="選び先", candidates=(Candidate(label=MIO), Candidate(label="ゲン")))
         vote = ActionChoice(
             description="説明。",
             name="vote",
@@ -409,7 +409,27 @@ class TestCandidateTable:
             ),
         )
 
-        assert _table(vote)[0] == 'vote "誰を残すか": "ミオ", "棄権する"'
+        assert _table(vote)[0] == 'vote "誰を残すか": "ミオ", "ゲン"'
+
+    def test_value_that_may_be_left_out_says_what_leaving_it_out_means(self) -> None:
+        """棄権できる決めごとの選び先は、行の最後に「(choice を省くと棄権)」が付く。"""
+        ballot = PickOne(name="choice", label="選び先", candidates=(Candidate(label=MIO),), omitted_means="棄権")
+        vote = ActionChoice(
+            description="説明。",
+            name="vote",
+            label="投票する",
+            outline=(
+                ArgumentOutline(name="decision", label="決めごと", required=True, listed=True),
+                ArgumentOutline(name="choice", label="選び先", listed=True),
+            ),
+            values=(
+                PickOne(
+                    name="decision", label="決めごと", candidates=(Candidate(label="誰を残すか", values=(ballot,)),)
+                ),
+            ),
+        )
+
+        assert _table(vote)[0] == 'vote "誰を残すか": "ミオ" (choice を省くと棄権)'
 
     def test_people_who_look_alike_are_numbered_in_the_lines(self) -> None:
         """見分けのつかない同じ見た目の 2 人は、操作の行の頭で「 #1」「 #2」を添えて呼び分ける。"""

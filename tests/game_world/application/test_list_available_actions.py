@@ -6,6 +6,7 @@ from typing import TypeVar
 
 import pytest
 
+from ai_rpg_world.being.contract import AgentMove, FrozenJsonObject, JsonValue
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused, ActionReply
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.cast_ballot import CastBallot, CastBallotCommand
@@ -69,6 +70,11 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     WaitAttempt,
 )
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
+from ai_rpg_world.game_world.domain.action.chosen_action import (
+    ChosenActionAttempts,
+    ChosenActionReading,
+    MisfitChosenAction,
+)
 from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     CarriedItemInteractionAttempt,
     ObjectInteractionAttempt,
@@ -958,6 +964,26 @@ class _Village:
         session.roll_back()
         return offered, natsu
 
+    def chosen(
+        self, *, abstain_first: bool = False, **arguments: JsonValue
+    ) -> ChosenActionAttempts | MisfitChosenAction:
+        available = ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(_HARU))
+        session = self.store.session()
+        facts = session.facts()
+        for person, name in ((_HARU, "ハル"), (_NATSU, "ナツ"), (_AKI, "アキ")):
+            session.people_register().name(person, DisplayName(name))
+        wording = ChoiceWording.for_person(_HARU, facts, self.design)
+        natsu = wording.person(_NATSU)
+        given = {k: ({"person": natsu.handle.value} if v == "ナツ" else v) for k, v in arguments.items()}
+        offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
+        if abstain_first:
+            offers = tuple(sorted(offers, key=lambda offer: len(offer[1].steps)))
+        chosen = ChosenActionReading(_HARU, offers).attempts_for(
+            AgentMove(call_id="c1", tool_name="vote", arguments=FrozenJsonObject(given))
+        )
+        session.roll_back()
+        return chosen
+
     def votes(self, attempt: GroupDecisionBallotAttempt) -> ActionReply:
         return CastBallot(self.carry_out)(CastBallotCommand(attempt))
 
@@ -1049,15 +1075,43 @@ class TestListAvailableBallots:
         assert _not_now(tuple(_ballots(actions))) == []
 
     def test_ballot_is_offered_as_decision_then_choice(self) -> None:
-        """ナツへの票は「投票する」の、決めごとの名前 → ナツ (ハルに見えている人の印) の道筋、棄権は「棄権する」になる。"""
+        """ナツへの票は「投票する」の、決めごとの名前 → ナツ (ハルに見えている人の印) の道筋になる。"""
         village = _Village()
 
         for_natsu, natsu = village.offered(_ballot(_STAY_IN_MINE, VoteFor(_NATSU)))
-        abstain, _ = village.offered(_ballot(_STAY_IN_MINE, Abstain()))
 
         decision = OfferedStep(DECISION, _STAY_IN_MINE.name)
         assert for_natsu == OfferedAction(ActionChoiceKind.VOTE, (decision, OfferedStep(BALLOT, natsu)))
-        assert abstain == OfferedAction(ActionChoiceKind.VOTE, (decision, OfferedStep(BALLOT, DisplayName("棄権する"))))
+
+    def test_abstaining_is_offered_as_the_decision_alone_meaning_abstain_when_choice_is_left_out(self) -> None:
+        """棄権は、選び先の段を持たず決めごとだけの道筋で、選び先を省いたときの意味「棄権」を持つ。「棄権する」という選び先は無い。"""
+        village = _Village()
+
+        abstain, _ = village.offered(_ballot(_STAY_IN_MINE, Abstain()))
+
+        assert abstain == OfferedAction(
+            ActionChoiceKind.VOTE, (OfferedStep(DECISION, _STAY_IN_MINE.name),), ends_early_as=DisplayName("棄権")
+        )
+
+    def test_vote_without_a_choice_is_read_as_abstaining(self) -> None:
+        """「誰を坑道に残すか」だけを書いて選び先を省くと、棄権の票として読む。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text)
+
+        assert isinstance(chosen, ChosenActionAttempts)
+        assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
+
+    def test_vote_with_a_choice_is_read_as_a_vote_for_that_person_not_as_abstaining(self) -> None:
+        """棄権が人への票より先に並んでいても、選び先にナツを書けば、決めごとだけで当たる棄権ではなく、ナツへの票として読む。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+
+        chosen = village.chosen(abstain_first=True, decision=_STAY_IN_MINE.name.text, choice="ナツ")
+
+        assert isinstance(chosen, ChosenActionAttempts)
+        assert chosen.main == _ballot(_STAY_IN_MINE, VoteFor(_NATSU))
 
     def test_ballots_of_several_open_decisions_follow_declaration_order(self) -> None:
         """今夜の見張りを先に開いても、ハルの一覧は宣言の順に「誰を坑道に残すか」の票 4 つ、次に「今夜の見張り」の票 4 つと並ぶ。"""

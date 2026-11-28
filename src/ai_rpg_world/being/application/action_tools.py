@@ -34,6 +34,7 @@ NameRechooser = Callable[[str, str, Mapping[str, str | None], str | None], str |
 
 CANDIDATE_TABLE_HEADING = "選べる操作"
 WRITES = "{name} に{writes}を書く"
+OMITTED = " ({name} を省くと{means})"
 NOTHING_LISTED = "なし"
 DETAILS = "details"
 HIDDEN_TEXT = "本文"
@@ -238,7 +239,8 @@ class ActionTools:
         listed = frozenset(o.name for o in choice.outline if o.listed)
         rows: dict[str | None, dict[str, str]] = {}
         shown_under: dict[str, dict[str, str]] = {}
-        self._list(choice.values, None, listed, outlined, rows, shown_under)
+        omitted: dict[str | None, str] = {}
+        self._list(choice.values, None, listed, outlined, rows, shown_under, omitted)
         for unavailable in choice.unavailable:
             if unavailable.argument not in listed:
                 continue
@@ -252,9 +254,17 @@ class ActionTools:
         top = rows.pop(None, {})
         unfolded = {label: asked for label, asked in top.items() if label not in rows}
         lines = [f"{choice.name}: {_quoted_row(unfolded)}"] if unfolded else []
-        lines += [f"{choice.name} {_quoted(label)}: {_quoted_row(rows.pop(label))}" for label in top if label in rows]
+        lines += [
+            f"{choice.name} {_quoted(label)}: {_quoted_row(rows.pop(label))}{omitted.get(label, '')}"
+            for label in top
+            if label in rows
+        ]
         lines += [f"{_quoted(name)}: {_quoted_row(labels)} ({choice.name})" for name, labels in shown_under.items()]
-        lines += [f"{_quoted(parent)}: {_quoted_row(labels)}" for parent, labels in rows.items() if parent is not None]
+        lines += [
+            f"{_quoted(parent)}: {_quoted_row(labels)}{omitted.get(parent, '')}"
+            for parent, labels in rows.items()
+            if parent is not None
+        ]
         return lines
 
     def _list(
@@ -265,10 +275,13 @@ class ActionTools:
         outlined: frozenset[str],
         rows: dict[str | None, dict[str, str]],
         shown_under: dict[str, dict[str, str]],
+        omitted: dict[str | None, str],
     ) -> None:
         for value in values:
             if not isinstance(value, PickOne):
                 continue
+            if value.name in listed and value.omitted_means is not None:
+                omitted[parent] = OMITTED.format(name=_shown_name(value.name, outlined), means=value.omitted_means)
             for candidate in value.candidates:
                 label = self._label(candidate.label)
                 if value.name in listed:
@@ -278,7 +291,7 @@ class ActionTools:
                         else rows.setdefault(parent, {})
                     )
                     row.setdefault(label, _asks_for(candidate, outlined))
-                self._list(candidate.values, label, listed, outlined, rows, shown_under)
+                self._list(candidate.values, label, listed, outlined, rows, shown_under, omitted)
 
     def _definition(self, choice: ActionChoice) -> dict[str, Any]:
         properties: dict[str, Any] = {
