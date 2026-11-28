@@ -44,6 +44,8 @@ class ActionTextKey(Enum):
     ) -> None:
         self.written_as = written_as
         self.nameable = frozenset({*names_of_things, "actor", *(("target",) if has_target else ())})
+        # 断られた移動は出発していないので、出発した場所を書けない
+        self.nameable_when_refused = self.nameable - {"origin"}
         self.done_by_author = done_by_author
 
 
@@ -64,11 +66,15 @@ class ActionTexts:
             raise ActionTextMissingException(
                 f"action texts lack {missing} and must leave {written_by_author} to the author"
             )
-        for key, text in (*self.summaries.items(), *self.done.items(), *self.refused_summaries.items()):
-            unfilled = sorted(text.placeholders() - key.nameable)
+        written = (
+            *((key, text, key.nameable) for key, text in (*self.summaries.items(), *self.done.items())),
+            *((key, text, key.nameable_when_refused) for key, text in self.refused_summaries.items()),
+        )
+        for key, text, nameable in written:
+            unfilled = sorted(text.placeholders() - nameable)
             if unfilled:
                 raise UnfilledNameInActionTextException(
-                    f"the {key.written_as} text can name only {sorted(key.nameable)}, but names {unfilled}"
+                    f"the {key.written_as} text can name only {sorted(nameable)}, but names {unfilled}"
                 )
         object.__setattr__(self, "summaries", MappingProxyType(dict(self.summaries)))
         object.__setattr__(self, "done", MappingProxyType(dict(self.done)))

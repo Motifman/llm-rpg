@@ -158,7 +158,6 @@ class TestRefusalTexts:
 
         assert _world_refusal_codes() - written == set()
 
-
     def test_every_refusal_text_reads_as_something_that_happened(self, tmp_path: Path) -> None:
         """断りの文は、どれも本人が見て分かった過去の出来事の形 (「〜た。」で終わる) で書く。自分の行動のすぐ後の観測として出るため (D2345-2)。"""
         texts = _load_smallest_scenario(tmp_path).design.refusal_texts

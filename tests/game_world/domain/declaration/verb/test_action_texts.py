@@ -85,3 +85,14 @@ class TestRefusedSummary:
                 done=base.done,
                 refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{item}」へ向かおうとした")},
             )
+
+    def test_refused_travel_summary_naming_the_origin_is_refused(self) -> None:
+        """断られた移動は出発していないので、移動の行の断られたときの要約に {origin} を書くと UnfilledNameInActionTextException を投げる。"""
+        base = action_texts()
+
+        with pytest.raises(UnfilledNameInActionTextException):
+            ActionTexts(
+                summaries=base.summaries,
+                done=base.done,
+                refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{origin}」を出ようとした")},
+            )
