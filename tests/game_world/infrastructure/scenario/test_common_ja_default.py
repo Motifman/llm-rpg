@@ -159,6 +159,14 @@ class TestRefusalTexts:
         assert _world_refusal_codes() - written == set()
 
 
+    def test_every_refusal_text_reads_as_something_that_happened(self, tmp_path: Path) -> None:
+        """断りの文は、どれも本人が見て分かった過去の出来事の形 (「〜た。」で終わる) で書く。自分の行動のすぐ後の観測として出るため (D2345-2)。"""
+        texts = _load_smallest_scenario(tmp_path).design.refusal_texts
+        written = (*texts.common_rules.values(), *texts.world_state.values(), texts.hidden, texts.unlisted)
+
+        assert [text.template for text in written if not text.template.endswith("た。")] == []
+
+
 class TestBuiltInActionPerceptions:
     """ja_default.yaml の組み込みの行為の知覚の文が、世界で行える組み込みの行為をすべて持つことを保証する。"""
 
@@ -197,6 +205,12 @@ class TestBuiltInActionPerceptions:
         telling = {row.name for row, perception in perceptions.rows() if not isinstance(perception.target, NoTarget)}
 
         assert telling == {"HAND_OVER", "TEND", "whisper"}
+
+    def test_arriver_knows_only_where_it_arrived(self, tmp_path: Path) -> None:
+        """着いた本人には、着いた場所だけを書いた「「{destination}」に着いた。」が届く。"""
+        perceptions = _load_smallest_scenario(tmp_path).design.built_in_action_perceptions
+
+        assert perceptions.arrival_known_to_arriver.template == "「{destination}」に着いた。"
 
     def test_arrival_tells_where_the_actor_came_from(self, tmp_path: Path) -> None:
         """着いた側の見た人の文は、古い run と同じく、来た場所 {origin}・通ってきた通路 {passage}・着いた場所 {destination} の呼び名を書いている。"""
