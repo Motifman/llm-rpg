@@ -44,7 +44,7 @@ _KAI = PersonRef(handle=PersonHandle(2), appearance=DescriptionText("日に焼�
 _STRANGER = PersonRef(handle=PersonHandle(5), appearance=DescriptionText("背の高い男"), visible_name=NoVisibleName())
 
 
-_ARRIVED = Completed(summary=TextWithAssignedPeople("「井戸」に着いた", {}), tool="travel_to")
+_ARRIVED = Completed()
 
 
 class _Received:

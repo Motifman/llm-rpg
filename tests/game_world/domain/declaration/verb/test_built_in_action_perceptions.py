@@ -72,6 +72,7 @@ def _perceptions(
     ordinary_voice: PerceptionDeclaration | None = None,
     shout: PerceptionDeclaration | None = None,
     arrival: PerceptionDeclaration | None = None,
+    arrival_known_to_arriver: TextWithUnassignedPeople = TextWithUnassignedPeople("「{destination}」に着いた。"),
 ) -> BuiltInActionPerceptions:
     return BuiltInActionPerceptions(
         by_kind=by_kind if by_kind is not None else {},
@@ -79,6 +80,7 @@ def _perceptions(
         ordinary_voice=ordinary_voice or _seen_as("{actor}が何か話している。"),
         shout=shout or _seen_as("{actor}が叫んだ。"),
         arrival=arrival or _seen_as("{actor}がやって来た。"),
+        arrival_known_to_arriver=arrival_known_to_arriver,
         item_joiner=ItemNameJoiner("と"),
     )
 
@@ -311,6 +313,15 @@ class TestBuiltInActionPerceptionsArrival:
             perceptions.arrival_seen_at(SpotId("well"), PersonBody(PersonId("hal")), Teleported(), _NOUNS, WorldTick(2))
             == ()
         )
+
+
+class TestArrivalKnownToArriver:
+    """着いた本人が知る文が、書ける名前を本人と行き先だけに限ることを保証する。"""
+
+    def test_text_naming_the_origin_is_rejected(self) -> None:
+        """着いた本人が知る文に {origin} を書くと、埋められないので UnfilledNameInBuiltInActionPerceptionException を投げる。"""
+        with pytest.raises(UnfilledNameInBuiltInActionPerceptionException, match="arriver"):
+            _perceptions(arrival_known_to_arriver=TextWithUnassignedPeople("「{origin}」から着いた。"))
 
 
 class TestBuiltInActionPerceptionsKeepsItsOwnTable:

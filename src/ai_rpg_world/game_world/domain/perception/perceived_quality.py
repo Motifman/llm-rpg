@@ -29,8 +29,7 @@ class NoticedOnWaking:
 @final
 @dataclass(frozen=True)
 class Completed:
-    summary: TextWithAssignedPeople
-    tool: str
+    pass
 
 
 PerceivedQuality = (

@@ -22,9 +22,7 @@ from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 @dataclass(frozen=True)
 class OwnActionCompletion:
     person: PersonId
-    summary: TextAboutPeople
     text: TextAboutPeople
-    tool: str
     at: WorldTick
 
     @property
@@ -59,7 +57,7 @@ class OwnActionCompletion:
         return Perceived(
             perceiver=perceiver.person,
             text=self.text.seen_by(view),
-            quality=Completed(summary=self.summary.seen_by(view), tool=self.tool),
+            quality=Completed(),
             happened_at=self.at,
             calls_attention=False,
             addressed_to_perceiver=False,
