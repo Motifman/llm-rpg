@@ -50,7 +50,7 @@ class ActionRefusal:
     def outcome_for_actor(self, design: WorldDesign, situation: ActorSituation) -> ActionOutcomeForActor:
         # 断られる前に使い切られた品物は名前を引けないので、要約を出さない
         summary = (
-            self.attempt.summary_in(design, situation)
+            self.attempt.refused_summary_in(design, situation)
             if situation.knows_every_item_of(self.attempt)
             else UnsummarizedAction()
         )

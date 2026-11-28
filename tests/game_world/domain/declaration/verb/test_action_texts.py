@@ -56,3 +56,32 @@ class TestActionTexts:
         texts = _with(summaries={ActionTextKey.HAND_OVER: TextWithUnassignedPeople("「{target}」に「{item}」を渡した")})
 
         assert texts.summary_of(ActionTextKey.HAND_OVER).template == "「{target}」に「{item}」を渡した"
+
+
+class TestRefusedSummary:
+    """ActionTexts が、断られたときの要約を、書いた行だけ答え、書ける名前だけを書いていることを確かめることを保証する。"""
+
+    def test_refused_summary_is_answered_only_for_the_row_that_writes_it(self) -> None:
+        """移動の行にだけ断られたときの要約を書くと、移動では答え、待つ行では None を答える。"""
+        base = action_texts()
+        texts = ActionTexts(
+            summaries=base.summaries,
+            done=base.done,
+            refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{destination}」へ向かおうとした")},
+        )
+
+        assert (texts.refused_summary_of(ActionTextKey.TRAVEL), texts.refused_summary_of(ActionTextKey.WAIT)) == (
+            TextWithUnassignedPeople("「{destination}」へ向かおうとした"),
+            None,
+        )
+
+    def test_refused_summary_naming_what_the_row_cannot_fill_is_refused(self) -> None:
+        """移動の行の断られたときの要約に {item} を書くと UnfilledNameInActionTextException を投げる。"""
+        base = action_texts()
+
+        with pytest.raises(UnfilledNameInActionTextException):
+            ActionTexts(
+                summaries=base.summaries,
+                done=base.done,
+                refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{item}」へ向かおうとした")},
+            )

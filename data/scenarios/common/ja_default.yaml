@@ -108,6 +108,7 @@ action_texts:
   travel:
     summary: 「{origin}」から「{destination}」へ向かって出発した
     done: 「{destination}」へ移動中。到着までは他の行動はできない。
+    refused_summary: 「{destination}」へ向かおうとした
   whisper:
     summary: "「{target}」に囁いた: 「{speech}」"
     done: 「{speech}」とささやいた。

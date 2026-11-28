@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
 from typing import final
@@ -52,6 +52,7 @@ class ActionTextKey(Enum):
 class ActionTexts:
     summaries: Mapping[ActionTextKey, TextWithUnassignedPeople]
     done: Mapping[ActionTextKey, TextWithUnassignedPeople]
+    refused_summaries: Mapping[ActionTextKey, TextWithUnassignedPeople] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         missing = sorted(key.written_as for key in ActionTextKey if key not in self.summaries)
@@ -63,7 +64,7 @@ class ActionTexts:
             raise ActionTextMissingException(
                 f"action texts lack {missing} and must leave {written_by_author} to the author"
             )
-        for key, text in (*self.summaries.items(), *self.done.items()):
+        for key, text in (*self.summaries.items(), *self.done.items(), *self.refused_summaries.items()):
             unfilled = sorted(text.placeholders() - key.nameable)
             if unfilled:
                 raise UnfilledNameInActionTextException(
@@ -71,9 +72,14 @@ class ActionTexts:
                 )
         object.__setattr__(self, "summaries", MappingProxyType(dict(self.summaries)))
         object.__setattr__(self, "done", MappingProxyType(dict(self.done)))
+        object.__setattr__(self, "refused_summaries", MappingProxyType(dict(self.refused_summaries)))
 
     def summary_of(self, key: ActionTextKey) -> TextWithUnassignedPeople:
         return self.summaries[key]
 
     def done_of(self, key: ActionTextKey) -> TextWithUnassignedPeople:
         return self.done[key]
+
+    def refused_summary_of(self, key: ActionTextKey) -> TextWithUnassignedPeople | None:
+        """断られたときに、行ったとは読めない要約を作者が書いた行だけ答える。"""
+        return self.refused_summaries.get(key)
