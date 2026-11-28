@@ -14,6 +14,7 @@ from typing import Any
 from ai_rpg_world.being.application.memo_argument import (
     MEMO_FIELD_NAME,
 )
+from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
 from ai_rpg_world.being.domain.memo_book import (
     KIND_LIMITS,
     MEMO_TEXT_MAX_LENGTH,
@@ -200,8 +201,6 @@ def _read_item(item: Any, *, episode_source_offered: bool) -> MemoOperation | st
     return MemoAddition(kind, text, provenance)
 
 
-_KIND_LABELS = {MemoKind.TODO: "やること", MemoKind.FACT: "分かったこと", MemoKind.PERSON: "人について"}
-
 _REASON_TEXTS = {
     REJECTED_NOT_A_LIST: "memo は操作の配列で書いてください。",
     REJECTED_NOT_AN_OBJECT: '操作は {"do": ...} の形で書いてください。',
@@ -226,7 +225,7 @@ _REASON_TEXTS = {
 def rejection_text(reason: str, *, kind: MemoKind | None = None, detail: str | None = None) -> str:
     """外した理由を、本人に返す文にする。"""
     if reason == REJECTED_LIMIT_REACHED and kind is not None:
-        return f"{_KIND_LABELS[kind]}が上限 ({KIND_LIMITS[kind]} 件) です。消すか書き換えてください。"
+        return f"{MEMO_KIND_NAMES[kind]}が上限 ({KIND_LIMITS[kind]} 件) です。消すか書き換えてください。"
     if reason == REJECTED_NO_SUCH_MEMO:
         return f"{detail} というメモはありません。" if detail else "そのメモはありません。"
     if reason == REJECTED_UNKNOWN_EPISODE:

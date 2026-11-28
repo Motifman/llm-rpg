@@ -8,15 +8,15 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.memo_book import (
     KIND_LIMITS,
     Memo,
-    MemoAdded,
+    MemoAddedEvent,
     MemoAddition,
     MemoBook,
     MemoCertainty,
-    MemoEdited,
+    MemoEditedEvent,
     MemoKind,
     MemoProvenance,
     MemoRemoval,
-    MemoRemoved,
+    MemoRemovedEvent,
     MemoRevision,
     MemoSource,
 )
@@ -409,26 +409,26 @@ class TestTheBookIsAnAggregate:
             MemoBook("being-ada")  # type: ignore[arg-type]
 
     def test_adding_records_memo_added_with_the_new_memo(self) -> None:
-        """足すと、足したメモと持ち主を持つ MemoAdded が 1 件たまる。"""
+        """足すと、足したメモと持ち主を持つ MemoAddedEvent が 1 件たまる。"""
         book = _add(MemoBook.empty(ADA))
 
         (event,) = book.get_events()
-        assert isinstance(event, MemoAdded)
+        assert isinstance(event, MemoAddedEvent)
         assert (event.being_id, event.memo) == (ADA, book.memos[0])
 
     def test_editing_records_memo_edited_with_the_rewritten_memo(self) -> None:
-        """書き換えると、書き換えたあとのメモを持つ MemoEdited が 1 件たまる。"""
+        """書き換えると、書き換えたあとのメモを持つ MemoEditedEvent が 1 件たまる。"""
         book = _add(MemoBook.empty(ADA))
         book.clear_events()
 
         book.edit("m_3f2a7b", text="事務所の金庫で鍵を取る", turn=8)
 
         (event,) = book.get_events()
-        assert isinstance(event, MemoEdited)
+        assert isinstance(event, MemoEditedEvent)
         assert (event.being_id, event.memo) == (ADA, book.memos[0])
 
     def test_removing_records_memo_removed_with_the_removed_memo(self) -> None:
-        """消すと、消したメモを持つ MemoRemoved が 1 件たまる。"""
+        """消すと、消したメモを持つ MemoRemovedEvent が 1 件たまる。"""
         book = _add(MemoBook.empty(ADA))
         memo = book.memos[0]
         book.clear_events()
@@ -436,7 +436,7 @@ class TestTheBookIsAnAggregate:
         book.remove("m_3f2a7b")
 
         (event,) = book.get_events()
-        assert isinstance(event, MemoRemoved)
+        assert isinstance(event, MemoRemovedEvent)
         assert (event.being_id, event.memo) == (ADA, memo)
 
     def test_each_event_has_its_own_id(self) -> None:
@@ -445,7 +445,7 @@ class TestTheBookIsAnAggregate:
 
         events = book.get_events()
 
-        assert [type(e) for e in events] == [MemoAdded, MemoAdded]
+        assert [type(e) for e in events] == [MemoAddedEvent, MemoAddedEvent]
         assert events[0].event_id != events[1].event_id
 
     @pytest.mark.parametrize(
@@ -510,33 +510,33 @@ class TestWritingAnOperation:
         )
 
     def test_addition_adds_a_memo_with_one_event(self) -> None:
-        """足す操作を書くと、メモが 1 件増え、MemoAdded が 1 件たまる。"""
+        """足す操作を書くと、メモが 1 件増え、MemoAddedEvent が 1 件たまる。"""
         book = MemoBook.empty(ADA)
 
         self._write(book, MemoAddition(MemoKind.TODO, "水門を見に行く", None))
 
         assert [m.text for m in book.memos] == ["水門を見に行く"]
-        assert [type(e) for e in book.get_events()] == [MemoAdded]
+        assert [type(e) for e in book.get_events()] == [MemoAddedEvent]
 
     def test_revision_edits_the_memo_with_one_event(self) -> None:
-        """書き換える操作を書くと、文が変わり、MemoEdited が 1 件たまる。"""
+        """書き換える操作を書くと、文が変わり、MemoEditedEvent が 1 件たまる。"""
         book = _add(MemoBook.empty(ADA))
         book.clear_events()
 
         self._write(book, MemoRevision("m_3f2a7b", "鍵を二つ取る", None))
 
         assert [m.text for m in book.memos] == ["鍵を二つ取る"]
-        assert [type(e) for e in book.get_events()] == [MemoEdited]
+        assert [type(e) for e in book.get_events()] == [MemoEditedEvent]
 
     def test_removal_removes_the_memo_with_one_event(self) -> None:
-        """消す操作を書くと、メモが無くなり、MemoRemoved が 1 件たまる。"""
+        """消す操作を書くと、メモが無くなり、MemoRemovedEvent が 1 件たまる。"""
         book = _add(MemoBook.empty(ADA))
         book.clear_events()
 
         self._write(book, MemoRemoval("m_3f2a7b"))
 
         assert book.memos == ()
-        assert [type(e) for e in book.get_events()] == [MemoRemoved]
+        assert [type(e) for e in book.get_events()] == [MemoRemovedEvent]
 
     def test_refused_operation_leaves_no_event(self) -> None:
         """断られた操作は、メモ帳を変えず、イベントもためない。"""

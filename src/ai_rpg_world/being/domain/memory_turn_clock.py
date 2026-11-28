@@ -5,15 +5,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 
 from ai_rpg_world.being.domain.being_id import BeingId
-
-
-class MemoryTurnInvalid(ValueError):
-    """記憶のターン数が 0 以上の int でない。"""
+from ai_rpg_world.domain.being.exception.being_exceptions import MemoryTurnValidationException
 
 
 def require_memory_turn(value: object) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or value < 0:
-        raise MemoryTurnInvalid(f"turn must be int >= 0 (got {value!r})")
+        raise MemoryTurnValidationException(f"turn must be int >= 0 (got {value!r})")
     return value
 
 
@@ -40,13 +37,12 @@ class MemoryTurnClock(MemoryTurnReader):
     def replace_all_by_being(self, being_id: BeingId, *, turn: int) -> None:
         """snapshot の復元用に、ターン数を置き換える (design_decisions 27)。
 
-        0 以上の int でなければ、何も変えずに ``MemoryTurnInvalid`` を投げる。
+        0 以上の int でなければ、何も変えずに ``MemoryTurnValidationException`` を投げる。
         """
 
 
 __all__ = [
     "MemoryTurnClock",
-    "MemoryTurnInvalid",
     "MemoryTurnReader",
     "require_memory_turn",
 ]

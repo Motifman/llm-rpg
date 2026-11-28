@@ -237,13 +237,13 @@ MemoOperation = MemoAddition | MemoRevision | MemoRemoval
 
 
 @dataclass(frozen=True, kw_only=True)
-class MemoAdded(DomainEvent):
+class MemoAddedEvent(DomainEvent):
     being_id: BeingId
     memo: Memo
 
 
 @dataclass(frozen=True, kw_only=True)
-class MemoEdited(DomainEvent):
+class MemoEditedEvent(DomainEvent):
     """``memo`` は書き換えたあとのメモ。"""
 
     being_id: BeingId
@@ -251,12 +251,12 @@ class MemoEdited(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
-class MemoRemoved(DomainEvent):
+class MemoRemovedEvent(DomainEvent):
     being_id: BeingId
     memo: Memo
 
 
-MemoBookEvent = MemoAdded | MemoEdited | MemoRemoved
+MemoBookEvent = MemoAddedEvent | MemoEditedEvent | MemoRemovedEvent
 
 
 def _checked(memos: object) -> tuple[Memo, ...]:
@@ -357,7 +357,7 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
             raise MemoLimitReachedException(kind)
         self._memos = _checked((*self._memos, memo))
         self.add_event(
-            MemoAdded(
+            MemoAddedEvent(
                 **new_event_stamp(),
                 being_id=self._being_id,
                 memo=memo,
@@ -387,7 +387,7 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
         )
         self._memos = _checked(tuple(edited if m is memo else m for m in self._memos))
         self.add_event(
-            MemoEdited(
+            MemoEditedEvent(
                 **new_event_stamp(),
                 being_id=self._being_id,
                 memo=edited,
@@ -398,7 +398,7 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
         memo = self._require(handle)
         self._memos = tuple(m for m in self._memos if m is not memo)
         self.add_event(
-            MemoRemoved(
+            MemoRemovedEvent(
                 **new_event_stamp(),
                 being_id=self._being_id,
                 memo=memo,
@@ -424,18 +424,18 @@ __all__ = [
     "KIND_LIMITS",
     "MEMO_TEXT_MAX_LENGTH",
     "Memo",
-    "MemoAdded",
+    "MemoAddedEvent",
     "MemoAddition",
     "MemoBook",
     "MemoBookEvent",
     "MemoBookRepository",
     "MemoCertainty",
-    "MemoEdited",
+    "MemoEditedEvent",
     "MemoKind",
     "MemoOperation",
     "MemoProvenance",
     "MemoRemoval",
-    "MemoRemoved",
+    "MemoRemovedEvent",
     "MemoRevision",
     "MemoSource",
 ]
