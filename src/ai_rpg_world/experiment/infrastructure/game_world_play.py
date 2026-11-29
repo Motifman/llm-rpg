@@ -65,7 +65,7 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
-from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
 from ai_rpg_world.play_session.application.beings_taking_turns import (
     BeingsTakingTurnsAtOnce,
     BeingsTakingTurnsOneByOne,
@@ -81,6 +81,7 @@ from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_ha
     PassObservationToBeingHandler,
 )
 from ai_rpg_world.play_session.application.play_rounds import PlayRounds, PlayRoundsCommand, PlayStopped
+from ai_rpg_world.play_session.application.play_state_store import PlayScope
 from ai_rpg_world.play_session.application.start_play_session import StartPlaySession, StartPlaySessionCommand
 from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
@@ -88,10 +89,8 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     RoundCount,
     RoundOpenedEvent,
     TurnFinishedEvent,
-    TurnRoundsEvent,
 )
-from ai_rpg_world.play_session.infrastructure.in_memory_cast_repository import InMemoryCastRepository
-from ai_rpg_world.play_session.infrastructure.in_memory_turn_rounds_repository import InMemoryTurnRoundsRepository
+from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import SqlitePlayStateStore
 from ai_rpg_world.play_session.infrastructure.roles_from_scenario import casting_by_person_name, roles_from_scenario
 
 _INNER_THOUGHT = "inner_thought"
@@ -183,14 +182,21 @@ class GameWorldPlay:
         for stored_at in (world_path, beings_path):
             if stored_at is not None:
                 stored_at.parent.mkdir(parents=True, exist_ok=True)
-        self._store = SqliteWorldStore.create(
-            ":memory:" if world_path is None else world_path,
-            world_id=world,
-            scenario=scenario_path.stem,
-            scenario_hash=scenario_hash,
-            design=design,
-            random=SeedableRandomSource(settings.random_seed),
-        )
+        # 巡りと世界を同じトランザクションで確定できるよう、world.sqlite への接続を 1 本にして両方の保存先に渡す
+        self._world_file = connect_world_file(":memory:" if world_path is None else world_path)
+        try:
+            self._store = SqliteWorldStore.create_on(
+                self._world_file,
+                world_id=world,
+                scenario=scenario_path.stem,
+                scenario_hash=scenario_hash,
+                design=design,
+                random=SeedableRandomSource(settings.random_seed),
+            )
+            play_state = SqlitePlayStateStore.create(self._world_file)
+        except BaseException:
+            self._world_file.close()
+            raise
         distributor = CommittedEventsDistributor()
         scope = CommandScope(self._store, distributor)
         self._scope = scope
@@ -211,22 +217,21 @@ class GameWorldPlay:
             scope=being_scope,
         )
 
-        self.casts = casts = InMemoryCastRepository(handoff=_discard)
+        self._play_scope = play_scope = PlayScope(play_state, self._hand_off_play_state_events)
         self._finished_turns = 0
         self._failed_choices: list[str] = []
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_failed_handing_off)
         self._turn_round_dispatcher.register_after_commit(
             ObservationPassedOnEvent,
-            PassObservationToBeingHandler(casts, PerceiveObservation(being_scope)).handle,
+            PassObservationToBeingHandler(play_scope, PerceiveObservation(being_scope)).handle,
             channel=DeliveryChannel.OBSERVATION,
             guarantee=DeliveryGuarantee.DURABLE_RETRY,
         )
-        self.turn_rounds = turn_rounds = InMemoryTurnRoundsRepository(handoff=self._hand_off_turn_round_events)
 
         self.perception_reports = _PerceptionReportsCounted()
         deliver_perception = DeliverPerception(
             scope,
-            ObservationExit(world, day_night, design.clock_wording, HandObservationToBeing(world, turn_rounds)),
+            ObservationExit(world, day_night, design.clock_wording, HandObservationToBeing(world, play_scope)),
             self.perception_reports,
         )
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(scope, design, deliver_perception))
@@ -237,8 +242,7 @@ class GameWorldPlay:
             brief=BriefEnteringPerson(design),
             prepare_being=PrepareBeing(being_scope),
             enter_environment=EnterEnvironment(being_scope),
-            casts=casts,
-            turn_rounds=turn_rounds,
+            scope=play_scope,
         )
         self._start_command = StartPlaySessionCommand(
             open_world=OpenWorldCommand(world_id=world, design=design),
@@ -251,7 +255,7 @@ class GameWorldPlay:
         index_shown = settings.episode_index_enabled
         steps = BeingTurnSteps(
             world=world,
-            casts=casts,
+            scope=play_scope,
             being_tools=OfferedBeingTools(
                 inner_thought=_INNER_THOUGHT,
                 memo=MEMO_FIELD_NAME if settings.memo_tools_enabled else None,
@@ -279,11 +283,9 @@ class GameWorldPlay:
             describe_taken=DescribeActionTaken(world, scope, design, day_night),
             receive_taken=ReceiveActionTaken(being_scope),
             end_being_turn=EndBeingTurn(being_scope),
-            turn_rounds=turn_rounds,
         )
         self._play_rounds = PlayRounds(
-            casts=casts,
-            turn_rounds=turn_rounds,
+            scope=play_scope,
             # 同じシードで同じ並びを再現したいとき (fuzz) は、返事の順にスレッドの都合が入らないよう 1 人ずつ頼む
             turn_takers=BeingsTakingTurnsAtOnce(steps, max_thinking=settings.turn_parallel_workers)
             if turns_at_once
@@ -293,7 +295,7 @@ class GameWorldPlay:
             accept_time_passage=AcceptWorldTimePassage(PassWorldTime(scope), SettleWorldConditions(scope, design)),
         )
         self._end_play = EndPlaySession(
-            casts=casts,
+            scope=play_scope,
             leave_environment=LeaveEnvironment(
                 scope=being_scope,
                 writing_in_background=self.memory_writing,
@@ -308,10 +310,13 @@ class GameWorldPlay:
             self._capture.attach(prompts, run_id)
         try:
             self._start(self._start_command)
-            cast = self.casts.get(self.world)
+            roles = self._start_command.roles
+            beings = self._play_scope.run(
+                lambda session: {role.person: session.casts().get(self.world).being_of(role.person) for role in roles}
+            )
             self._people_by_name = {
-                role.being_name: (role.person, cast.being_of(role.person), number)
-                for number, role in enumerate(self._start_command.roles, start=1)
+                role.being_name: (role.person, beings[role.person], number)
+                for number, role in enumerate(roles, start=1)
             }
             stopped = self._play_rounds(PlayRoundsCommand(self.world))
             left_environment = self._end_play(EndPlaySessionCommand(self.world))
@@ -327,7 +332,7 @@ class GameWorldPlay:
                         self._written_memory = self._being_scope.run(self._write_memory_files)
                 finally:
                     try:
-                        self._store.close()
+                        self._world_file.close()
                     finally:
                         self._beings_store.close()
         return GameWorldPlayResult(
@@ -383,7 +388,7 @@ class GameWorldPlay:
     def now(self) -> WorldTick:
         return self._scope.run(lambda session: session.facts().now())
 
-    def _hand_off_turn_round_events(self, events: Sequence[TurnRoundsEvent]) -> None:
+    def _hand_off_play_state_events(self, events: Sequence[DomainEvent]) -> None:
         for event in events:
             if isinstance(event, RoundOpenedEvent):
                 self._last_tick = event.round - 1
@@ -394,7 +399,3 @@ class GameWorldPlay:
             if isinstance(event.outcome, ChoiceFailed) and len(self._failed_choices) < _FAILED_CHOICES_KEPT:
                 self._failed_choices.append(event.outcome.reason)
         self._turn_round_dispatcher.handoff(events)
-
-
-def _discard(events: Sequence[DomainEvent]) -> None:
-    pass

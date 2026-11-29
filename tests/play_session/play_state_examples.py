@@ -24,7 +24,10 @@ WORLD = WorldId("mine_village_v2#1")
 HARU, SAYO, GEN, MIO = PersonId("haru"), PersonId("sayo"), PersonId("gen"), PersonId("mio")
 
 CALL_TO_MIO = Observation(
-    body="ハルが「ミオ、こっちだ」と呼んだ",
+    body=TextWithPeople(
+        "{caller}が「ミオ、こっちだ」と呼んだ",
+        {"caller": PersonInText(handle=1, appearance="測量の道具を背負った女", visible_name="ハル")},
+    ),
     route=SeenOrHeard(),
     time=ObservedTime(display="Day 1 深夜 0:30", seconds=1800),
     subject_is_self=False,

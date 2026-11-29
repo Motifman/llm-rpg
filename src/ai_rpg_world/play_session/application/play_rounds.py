@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, final
 
@@ -16,8 +16,9 @@ from ai_rpg_world.game_world.application.check_readiness_to_act import (
 )
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded, WorldHasEndedCommand
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
-from ai_rpg_world.play_session.domain.cast import CastRepository
-from ai_rpg_world.play_session.domain.turn_rounds import ReasonToStop, TurnOutcome, TurnRoundsRepository
+from ai_rpg_world.game_world.domain.value_object.readiness_to_act import ReadinessToAct
+from ai_rpg_world.play_session.application.play_state_store import PlayScope, PlayStateSession
+from ai_rpg_world.play_session.domain.turn_rounds import ReasonToStop, TurnOutcome
 
 _logger = logging.getLogger(__name__)
 
@@ -74,26 +75,24 @@ class PlayRounds:
     def __init__(
         self,
         *,
-        casts: CastRepository,
-        turn_rounds: TurnRoundsRepository,
+        scope: PlayScope,
         turn_takers: TurnTakers,
         check_readiness: CheckReadinessToAct,
         world_has_ended: WorldHasEnded,
         accept_time_passage: AcceptWorldTimePassage,
     ) -> None:
-        self._casts = casts
-        self._turn_rounds = turn_rounds
+        self._scope = scope
         self._turn_takers = turn_takers
         self._check_readiness = check_readiness
         self._world_has_ended = world_has_ended
         self._accept_time_passage = accept_time_passage
 
     def __call__(self, command: PlayRoundsCommand) -> PlayStopped:
-        people = self._casts.get(command.world).people()
+        people = self._scope.run(lambda session: session.casts().get(command.world).people())
         while True:
             if self._world_has_ended(WorldHasEndedCommand()):
                 return PlayStopped(WorldEnded())
-            reason = self._turn_rounds.get(command.world).reason_to_stop()
+            reason = self._scope.run(lambda session: session.turn_rounds().get(command.world).reason_to_stop())
             if reason is not None:
                 return PlayStopped(reason)
             stopped = self._play_one_round(command.world, people)
@@ -101,17 +100,12 @@ class PlayRounds:
                 return stopped
 
     def _play_one_round(self, world: WorldId, people: tuple[PersonId, ...]) -> PlayStopped | None:
-        rounds = self._turn_rounds.get(world)
-        rounds.open_round(self._check_readiness(CheckReadinessToActCommand(people)))
-        self._turn_rounds.save(rounds)
-        turns = self._turn_takers.take_turns(rounds.due_turns())
+        readiness = self._check_readiness(CheckReadinessToActCommand(people))
+        due = self._scope.run(lambda session: _opened_round(session, world, readiness))
+        turns = self._turn_takers.take_turns(due)
         try:
             for finished in turns:
-                # ターンの最中に届いた呼びかけを保存で消さないよう、取り出した写しを持ち続けない
-                rounds = self._turn_rounds.get(world)
-                rounds.finish_turn(finished.person, finished.outcome)
-                self._turn_rounds.save(rounds)
-                reason = rounds.reason_to_stop()
+                reason = self._scope.run(lambda session: _finished_turn(session, world, finished))
                 if reason is not None:
                     return PlayStopped(reason, turns.let_go())
                 if self._world_has_ended(WorldHasEndedCommand()):
@@ -123,9 +117,21 @@ class PlayRounds:
             except Exception:
                 _logger.exception("letting go of the remaining turns failed while stopping on an error")
             raise
-        rounds = self._turn_rounds.get(world)
-        rounds.close_round()
-        self._turn_rounds.save(rounds)
+        self._scope.run(lambda session: session.turn_rounds().get(world).close_round())
         # 断られるのは世界が終わっていたときだけなので、返事ではなく次の巡りの前の問いで止める
         self._accept_time_passage(AcceptWorldTimePassageCommand())
         return None
+
+
+def _opened_round(
+    session: PlayStateSession, world: WorldId, readiness: Mapping[PersonId, ReadinessToAct]
+) -> tuple[PersonId, ...]:
+    rounds = session.turn_rounds().get(world)
+    rounds.open_round(readiness)
+    return rounds.due_turns()
+
+
+def _finished_turn(session: PlayStateSession, world: WorldId, finished: FinishedTurn) -> ReasonToStop | None:
+    rounds = session.turn_rounds().get(world)
+    rounds.finish_turn(finished.person, finished.outcome)
+    return rounds.reason_to_stop()

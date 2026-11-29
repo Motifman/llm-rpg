@@ -5,7 +5,7 @@ from typing import final
 
 from ai_rpg_world.being.application.leave_environment import EnvironmentLeft, LeaveEnvironment, LeaveEnvironmentCommand
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
-from ai_rpg_world.play_session.domain.cast import CastRepository
+from ai_rpg_world.play_session.application.play_state_store import PlayScope
 
 
 @final
@@ -23,15 +23,14 @@ class PersonLeftEnvironment:
 
 @final
 class EndPlaySession:
-    def __init__(self, *, casts: CastRepository, leave_environment: LeaveEnvironment) -> None:
-        self._casts = casts
+    def __init__(self, *, scope: PlayScope, leave_environment: LeaveEnvironment) -> None:
+        self._scope = scope
         self._leave_environment = leave_environment
 
     def __call__(self, command: EndPlaySessionCommand) -> tuple[PersonLeftEnvironment, ...]:
-        cast = self._casts.get(command.world)
+        cast_members = self._scope.run(lambda session: session.casts().get(command.world).members())
+        # 離れるときは LLM で書き起こすので、遊びの進行の範囲の外で呼ぶ
         return tuple(
-            PersonLeftEnvironment(
-                person, self._leave_environment.execute(LeaveEnvironmentCommand(cast.being_of(person)))
-            )
-            for person in cast.people()
+            PersonLeftEnvironment(person, self._leave_environment.execute(LeaveEnvironmentCommand(being_id)))
+            for person, being_id in cast_members
         )

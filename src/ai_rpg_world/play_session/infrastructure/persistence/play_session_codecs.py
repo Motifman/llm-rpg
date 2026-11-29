@@ -8,7 +8,6 @@ from ai_rpg_world.play_session.domain.play_session_exception import PlaySessionD
 from ai_rpg_world.play_session.infrastructure.persistence.cast_codec import CastCodec
 from ai_rpg_world.play_session.infrastructure.persistence.turn_rounds_codec import TurnRoundsCodec
 
-PLAY_SESSION_CODECS = AggregateCodecs(
-    [CastCodec(), TurnRoundsCodec()],
-    readable_errors=(PlaySessionDomainException, GameWorldDomainException, BeingDomainException, ContractViolation),
-)
+READABLE_ERRORS = (PlaySessionDomainException, GameWorldDomainException, BeingDomainException, ContractViolation)
+
+PLAY_SESSION_CODECS = AggregateCodecs([CastCodec(), TurnRoundsCodec()], readable_errors=READABLE_ERRORS)

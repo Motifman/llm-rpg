@@ -32,7 +32,7 @@ from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository impor
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
-from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, EventDispatcher
+from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
 from ai_rpg_world.game_world.application.accept_world_time_passage import AcceptWorldTimePassage
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
@@ -68,7 +68,7 @@ from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsTh
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
-from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
 from ai_rpg_world.play_session.application.beings_taking_turns import (
     BeingsTakingTurnsAtOnce,
     BeingsTakingTurnsOneByOne,
@@ -80,11 +80,19 @@ from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_ha
     PassObservationToBeingHandler,
 )
 from ai_rpg_world.play_session.application.play_rounds import PlayRounds, TurnTakers
+from ai_rpg_world.play_session.application.play_state_store import PlayScope
 from ai_rpg_world.play_session.application.start_play_session import StartPlaySession, StartPlaySessionCommand
-from ai_rpg_world.play_session.domain.cast import BeingCastInWorldEvent
-from ai_rpg_world.play_session.domain.turn_rounds import ObservationPassedOnEvent, RoundCount, TurnRoundsEvent
-from ai_rpg_world.play_session.infrastructure.in_memory_cast_repository import InMemoryCastRepository
-from ai_rpg_world.play_session.infrastructure.in_memory_turn_rounds_repository import InMemoryTurnRoundsRepository
+from ai_rpg_world.play_session.domain.cast import BeingCastInWorldEvent, Cast
+from ai_rpg_world.play_session.domain.turn_rounds import (
+    ObservationPassedOnEvent,
+    RoundClosedEvent,
+    RoundCount,
+    RoundOpenedEvent,
+    TurnFinishedEvent,
+    TurnRounds,
+    TurnRoundsEvent,
+)
+from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import SqlitePlayStateStore
 from ai_rpg_world.play_session.infrastructure.roles_from_scenario import casting_by_person_name, roles_from_scenario
 from tests.event_handoff_helpers import discard_events
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
@@ -124,8 +132,9 @@ class MineVillageSession:
         delivers_world_events: bool = False,
     ) -> None:
         scenario = _scenario()
-        self.store = SqliteWorldStore.create(
-            ":memory:",
+        self.world_file = connect_world_file(":memory:")
+        self.store = SqliteWorldStore.create_on(
+            self.world_file,
             world_id=WORLD,
             scenario="mine_village_v2",
             scenario_hash="mine_village_v2",
@@ -150,9 +159,10 @@ class MineVillageSession:
             memory_turns=self.clock,
         )
         self.cast_events: list[BeingCastInWorldEvent] = []
-        self.casts = InMemoryCastRepository(handoff=self.cast_events.extend)
         self.turn_round_events: list[TurnRoundsEvent] = []
-        self.turn_rounds = InMemoryTurnRoundsRepository(handoff=self._hand_off_turn_round_events)
+        self.play_scope = PlayScope(SqlitePlayStateStore.create(self.world_file), self._hand_off_play_state_events)
+        self.casts = _CastsThroughScope(self.play_scope)
+        self.turn_rounds = _TurnRoundsThroughScope(self.play_scope)
         distributor = CommittedEventsDistributor()
         self.scope = scope = CommandScope(self.store, distributor)
         self.start = StartPlaySession(
@@ -161,8 +171,7 @@ class MineVillageSession:
             brief=BriefEnteringPerson(scenario.design),
             prepare_being=PrepareBeing(self.being_scope),
             enter_environment=EnterEnvironment(self.being_scope),
-            casts=self.casts,
-            turn_rounds=self.turn_rounds,
+            scope=self.play_scope,
         )
         self.command = StartPlaySessionCommand(
             open_world=OpenWorldCommand(world_id=WORLD, design=scenario.design),
@@ -181,11 +190,11 @@ class MineVillageSession:
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_ignore_failure)
         self._turn_round_dispatcher.register_after_commit(
             ObservationPassedOnEvent,
-            PassObservationToBeingHandler(self.casts, PerceiveObservation(self.being_scope)).handle,
+            PassObservationToBeingHandler(self.play_scope, PerceiveObservation(self.being_scope)).handle,
             channel=DeliveryChannel.OBSERVATION,
             guarantee=DeliveryGuarantee.DURABLE_RETRY,
         )
-        receiver = HandObservationToBeing(WORLD, self.turn_rounds)
+        receiver = HandObservationToBeing(WORLD, self.play_scope)
         self.deliver_perception = DeliverPerception(
             scope,
             ObservationExit(WORLD, day_night, scenario.design.clock_wording, receiver),
@@ -202,7 +211,7 @@ class MineVillageSession:
             scope=self.being_scope,
         )
         self.end_play = EndPlaySession(
-            casts=self.casts,
+            scope=self.play_scope,
             leave_environment=LeaveEnvironment(
                 scope=self.being_scope,
                 writing_in_background=self.memory_writing,
@@ -222,7 +231,7 @@ class MineVillageSession:
         settle = SettleWorldConditions(self.scope, design)
         return BeingTurnSteps(
             world=WORLD,
-            casts=self.casts,
+            scope=self.play_scope,
             being_tools=OfferedBeingTools(
                 inner_thought="inner_thought",
                 memo=MEMO_FIELD_NAME,
@@ -247,14 +256,12 @@ class MineVillageSession:
             describe_taken=DescribeActionTaken(WORLD, self.scope, design, day_night),
             receive_taken=ReceiveActionTaken(self.being_scope),
             end_being_turn=EndBeingTurn(self.being_scope),
-            turn_rounds=self.turn_rounds,
         )
 
     def play_rounds(self, turn_takers: TurnTakers, *, world_has_ended: WorldHasEnded | None = None) -> PlayRounds:
         design = _scenario().design
         return PlayRounds(
-            casts=self.casts,
-            turn_rounds=self.turn_rounds,
+            scope=self.play_scope,
             turn_takers=turn_takers,
             check_readiness=CheckReadinessToAct(self.scope),
             world_has_ended=world_has_ended or WorldHasEnded(self.scope),
@@ -263,8 +270,9 @@ class MineVillageSession:
             ),
         )
 
-    def _hand_off_turn_round_events(self, events: Sequence[TurnRoundsEvent]) -> None:
-        self.turn_round_events.extend(events)
+    def _hand_off_play_state_events(self, events: Sequence[DomainEvent]) -> None:
+        self.cast_events.extend(e for e in events if isinstance(e, BeingCastInWorldEvent))
+        self.turn_round_events.extend(e for e in events if isinstance(e, TURN_ROUNDS_EVENT_TYPES))
         self._turn_round_dispatcher.handoff(events)
 
     def ended(self) -> None:
@@ -281,6 +289,35 @@ class MineVillageSession:
 
 def _ignore_failure(*_: object) -> None:
     pass
+
+
+TURN_ROUNDS_EVENT_TYPES = (RoundOpenedEvent, TurnFinishedEvent, RoundClosedEvent, ObservationPassedOnEvent)
+
+
+class _CastsThroughScope:
+    """テストが配役を読み書きするための口。1 回ごとに遊びの進行の範囲を開いて確定する。"""
+
+    def __init__(self, scope: PlayScope) -> None:
+        self._scope = scope
+
+    def get(self, world: WorldId) -> Cast:
+        return self._scope.run(lambda session: session.casts().get(world))
+
+    def save(self, cast: Cast) -> None:
+        self._scope.run(lambda session: session.casts().save(cast))
+
+
+class _TurnRoundsThroughScope:
+    """テストが巡りを読み書きするための口。1 回ごとに遊びの進行の範囲を開いて確定する。"""
+
+    def __init__(self, scope: PlayScope) -> None:
+        self._scope = scope
+
+    def get(self, world: WorldId) -> TurnRounds:
+        return self._scope.run(lambda session: session.turn_rounds().get(world))
+
+    def save(self, rounds: TurnRounds) -> None:
+        self._scope.run(lambda session: session.turn_rounds().save(rounds))
 
 
 def door_breaks_at(spot: SpotId, *, by: PersonId | None = None) -> SightStimulus:
