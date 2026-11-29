@@ -10,10 +10,17 @@ from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.value_object.readiness_to_act import FreeToAct
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import connect_world_file
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
-from ai_rpg_world.play_session.application.play_state_store import PlayScope
+from ai_rpg_world.play_session.application.play_state_store import PlayScope, PlayStateSession
 from ai_rpg_world.play_session.domain.play_session_exception import CastNotFoundException, TurnRoundsNotFoundException
-from ai_rpg_world.play_session.domain.turn_rounds import Acted, RoundCount, RoundOpenedEvent, TurnRounds
+from ai_rpg_world.play_session.domain.turn_rounds import (
+    Acted,
+    RoundClosedEvent,
+    RoundCount,
+    RoundOpenedEvent,
+    TurnRounds,
+)
 from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import (
+    NoOpenTransactionException,
     PlayStateSessionStillOpenException,
     SqlitePlayStateStore,
     StoredPlayStateMismatchException,
@@ -164,3 +171,59 @@ class TestStoredPlayState:
 
         with pytest.raises(PlayStateSessionStillOpenException):
             scope.run(lambda session: session.turn_rounds().get(WORLD))
+
+
+class TestPlayChangesCommittedWithTheWorld:
+    """遊びの進行の変更が、同じ接続で開いている世界のトランザクションと一緒に確定し、一緒に巻き戻ることを保証する (#2346)。"""
+
+    def test_round_closed_with_the_world_is_kept_when_the_world_commits(self) -> None:
+        """世界のトランザクションの中で巡りを閉じる変更を書き、世界が確定すると、閉じた巡りが 1 と読め、巡りが閉じたイベントが配られる。"""
+        connection = connect_world_file(":memory:")
+        handed = _Handed()
+        scope = _scope(connection, handed)
+        scope.run(lambda session: _open_round_for_gen(session))
+        handed.events.clear()
+        changes = scope.with_the_world(lambda session: session.turn_rounds().get(WORLD).close_round())
+
+        connection.execute("BEGIN")
+        changes.write()
+        connection.execute("COMMIT")
+        changes.hand_off()
+
+        assert scope.run(lambda session: session.turn_rounds().get(WORLD).memento().closed_rounds) == 1
+        assert [type(e) for e in handed.events] == [RoundClosedEvent]
+
+    def test_round_closed_with_the_world_is_gone_when_the_world_rolls_back(self) -> None:
+        """世界のトランザクションの中で巡りを閉じる変更を書いても、世界が巻き戻ると、巡りは開いたままで、何も配られない。"""
+        connection = connect_world_file(":memory:")
+        handed = _Handed()
+        scope = _scope(connection, handed)
+        scope.run(lambda session: _open_round_for_gen(session))
+        handed.events.clear()
+        changes = scope.with_the_world(lambda session: session.turn_rounds().get(WORLD).close_round())
+
+        connection.execute("BEGIN")
+        changes.write()
+        connection.execute("ROLLBACK")
+        changes.discard()
+        changes.hand_off()
+
+        assert scope.run(lambda session: session.turn_rounds().get(WORLD).memento().open_round) is not None
+        assert handed.events == []
+
+    def test_changes_cannot_be_written_without_an_open_transaction(self) -> None:
+        """世界のトランザクションが開いていないときに変更を書こうとすると、断って何も書かない。"""
+        connection = connect_world_file(":memory:")
+        scope = _scope(connection)
+        scope.run(lambda session: session.turn_rounds().save(_new_rounds()))
+        changes = scope.with_the_world(lambda session: session.turn_rounds().get(WORLD).open_round({GEN: FreeToAct()}))
+
+        with pytest.raises(NoOpenTransactionException):
+            changes.write()
+
+
+def _open_round_for_gen(session: PlayStateSession) -> None:
+    rounds = _new_rounds()
+    rounds.open_round({GEN: FreeToAct()})
+    rounds.finish_turn(GEN, Acted())
+    session.turn_rounds().save(rounds)

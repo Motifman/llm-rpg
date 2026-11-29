@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, TypeVar, cast, final
 
@@ -360,6 +361,7 @@ class SqliteWorldSession(WorldSession):
         self._held: dict[tuple[str, str], _HeldAggregate] = {}
         self._taken_out: dict[tuple[str, str], AggregateWithMemento] = {}
         self._written_events: list[DomainEvent] = []
+        self._part_ends: list[int] = []
         self._in_scope = True
         connection.execute("BEGIN")
 
@@ -399,13 +401,22 @@ class SqliteWorldSession(WorldSession):
             self._held.clear()
             self._taken_out.clear()
             del self._written_events[events_before:]
+            self._part_ends = [end for end in self._part_ends if end <= events_before]
             if isinstance(failure, WorldRefusal):
                 return RefusalCode.of(failure)
             raise
         self._connection.execute("RELEASE apart")
         return NoRefusal()
 
+    def end_part(self) -> None:
+        self._require_in_scope()
+        self._write_held()
+        self._part_ends.append(len(self._written_events))
+
     def commit(self) -> tuple[DomainEvent, ...]:
+        return tuple(event for part in self.commit_in_parts() for event in part)
+
+    def commit_in_parts(self) -> tuple[tuple[DomainEvent, ...], ...]:
         self._require_in_scope()
         self._in_scope = False
         try:
@@ -415,10 +426,16 @@ class SqliteWorldSession(WorldSession):
             if self._connection.in_transaction:
                 self._connection.execute("ROLLBACK")
             raise
-        events = sorted(self._written_events, key=lambda event: event.sequence)
+        bounds = [0, *self._part_ends, len(self._written_events)]
+        parts = tuple(
+            tuple(sorted(self._written_events[start:end], key=lambda event: event.sequence))
+            for start, end in pairwise(bounds)
+            if end > start
+        )
         self._held.clear()
         self._written_events.clear()
-        return tuple(events)
+        self._part_ends.clear()
+        return parts
 
     def roll_back(self) -> None:
         self._require_in_scope()
@@ -427,6 +444,7 @@ class SqliteWorldSession(WorldSession):
         self._held.clear()
         self._taken_out.clear()
         self._written_events.clear()
+        self._part_ends.clear()
 
     def _write_held(self) -> None:
         for (kind, key), held in self._held.items():

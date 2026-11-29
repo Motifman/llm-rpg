@@ -427,6 +427,9 @@ class _CommitRefusingSession:
     def commit(self) -> tuple[DomainEvent, ...]:
         raise _Refused("commit refused for the test")
 
+    def commit_in_parts(self) -> tuple[tuple[DomainEvent, ...], ...]:
+        raise _Refused("commit refused for the test")
+
 
 class _CommitRefusingStore:
     def __init__(self, store: SqliteWorldStore) -> None:

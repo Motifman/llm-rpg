@@ -12,7 +12,11 @@ from ai_rpg_world.game_world.application.accept_world_time_passage import (
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.enter_section import EnterSection, EnterSectionCommand
-from ai_rpg_world.game_world.application.command_scope import CommandScope
+from ai_rpg_world.game_world.application.command_scope import (
+    NO_OTHER_CHANGES,
+    ChangesCommittedWithTheWorld,
+    CommandScope,
+)
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime
@@ -110,17 +114,19 @@ class WorldForAccepting:
         )
         OpenWorld(self.store)(OpenWorldCommand(world_id=WORLD, design=self.design))
         self.events: list[DomainEvent] = []
+        self.batches: list[tuple[DomainEvent, ...]] = []
         distributor = CommittedEventsDistributor()
         distributor.register_receiver(self)
         self.scope = CommandScope(self.store, distributor)
         settle = SettleWorldConditions(self.scope, self.design)
         self._settle = settle
         self._take = TakeChosenAction(self.scope, self.design, settle)
-        self.accept_time = AcceptWorldTimePassage(PassWorldTime(self.scope), settle)
+        self.accept_time = AcceptWorldTimePassage(self.scope, self.design)
         self._enter_section = EnterSection(CarryOutAction(self.scope, self.design), self.design)
 
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
         self.events.extend(events)
+        self.batches.append(events)
 
     def board_cage(self, actor: PersonId) -> ActionReply | TurnGuidance:
         move = AgentMove(call_id="call", tool_name="set_sub_location", arguments={"move": "乗り込む"})
@@ -132,12 +138,13 @@ class WorldForAccepting:
     def settle_after_command(self) -> None:
         self._settle(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))
 
-    def pass_time(self) -> WorldTimePassageReply:
-        return self.accept_time(AcceptWorldTimePassageCommand())
+    def pass_time(self, with_changes: ChangesCommittedWithTheWorld = NO_OTHER_CHANGES) -> WorldTimePassageReply:
+        return self.accept_time(AcceptWorldTimePassageCommand(with_changes=with_changes))
 
     def end_world(self) -> None:
         self.scope.run(lambda session: session.ending().end(session.clock().now()))
         self.events.clear()
+        self.batches.clear()
 
     def now(self) -> WorldTick:
         return self.scope.run(lambda session: session.clock().now())

@@ -11,9 +11,11 @@ from ai_rpg_world.game_world.domain.objects_and_items import Item, ItemInstanceI
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
+from tests.game_world.application.changes_recorded import ChangesRecorded
 from tests.game_world.application.world_for_scope_tests import (
     BELL,
     DOOR,
+    GATE,
     ROPE,
     WORLD,
     BatchesReceived,
@@ -144,3 +146,92 @@ class TestCommandScopeCommit:
 
         assert answer == "rang"
         assert raised(store, BELL) is True
+
+
+class TestCommandScopeInParts:
+    """CommandScope.run が、確定の中で区切った部分ごとにイベントを配ることを保証する (#2346)。"""
+
+    def test_events_before_and_after_the_end_of_a_part_reach_receiver_as_two_batches(self) -> None:
+        """旗を立てて部分を区切ってから世界を終わらせると、受け口には旗のまとまりと終わりのまとまりが、この順に別々に渡る。"""
+        store = store_holding(WorldFlags.start(WORLD), WorldEnding.start(WORLD))
+        distributor = CommittedEventsDistributor()
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+
+        def raise_bell_end_part_then_end_world(session: WorldSession) -> None:
+            raise_flag(BELL)(session)
+            session.end_part()
+            end_world(session)
+
+        CommandScope(store, distributor).run(raise_bell_end_part_then_end_world)
+
+        assert [[type(event) for event in batch] for batch in receiver.batches] == [
+            [WorldFlagRaisedEvent],
+            [WorldEndedEvent],
+        ]
+
+    def test_end_of_a_part_inside_a_refused_attempt_does_not_split_later_events(self) -> None:
+        """鐘の旗のあと、断られた試みの中で扉の旗を立てて部分を区切っても、試みと一緒に区切りも消え、そのあとの門の旗と世界の終わりは鐘と同じ 1 つのまとまりで渡る。"""
+        store = store_holding(WorldFlags.start(WORLD), WorldEnding.start(WORLD))
+        distributor = CommittedEventsDistributor()
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+
+        def refused_attempt(session: WorldSession) -> None:
+            raise_flag(DOOR)(session)
+            session.end_part()
+            raise WorldAlreadyEndedException("refused for the test")
+
+        def work(session: WorldSession) -> None:
+            raise_flag(BELL)(session)
+            session.attempt_apart(lambda: refused_attempt(session))
+            raise_flag(GATE)(session)
+            end_world(session)
+
+        CommandScope(store, distributor).run(work)
+
+        assert [[type(event) for event in batch] for batch in receiver.batches] == [
+            [WorldFlagRaisedEvent, WorldFlagRaisedEvent, WorldEndedEvent]
+        ]
+
+
+class TestChangesCommittedWithTheWorld:
+    """CommandScope.run が、世界と一緒に確定する変更を、世界の確定に合わせて書き・配り・捨てることを保証する (#2346)。"""
+
+    def test_changes_are_written_before_the_commit_and_handed_off_after_the_world_events(self) -> None:
+        """旗を立てる範囲を確定すると、変更は書かれてから配られ、配られるときには世界のイベントがもう受け口に渡っている。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        distributor = CommittedEventsDistributor()
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+        changes = ChangesRecorded(seen_at_hand_off=lambda: len(receiver.batches))
+
+        CommandScope(store, distributor).run(raise_flag(BELL), with_changes=changes)
+
+        assert changes.calls == ["write", "hand_off"]
+        assert changes.seen_at_hand_off == 1
+
+    def test_changes_are_discarded_and_not_written_when_the_world_refuses(self) -> None:
+        """終わった世界を終わらせようとして断られると、変更は書かれずに捨てられ、配られない。"""
+        store = store_holding(WorldEnding(WORLD, True))
+        changes = ChangesRecorded()
+
+        with pytest.raises(WorldAlreadyEndedException):
+            CommandScope(store, CommittedEventsDistributor()).run(end_world, with_changes=changes)
+
+        assert changes.calls == ["discard"]
+
+    def test_failure_while_writing_the_changes_rolls_back_the_world(self) -> None:
+        """変更を書くところで例外が出ると、範囲の中で立てた旗も残らず、変更は捨てられ、例外が呼び出し元に届く。"""
+        store = store_holding(WorldFlags.start(WORLD))
+
+        def fail() -> None:
+            raise RuntimeError("the play state could not be written")
+
+        changes = ChangesRecorded(on_write=fail)
+
+        with pytest.raises(RuntimeError):
+            CommandScope(store, CommittedEventsDistributor()).run(raise_flag(BELL), with_changes=changes)
+
+        assert raised(store, BELL) is False
+        assert changes.calls == ["write", "discard"]
