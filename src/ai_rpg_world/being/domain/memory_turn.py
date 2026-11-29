@@ -25,6 +25,9 @@ class MemoryTurnMemento:
     being_id: BeingId
     turn: int
 
+    def __post_init__(self) -> None:
+        require_memory_turn(self.turn)
+
 
 class MemoryTurn(AggregateRoot[DomainEvent]):
     def __init__(self, being_id: BeingId, turn: int = 0) -> None:

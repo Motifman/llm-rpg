@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.memory_turn import MemoryTurn
+from ai_rpg_world.being.domain.memory_turn import MemoryTurn, MemoryTurnMemento
 from ai_rpg_world.domain.being.exception.being_exceptions import (
     BeingValidationException,
     MemoryTurnValidationException,
@@ -70,3 +70,8 @@ class TestMemoryTurnMemento:
 
         assert restored.memento() == turn.memento()
         assert (restored.being_id, restored.turn) == (GEN, 3)
+
+    def test_memento_refuses_a_negative_turn(self) -> None:
+        """負のターンの memento は作れず、MemoryTurnValidationException を投げる。読み戻した行の誤りを、集約を作る前に止めるため。"""
+        with pytest.raises(MemoryTurnValidationException):
+            MemoryTurnMemento(being_id=GEN, turn=-1)
