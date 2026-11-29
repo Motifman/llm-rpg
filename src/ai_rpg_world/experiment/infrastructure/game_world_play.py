@@ -326,8 +326,10 @@ class GameWorldPlay:
                     if self._beings_directory is not None:
                         self._written_memory = self._being_scope.run(self._write_memory_files)
                 finally:
-                    self._store.close()
-                    self._beings_store.close()
+                    try:
+                        self._store.close()
+                    finally:
+                        self._beings_store.close()
         return GameWorldPlayResult(
             stopped=stopped,
             last_tick=last_tick,
