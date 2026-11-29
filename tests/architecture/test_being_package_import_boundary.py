@@ -70,7 +70,7 @@ def _violations(
 def _game_package_violations(root: Path) -> list[str]:
     return _violations(
         root,
-        allowed=(*_TEMPORARY_EXCEPTIONS, "ai_rpg_world.being", "ai_rpg_world.eventing"),
+        allowed=(*_TEMPORARY_EXCEPTIONS, "ai_rpg_world.being", "ai_rpg_world.eventing", "ai_rpg_world.persistence"),
         forbidden=("ai_rpg_world",),
     )
 

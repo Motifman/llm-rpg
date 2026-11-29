@@ -4,13 +4,8 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.person.group_membership import GroupMembershipMemento, PersonGroupInGrouping
 from ai_rpg_world.game_world.domain.value_object import GroupId, GroupingId
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    distinct_items,
-    exact_fields,
-    json_str,
-    person_id_from_json,
-    world_id_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_id_from_json
+from ai_rpg_world.persistence.json_parts import distinct_items, exact_fields, json_str
 
 
 def _group_from_json(raw: object) -> PersonGroupInGrouping:

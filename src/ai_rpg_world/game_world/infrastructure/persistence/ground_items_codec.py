@@ -4,7 +4,7 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.objects_and_items import GroundItemsMemento, ItemInstanceId
 from ai_rpg_world.game_world.domain.value_object import SpotId
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import exact_fields, json_str, ordered_items
+from ai_rpg_world.persistence.json_parts import exact_fields, json_str, ordered_items
 
 
 def _item_from_json(raw: object) -> ItemInstanceId:

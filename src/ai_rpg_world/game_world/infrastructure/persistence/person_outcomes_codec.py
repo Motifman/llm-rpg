@@ -9,15 +9,8 @@ from ai_rpg_world.game_world.domain.person.person_outcomes import (
     Undecided,
 )
 from ai_rpg_world.game_world.domain.value_object import OutcomeId
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    JsonUnion,
-    JsonUnionMember,
-    exact_fields,
-    json_str,
-    ordered_items,
-    person_id_from_json,
-    world_id_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_id_from_json
+from ai_rpg_world.persistence.json_parts import JsonUnion, JsonUnionMember, exact_fields, json_str, ordered_items
 
 _OUTCOME: JsonUnion[Died | OutcomeId | Undecided] = JsonUnion(
     JsonUnionMember.fieldless("died", Died()),

@@ -4,13 +4,8 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.people.people_register import PeopleRegisterMemento, PersonName
 from ai_rpg_world.game_world.domain.value_object import DisplayName
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    distinct_items,
-    exact_fields,
-    json_str,
-    person_id_from_json,
-    world_id_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_id_from_json
+from ai_rpg_world.persistence.json_parts import distinct_items, exact_fields, json_str
 
 
 def _name_from_json(raw: object) -> PersonName:

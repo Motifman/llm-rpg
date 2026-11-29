@@ -14,6 +14,7 @@ _GAME_WORLD_PACKAGE = "ai_rpg_world.game_world"
 _ALLOWED = (
     _GAME_WORLD_PACKAGE,
     "ai_rpg_world.eventing",
+    "ai_rpg_world.persistence",
     "ai_rpg_world.being.contract",
 )
 

@@ -8,16 +8,16 @@ import pytest
 
 from ai_rpg_world.game_world.domain.person.person_vitals import NotBusy
 from ai_rpg_world.game_world.domain.value_object import WorldTick
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_tick_from_json
+from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
     enum_from_json,
     enum_to_json,
     json_int,
     ordered_items,
-    world_tick_from_json,
 )
-from ai_rpg_world.game_world.infrastructure.persistence.stored_memento_exception import (
+from ai_rpg_world.persistence.stored_memento_exception import (
     MementoNotStorableException,
     StoredMementoUnreadableException,
 )

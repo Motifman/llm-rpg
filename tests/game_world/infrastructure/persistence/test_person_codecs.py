@@ -53,8 +53,9 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldId,
     WorldTick,
 )
-from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS, StoredMemento
-from ai_rpg_world.game_world.infrastructure.persistence.stored_memento_exception import (
+from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
+from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
+from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
 from tests.game_world.support.busy_for_tests import busy_until

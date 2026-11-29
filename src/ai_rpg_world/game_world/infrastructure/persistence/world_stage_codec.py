@@ -4,12 +4,8 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.value_object import WorldStageId
 from ai_rpg_world.game_world.domain.world_progress import WorldStageMemento
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    exact_fields,
-    json_str,
-    world_id_from_json,
-    world_tick_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_id_from_json, world_tick_from_json
+from ai_rpg_world.persistence.json_parts import exact_fields, json_str
 
 
 @final

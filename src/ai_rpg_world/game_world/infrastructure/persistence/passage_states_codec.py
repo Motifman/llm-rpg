@@ -4,14 +4,8 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.value_object import PassageId, PassageStateName
 from ai_rpg_world.game_world.domain.whereabouts import PassageCondition, PassagePresence, PassageStatesMemento
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    distinct_items,
-    enum_from_json,
-    enum_to_json,
-    exact_fields,
-    json_str,
-    world_id_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_id_from_json
+from ai_rpg_world.persistence.json_parts import distinct_items, enum_from_json, enum_to_json, exact_fields, json_str
 
 
 def _condition_from_json(raw: object) -> PassageCondition:
