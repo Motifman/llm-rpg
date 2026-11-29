@@ -191,7 +191,7 @@ Being の記憶の 1 つの範囲は、1 つのユースケースの呼び出し
 | 5 | 返ってきた人から順に、巡りに「選び終わった」と書く | 遊びの進行 (`finish_choosing`) | 【世界】 |
 | 6 | メモを書き、短期記憶に 1 手を書き、記憶のターンを進め、訪れた場所を覚える | Being (`ChooseAction.settle`) | 【Being 1】途中で例外なら全部巻き戻す |
 | 7 | 金庫を開ける。金庫の中身が出てくる | 世界 (`TakeChosenAction`) | 【世界】世界が断れば巻き戻す |
-| 8 | ゲンが知ったこと (金庫が開いた、中に手紙がある) を短期記憶に書く | Being (`ReceiveActionTaken`) | 【Being 2】 |
+| 8 | ゲンの行動の結果と、そのとき届いた観測 (金庫が開いた、中に手紙がある) を短期記憶に書く | Being (`ReceiveActionTaken`) | 【Being 2】 |
 | 9 | ゲンのターンを終える。短期記憶の範囲が埋まれば、裏の書き起こしを頼むイベントが出る | Being (`EndBeingTurn`) | 【Being 3】確定したあとに、イベントを裏のスレッドに渡す |
 | 10 | 巡りに「ゲンのターンが終わった」と書く | 遊びの進行 (`finish_turn`) | 【世界】 |
 | 11 | 全員のターンが終われば、巡りを閉じて世界の時間を進め、落ち着かせる | 遊びの進行 (`close_round`) と世界 (`AcceptWorldTimePassage`) | 【世界】1 つの範囲にする |
@@ -309,15 +309,16 @@ from being_state where kind = 'episode' and being_id = 'haru'
 order by json_extract(state, '$.written_turn');
 ```
 
-短期記憶の出来事 (1 手は `attempt`、知ったことは `perception`):
+短期記憶の観測 (外から届いたもの):
+
+短期記憶の出来事には、自分の行動 (`attempt`)、観測 (`perception`、外から届いたもの。自分の行動の行ではない)、1 手を出せなかったこと (`lapse`) の 3 種類が入る。下の SQL は観測だけを取り出す。自分の行動は `$.attempt.call_text` (選んだ呼び出し) と `$.attempt.turn` で読む。
 
 ```sql
 -- beings.sqlite
-select coalesce(json_extract(e.value, '$.attempt.turn'), json_extract(e.value, '$.perception.turn')) as turn,
-       json_extract(e.value, '$.attempt.call_text') as action,
-       json_extract(e.value, '$.perception.observation.body') as perceived
+select json_extract(e.value, '$.perception.turn') as turn,
+       json_extract(e.value, '$.perception.observation.body') as observation
 from being_state, json_each(json_extract(state, '$.experiences')) as e
-where kind = 'short_term_memory' and being_id = 'haru';
+where kind = 'short_term_memory' and being_id = 'haru' and json_extract(e.value, '$.perception') is not null;
 ```
 
 知り合いと、訪れた場所:
