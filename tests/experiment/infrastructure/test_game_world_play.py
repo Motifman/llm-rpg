@@ -11,6 +11,7 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
+from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.play_session.domain.turn_rounds import RoundLimitReached
 
@@ -74,3 +75,16 @@ class TestGameWorldPlay:
         result = _play(MurmuringActionChoosing(), round_limit=2).play()
 
         assert (result.last_tick.value, result.finished_turns) == (2, 8)
+
+    def test_name_learned_in_the_world_reaches_the_beings_roster(self) -> None:
+        """本番の部品で組んで始めたあと、世界でハルがゲンの名前を知って確定すると、ハルを動かす Being の名簿にゲンが名前つきで載る。"""
+        play = _play(MurmuringActionChoosing(), round_limit=1)
+        play._start(play._start_command)
+
+        play._scope.run(lambda world: world.aggregates().names_known_by(PersonId("haru")).learn(PersonId("gen")))
+
+        haru = play._play_scope.run(lambda session: session.casts().get(play.world).being_of(PersonId("haru")))
+        roster = play._being_scope.run(lambda session: session.acquaintances().get(haru))
+        assert [(known.name, known.knows_name) for known in roster.acquaintances if known.name == "ゲン"] == [
+            ("ゲン", True)
+        ]
