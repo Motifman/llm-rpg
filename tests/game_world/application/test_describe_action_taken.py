@@ -40,8 +40,8 @@ def mine_village() -> WorldDesign:
     return load_scenario(_MINE_VILLAGE).design
 
 
-class _GenInTheOffice:
-    """廃坑の山村 v2 を開き、ゲンが自分の名前で入って、金庫のある鉱山会社の事務所へ移る。"""
+class _GenAndSayoAt:
+    """廃坑の山村 v2 を開き、ゲンとサヨが自分の名前で入って、決めた場所 (既定は金庫のある鉱山会社の事務所) へ移る。行動するのは、決めなければゲン。"""
 
     def __init__(self, design: WorldDesign, spot: SpotId = _OFFICE) -> None:
         self._spot = spot
@@ -133,7 +133,7 @@ class TestDescribeActionTaken:
         self, mine_village: WorldDesign
     ) -> None:
         """ゲンが金庫を「1907」で開けると、返事は通ったで、本人が知った観測は作者が操作に書いた成功の文 (起動鍵だ…) になる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="1907")
 
@@ -142,7 +142,7 @@ class TestDescribeActionTaken:
 
     def test_lighting_the_lamp_carried_gives_the_authors_text_for_the_lamp(self, mine_village: WorldDesign) -> None:
         """ゲンが持っているカンテラを灯すと、本文は、持ち物のカンテラの操作に作者が書いた成功の文になる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("interact", target="カンテラ", how="油を足して灯す")
 
@@ -151,7 +151,7 @@ class TestDescribeActionTaken:
 
     def test_built_in_action_has_its_summary_and_tells_nothing(self, mine_village: WorldDesign) -> None:
         """組み込みの行為 (待つ) では、要約は共通の部品に書いた「その場で待機した」で、行為の言い直しは本人に渡さない (観測が無い)。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("wait")
 
@@ -160,7 +160,7 @@ class TestDescribeActionTaken:
 
     def test_search_that_finds_nothing_tells_so_as_own_action(self, mine_village: WorldDesign) -> None:
         """見つかる物の無い事務所をゲンが探すと、要約は「この場所を探索した」で、本人が知った観測 (経路 OwnAction) は ja_default の「辺りを探したが、何も見つからなかった。」になる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("explore")
 
@@ -169,7 +169,7 @@ class TestDescribeActionTaken:
 
     def test_two_found_in_the_office_are_told_as_one_observation(self, tmp_path: Path) -> None:
         """事務所に紙片と鍵束を置いた廃坑の山村 v2 でゲンが探すと、本人が知った観測 (経路 OwnAction) は、2 つの found_text を宣言の順につないだ 1 行になる (#2387)。"""
-        gen = _GenInTheOffice(_mine_village_with_two_finds_in_the_office(tmp_path))
+        gen = _GenAndSayoAt(_mine_village_with_two_finds_in_the_office(tmp_path))
 
         result = gen.result_of("explore")
 
@@ -178,7 +178,7 @@ class TestDescribeActionTaken:
 
     def test_names_of_things_are_filled_into_the_summary_and_the_text(self, mine_village: WorldDesign) -> None:
         """ゲンが事務所から井戸へ移動を始めると、要約は古い run と同じ「「鉱山会社の事務所」から「井戸」へ向かって出発した」になり、「移動中」の言い直しは渡さない。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("travel_to", destination="井戸")
 
@@ -187,7 +187,7 @@ class TestDescribeActionTaken:
 
     def test_spoken_words_are_filled_into_the_summary_and_the_text(self, mine_village: WorldDesign) -> None:
         """ゲンがふつうの声で「誰かいるか」と話すと、要約は「あなたは言った: 「誰かいるか」」になり、「「誰かいるか」と言った。」の言い直しは渡さない。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("speak", reach="ふつうの声で話す", content="誰かいるか")
 
@@ -196,7 +196,7 @@ class TestDescribeActionTaken:
 
     def test_shouting_uses_the_text_for_shouting(self, mine_village: WorldDesign) -> None:
         """ゲンが「助けて」と叫ぶと、要約は「あなたは叫んだ: 「助けて」」になり、話すときの要約と分かれる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("speak", reach="叫ぶ", content="助けて")
 
@@ -205,7 +205,7 @@ class TestDescribeActionTaken:
 
     def test_refused_action_becomes_a_failed_result_with_the_reason(self, mine_village: WorldDesign) -> None:
         """ゲンが金庫を「0000」で開けようとすると、返事は断られたで、本人が知った観測は作者の書いた断りの理由 (扉はびくともしなかった) になる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="0000")
 
@@ -214,7 +214,7 @@ class TestDescribeActionTaken:
 
     def test_guidance_becomes_a_failed_result_with_the_guidance_text(self, mine_village: WorldDesign) -> None:
         """ゲンが無いツール名 fly を選ぶと、返事は断られたで、要約は選んだ名前 (「fly」を選んだ) になり、本人が知った観測は過去形の案内の文になる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("fly")
 
@@ -223,7 +223,7 @@ class TestDescribeActionTaken:
 
     def test_taken_and_noticed_carry_the_current_time_and_tick(self, mine_village: WorldDesign) -> None:
         """1 日 48 tick で 0 時に始まる山村で 3 tick 経ってからゲンが金庫を開けると、返事と観測の時刻は「Day 1 深夜 1:30」、起きた順は tick 3 で、観測は本人に向けた本人についてのものになる。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
         gen.pass_ticks(3)
 
         result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="1907")
@@ -254,7 +254,7 @@ class TestCableClues:
     )
     def test_first_search_finds_the_cable(self, mine_village: WorldDesign, spot: SpotId, text: str) -> None:
         """乗り場と下層の近道をゲンが初めて探すと、本人が知った観測 (経路 OwnAction) は、その場所のケーブルの文になる。"""
-        gen = _GenInTheOffice(mine_village, spot)
+        gen = _GenAndSayoAt(mine_village, spot)
 
         result = gen.result_of("explore")
 
@@ -262,7 +262,7 @@ class TestCableClues:
 
     def test_cable_is_found_once_per_person(self, mine_village: WorldDesign) -> None:
         """乗り場のケーブルを見つけたゲンが、探し終えてからもう一度探すと、ケーブルの文は出ず「何も見つからなかった」と知る。"""
-        gen = _GenInTheOffice(mine_village, SpotId("lift_landing"))
+        gen = _GenAndSayoAt(mine_village, SpotId("lift_landing"))
         gen.result_of("explore")
         gen.pass_ticks(3)
 
@@ -272,7 +272,7 @@ class TestCableClues:
 
     def test_cable_found_by_gen_is_still_found_by_sayo(self, mine_village: WorldDesign) -> None:
         """ゲンが乗り場のケーブルを見つけたあとでも、サヨが初めて探せば、サヨもケーブルの文を知る (1 人に 1 回)。"""
-        gen = _GenInTheOffice(mine_village, SpotId("lift_landing"))
+        gen = _GenAndSayoAt(mine_village, SpotId("lift_landing"))
         gen.result_of("explore")
 
         result = gen.result_of("explore", by=_SAYO)
@@ -285,7 +285,7 @@ class TestWhatGenIsDoing:
 
     def test_searching_gen_sees_what_he_is_doing_until_when(self, mine_village: WorldDesign) -> None:
         """ゲンが探し始めると、場面に「  いましていること: この場所を探している (Day 1 深夜 1:30 ごろまで)」が出る。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         gen.result_of("explore")
 
@@ -293,7 +293,7 @@ class TestWhatGenIsDoing:
 
     def test_operation_is_written_with_its_target_and_display_label(self, mine_village: WorldDesign) -> None:
         """カンテラを灯している最中は、操作の表示名をそのまま入れた「「カンテラ」で「油を足して灯す」」が出る。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         gen.result_of("interact", target="カンテラ", how="油を足して灯す")
 
@@ -301,7 +301,7 @@ class TestWhatGenIsDoing:
 
     def test_line_disappears_once_the_action_has_ended(self, mine_village: WorldDesign) -> None:
         """探すのが終わる 3 tick 後には、いましていることの行は出ない。2 tick 後にはまだ出る。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
         gen.result_of("explore")
 
         gen.pass_ticks(2)
@@ -312,7 +312,7 @@ class TestWhatGenIsDoing:
 
     def test_waiting_adds_no_line(self, mine_village: WorldDesign) -> None:
         """時間のかからない待つを選んでも、いましていることの行は出ない。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
 
         gen.result_of("wait")
 
@@ -324,7 +324,7 @@ class TestTellCurrentTime:
 
     def test_tells_the_day_and_clock_time(self, mine_village: WorldDesign) -> None:
         """1 日 48 tick で 0 時に始まる山村では、開いたばかりで「Day 1 深夜 0:00」、3 tick 経つと「Day 1 深夜 1:30」と答える。"""
-        gen = _GenInTheOffice(mine_village)
+        gen = _GenAndSayoAt(mine_village)
         at_opening = gen.tell_time(TellCurrentTimeCommand())
 
         gen.pass_ticks(3)
