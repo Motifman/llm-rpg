@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from datetime import timezone
 
 import pytest
@@ -213,6 +214,50 @@ class TestPerceive:
         """要約に人のプレースホルダーが残った行動の返事は、AttemptTaken にできず ShortTermMemoryValidationException を投げる。"""
         with pytest.raises(ShortTermMemoryValidationException, match="action summary"):
             AttemptTaken(_taken(summary=_KICKED))
+
+
+class TestSameObservationAtTheSameTime:
+    """ShortTermMemory.perceive が、同じターン・同じ時刻・同じ本文の観測を 1 つだけ覚えることを保証する (#2383)。"""
+
+    def test_same_voice_heard_twice_at_the_same_time_is_kept_once(self) -> None:
+        """同じ時刻に「誰かの話し声がした。」を 2 回知覚しても、短期記憶には 1 つだけ入る。"""
+        memory = _empty()
+        voice = _observation(body="誰かの話し声がした。")
+
+        memory.perceive(voice, current_turn=5)
+        memory.perceive(voice, current_turn=5)
+
+        assert memory.recent() == (Perception(turn=6, observation=voice),)
+
+    def test_same_voice_at_another_time_is_kept_again(self) -> None:
+        """同じ「誰かの話し声がした。」でも、時刻が違えば 2 つ入る。"""
+        memory = _empty()
+        first = _observation(body="誰かの話し声がした。")
+        later = dataclasses.replace(first, time=ObservedTime(display="1日目 10:30", seconds=37800.0))
+
+        memory.perceive(first, current_turn=5)
+        memory.perceive(later, current_turn=5)
+
+        assert _bodies(memory) == ["見た:誰かの話し声がした。", "見た:誰かの話し声がした。"]
+
+    def test_different_bodies_at_the_same_time_are_both_kept(self) -> None:
+        """同じ時刻でも、本文が違えば (話し手の違う同じ言葉など) 2 つ入る。"""
+        memory = _empty()
+
+        memory.perceive(_observation(body="ミオが「ふむ」と言った。"), current_turn=5)
+        memory.perceive(_observation(body="ハルが「ふむ」と言った。"), current_turn=5)
+
+        assert _bodies(memory) == ["見た:ミオが「ふむ」と言った。", "見た:ハルが「ふむ」と言った。"]
+
+    def test_same_body_seen_in_the_next_turn_is_kept_again(self) -> None:
+        """同じ時刻・同じ本文でも、見るターンが違えば 2 つ入る。"""
+        memory = _empty()
+        voice = _observation(body="誰かの話し声がした。")
+
+        memory.perceive(voice, current_turn=5)
+        memory.perceive(voice, current_turn=6)
+
+        assert [e.turn for e in memory.recent()] == [6, 7]
 
 
 class TestActAndReceiveResponse:
