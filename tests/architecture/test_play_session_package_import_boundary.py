@@ -36,6 +36,7 @@ _BEING_ENTRANCES = tuple(
         "receive_action_taken",
         "end_being_turn",
         "leave_environment",
+        "learn_name_of_acquaintance",
     )
 )
 _WORLD_ENTRANCES = tuple(

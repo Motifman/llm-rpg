@@ -274,6 +274,15 @@ class AcquaintanceRoster(AggregateRoot[AcquaintanceRosterEvent]):
         self._replace(known, named)
         self.add_event(AcquaintanceNameLearnedEvent(**new_event_stamp(), being_id=self._being_id, acquaintance=named))
 
+    def hear_name_of(self, *, environment_name: str, name: str, turn: int) -> None:
+        known = self.find(environment_name=environment_name, name=name)
+        if known is not None:
+            self.learn_name(environment_name=environment_name, name=name, turn=turn)
+            return
+        named = Acquaintance.first_meeting(environment_name=environment_name, name=name, turn=turn, knows_name=True)
+        self._acquaintances = (*self._acquaintances, named)
+        self.add_event(AcquaintanceNameLearnedEvent(**new_event_stamp(), being_id=self._being_id, acquaintance=named))
+
     def _replace(self, before: Acquaintance, after: Acquaintance) -> None:
         self._acquaintances = tuple(after if a is before else a for a in self._acquaintances)
 

@@ -7,7 +7,7 @@ import pytest
 from ai_rpg_world.being.contract import Description, EnvironmentEntry, Introduction, Orientation
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
-from ai_rpg_world.play_session.domain.cast import BeingCastInWorldEvent, Cast, Casting, CastMember
+from ai_rpg_world.play_session.domain.cast import BeingCastInWorldEvent, Cast, Casting, CastMember, NameLearnedByBeing
 from ai_rpg_world.play_session.domain.play_session_exception import (
     CastValidationException,
     PersonAlreadyBriefedException,
@@ -69,6 +69,12 @@ class TestCastMembers:
         assert cast.being_of(_GEN) == BeingId("being_gen")
         with pytest.raises(PersonNotCastException):
             cast.being_of(PersonId("mio"))
+
+    def test_name_learned_is_told_as_whose_being_learned_which_name_in_which_environment(self) -> None:
+        """ハルがゲンの名前を知ると、知ったのは being_haru、名前はゲンの Being の名前「ゲン」、環境は「廃坑の山村」になる (#2384)。"""
+        assert _cast().name_learned(knower=_HARU, known=_GEN) == NameLearnedByBeing(
+            being_id=BeingId("being_haru"), environment_name="廃坑の山村", name="ゲン"
+        )
 
     def test_person_not_cast_is_refused(self) -> None:
         """配役に無い登場人物に渡そうとすると PersonNotCastException で断る。"""

@@ -11,6 +11,7 @@ from ai_rpg_world.being.application.current_working_memory import CurrentWorking
 from ai_rpg_world.being.application.end_being_turn import EndBeingTurn
 from ai_rpg_world.being.application.enter_environment import EnterEnvironment
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
+from ai_rpg_world.being.application.learn_name_of_acquaintance import LearnNameOfAcquaintance
 from ai_rpg_world.being.application.leave_environment import LeaveEnvironment
 from ai_rpg_world.being.application.memo_argument import MEMO_FIELD_NAME
 from ai_rpg_world.being.application.perceive_observation import PerceiveObservation
@@ -50,12 +51,14 @@ from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime
+from ai_rpg_world.game_world.application.person.handlers.tell_name_learned_handler import TellNameLearnedHandler
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception import (
     Notable,
     NoTarget,
@@ -75,6 +78,7 @@ from ai_rpg_world.play_session.application.beings_taking_turns import (
     BeingTurnSteps,
 )
 from ai_rpg_world.play_session.application.end_play_session import EndPlaySession, EndPlaySessionCommand
+from ai_rpg_world.play_session.application.hand_learned_name_to_being import HandLearnedNameToBeing
 from ai_rpg_world.play_session.application.hand_observation_to_being import HandObservationToBeing
 from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_handler import (
     PassObservationToBeingHandler,
@@ -200,10 +204,14 @@ class MineVillageSession:
             ObservationExit(WORLD, day_night, scenario.design.clock_wording, receiver),
             PerceptionReportsReceived(),
         )
+        self.hand_learned_name = HandLearnedNameToBeing(
+            WORLD, self.play_scope, LearnNameOfAcquaintance(self.being_scope)
+        )
         if delivers_world_events:
             distributor.register_receiver(
                 DeliverPerceptionOfCommittedEvents(scope, scenario.design, self.deliver_perception)
             )
+            distributor.register_handler(PersonLearnedNameEvent, TellNameLearnedHandler(self.hand_learned_name))
         self.episode_writer = ScriptedEpisodeWriter()
         self.memory_writing.write_with(
             backstory_writer=ScriptedBackstoryWriter(),

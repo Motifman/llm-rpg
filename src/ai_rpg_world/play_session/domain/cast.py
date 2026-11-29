@@ -66,6 +66,14 @@ class CastMemento:
 
 @final
 @dataclass(frozen=True)
+class NameLearnedByBeing:
+    being_id: BeingId
+    environment_name: str
+    name: str
+
+
+@final
+@dataclass(frozen=True)
 class BeingCastInWorldEvent(DomainEvent):
     world: WorldId
     person: PersonId
@@ -128,6 +136,13 @@ class Cast(AggregateRoot[BeingCastInWorldEvent]):
 
     def being_of(self, person: PersonId) -> BeingId:
         return self._member(person).being_id
+
+    def name_learned(self, *, knower: PersonId, known: PersonId) -> NameLearnedByBeing:
+        return NameLearnedByBeing(
+            being_id=self._member(knower).being_id,
+            environment_name=self._environment_name,
+            name=self._member(known).being_name,
+        )
 
     def brief(
         self,
