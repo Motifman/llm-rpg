@@ -14,6 +14,9 @@ sys.path.insert(0, str(_REPO_ROOT))
 
 from scripts.run_scenario_experiment import main  # noqa: E402
 
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession  # noqa: E402
+from ai_rpg_world.being.domain.being_id import BeingId  # noqa: E402
+from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import game_world_run  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick  # noqa: E402
@@ -302,6 +305,43 @@ class TestGameWorldEndStateThroughTheRun:
         ]  # type: ignore[union-attr]
         assert end["being_memory_files_not_written"] == 0
 
+    def test_beings_file_reopened_after_the_run_holds_each_persons_memory(self, tmp_path: Path) -> None:
+        """smoke で 3 tick 回したあと OUT/beings.sqlite を開き直すと、4 人とも離れたあとの記憶のターン 4 と、書き起こしたエピソード 1 件が読め、終わりの json と同じエピソードを指す。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        def memory_of_everyone(session: BeingSession) -> dict[str, tuple[int, list[str]]]:
+            return {
+                name: (
+                    session.memory_turns().current_turn(BeingId(name)),
+                    [episode.episode_id for episode in session.episodes().list_by_being(BeingId(name))],
+                )
+                for name in ("gen", "haru", "mio", "sayo")
+            }
+
+        store = SqliteBeingStore.open(out / "beings.sqlite")
+        try:
+            stored = BeingScope(store, lambda events: None).run(memory_of_everyone)
+        finally:
+            store.close()
+        for name, (turn, episode_ids) in stored.items():
+            written = json.loads((out / "beings" / f"{name}.json").read_text())["memory"]
+            assert (turn, len(episode_ids)) == (4, 1)
+            assert episode_ids == [episode["episode_id"] for episode in written["being_episodes"]]
+
+    def test_out_that_already_holds_beings_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """前の run の beings.sqlite が残った OUT を渡すと、どちらの記憶か分からなくなるので断る。"""
+        out = tmp_path / "run"
+        out.mkdir()
+        (out / "beings.sqlite").write_bytes(b"")
+
+        with pytest.raises(SystemExit) as stopped:
+            main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert stopped.value.code == 2
+        assert "beings.sqlite already exists" in capsys.readouterr().err
+
     def test_out_that_already_holds_a_world_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -319,12 +359,13 @@ class TestGameWorldEndStateThroughTheRun:
     def test_world_file_left_by_a_failed_preparation_is_removed(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """組み立ての途中で断られても、作りかけの world.sqlite を残さず、同じ OUT でやり直せる。"""
+        """組み立ての途中で断られても、作りかけの world.sqlite と beings.sqlite を残さず、同じ OUT でやり直せる。"""
         out = tmp_path / "run"
 
         def fails_after_making_the_world(**kwargs: object) -> object:
             out.mkdir(parents=True, exist_ok=True)
             (out / "world.sqlite").write_bytes(b"half made")
+            (out / "beings.sqlite").write_bytes(b"half made")
             raise ValueError("the scenario needs fixing")
 
         monkeypatch.setattr(game_world_run, "prepare_game_world_play", fails_after_making_the_world)
@@ -333,3 +374,4 @@ class TestGameWorldEndStateThroughTheRun:
             main(["--profile", "smoke_stub_game_world", "--out", str(out)])
 
         assert not (out / "world.sqlite").exists()
+        assert not (out / "beings.sqlite").exists()

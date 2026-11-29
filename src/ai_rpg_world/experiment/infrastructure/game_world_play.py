@@ -179,9 +179,10 @@ class GameWorldPlay:
         # 時刻の札を作る部品は昼夜を前提にするので、昼夜を宣言しない世界は組み立てる前に断る (D2222)
         day_night = design.day_night_declaration()
         self.world = world = WorldId(f"{scenario_path.stem}#1")
-        if world_path is not None:
-            # 入口の点検 (昼夜の宣言など) を通ってから、出力の場所を作る
-            world_path.parent.mkdir(parents=True, exist_ok=True)
+        # 入口の点検 (昼夜の宣言など) を通ってから、出力の場所を作る
+        for stored_at in (world_path, beings_path):
+            if stored_at is not None:
+                stored_at.parent.mkdir(parents=True, exist_ok=True)
         self._store = SqliteWorldStore.create(
             ":memory:" if world_path is None else world_path,
             world_id=world,
