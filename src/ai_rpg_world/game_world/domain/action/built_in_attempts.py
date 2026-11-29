@@ -354,14 +354,14 @@ class SpeechAttempt(_BuiltInAttempt):
             names={"speech": content},
             target=self.reach.listener(),
             manner=Openly(),
-            source=self.reach.voice(),
+            source=self.reach.voice_saying(content, design.name_learning_texts.learned),
         )
 
     def can_start_while_busy(self) -> bool:
         return True
 
     def _text_key(self) -> ActionTextKey:
-        return _TEXT_KEY_OF_REACH[type(self.reach)]
+        return self.reach.text_key()
 
     def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
         return {"speech": self._chosen_content()}
@@ -376,7 +376,12 @@ class SpeechAttempt(_BuiltInAttempt):
         return replace(self, content=self.content.written_as(values))
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
-        return OfferedAction(self._CHOICE, self.reach.offered_steps(wording), (OfferedFreeText(CONTENT),))
+        return OfferedAction(
+            self._CHOICE,
+            self.reach.offered_steps(wording),
+            (OfferedFreeText(CONTENT),),
+            ends_early_as=self.reach.ends_early_as(wording),
+        )
 
 
 @final
@@ -802,9 +807,4 @@ _TEXT_KEY_OF_KIND: Mapping[ActionKind, ActionTextKey] = {
     ActionKind.CAST_BALLOT: ActionTextKey.CAST_BALLOT,
     ActionKind.ENTER_SECTION: ActionTextKey.ENTER_SECTION,
     ActionKind.LEAVE_SECTION: ActionTextKey.LEAVE_SECTION,
-}
-_TEXT_KEY_OF_REACH: Mapping[type[SpeechReach], ActionTextKey] = {
-    Whisper: ActionTextKey.WHISPER,
-    OrdinaryVoice: ActionTextKey.SPEAK,
-    Shout: ActionTextKey.SHOUT,
 }

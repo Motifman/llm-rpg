@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 
 _SOMEONE_IN_THE_DARK = DisplayName("暗がりの誰か")
 _ABSTAIN = DisplayName("棄権")
+_NOT_TOWARD_ANYONE = DisplayName("誰にも向けない")
 
 
 @final
@@ -75,6 +76,9 @@ class ChoiceWording:
 
     def abstain(self) -> DisplayName:
         return _ABSTAIN
+
+    def not_toward_anyone(self) -> DisplayName:
+        return _NOT_TOWARD_ANYONE
 
     def item(self, value: OfferedValue, item: ItemInstanceId) -> OfferedStep:
         return OfferedStep(value, NamesInWorld(self.facts).item_name(item), item)

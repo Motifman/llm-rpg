@@ -24,6 +24,9 @@ class PersonRef:
     def is_named(self) -> bool:
         return not isinstance(self.visible_name, NoVisibleName)
 
+    def is_called_in(self, words: str) -> bool:
+        return isinstance(self.visible_name, DisplayName) and self.visible_name.text in words
+
     def for_being(self) -> PersonInText:
         visible = None if isinstance(self.visible_name, NoVisibleName) else self.visible_name.text
         return PersonInText(handle=self.handle.value, appearance=self.appearance.text, visible_name=visible)

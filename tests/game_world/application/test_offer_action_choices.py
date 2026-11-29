@@ -138,6 +138,20 @@ class TestOfferActionChoices:
         assert sayo.label.visible_name == "サヨ"
         assert sayo.values == (FreeText(name="content", label="中身"),)
 
+    def test_speaking_aloud_may_name_whom_it_is_toward(self, mine_village: WorldDesign) -> None:
+        """「ふつうの声で話す」の下に、向かって言う相手 (to) の候補のサヨが並び、to は省ける (省くと誰にも向けない)。中身はどちらでも書く (#2384)。"""
+        speak = _choice(_Office(mine_village).choices_of_gen(), "speak")
+
+        ordinary = _candidate(speak, "ふつうの声で話す")
+        to = next(value for value in ordinary.values if isinstance(value, PickOne))
+
+        assert to.name == "to"
+        assert to.omitted_means == "誰にも向けない"
+        assert [
+            candidate.label.visible_name for candidate in to.candidates if isinstance(candidate.label, PersonInText)
+        ] == ["サヨ"]
+        assert FreeText(name="content", label="中身") in ordinary.values
+
     def test_gen_can_open_the_safe_by_writing_a_code(self, mine_village: WorldDesign) -> None:
         """「操作する」の相手の候補に金庫があり、その下に「番号を合わせて金庫を開ける」と、自由に書く番号 (code) が続く。"""
         interact = _choice(_Office(mine_village).choices_of_gen(), "interact")

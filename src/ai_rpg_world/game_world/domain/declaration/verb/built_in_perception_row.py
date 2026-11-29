@@ -42,6 +42,14 @@ class BuiltInPerceptionRow:
         return _SHOUT
 
     @classmethod
+    def speak_to(cls) -> BuiltInPerceptionRow:
+        return _SPEAK_TO
+
+    @classmethod
+    def shout_to(cls) -> BuiltInPerceptionRow:
+        return _SHOUT_TO
+
+    @classmethod
     def arrival(cls) -> BuiltInPerceptionRow:
         return _ARRIVAL
 
@@ -89,6 +97,12 @@ _SPEAK = BuiltInPerceptionRow(
 )
 _SHOUT = BuiltInPerceptionRow(
     name="shout", target_is_down=False, has_target=False, names_of_things=frozenset({"speech"})
+)
+_SPEAK_TO = BuiltInPerceptionRow(
+    name="speak_to", target_is_down=False, has_target=True, names_of_things=frozenset({"speech"})
+)
+_SHOUT_TO = BuiltInPerceptionRow(
+    name="shout_to", target_is_down=False, has_target=True, names_of_things=frozenset({"speech"})
 )
 _ARRIVAL = BuiltInPerceptionRow(
     name="arrival",

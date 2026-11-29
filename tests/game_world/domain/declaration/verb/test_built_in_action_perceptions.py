@@ -81,6 +81,8 @@ def _perceptions(
         whisper=whisper or _seen_as("{actor}が何かささやいた。"),
         ordinary_voice=ordinary_voice or _seen_as("{actor}が何か話している。"),
         shout=shout or _seen_as("{actor}が叫んだ。"),
+        ordinary_voice_toward=_seen_as("{actor}が{target}に向かって何か話している。"),
+        shout_toward=_seen_as("{actor}が{target}に向かって叫んだ。"),
         arrival=arrival or _seen_as("{actor}がやって来た。"),
         introduction_with_words=introduction_with_words or _seen_as("{actor}が名乗った。"),
         arrival_known_to_arriver=arrival_known_to_arriver,
