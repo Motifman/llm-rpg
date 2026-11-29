@@ -115,6 +115,18 @@ class TestFollowedBy:
             {"actor": _ALICE},
         )
 
+    def test_people_of_the_following_text_are_kept(self) -> None:
+        """名前の無い「硬貨が転がっていた。」のあとに「{actor}はメモを見つけた。」(alice) をつなぐと、{actor} は alice を指す。"""
+        first = TextWithUnassignedPeople("硬貨が転がっていた。").about({})
+        second = TextWithUnassignedPeople("{actor}はメモを見つけた。").about({"actor": _ALICE})
+
+        joined = first.followed_by(second)
+
+        assert (joined.template.template, dict(joined.people)) == (
+            "硬貨が転がっていた。{actor}はメモを見つけた。",
+            {"actor": _ALICE},
+        )
+
     def test_same_placeholder_for_two_people_is_refused(self) -> None:
         """{actor} が alice の文に、{actor} が bob の文をつなぐと、つないだ文の {actor} が誰か決まらないので PlaceholderNamesTwoPeopleException を投げる。"""
         first = TextWithUnassignedPeople("{actor}はメモを見つけた。").about({"actor": _ALICE})
