@@ -145,12 +145,12 @@ class TestStoredPlayState:
             SqlitePlayStateStore.open(connection)
 
     def test_row_the_rounds_refuse_is_reported_as_unreadable(self) -> None:
-        """回っていないサヨが終えたことになっている巡りの行は、巡りが断るので、読めない行として止める。"""
+        """閉じた巡りが 1 つなのに開いている巡りが 5 巡り目の行は、行は読めても巡りが断るので、読めない行として止める。"""
         connection = connect_world_file(":memory:")
         scope = _scope(connection)
         scope.run(lambda session: session.turn_rounds().save(turn_rounds_in_the_middle_of_round_two()))
         state = json.loads(connection.execute("SELECT state FROM play_state WHERE kind = 'turn_rounds'").fetchone()[0])
-        state["open_round"]["finished"] = ["sayo"]
+        state["open_round"]["number"] = 5
         connection.execute("UPDATE play_state SET state = ? WHERE kind = 'turn_rounds'", (json.dumps(state),))
 
         with pytest.raises(StoredMementoUnreadableException):
