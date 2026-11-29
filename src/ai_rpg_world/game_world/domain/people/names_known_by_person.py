@@ -25,7 +25,7 @@ class NamesKnownByPerson(AggregateRoot[PersonNameLearnedEvent]):
     def __init__(self, person: PersonId, known: frozenset[PersonId]) -> None:
         super().__init__()
         self._person = person
-        self._known = set(known) - {person}
+        self._known = set(known)
 
     @classmethod
     def start(cls, person: PersonId, known_at_start: frozenset[PersonId]) -> NamesKnownByPerson:
