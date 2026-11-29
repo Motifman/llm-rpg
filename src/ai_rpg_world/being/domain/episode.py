@@ -100,7 +100,7 @@ class IndexRevision:
 
 
 @dataclass(frozen=True, kw_only=True)
-class EpisodeRecalled(DomainEvent):
+class EpisodeRecalledEvent(DomainEvent):
     """``recall_count`` は呼び出したあとの回数。"""
 
     being_id: BeingId
@@ -111,7 +111,7 @@ class EpisodeRecalled(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
-class EpisodeIndexRevised(DomainEvent):
+class EpisodeIndexRevisedEvent(DomainEvent):
     being_id: BeingId
     episode_id: str
     handle: str
@@ -139,7 +139,7 @@ class EpisodeWrittenEvent(DomainEvent):
     rewritten: bool = False
 
 
-EpisodeEvent = EpisodeRecalled | EpisodeIndexRevised | EpisodeWrittenEvent
+EpisodeEvent = EpisodeRecalledEvent | EpisodeIndexRevisedEvent | EpisodeWrittenEvent
 
 
 def _require_recalls(recall_count: object, last_recalled_turn: object, written_turn: int) -> None:
@@ -313,7 +313,7 @@ class Episode(AggregateRoot[EpisodeEvent]):
         self._recall_count += 1
         self._last_recalled_turn = turn
         self.add_event(
-            EpisodeRecalled(
+            EpisodeRecalledEvent(
                 **new_event_stamp(),
                 being_id=self._being_id,
                 episode_id=self._episode_id,
@@ -331,7 +331,7 @@ class Episode(AggregateRoot[EpisodeEvent]):
         self._index = index
         self._index_history = history
         self.add_event(
-            EpisodeIndexRevised(
+            EpisodeIndexRevisedEvent(
                 **new_event_stamp(),
                 being_id=self._being_id,
                 episode_id=self._episode_id,
@@ -402,8 +402,8 @@ __all__ = [
     "EpisodeEvent",
     "EpisodeIndex",
     "FittedEpisodeIndex",
-    "EpisodeIndexRevised",
-    "EpisodeRecalled",
+    "EpisodeIndexRevisedEvent",
+    "EpisodeRecalledEvent",
     "EpisodeRepository",
     "EpisodeWrittenEvent",
     "IndexRevision",
