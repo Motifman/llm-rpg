@@ -157,6 +157,8 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             raise RoundValidationException(
                 f"the open round must follow the {closed} closed rounds, got round {memento.open_round.number}"
             )
+        if any(waiting.since_round > closed + 1 for waiting in memento.waiting.by_person.values()):
+            raise RoundValidationException(f"someone started waiting after round {closed + 1}, the current round")
         rounds = cls(memento.world, round_limit=memento.round_limit, wake_waiting_after=memento.wake_waiting_after)
         rounds._closed_rounds = closed
         rounds._open = memento.open_round

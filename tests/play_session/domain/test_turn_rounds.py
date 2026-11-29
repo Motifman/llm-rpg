@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -12,6 +13,8 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     ReadinessToAct,
     UnableToAct,
 )
+from ai_rpg_world.play_session.domain.failures_by_person import FailuresByPerson
+from ai_rpg_world.play_session.domain.open_round import OpenRound
 from ai_rpg_world.play_session.domain.play_session_exception import (
     RoundAlreadyOpenException,
     RoundNotOpenException,
@@ -36,6 +39,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     TurnSkipReason,
     Waited,
 )
+from ai_rpg_world.play_session.domain.waiting_people import WaitingPeople, WaitingSince
 from tests.play_session.play_state_examples import CALL_TO_MIO, turn_rounds_in_the_middle_of_round_two
 
 _WORLD = WorldId("mine_village_v2#1")
@@ -719,3 +723,34 @@ class TestTurnRoundsMemento:
 
         with pytest.raises(RoundValidationException):
             TurnRounds.from_memento(memento)
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda opened: replace(opened, finished=(_SAYO,)),
+            lambda opened: replace(opened, finished=(_GEN, _GEN)),
+        ],
+        ids=["finished_by_someone_not_due", "finished_twice"],
+    )
+    def test_open_round_with_inconsistent_turns_is_refused(self, change: Callable[[OpenRound], OpenRound]) -> None:
+        """回っていないサヨが終えたことになっている、またはゲンが 2 回終えたことになっている巡りは、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+        assert memento.open_round is not None
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(replace(memento, open_round=change(memento.open_round)))
+
+    def test_failure_count_below_one_is_refused(self) -> None:
+        """ゲンの選べなかった数が 0 と書かれた memento は、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(replace(memento, failures_by_person=FailuresByPerson({_GEN: 0})))
+
+    def test_waiting_that_starts_after_the_current_round_is_refused(self) -> None:
+        """今は 2 巡り目なのに、サヨが 5 巡り目から待っている memento は、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+        waiting = WaitingPeople({_SAYO: WaitingSince(5, TurnSkipReason.WAITING)})
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(replace(memento, waiting=waiting))
