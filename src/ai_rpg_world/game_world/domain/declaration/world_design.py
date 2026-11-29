@@ -44,6 +44,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
+from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design_review import (
     DeclaredWorldTime,
     WorldDesignReview,
@@ -130,6 +131,7 @@ class WorldDesign:
         belongings_texts: BelongingsTexts,
         world_map_wording: WorldMapWording,
         choice_descriptions: ChoiceDescriptions,
+        working_memory_texts: WorkingMemoryTexts,
         world_words: WorldWords,
         weather: WeatherDeclaration | NoWeather,
         day_night: DayNightDeclaration | NoDayNight,
@@ -168,6 +170,7 @@ class WorldDesign:
         self._belongings_texts = belongings_texts
         self._world_map_wording = world_map_wording
         self._choice_descriptions = choice_descriptions
+        self._working_memory_texts = working_memory_texts
         self._world_words = world_words
         self._weather = weather
         self._day_night = day_night
@@ -203,6 +206,7 @@ class WorldDesign:
         belongings_texts: BelongingsTexts,
         world_map_wording: WorldMapWording,
         choice_descriptions: ChoiceDescriptions,
+        working_memory_texts: WorkingMemoryTexts,
         world_words: WorldWords,
         weather: WeatherDeclaration | NoWeather,
         day_night: DayNightDeclaration | NoDayNight,
@@ -457,6 +461,7 @@ class WorldDesign:
             belongings_texts=belongings_texts,
             world_map_wording=world_map_wording,
             choice_descriptions=choice_descriptions,
+            working_memory_texts=working_memory_texts,
             world_words=world_words,
             weather=weather,
             day_night=day_night,
@@ -530,6 +535,10 @@ class WorldDesign:
     @property
     def choice_descriptions(self) -> ChoiceDescriptions:
         return self._choice_descriptions
+
+    @property
+    def working_memory_texts(self) -> WorkingMemoryTexts:
+        return self._working_memory_texts
 
     @property
     def clock_wording(self) -> ClockWording:

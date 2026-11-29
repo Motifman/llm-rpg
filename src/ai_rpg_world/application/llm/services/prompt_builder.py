@@ -49,6 +49,7 @@ from ai_rpg_world.being.domain.working_memory import (
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 
 DEFAULT_ACTION_INSTRUCTION = "利用可能なツールで次の行動を選んでください。"
+RECENT_EVENTS_PREAMBLE = "観測（世界から届いた事象）と、あなた自身の行動の結果が時系列に並びます。"
 MESSAGE_WHEN_PLAYER_NOT_PLACED = "現在地: 未配置。ゲームに参加するまで待機しています。"
 
 
@@ -286,6 +287,7 @@ class DefaultPromptBuilder(IPromptBuilder):
             imposed_goal=objective_text,
             scene=scene,
             closing=Closing(instruction=instruction, warning=loop_warning),
+            recent_events_preamble=RECENT_EVENTS_PREAMBLE,
         )
         system_content = system_prompt_text(memory)
         user_content = message_text(memory)

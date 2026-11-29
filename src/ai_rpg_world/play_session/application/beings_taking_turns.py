@@ -61,6 +61,7 @@ class BeingTurnSteps:
         casts: CastRepository,
         being_tools: OfferedBeingTools,
         closing: Closing,
+        recent_events_preamble: str,
         describe_scene: DescribeScene,
         mark_body_as_shown: MarkBodyAsShown,
         offer_choices: OfferActionChoices,
@@ -76,6 +77,7 @@ class BeingTurnSteps:
         self._casts = casts
         self._being_tools = being_tools
         self._closing = closing
+        self._recent_events_preamble = recent_events_preamble
         self._describe_scene = describe_scene
         self._mark_body_as_shown = mark_body_as_shown
         self._offer_choices = offer_choices
@@ -99,6 +101,7 @@ class BeingTurnSteps:
             imposed_goal=cast.entry_of(person).imposed_goal,
             scene=self._describe_scene(DescribeSceneCommand(person)),
             closing=self._closing,
+            recent_events_preamble=self._recent_events_preamble,
             choices=self._offer_choices(OfferActionChoicesCommand(person)),
             now=self._tell_time(TellCurrentTimeCommand()),
         )

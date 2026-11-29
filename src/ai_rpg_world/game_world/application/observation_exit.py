@@ -7,13 +7,15 @@ from typing_extensions import assert_never
 from ai_rpg_world.being.contract import (
     UNKNOWN,
     Observation,
+    ObservedTime,
     OccurrenceOrder,
+    OwnAction,
     PersonInText,
     PersonPlaceholderValue,
     TextWithPeople,
     UnidentifiedPerson,
 )
-from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import UnsummarizedAction
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed, UnsummarizedAction
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     ClockWording,
     DayNightDeclaration,
@@ -60,6 +62,30 @@ class ObservationExit:
 def text_with_people(text: TextWithAssignedPeople) -> TextWithPeople:
     return TextWithPeople(
         template=text.template, people={key: _person_in_text(person) for key, person in text.people.items()}
+    )
+
+
+def noticed_by_actor(
+    noticed: TextAboutPeople | NothingNoticed, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder
+) -> Observation | None:
+    match noticed:
+        case NothingNoticed():
+            return None
+        case _:
+            return own_action_observation(text_with_people(noticed.seen_by(view)), time, order)
+
+
+def own_action_observation(body: str | TextWithPeople, time: ObservedTime, order: OccurrenceOrder) -> Observation:
+    return Observation(
+        body=body,
+        route=OwnAction(),
+        time=time,
+        subject_is_self=True,
+        subject_name=UNKNOWN,
+        source=UNKNOWN,
+        place=UNKNOWN,
+        addressed_to_self=True,
+        order=order,
     )
 
 

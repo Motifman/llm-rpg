@@ -69,6 +69,7 @@ class CurrentWorkingMemory:
         imposed_goal: str | None,
         scene: Scene,
         closing: Closing,
+        recent_events_preamble: str,
     ) -> WorkingMemory:
         environment_name = self._environment_name(being_id)
         short_term = self._short_term_memories.get(being_id)
@@ -103,6 +104,7 @@ class CurrentWorkingMemory:
                 notices=_named(scene.notices),
             ),
             closing=closing,
+            recent_events_preamble=recent_events_preamble,
         )
 
     def episodes_in_index(self, being_id: BeingId) -> tuple[Episode, ...]:

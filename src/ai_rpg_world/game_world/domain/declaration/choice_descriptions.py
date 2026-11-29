@@ -31,7 +31,6 @@ class ChoiceDescriptions:
     duration_hours: str
     duration_minutes: str
     duration_turns: str
-    closing: str
     listing_note: str
 
     def __post_init__(self) -> None:
@@ -50,7 +49,6 @@ class ChoiceDescriptions:
                 )
         for name, text in (
             ("tend_without_tending", self.tend_without_tending),
-            ("closing", self.closing),
             ("listing_note", self.listing_note),
         ):
             if not text.endswith("。") or _names_in(text):

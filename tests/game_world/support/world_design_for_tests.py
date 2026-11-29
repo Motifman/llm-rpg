@@ -78,6 +78,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
 from ai_rpg_world.game_world.domain.declaration.world_map import WorldMapWording
@@ -268,18 +269,13 @@ def refusal_texts() -> RefusalTexts:
 
 
 def action_texts() -> ActionTexts:
-    """要約は「{行の書き方}した」、成功の文は「{行の書き方}できた。」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
+    """要約は「{行の書き方}した」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
 
     def names(key: ActionTextKey) -> str:
         return "".join(f" {{{name}}}" for name in sorted(key.nameable - {"actor"}))
 
     return ActionTexts(
-        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey},
-        done={
-            key: TextWithUnassignedPeople(f"{key.written_as}できた。{names(key)}")
-            for key in ActionTextKey
-            if not key.done_by_author
-        },
+        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey}
     )
 
 
@@ -339,8 +335,13 @@ def choice_descriptions() -> ChoiceDescriptions:
         duration_hours="{hours} 時間ほど",
         duration_minutes="{minutes} 分ほど",
         duration_turns="{turns} ターンぶんほど",
-        closing="行動を 1 つ選んでください。",
         listing_note="※ 行き先などは場面の文字をそのまま書く。",
+    )
+
+
+def working_memory_texts() -> WorkingMemoryTexts:
+    return WorkingMemoryTexts(
+        recent_events_preamble="観測と、あなた自身の行動が時系列に並びます。", closing="行動を 1 つ選んでください。"
     )
 
 
@@ -526,6 +527,7 @@ def compose_world(
         belongings_texts=belongings_texts(),
         world_map_wording=world_map_wording(),
         choice_descriptions=choice_descriptions(),
+        working_memory_texts=working_memory_texts(),
         world_words=world_words(),
         weather=weather,
         day_night=day_night,

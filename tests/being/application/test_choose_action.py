@@ -144,6 +144,7 @@ def _command(being_tools: OfferedBeingTools) -> ChooseActionCommand:
         imposed_goal="金庫の中を確かめる",
         scene=Scene(here=Here(place="鉱山会社の事務所", heading="現在地と周囲", text="  埃をかぶった机と金庫がある。")),
         closing=Closing(instruction="行動を 1 つ選んでください。"),
+        recent_events_preamble="観測と、あなた自身の行動が時系列に並びます。",
         choices=_choices(),
         now=NOW,
     )

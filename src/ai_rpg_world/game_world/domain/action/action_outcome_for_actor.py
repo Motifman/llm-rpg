@@ -19,10 +19,16 @@ class UnsummarizedAction:
 
 @final
 @dataclass(frozen=True)
+class NothingNoticed:
+    pass
+
+
+@final
+@dataclass(frozen=True)
 class ActionOutcomeForActor:
-    result: TextAboutPeople
+    noticed: TextAboutPeople | NothingNoticed
     summary: TextAboutPeople | UnsummarizedAction
 
     @classmethod
     def of_done(cls, attempt: ActionAttempt, design: WorldDesign, situation: ActorSituation) -> ActionOutcomeForActor:
-        return cls(result=attempt.done_text_in(design, situation), summary=attempt.summary_in(design, situation))
+        return cls(noticed=attempt.noticed_in(design, situation), summary=attempt.summary_in(design, situation))

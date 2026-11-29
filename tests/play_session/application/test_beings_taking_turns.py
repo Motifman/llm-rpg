@@ -265,8 +265,8 @@ class TestBeingsTakingTurnsOneByOne:
             shown = repr(call.tools) + "".join(message["content"] for message in call.messages)
             assert "listen" not in shown and "耳を澄ま" not in shown
 
-    def test_action_taken_answers_the_attempt_and_what_was_noticed_follows_it(self) -> None:
-        """1 巡り目に全員がふつうの声で「ふむ」と言うと、ゲンの試みに通った返事と行動の要約が結び付き、そのすぐ後に本人が知った観測が残る。"""
+    def test_action_taken_answers_the_attempt_and_speaking_leaves_nothing_noticed(self) -> None:
+        """1 巡り目に全員がふつうの声で「ふむ」と言うと、ゲンの試みに通った返事と行動の要約が結び付き、言い直しの観測は残らない。"""
         session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
 
         session.play_rounds(session.beings_taking_turns(ScriptedActionChoosing(_murmuring(4))))(
@@ -279,7 +279,10 @@ class TestBeingsTakingTurnsOneByOne:
             True,
             "あなたは言った: 「ふむ」",
         )
-        assert _noticed_right_after(session, _GEN, attempt).body == "「ふむ」と言った。"
+        assert not any(
+            isinstance(e, Perception) and isinstance(e.observation.route, OwnAction)
+            for e in session.short_term_memories.get(BeingId(_GEN.value)).unsummarized()
+        )
 
     def test_choosing_to_wait_skips_the_next_round(self) -> None:
         """1 巡り目にゲンだけが待つを選ぶと、2 巡り目はゲンを除く 3 人にだけ頼む。"""
@@ -782,10 +785,11 @@ class TestBeingsTakingTurnsAtOnce:
         """サヨの言葉がゲンの考えているあいだに同じ時に確定すると、ゲンの【直近の出来事】は、自分の行動、それについて知ったこと、サヨの言葉の順に並ぶ。"""
         session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
         speak = _reply("speak", "sayo_speaks", reach="ふつうの声で話す", content="灯りを点けよう")
+        lamp = _reply("interact", "gen_lights_the_lamp", target="カンテラ", how="油を足して灯す")
         completion = _ThinkingAtOnce(
             {
                 _SAYO: [_Planned(speak)],
-                _GEN: [_Planned(_murmur("gen"), returns_after=_has_finished(session, _SAYO))],
+                _GEN: [_Planned(lamp, returns_after=_has_finished(session, _SAYO))],
             }
         )
 
@@ -793,12 +797,12 @@ class TestBeingsTakingTurnsAtOnce:
         assert completion.timed_out == []
 
         lines = recent_events_text(session.short_term_memories.get(BeingId("gen"))).split("\n")
-        own = lines.index("- [Day 1 深夜 0:00] [行動] あなたは言った: 「ふむ」")
-        assert lines[own + 1 : own + 2] == ['  呼び出し: speak(reach="ふつうの声で話す", content=本文)']
-        assert lines[own + 2 : own + 4] == [
-            "- [Day 1 深夜 0:00] 「ふむ」と言った。",
-            "- [Day 1 深夜 0:00] サヨが「灯りを点けよう」と言った。",
+        own = lines.index("- [Day 1 深夜 0:00] [行動] 「カンテラ」で油を足して灯す")
+        assert lines[own + 1 : own + 3] == [
+            '  呼び出し: interact(target="カンテラ", how="油を足して灯す")',
+            "- [Day 1 深夜 0:00] カンテラに油を足して火を入れた。灯を手に持てば足もとが明るくなる。",
         ]
+        assert lines.index("- [Day 1 深夜 0:00] サヨが「灯りを点けよう」と言った。") > own + 2
 
     def test_gen_who_chose_to_wait_is_woken_by_what_happened_while_he_was_choosing(self) -> None:
         """ゲンが考えているあいだに隣でサヨが探し始めると (目立つ出来事)、ゲンが待つを選んでも、次の巡りにまた頼まれる。"""
@@ -987,7 +991,7 @@ class TestLettingGoUnderTheCap:
 
 
 class TestClosingComesFromTheWorld:
-    """ターンの締めの一文を、世界 (ja_default.yaml の choice_descriptions.closing) が渡すことを保証する。"""
+    """ターンの締めの一文と【直近の出来事】の前置きを、世界 (ja_default.yaml の working_memory_texts) が渡すことを保証する。"""
 
     def test_prompt_ends_with_the_old_runs_closing(self) -> None:
         """廃坑の山村 v2 でゲンに渡るプロンプトは、古い run と同じ「利用可能なツールから、次に取るべき 1 つの行動だけを選んでください。」で終わる。"""
@@ -1002,3 +1006,14 @@ class TestClosingComesFromTheWorld:
             .rstrip()
             .endswith("利用可能なツールから、次に取るべき 1 つの行動だけを選んでください。")
         )
+
+    def test_recent_events_begin_with_the_new_worlds_preamble(self) -> None:
+        """廃坑の山村 v2 でゲンに渡るプロンプトの【直近の出来事】は「観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。」で始まり、「行動の結果」とは書かない。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = ScriptedActionChoosing(_murmuring(4))
+
+        session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
+
+        content = completion.calls[0].messages[-1]["content"]
+        assert "【直近の出来事】\n観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。\n" in content
+        assert "行動の結果" not in content

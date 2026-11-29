@@ -91,6 +91,7 @@ def _of(
         imposed_goal="外へ出る",
         scene=scene,
         closing=Closing(instruction="行動を 1 つ選んでください。"),
+        recent_events_preamble="観測と、あなた自身の行動が時系列に並びます。",
     )
 
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.built_in_attempts import TravelAttempt
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -76,16 +77,23 @@ class TestArrivalStimuli:
 
 
 class TestTravelTexts:
-    """TravelAttempt の要約と結果の文が、出発した場所を行う直前の居場所から書くことを保証する。"""
+    """TravelAttempt の要約が出発した場所を行う直前の居場所から書き、本人に言い直しの文を渡さないことを保証する。"""
 
-    def test_origin_is_filled_into_the_result_text_too(self) -> None:
-        """結果の文に {origin} を書いた世界でも、行う直前にいた広場の名前が入る。"""
+    def test_origin_is_filled_into_the_summary(self) -> None:
+        """要約に {origin} を書いた世界では、行う直前にいた広場の名前が入る。"""
         design = compose_world(nouns(spots=(spot("plaza"), spot("well"))))
         situation = ActorSituation(at_spot=SpotId("plaza"), actor_as=PersonBody(_GEN), item_specs={})
 
-        done = TravelAttempt(_GEN, spot("well")).done_text_in(design, situation)
+        summary = TravelAttempt(_GEN, spot("well")).summary_in(design, situation)
 
-        assert done.template.template == "travelできた。 well plaza"
+        assert summary.template.template == "travelした well plaza"
+
+    def test_travelling_tells_the_traveller_nothing(self) -> None:
+        """移動は言い直しにすぎないので、本人が知ることは何も無い (NothingNoticed)。"""
+        design = compose_world(nouns(spots=(spot("plaza"), spot("well"))))
+        situation = ActorSituation(at_spot=SpotId("plaza"), actor_as=PersonBody(_GEN), item_specs={})
+
+        assert TravelAttempt(_GEN, spot("well")).noticed_in(design, situation) == NothingNoticed()
 
 
 class TestDepartureWitness:

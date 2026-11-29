@@ -86,7 +86,7 @@ class TestActionsAfterWorldEnded:
         reply = world.board_cage(GEN)
 
         assert isinstance(reply, ActionRefused)
-        assert reply.outcome.result == TextAboutPeople(TextWithUnassignedPeople(WORLD_ENDED_TEXT), {})
+        assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople(WORLD_ENDED_TEXT), {})
         assert reply.outcome.summary == TextWithUnassignedPeople("enter_sectionした cage").about({})
 
     def test_action_after_world_ended_changes_nothing(self) -> None:

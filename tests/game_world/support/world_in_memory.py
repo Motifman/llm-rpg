@@ -44,6 +44,7 @@ from tests.game_world.support.world_design_for_tests import (
     refusal_texts,
     spot,
     surroundings_texts,
+    working_memory_texts,
     world_map_wording,
     world_words,
 )
@@ -177,6 +178,7 @@ def _design(
         belongings_texts=belongings_texts(),
         world_map_wording=world_map_wording(),
         choice_descriptions=choice_descriptions(),
+        working_memory_texts=working_memory_texts(),
         world_words=world_words(),
         weather=(
             NoWeather()
