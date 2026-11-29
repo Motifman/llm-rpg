@@ -20,6 +20,10 @@ class BlankWaitReasonException(GameWorldDomainException):
     error_code = "GAME_WORLD.ACTION.BLANK_WAIT_REASON"
 
 
+class SpotSearchNotSettledException(GameWorldDomainException):
+    error_code = "GAME_WORLD.ACTION.SPOT_SEARCH_NOT_SETTLED"
+
+
 class NothingToHandOverException(GameWorldDomainException):
     error_code = "GAME_WORLD.ACTION.NOTHING_TO_HAND_OVER"
 

@@ -126,6 +126,15 @@ class TestDescribeActionTaken:
         assert _succeeded_and_summary(result) == (True, "その場で待機した")
         assert result.noticed is None
 
+    def test_search_that_finds_nothing_tells_so_as_own_action(self, mine_village: WorldDesign) -> None:
+        """見つかる物の無い事務所をゲンが探すと、要約は「この場所を探索した」で、本人が知った観測 (経路 OwnAction) は ja_default の「辺りを探したが、何も見つからなかった。」になる。"""
+        gen = _GenInTheOffice(mine_village)
+
+        result = gen.result_of("explore")
+
+        assert _succeeded_and_summary(result) == (True, "この場所を探索した")
+        assert _noticed(result) == "辺りを探したが、何も見つからなかった。"
+
     def test_names_of_things_are_filled_into_the_summary_and_the_text(self, mine_village: WorldDesign) -> None:
         """ゲンが事務所から井戸へ移動を始めると、要約は古い run と同じ「「鉱山会社の事務所」から「井戸」へ向かって出発した」になり、「移動中」の言い直しは渡さない。"""
         gen = _GenInTheOffice(mine_village)

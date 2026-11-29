@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused
+import pytest
+
+from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused, ActionReply
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import NotEnoughItemsOfSpecException
@@ -8,19 +11,46 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import Occup
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search_progress import (
     DiscoverableFoundEvent,
     SpotSearchedEvent,
+    SpotSearchFoundNothingEvent,
 )
 from ai_rpg_world.game_world.domain.value_object import Count
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from tests.game_world.application.action.world_for_search_and_tend_tests import (
+    ACORN,
     ALICE,
     BOB,
     CAROL,
     CAVE,
+    DAVE,
     KEY,
     PEBBLE,
     SHORE,
     WorldForSearchAndTend,
 )
+
+
+class _ScriptedRandom:
+    def __init__(self, *fractions: float) -> None:
+        self._fractions = list(fractions)
+        self.drawn = 0
+
+    def next_fraction(self) -> float:
+        self.drawn += 1
+        return self._fractions.pop(0)
+
+
+def _noticed(reply: ActionReply) -> str | NothingNoticed:
+    assert isinstance(reply, ActionDone)
+    noticed = reply.outcome.noticed
+    return noticed if isinstance(noticed, NothingNoticed) else noticed.template.template
+
+
+def _found_nothing(world: WorldForSearchAndTend) -> list[tuple[object, object]]:
+    return [
+        (event.spot_id, event.searcher)
+        for event in world.events_received
+        if isinstance(event, SpotSearchFoundNothingEvent)
+    ]
 
 
 def _found(world: WorldForSearchAndTend) -> list[tuple[DiscoverableId, object]]:
@@ -115,3 +145,58 @@ class TestSearchSpot:
         session = world.read()
         assert session.facts().search_progress(CAVE).search_count(ALICE) == Count(0)
         session.roll_back()
+
+
+class TestSearchTellsTheSearcher:
+    """SearchSpot が、効果の前に一度だけ決めた「この探索で何が見つかるか」から、探した本人が知ったことを決めることを保証する (#2383)。"""
+
+    def test_search_that_finds_nothing_tells_the_searcher_so(self) -> None:
+        """光る小石と古い鍵を見つけ終えた alice が 3 回目に洞窟を調べると、本人が知ったことは「辺りを探したが、何も見つからなかった。」で、SpotSearchFoundNothingEvent が配られる。"""
+        world = WorldForSearchAndTend()
+        world.search(ALICE)
+        world.pass_ticks(1)
+        world.search(ALICE)
+        world.pass_ticks(1)
+
+        reply = world.search(ALICE)
+
+        assert _noticed(reply) == "辺りを探したが、何も見つからなかった。"
+        assert _found_nothing(world) == [(CAVE, ALICE)]
+
+    def test_search_that_finds_something_tells_nothing_more(self) -> None:
+        """1 回目に光る小石を見つけた alice の本人が知ったことは無く、SpotSearchFoundNothingEvent も出ない。"""
+        world = WorldForSearchAndTend()
+
+        reply = world.search(ALICE)
+
+        assert _noticed(reply) == NothingNoticed()
+        assert _found_nothing(world) == []
+
+    def test_condition_on_search_count_counts_this_search(self) -> None:
+        """「2 回調べたら」の古い鍵は、2 回目の探索で見つかったことになり、その回の本人が知ったことに「何も見つからなかった」は出ない。"""
+        world = WorldForSearchAndTend()
+        world.search(ALICE)
+        world.pass_ticks(1)
+
+        reply = world.search(ALICE)
+
+        assert _noticed(reply) == NothingNoticed()
+        assert world.count_of(ALICE, KEY) == Count(1)
+        assert _found_nothing(world) == []
+
+    @pytest.mark.parametrize(
+        ("fraction", "acorns", "noticed"),
+        [(0.1, Count(1), NothingNoticed()), (0.9, Count(0), "辺りを探したが、何も見つからなかった。")],
+    )
+    def test_chance_is_drawn_once_and_the_effect_follows_it(
+        self, fraction: float, acorns: Count, noticed: str | NothingNoticed
+    ) -> None:
+        """五分五分で見つかるどんぐりを dave が探すと、乱数は 1 回だけ引かれ、当たれば (0.1) どんぐりが荷に入り何も知らされず、外れれば (0.9) どんぐりは入らず「何も見つからなかった」と知る。"""
+        random = _ScriptedRandom(fraction)
+        world = WorldForSearchAndTend(random=random)
+
+        reply = world.search(DAVE)
+
+        assert random.drawn == 1
+        assert world.count_of(DAVE, ACORN) == acorns
+        assert _noticed(reply) == noticed

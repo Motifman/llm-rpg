@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.trigger import SpotSearchInProgress
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
@@ -242,6 +243,34 @@ class TestSearchCountAtLeast:
         assert not SearchCountAtLeastCondition(who=Actor(), count=Count(1), failure_text=NoText()).holds(
             a_world.facts(), _BY_ALICE
         )
+
+    def test_search_in_progress_counts_itself_for_the_searcher(self) -> None:
+        """広場を 1 回探した alice が 2 回目を探している途中 (SpotSearchInProgress) なら、2 回以上の条件は真。世界の読みの回数は 1 のまま。"""
+        a_world = _world()
+        a_world.aggregates().whereabouts().place(PersonBody(ALICE), _SQUARE)
+        a_world.aggregates().search_progress(_SQUARE.spot_id).record_search(ALICE)
+        searching = SpotSearchInProgress(outer=_BY_ALICE, spot=_SQUARE.spot_id, searcher=ALICE, count=Count(2))
+
+        assert SearchCountAtLeastCondition(who=Actor(), count=Count(2), failure_text=NoText()).holds(
+            a_world.facts(), searching
+        )
+        assert a_world.facts().search_progress(_SQUARE.spot_id).search_count(ALICE) == Count(1)
+
+    def test_search_in_progress_answers_the_world_count_for_others(self) -> None:
+        """alice が広場を探している途中でも、広場を 1 回探した bob について問うと、世界の読みの回数 1 を答える。"""
+        a_world = _world()
+        a_world.aggregates().search_progress(_SQUARE.spot_id).record_search(BOB)
+        searching = SpotSearchInProgress(outer=_BY_ALICE, spot=_SQUARE.spot_id, searcher=ALICE, count=Count(5))
+
+        assert searching.search_count_of(BOB, _SQUARE.spot_id, a_world.facts()) == Count(1)
+
+    def test_search_in_progress_answers_the_world_count_for_other_spots(self) -> None:
+        """alice が広場を探している途中でも、井戸端を 1 回探した alice の井戸端の回数を問うと、世界の読みの回数 1 を答える。"""
+        a_world = _world()
+        a_world.aggregates().search_progress(_WELL_SIDE.spot_id).record_search(ALICE)
+        searching = SpotSearchInProgress(outer=_BY_ALICE, spot=_SQUARE.spot_id, searcher=ALICE, count=Count(5))
+
+        assert searching.search_count_of(ALICE, _WELL_SIDE.spot_id, a_world.facts()) == Count(1)
 
     def test_travelling_is_false(self) -> None:
         """移動の途中の alice は、0 回以上の条件でも偽。"""

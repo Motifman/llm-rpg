@@ -152,6 +152,9 @@ world_words:
 belongings_texts:
   received: "{item}を手に入れた。"
 
+search_texts:
+  nothing_found: 辺りを探したが、何も見つからなかった。
+
 clock:
   day: "Day {day}"
   late_night: "深夜 "

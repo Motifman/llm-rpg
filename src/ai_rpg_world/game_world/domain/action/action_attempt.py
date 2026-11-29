@@ -20,7 +20,7 @@ from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import 
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import InteractionId, ItemSpecId, ObjectId, PersonId
+from ai_rpg_world.game_world.domain.value_object import Count, InteractionId, ItemSpecId, ObjectId, PersonId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, Occupant, PersonBody
 
@@ -161,6 +161,8 @@ class ActionAttempt(Protocol):
 
     def fall_cause_for(self, victim: PersonId) -> FallCause: ...
 
+    def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count: ...
+
     def can_start_while_busy(self) -> bool: ...
 
     def is_waiting(self) -> bool: ...
@@ -186,6 +188,8 @@ class ActionAttempt(Protocol):
     def fixed_before_effect(self, design: WorldDesign, facts: WorldFacts) -> ActionFixedBeforeEffect: ...
 
     def aimed_in(self, facts: WorldFacts) -> Self | NoOneFoundInTheDark: ...
+
+    def settled_in(self, design: WorldDesign, facts: WorldFacts) -> Self: ...
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction: ...
 

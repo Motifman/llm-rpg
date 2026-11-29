@@ -39,7 +39,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.people import TextAboutPeople
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import InteractionId, ItemSpecId, ObjectId, PersonId, SpotId
+from ai_rpg_world.game_world.domain.value_object import Count, InteractionId, ItemSpecId, ObjectId, PersonId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 
@@ -105,6 +105,9 @@ class ActionAttemptForTests(ActionAttempt):
     def fall_cause_for(self, victim: PersonId) -> FallCause:
         return fall_cause_from(self.acting_person(), victim)
 
+    def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count:
+        return facts.search_progress(spot).search_count(person)
+
     def can_start_while_busy(self) -> bool:
         return self.startable_while_busy
 
@@ -124,6 +127,9 @@ class ActionAttemptForTests(ActionAttempt):
         return False
 
     def aimed_in(self, facts: WorldFacts) -> Self | NoOneFoundInTheDark:
+        return self
+
+    def settled_in(self, design: WorldDesign, facts: WorldFacts) -> Self:
         return self
 
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:

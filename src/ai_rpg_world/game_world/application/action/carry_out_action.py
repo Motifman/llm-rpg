@@ -61,6 +61,7 @@ class CarryOutAction:
         self, attempt: _Attempt, steps: ActionSteps[_Attempt], session: WorldSession, facts: WorldFacts
     ) -> ActionDone:
         now = facts.now()
+        attempt = attempt.settled_in(self._design, facts)
         fixed = attempt.fixed_before_effect(self._design, facts)
         world = session.aggregates()
         busy_for = steps.change_world(attempt, facts, world)

@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.declaration.briefing_headings import Briefin
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
+from ai_rpg_world.game_world.domain.declaration.search_texts import SearchTexts
 from ai_rpg_world.game_world.domain.declaration.spot.temperature import Temperature
 from ai_rpg_world.game_world.domain.declaration.surroundings_texts import (
     SCENE_LINE_NAMES,
@@ -218,6 +219,11 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
 def belongings_texts(node: YamlNode) -> BelongingsTexts:
     fields = node.fields("received")
     return node.build(lambda: BelongingsTexts(received=people_text(fields.required("received"))))
+
+
+def search_texts(node: YamlNode) -> SearchTexts:
+    fields = node.fields("nothing_found")
+    return node.build(lambda: SearchTexts(nothing_found=people_text(fields.required("nothing_found"))))
 
 
 def clock_wording(node: YamlNode) -> ClockWording:

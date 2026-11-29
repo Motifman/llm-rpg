@@ -110,7 +110,7 @@ class SearchCountAtLeastCondition(LeafCondition):
         location = facts.whereabouts().location_of(_occupant_of(person, facts))
         if not isinstance(location, AtSpot):
             return False
-        return facts.search_progress(location.spot).search_count(person) >= self.count
+        return trigger.search_count_of(person, location.spot, facts) >= self.count
 
     def _requirements_besides_text(self) -> Requirements:
         return self.who.requirements()
