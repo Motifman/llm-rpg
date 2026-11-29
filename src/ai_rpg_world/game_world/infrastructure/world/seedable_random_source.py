@@ -10,10 +10,13 @@ class SeedableRandomSource:
 
     @classmethod
     def from_state(cls, state: str) -> SeedableRandomSource:
-        version, internal, gauss_next = json.loads(state)
         source = cls()
-        source._random.setstate((version, tuple(internal), gauss_next))
+        source.restore(state)
         return source
+
+    def restore(self, state: str) -> None:
+        version, internal, gauss_next = json.loads(state)
+        self._random.setstate((version, tuple(internal), gauss_next))
 
     def state(self) -> str:
         """続きの run が、通しで回した run と同じ乱数の並びを引けるように、止めるときに残す。"""

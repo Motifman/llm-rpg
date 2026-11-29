@@ -1502,6 +1502,12 @@ def main(argv: list[str] | None = None) -> int:
             "前回の memory 状態から続きの実験が走る。"
         ),
     )
+    parser.add_argument(
+        "--resume-from",
+        type=Path,
+        default=None,
+        help="新しい世界 (game_world) で止めた run の OUT。その world.sqlite と beings.sqlite を --out に写し、続きから回す。",
+    )
     args = parser.parse_args(argv)
 
     try:
@@ -1549,6 +1555,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if config_source.get("world") not in (None, "world_graph"):
         parser.error(f"unknown world {config_source.get('world')!r}. Use 'game_world' or leave it out")
+    if args.resume_from is not None:
+        parser.error("--resume-from is only read by the game world. Use --snapshot-load-dir for the old world")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     trace_path = out_dir / "trace.jsonl"
@@ -1754,6 +1762,7 @@ def _run_game_world(
     runtime_config_source: Mapping[str, str],
 ) -> int:
     from ai_rpg_world.application.llm.services.prompt_dataset_capture import PromptDatasetCaptureSink
+    from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import StoredBeingsMismatchException
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.game_world_run import (
         BEINGS_SQLITE,
@@ -1765,6 +1774,10 @@ def _run_game_world(
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
     from ai_rpg_world.game_world.domain.exception.condition_exception import NotDeclaredInThisWorldException
     from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
+    from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import StoredWorldMismatchException
+    from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import (
+        StoredPlayStateMismatchException,
+    )
 
     if args.snapshot_load_dir is not None or config_source.get("snapshot_save"):
         parser.error("the game world cannot save or load snapshots yet")
@@ -1783,6 +1796,11 @@ def _run_game_world(
     for left in (WORLD_SQLITE, BEINGS_SQLITE):
         if (out_dir / left).exists():
             parser.error(f"{out_dir / left} already exists. Use a new OUT for each game world run")
+    resume_from: Path | None = args.resume_from
+    if resume_from is not None:
+        for kept in (WORLD_SQLITE, BEINGS_SQLITE):
+            if not (resume_from / kept).is_file():
+                parser.error(f"{resume_from / kept} does not exist. Pass the OUT of a stopped game world run")
     try:
         settings = GameWorldPlaySettings.from_runtime_config(runtime_config_source)
     except ValueError as error:
@@ -1797,14 +1815,26 @@ def _run_game_world(
                 settings=settings,
                 round_limit=args.max_world_ticks,
                 out_dir=out_dir,
+                resume_from=resume_from,
             ),
         )
     except NotDeclaredInThisWorldException:
         parser.error(f"{args.scenario} declares no day and night. The game world needs time.day_night (D2222)")
     except WorldDesignFlawsException as flaws:
         parser.error(f"{args.scenario} has design flaws: {flaws}")
-    except ValueError as error:
+    except (
+        ValueError,
+        StoredWorldMismatchException,
+        StoredBeingsMismatchException,
+        StoredPlayStateMismatchException,
+    ) as error:
         parser.error(f"cannot prepare the game world: {error}")
+    if resume_from is not None:
+        # 乱数は前の run が止めたときの状態から続けるので、この run の SCENARIO_RANDOM_SEED は使わない
+        print(
+            f"[resume] from {resume_from}; random draws continue from it, so SCENARIO_RANDOM_SEED is not used",
+            flush=True,
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     trace_path = out_dir / "trace.jsonl"
@@ -1868,6 +1898,7 @@ def _run_game_world(
             rec.record(TraceEventKind.RUN_END, world=_GAME_WORLD, outcome="ERROR", error=repr(error))
             raise
         summary["elapsed_sec"] = time.monotonic() - started
+        summary["resumed_from"] = None if resume_from is None else str(resume_from)
         summary["world_sqlite"] = str(out_dir / WORLD_SQLITE)
         summary["beings_sqlite"] = str(out_dir / BEINGS_SQLITE)
         rec.record(TraceEventKind.RUN_END, **summary)

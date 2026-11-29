@@ -126,6 +126,13 @@ class SqliteBeingStore(BeingStore):
         row = self._connection.execute("SELECT checkpoint FROM being_storage").fetchone()
         return cast("str | None", row[0])
 
+    def being_ids(self) -> frozenset[BeingId]:
+        self._require_no_session()
+        rows = self._connection.execute(
+            "SELECT being_id FROM being_state WHERE kind = ?", (BEING_CODECS.kind_of(BeingMemento),)
+        )
+        return frozenset(BeingId(being_id) for (being_id,) in rows)
+
     def close(self) -> None:
         self._connection.close()
 
