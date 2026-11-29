@@ -22,6 +22,7 @@ from ai_rpg_world.game_world.domain.action.action_attempt import (
     WithPerson,
 )
 from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import ActionFixedBeforeEffect
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
 from ai_rpg_world.game_world.domain.action.declared_section_access import DeclaredSectionAccess
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
@@ -115,14 +116,20 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self:
         return self
 
-    def done_text_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
-        return self._about_this_act(design.action_texts.done_of(self._text_key()), design, situation)
+    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+        return NothingNoticed()
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._about_this_act(design.action_texts.summary_of(self._text_key()), design, situation)
 
     def ongoing_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._about_this_act(design.action_texts.ongoing_of(self._text_key()), design, situation)
+
+    def refused_summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+        refused = design.action_texts.refused_summary_of(self._text_key())
+        return (
+            self.summary_in(design, situation) if refused is None else self._about_this_act(refused, design, situation)
+        )
 
     def fixed_before_effect(self, design: WorldDesign, facts: WorldFacts) -> ActionFixedBeforeEffect:
         return ActionFixedBeforeEffect.of(self, design, facts)
@@ -243,14 +250,17 @@ class TravelAttempt(_BuiltInAttempt):
             names["passage"] = design.nouns.first_passage_between(situation.at_spot, self.destination.spot_id).name
         return names
 
-    def done_text_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
-        return self._from_where(design.action_texts.done_of(ActionTextKey.TRAVEL), design, situation)
-
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._from_where(design.action_texts.summary_of(ActionTextKey.TRAVEL), design, situation)
 
     def ongoing_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._from_where(design.action_texts.ongoing_of(ActionTextKey.TRAVEL), design, situation)
+
+    def refused_summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+        refused = design.action_texts.refused_summary_of(ActionTextKey.TRAVEL)
+        if refused is None:
+            return self.summary_in(design, situation)
+        return refused.about_named({"actor": self.actor}, {"destination": self.destination.name})
 
     def _from_where(
         self, text: TextWithUnassignedPeople, design: WorldDesign, situation: ActorSituation
@@ -602,7 +612,7 @@ class EnterSectionAttempt(_BuiltInAttempt):
     def _perception(self, design: WorldDesign) -> PerceptionDeclaration:
         return design.section_access(self.access.section.section_id).perceived_as
 
-    def done_text_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
         written = design.section_access(self.access.section.section_id).enter_text
         return self._about_this_act(written, design, situation)
 
@@ -632,7 +642,7 @@ class LeaveSectionAttempt(_BuiltInAttempt):
     def _perception(self, design: WorldDesign) -> PerceptionDeclaration:
         return design.section_access(self.access.section.section_id).perceived_as
 
-    def done_text_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
         written = design.section_access(self.access.section.section_id).leave_text
         return self._about_this_act(written, design, situation)
 
@@ -700,8 +710,10 @@ class GroupDecisionBallotAttempt(_BuiltInAttempt):
         return facts.rules().duration_of(self.kind(), DefaultDuration())
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
-        choice = wording.person(self.choice.person) if isinstance(self.choice, VoteFor) else wording.abstain()
-        return OfferedAction(self._CHOICE, (OfferedStep(DECISION, self.decision.name), OfferedStep(BALLOT, choice)))
+        decision = OfferedStep(DECISION, self.decision.name)
+        if isinstance(self.choice, VoteFor):
+            return OfferedAction(self._CHOICE, (decision, OfferedStep(BALLOT, wording.person(self.choice.person))))
+        return OfferedAction(self._CHOICE, (decision,), ends_early_as=wording.abstain())
 
     def _text_key(self) -> ActionTextKey:
         return ActionTextKey.VOTE_FOR if isinstance(self.choice, VoteFor) else ActionTextKey.CAST_BALLOT

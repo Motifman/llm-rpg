@@ -23,12 +23,15 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
     TargetTextWithoutTargetException,
     UnfilledNameInBuiltInActionPerceptionException,
 )
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import CameThrough, Occupant, Teleported
+
+_NAMEABLE_TO_ARRIVER = frozenset({"actor", "destination"})
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
@@ -42,6 +45,7 @@ class BuiltInActionPerceptions:
     ordinary_voice: PerceptionDeclaration
     shout: PerceptionDeclaration
     arrival: PerceptionDeclaration
+    arrival_known_to_arriver: TextWithUnassignedPeople
     item_joiner: ItemNameJoiner
 
     def __post_init__(self) -> None:
@@ -72,6 +76,11 @@ class BuiltInActionPerceptions:
                     f"the {row.name} perception tells its target only "
                     + ("what is noticed on waking" if row.target_is_down else "what is seen")
                 )
+        unfilled = sorted(self.arrival_known_to_arriver.placeholders() - _NAMEABLE_TO_ARRIVER)
+        if unfilled:
+            raise UnfilledNameInBuiltInActionPerceptionException(
+                f"what the arriver knows can name only {sorted(_NAMEABLE_TO_ARRIVER)}, but names {unfilled}"
+            )
         object.__setattr__(self, "by_kind", MappingProxyType(dict(self.by_kind)))
 
     def rows(self) -> tuple[tuple[BuiltInPerceptionRow, PerceptionDeclaration], ...]:
@@ -110,7 +119,7 @@ class BuiltInActionPerceptions:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
-            # 着いた本人には、目撃の文ではなく自分の行動の結果として着いたことを返す
+            # 着いた本人には、目撃の文ではなく、着いたことを本人の知覚として返す
             withheld_from=frozenset({arriving.person}),
         )
 

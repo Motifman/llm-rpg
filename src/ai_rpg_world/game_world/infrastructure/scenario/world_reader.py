@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from enum import Enum
 from typing import TypeVar
@@ -45,6 +46,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
 from ai_rpg_world.game_world.domain.declaration.world_map import WorldMapWording
 from ai_rpg_world.game_world.domain.declaration.world_words import WorldWords
@@ -147,21 +149,24 @@ def action_texts(node: YamlNode) -> ActionTexts:
     keys = {key.written_as: key for key in ActionTextKey}
     rows = node.fields(*keys)
     summaries = {}
-    done = {}
+    refused_summaries = {}
     ongoing = {}
     for written_as, key in keys.items():
-        row = rows.required(written_as).fields("summary", "done", "ongoing")
+        row = rows.required(written_as).fields("summary", "refused_summary", "ongoing")
         summaries[key] = people_text(row.required("summary"))
-        written_done = row.optional("done")
-        if written_done is not None:
-            done[key] = people_text(written_done)
+        written_refused = row.optional("refused_summary")
+        if written_refused is not None:
+            refused_summaries[key] = people_text(written_refused)
         written_ongoing = row.optional("ongoing")
         if written_ongoing is not None:
             ongoing[key] = people_text(written_ongoing)
-    return node.build(lambda: ActionTexts(summaries=summaries, done=done, ongoing=ongoing))
+    return node.build(
+        lambda: ActionTexts(summaries=summaries, refused_summaries=refused_summaries, ongoing=ongoing)
+    )
 
 
 _ITEM_JOINER = "item_joiner"
+_KNOWN_TO_ARRIVER = "actor"
 
 
 def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -> BuiltInActionPerceptions:
@@ -180,6 +185,17 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
     def read_row(row: BuiltInPerceptionRow) -> PerceptionDeclaration:
         return read(rows.required(row.name), row)
 
+    # 着いた本人が知る文は、ほかの人の知覚の宣言と同じ節に書くが、知覚の宣言としては読まない
+    arrival_node = rows.required(BuiltInPerceptionRow.arrival().name)
+    arrival_entries = dict(arrival_node.entries())
+    known_to_arriver = arrival_entries.get(_KNOWN_TO_ARRIVER)
+    if known_to_arriver is None:
+        raise arrival_node.unreadable(f"the arrival perception needs {_KNOWN_TO_ARRIVER!r}, what the arriver knows")
+    arrival_seen = dataclasses.replace(
+        arrival_node,
+        value={key: entry.value for key, entry in arrival_entries.items() if key != _KNOWN_TO_ARRIVER},
+    )
+
     by_kind = {
         YamlNode(name, written.path).enum(ActionKind): written
         for name, written in entries
@@ -192,7 +208,8 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
             whisper=read_row(whisper),
             ordinary_voice=read_row(ordinary_voice),
             shout=read_row(shout),
-            arrival=read_row(arrival),
+            arrival=read(arrival_seen, arrival),
+            arrival_known_to_arriver=people_text(known_to_arriver),
             item_joiner=ItemNameJoiner(rows.required(_ITEM_JOINER).text()),
         )
     )
@@ -223,7 +240,6 @@ _DESCRIPTION_EXTRAS = (
     "duration_hours",
     "duration_minutes",
     "duration_turns",
-    "closing",
     "listing_note",
 )
 
@@ -238,8 +254,17 @@ def choice_descriptions(node: YamlNode) -> ChoiceDescriptions:
             duration_hours=fields.required("duration_hours").text(),
             duration_minutes=fields.required("duration_minutes").text(),
             duration_turns=fields.required("duration_turns").text(),
-            closing=fields.required("closing").text(),
             listing_note=fields.required("listing_note").text(),
+        )
+    )
+
+
+def working_memory_texts(node: YamlNode) -> WorkingMemoryTexts:
+    fields = node.fields("recent_events_preamble", "closing")
+    return node.build(
+        lambda: WorkingMemoryTexts(
+            recent_events_preamble=fields.required("recent_events_preamble").text(),
+            closing=fields.required("closing").text(),
         )
     )
 

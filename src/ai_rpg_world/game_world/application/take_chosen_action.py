@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.being.contract import AgentMove, TextWithPeople
+from ai_rpg_world.being.contract import AgentMove, Observation, ObservedTime, OccurrenceOrder
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.cast_ballot import CastBallot, CastBallotCommand
@@ -35,6 +35,7 @@ from ai_rpg_world.game_world.application.action.use_item import UseItem, UseItem
 from ai_rpg_world.game_world.application.action.wait import Wait, WaitCommand
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.list_available_actions import ListAvailableActions
+from ai_rpg_world.game_world.application.observation_exit import own_action_observation
 from ai_rpg_world.game_world.application.settle_world_conditions import (
     SettleWorldConditions,
     SettleWorldConditionsCommand,
@@ -91,8 +92,8 @@ class TurnGuidance:
     def actor(self) -> PersonId:
         return self.person
 
-    def result_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople:
-        return self.text
+    def noticed_for_actor(self, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder) -> Observation | None:
+        return own_action_observation(self.text, time, order)
 
     def summary_for_actor(self, view: PeopleAsSeen) -> None:
         return None

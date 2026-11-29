@@ -54,6 +54,7 @@ _TOP_FIELDS = (
     "belongings_texts",
     "world_map",
     "choice_descriptions",
+    "working_memory_texts",
     "world_words",
     "briefing_headings",
     "defaults",
@@ -166,6 +167,9 @@ class _ScenarioLoading:
         choice_descriptions = collector.attempt(
             lambda: world_reader.choice_descriptions(self._fields.required("choice_descriptions"))
         )
+        working_memory_texts = collector.attempt(
+            lambda: world_reader.working_memory_texts(self._fields.required("working_memory_texts"))
+        )
         world_words = collector.attempt(lambda: world_reader.world_words(self._fields.required("world_words")))
         surroundings_texts = collector.attempt(
             lambda: world_reader.surroundings_texts(self._fields.required("surroundings_texts"))
@@ -199,6 +203,7 @@ class _ScenarioLoading:
             or belongings_texts is None
             or world_map_wording is None
             or choice_descriptions is None
+            or working_memory_texts is None
             or world_words is None
             or introduction is None
             or briefing_headings is None
@@ -234,6 +239,7 @@ class _ScenarioLoading:
                 belongings_texts=belongings_texts,
                 world_map_wording=world_map_wording,
                 choice_descriptions=choice_descriptions,
+                working_memory_texts=working_memory_texts,
                 world_words=world_words,
                 weather=weather,
                 day_night=day_night,

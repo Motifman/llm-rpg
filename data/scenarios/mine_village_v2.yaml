@@ -13,9 +13,9 @@ rules:
 
 refusal_texts:
   common_rules:
-    out_of_reach: 操作盤は籠の中にある。乗り込まないと、把手に手が届かない。
+    out_of_reach: 操作盤は籠の中にあって、外からでは把手に手が届かなかった。
   world_state:
-    GAME_WORLD.WHEREABOUTS.SECTION_FULL: 籠はもう人でいっぱいで、乗り込めない。
+    GAME_WORLD.WHEREABOUTS.SECTION_FULL: 籠はもう人でいっぱいで、乗り込めなかった。
 
 time:
   day_night:

@@ -36,6 +36,7 @@ def _compose(**overrides: object) -> WorkingMemory:
             notices=[Description(heading="時間の経過", text="- 0 分")],
         ),
         "closing": Closing(instruction="行動を 1 つ選んでください。", warning="⚠ 同じ手を 3 回続けた。"),
+        "recent_events_preamble": "観測と、あなた自身の行動が時系列に並びます。",
     }
     values.update(overrides)
     return WorkingMemory.compose(**values)  # type: ignore[arg-type]
@@ -131,6 +132,13 @@ class TestCompose:
 
         recent = next(s for s in memory.message if s.heading == "直近の出来事")
         assert recent.lines[-1] == "（なし）"
+
+    def test_recent_events_begin_with_the_preamble_the_environment_gives(self) -> None:
+        """【直近の出来事】の 1 行目は、環境が渡した前置きの一文になる。"""
+        memory = _compose(recent_events_preamble="世界の出来事と、あなたの行動が並ぶ。")
+
+        recent = next(s for s in memory.message if s.heading == "直近の出来事")
+        assert recent.lines[0] == "世界の出来事と、あなたの行動が並ぶ。"
 
 
 class TestWithScene:

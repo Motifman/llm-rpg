@@ -15,7 +15,6 @@ from ai_rpg_world.domain.being.exception.being_exceptions import WorkingMemoryOr
 
 #: システムプロンプトの冒頭の一文。
 OPENING = "あなたは【ペルソナ】に書かれた人物として行動するキャラクターである。"
-RECENT_EVENTS_PREAMBLE = "観測（世界から届いた事象）と、あなた自身の行動の結果が時系列に並びます。"
 NO_RECENT_EVENTS = "（なし）"
 GOAL_HEADING = "現在の目的"
 KNOWN_PEOPLE_HEADING = "知っている人"
@@ -117,6 +116,7 @@ class WorkingMemory:
         memory: MemoryTexts,
         scene: Scene,
         closing: Closing,
+        recent_events_preamble: str,
     ) -> WorkingMemory:
         system = cls.system_sections(orientation, conduct, imposed_goal)
         optional = (
@@ -129,7 +129,7 @@ class WorkingMemory:
         )
         recent = Section(
             heading=RECENT_EVENTS_HEADING,
-            lines=(RECENT_EVENTS_PREAMBLE, *(memory.recent_events.strip() or NO_RECENT_EVENTS).split("\n")),
+            lines=(recent_events_preamble, *(memory.recent_events.strip() or NO_RECENT_EVENTS).split("\n")),
             steadiness=Steadiness.GROWING,
         )
         message = (

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.built_in_attempts import TravelAttempt
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -26,7 +27,7 @@ def mine_village() -> WorldDesign:
 
 
 class TestArrivalStimuli:
-    """WorldDesign.arrival_stimuli が、着いた本人には自分の行動の結果だけを、ほかの人には目撃と足音を作ることを保証する。"""
+    """WorldDesign.arrival_stimuli が、着いた本人には着いたことの知覚だけを、ほかの人には目撃と足音を作ることを保証する。"""
 
     def test_sight_and_footsteps_are_withheld_from_the_arriver(self, mine_village: WorldDesign) -> None:
         """山村 v2 でゲンが南の横坑口から南の横坑の奥に着くと、目撃の文も足音も、ゲン自身には届けない印を持つ。"""
@@ -59,8 +60,8 @@ class TestArrivalStimuli:
             == "{actor}が「南の横坑口」から〈横坑〉を通って南の横坑の奥にやってきた。"
         )
 
-    def test_arriver_gets_the_old_runs_arrival_line(self, mine_village: WorldDesign) -> None:
-        """着いた本人には、古い run と同じ要約「「南の横坑の奥」に着いた」と結果の文が、行く (travel_to) の続きとして届く。"""
+    def test_arriver_knows_where_they_arrived(self, mine_village: WorldDesign) -> None:
+        """着いた本人には「「南の横坑の奥」に着いた。」が届く。"""
         [completion] = [
             s
             for s in mine_village.arrival_stimuli(
@@ -72,24 +73,27 @@ class TestArrivalStimuli:
             if isinstance(s, OwnActionCompletion)
         ]
 
-        assert (completion.summary.template.template, completion.text.template.template, completion.tool) == (
-            "「南の横坑の奥」に着いた",
-            "「南の横坑の奥」に到着した。ここから次の行動を選べる。",
-            "travel_to",
-        )
+        assert completion.text.template.template == "「南の横坑の奥」に着いた。"
 
 
 class TestTravelTexts:
-    """TravelAttempt の要約と結果の文が、出発した場所を行う直前の居場所から書くことを保証する。"""
+    """TravelAttempt の要約が出発した場所を行う直前の居場所から書き、本人に言い直しの文を渡さないことを保証する。"""
 
-    def test_origin_is_filled_into_the_result_text_too(self) -> None:
-        """結果の文に {origin} を書いた世界でも、行う直前にいた広場の名前が入る。"""
+    def test_origin_is_filled_into_the_summary(self) -> None:
+        """要約に {origin} を書いた世界では、行う直前にいた広場の名前が入る。"""
         design = compose_world(nouns(spots=(spot("plaza"), spot("well"))))
         situation = ActorSituation(at_spot=SpotId("plaza"), actor_as=PersonBody(_GEN), item_specs={})
 
-        done = TravelAttempt(_GEN, spot("well")).done_text_in(design, situation)
+        summary = TravelAttempt(_GEN, spot("well")).summary_in(design, situation)
 
-        assert done.template.template == "travelできた。 well plaza"
+        assert summary.template.template == "travelした well plaza"
+
+    def test_travelling_tells_the_traveller_nothing(self) -> None:
+        """移動は言い直しにすぎないので、本人が知ることは何も無い (NothingNoticed)。"""
+        design = compose_world(nouns(spots=(spot("plaza"), spot("well"))))
+        situation = ActorSituation(at_spot=SpotId("plaza"), actor_as=PersonBody(_GEN), item_specs={})
+
+        assert TravelAttempt(_GEN, spot("well")).noticed_in(design, situation) == NothingNoticed()
 
 
 class TestDepartureWitness:

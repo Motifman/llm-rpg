@@ -13,6 +13,7 @@ from ai_rpg_world.domain.being.exception.being_exceptions import (
     BeingAlreadyAttachedException,
     BeingIntroducedToItselfException,
     BeingNotAttachedException,
+    BeingValidationException,
 )
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.world_id import WorldId
@@ -47,19 +48,19 @@ class TestBeingConstruction:
         assert being.attachment == _attachment()
         assert being.is_attached is True
 
-    def test_being_id_being_id_raises_type_error(self) -> None:
-        """being_id が VO でなければ TypeError。"""
-        with pytest.raises(TypeError, match="being_id"):
+    def test_non_being_id_is_rejected(self) -> None:
+        """being_id が BeingId でなければ BeingValidationException を投げる。"""
+        with pytest.raises(BeingValidationException, match="being_id"):
             Being(being_id="ada", persona=_persona())  # type: ignore[arg-type]
 
-    def test_non_persona_raises_type_error(self) -> None:
-        """persona が Persona でなければ TypeError を投げる。"""
-        with pytest.raises(TypeError, match="persona"):
+    def test_non_persona_is_rejected(self) -> None:
+        """persona が Persona でなければ BeingValidationException を投げる。"""
+        with pytest.raises(BeingValidationException, match="persona"):
             Being(being_id=BeingId("ada"), persona="アダ")  # type: ignore[arg-type]
 
-    def test_attachment_being_attachment_raises_type_error(self) -> None:
-        """attachment が VO でも None でもなければ TypeError。"""
-        with pytest.raises(TypeError, match="attachment"):
+    def test_non_attachment_is_rejected(self) -> None:
+        """attachment が BeingAttachment でも None でもなければ BeingValidationException を投げる。"""
+        with pytest.raises(BeingValidationException, match="attachment"):
             Being(
                 being_id=BeingId("ada"),
                 persona=_persona(),
@@ -97,14 +98,14 @@ class TestBeingAttachDetach:
         assert being.is_attached is True
 
     @pytest.mark.parametrize("initially_attached", [False, True])
-    def test_attach_vo_raises_type_error(self, initially_attached: bool) -> None:
+    def test_attach_non_attachment_is_rejected(self, initially_attached: bool) -> None:
         """接続の型違反を拒否しても、未接続・既接続いずれの元状態も変えない。"""
         previous = _attachment() if initially_attached else None
         being = Being(being_id=BeingId("ada"), persona=_persona(), attachment=previous)
         assert being.attachment == previous
         assert being.is_attached is initially_attached
 
-        with pytest.raises(TypeError, match="attachment"):
+        with pytest.raises(BeingValidationException, match="attachment"):
             being.attach("not-a-vo")  # type: ignore[arg-type]
 
         assert being.attachment == previous
@@ -174,11 +175,11 @@ class TestBeingMoveTo:
 
     @pytest.mark.parametrize("initially_attached", [False, True])
     def test_non_attachment_raises_and_keeps_the_attachment(self, initially_attached: bool) -> None:
-        """所属でない値を渡すと TypeError で断り、元の所属を変えない。"""
+        """所属でない値を渡すと BeingValidationException で断り、元の所属を変えない。"""
         previous = _attachment() if initially_attached else None
         being = Being(being_id=BeingId("ada"), persona=_persona(), attachment=previous)
 
-        with pytest.raises(TypeError, match="attachment"):
+        with pytest.raises(BeingValidationException, match="attachment"):
             being.move_to("not-a-vo")  # type: ignore[arg-type]
 
         assert being.attachment == previous
@@ -228,3 +229,36 @@ class TestBeingEnter:
             )
 
         assert being.attachment is None
+
+
+class TestWhereTheBeingIs:
+    """Being に、いま入っている環境の名前とその環境で知っていることを問えることを保証する。"""
+
+    def test_attached_being_answers_its_environment_name_and_known_facts(self) -> None:
+        """廃坑の山村に入っている Being は、環境の名前「廃坑の山村」と、そこで知っていること「坑道は暗い。」を答える。"""
+        being = Being(
+            BeingId("gen"),
+            Persona(name="ゲン"),
+            BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村", known_facts="坑道は暗い。"),
+        )
+
+        assert (being.current_environment_name(), being.known_facts_here()) == ("廃坑の山村", "坑道は暗い。")
+
+    def test_attached_being_without_known_facts_answers_none(self) -> None:
+        """知っていることの無い環境に入っている Being は、知っていることに None を答える。"""
+        being = Being(
+            BeingId("gen"),
+            Persona(name="ゲン"),
+            BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+        )
+
+        assert being.known_facts_here() is None
+
+    def test_being_outside_any_environment_refuses_both_questions(self) -> None:
+        """どの環境にも入っていない Being に環境の名前や知っていることを問うと、BeingNotAttachedException を投げる。"""
+        being = Being(BeingId("gen"), Persona(name="ゲン"))
+
+        with pytest.raises(BeingNotAttachedException):
+            being.current_environment_name()
+        with pytest.raises(BeingNotAttachedException):
+            being.known_facts_here()

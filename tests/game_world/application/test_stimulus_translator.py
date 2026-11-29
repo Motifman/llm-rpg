@@ -221,16 +221,12 @@ class TestStimulusTranslatorArrival:
             {"actor": _HAL},
         )
 
-    def test_walking_in_tells_the_arriver_it_arrived_as_its_own_action(self) -> None:
-        """ハルが広場から井戸に着くと、ハルにだけ、行く (travel_to) の続きとして、着いたことの要約と結果の文が届く刺激ができる。"""
+    def test_walking_in_tells_the_arriver_where_it_arrived(self) -> None:
+        """ハルが広場から井戸に着くと、ハルにだけ、着いた本人が知る文「「well」に着いた。」が届く刺激ができる。"""
         completion = _translated(_entered(CameThrough(SpotId("plaza"), PassageId("street"))), _design())[0]
 
         assert isinstance(completion, OwnActionCompletion)
-        assert (completion.person, completion.tool, completion.summary.template.template) == (
-            _HAL,
-            "travel_to",
-            "arrivalした well",
-        )
+        assert (completion.person, completion.text.template.template) == (_HAL, "「well」に着いた。")
 
     def test_teleporting_in_makes_no_stimulus(self) -> None:
         """teleport で井戸に着いたときは、来た場所が無いので刺激を作らない。"""

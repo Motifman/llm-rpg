@@ -57,7 +57,7 @@ class TestInteractWithCarriedItem:
         reply = world.rub(ALICE, world.item_of(ALICE, LAMP))
 
         assert isinstance(reply, ActionDone)
-        assert reply.outcome.result == TextAboutPeople(
+        assert reply.outcome.noticed == TextAboutPeople(
             TextWithUnassignedPeople("{actor}はランプを磨いた。"), {"actor": ALICE}
         )
 
@@ -73,7 +73,7 @@ class TestInteractWithCarriedItem:
         reply = world.rub(ALICE, world.item_of(ALICE, LAMP))
 
         assert isinstance(reply, ActionDone)
-        assert reply.outcome.result == TextAboutPeople(TextWithUnassignedPeople("ランプは磨り減って無くなった。"), {})
+        assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople("ランプは磨り減って無くなった。"), {})
 
     def test_refusal_summary_survives_the_item_running_out_after_the_refusal(self) -> None:
         """ボブのランプを磨こうとして断られたあとで、そのランプが世界から無くなっても、返事の要約は断られた時点のランプの名前で本人に返る。"""

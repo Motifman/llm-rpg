@@ -35,7 +35,7 @@ class TestEnterSection:
         reply = world.enter_cage(ALICE)
 
         assert isinstance(reply, ActionDone)
-        assert reply.outcome.result == TextAboutPeople(TextWithUnassignedPeople("乗り込んだ。"), {})
+        assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople("乗り込んだ。"), {})
         assert reply.outcome.summary.template == TextWithUnassignedPeople("enter_sectionした cage")
 
     def test_full_section_refuses_with_section_full_code(self) -> None:

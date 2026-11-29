@@ -14,7 +14,7 @@ from ai_rpg_world.being.application.leave_environment import LeaveEnvironment
 from ai_rpg_world.being.application.memo_argument import MEMO_FIELD_NAME
 from ai_rpg_world.being.application.perceive_observation import PerceiveObservation
 from ai_rpg_world.being.application.prepare_being import PrepareBeing
-from ai_rpg_world.being.application.receive_action_result import ReceiveActionResult
+from ai_rpg_world.being.application.receive_action_taken import ReceiveActionTaken
 from ai_rpg_world.being.application.write_episodes_on_leaving import WriteEpisodesOnLeaving
 from ai_rpg_world.being.application.writing_circumstances import CircumstancesOfBeings
 from ai_rpg_world.being.contract import OfferedBeingTools
@@ -41,7 +41,7 @@ from ai_rpg_world.game_world.application.deliver_perception import DeliverPercep
 from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
     DeliverPerceptionOfCommittedEvents,
 )
-from ai_rpg_world.game_world.application.describe_action_result import DescribeActionResult
+from ai_rpg_world.game_world.application.describe_action_taken import DescribeActionTaken
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene
 from ai_rpg_world.game_world.application.mark_body_as_shown import MarkBodyAsShown
 from ai_rpg_world.game_world.application.name_person import NamePerson
@@ -220,12 +220,14 @@ class MineVillageSession:
                 episode_index_revision="episode_revise_index",
                 episode_index_shown=True,
             ),
-            closing=Closing(instruction=design.choice_descriptions.closing),
+            closing=Closing(instruction=design.working_memory_texts.closing),
+            recent_events_preamble=design.working_memory_texts.recent_events_preamble,
             describe_scene=DescribeScene(self.scope, design),
             mark_body_as_shown=MarkBodyAsShown(self.scope),
             offer_choices=OfferActionChoices(self.scope, design),
             tell_time=TellCurrentTime(self.scope, day_night, _scenario().design.clock_wording),
             choose_action=ChooseAction(
+                beings=self.beings,
                 working_memory=CurrentWorkingMemory(
                     beings=self.beings,
                     short_term_memories=self.short_term_memories,
@@ -245,8 +247,8 @@ class MineVillageSession:
                 writing_in_background=self.memory_writing,
             ),
             take_chosen_action=TakeChosenAction(self.scope, design, settle),
-            describe_result=DescribeActionResult(self.scope, design, day_night),
-            receive_result=ReceiveActionResult(self.short_term_memories, self.clock),
+            describe_taken=DescribeActionTaken(WORLD, self.scope, design, day_night),
+            receive_taken=ReceiveActionTaken(self.short_term_memories, self.clock),
             end_being_turn=EndBeingTurn(self.short_term_memories, self.clock),
             turn_rounds=self.turn_rounds,
         )

@@ -4,12 +4,12 @@ import pytest
 
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.memory_turn_clock import (
-    MemoryTurnInvalid,
     MemoryTurnReader,
 )
 from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import (
     InMemoryMemoryTurnClock,
 )
+from ai_rpg_world.domain.being.exception.being_exceptions import MemoryTurnValidationException
 
 RIO = BeingId("being-rio")
 NOA = BeingId("being-noa")
@@ -86,11 +86,11 @@ class TestReplacingTheTurn:
 
     @pytest.mark.parametrize("turn", [-1, True, 1.5, "3"], ids=["negative", "bool", "float", "str"])
     def test_replace_with_invalid_turn_raises_and_keeps_the_turn(self, turn: object) -> None:
-        """0 以上の int でない値で置き換えようとすると MemoryTurnInvalid を投げ、それまでのターン数を残す。"""
+        """0 以上の int でない値で置き換えようとすると MemoryTurnValidationException を投げ、それまでのターン数を残す。"""
         clock = InMemoryMemoryTurnClock()
         clock.advance_turn(RIO)
 
-        with pytest.raises(MemoryTurnInvalid, match="turn"):
+        with pytest.raises(MemoryTurnValidationException, match="turn"):
             clock.replace_all_by_being(RIO, turn=turn)  # type: ignore[arg-type]
 
         assert clock.current_turn(RIO) == 1

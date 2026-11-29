@@ -57,74 +57,55 @@ refusal_texts:
   hidden: 今はできない。
   unlisted: うまくいかなかった。
 
-# 区画の出入りと操作の done は、作者が区画 (enter_text / leave_text) と操作 (success_text) に書く。
+# 行為について本人が知る文は、作者が区画 (enter_text / leave_text) と操作 (success_text) に書く。組み込みの行為には書かない。
 action_texts:
   travel:
     summary: 「{origin}」から「{destination}」へ向かって出発した
-    done: 「{destination}」へ移動中。到着までは他の行動はできない。
     ongoing: 「{destination}」へ向かっている
-  arrival:
-    summary: 「{destination}」に着いた
-    done: 「{destination}」に到着した。ここから次の行動を選べる。
   whisper:
     summary: "「{target}」に囁いた: 「{speech}」"
-    done: 「{speech}」とささやいた。
     ongoing: 「{target}」にささやいている
   speak:
     summary: "あなたは言った: 「{speech}」"
-    done: 「{speech}」と言った。
     ongoing: 話している
   shout:
     summary: "あなたは叫んだ: 「{speech}」"
-    done: 「{speech}」と叫んだ。
     ongoing: 叫んでいる
   listen:
     summary: 耳を澄ました
-    done: 耳を澄まし、周囲の音や人の気配を確かめた。
     ongoing: 耳を澄ましている
   wait:
     summary: その場で待機した
-    done: しばらく行動を控えて、様子を見た
     ongoing: その場で待っている
   tend:
     summary: 「{target}」を介抱した
-    done: "{target}を介抱した。"
     ongoing: 「{target}」を介抱している
   hand_over:
     summary: 「{target}」に「{item}」を渡した
-    done: "{item}を{target}に渡した。"
     ongoing: 「{target}」に「{item}」を渡している
   pick_up:
     summary: 「{item}」を拾った
-    done: "{item}を拾い上げた。"
     ongoing: 「{item}」を拾っている
   drop:
     summary: 「{item}」を地面に置いた
-    done: "{item}を地面に置いた。"
     ongoing: 「{item}」を地面に置いている
   search:
     summary: この場所を探索した
-    done: 辺りを探した。
     ongoing: この場所を探している
   use_item:
     summary: 「{item}」を使った
-    done: "{item}を使った。"
     ongoing: 「{item}」を使っている
   hold:
     summary: 「{item}」を手に持った
-    done: "{item}を手に持った。"
     ongoing: 「{item}」を手に持とうとしている
   put_away:
     summary: 「{item}」をしまった
-    done: "{item}をしまった。"
     ongoing: 「{item}」をしまっている
   cast_ballot:
     summary: 投票した
-    done: 投票した。
     ongoing: 投票している
   vote_for:
     summary: 「{target}」へ投票した
-    done: 投票した。
     ongoing: 「{target}」へ投票している
   enter_section:
     summary: "{section}へ位置を移した"
@@ -151,7 +132,7 @@ built_in_action_perceptions:
   whisper: *quiet
   speak: *quiet
   shout: *quiet
-  arrival: *quiet
+  arrival: { actor: "「{destination}」に着いた。", witness: { clear: "{actor}が動いた。" }, sound: null }
   listen: *quiet
   wait: *quiet
   hand_over: *quiet
@@ -177,6 +158,10 @@ clock:
   late_night: "深夜 "
   late_night_before_hour: 6
 
+working_memory_texts:
+  recent_events_preamble: 観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。
+  closing: 行動を 1 つ選んでください。
+
 choice_descriptions:
   travel_to: '指定した接続先へ移動を始める（経路は最短・通行条件を満たす必要がある）。移動しながら仲間へ報告・呼びかけをしたい場合は say_inline に一言を書ける。'
   set_sub_location: '今いる場所の中の区画 (籠など) に出入りする。'
@@ -201,7 +186,6 @@ choice_descriptions:
   duration_hours: "{hours} 時間ほど"
   duration_minutes: "{minutes} 分ほど"
   duration_turns: "{turns} ターンぶんほど"
-  closing: 行動を 1 つ選んでください。
   listing_note: '※ 行き先・人・品物・物は、【現在地と周囲】の "" の中の文字をそのまま引数に書く。'
 
 world_map:

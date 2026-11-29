@@ -33,6 +33,18 @@ class BeingDomainException(DomainException):
 # ===== 具体的な例外クラス =====
 
 
+class BeingValidationException(BeingDomainException, ValidationException):
+    """Being に、型の違う ID・人柄・居場所を渡した。"""
+
+    error_code = "BEING.VALIDATION"
+
+
+class MemoryTurnValidationException(BeingDomainException, ValidationException):
+    """記憶のターン数が 0 以上の int でない。"""
+
+    error_code = "BEING.MEMORY_TURN_VALIDATION"
+
+
 class BeingIdValidationException(BeingDomainException, ValidationException):
     """BeingId バリデーション例外。"""
 
@@ -74,7 +86,7 @@ class BeingIntroducedToItselfException(BeingDomainException, BusinessRuleExcepti
 
 
 class BeingNotAttachedException(BeingDomainException, StateException):
-    """どの環境にも入っていない Being を、環境から外そうとした。"""
+    """どの環境にも入っていない Being を環境から外そうとしたか、いまの環境の名前や知っていることを問うた。"""
 
     error_code = "BEING.NOT_ATTACHED"
 

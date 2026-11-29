@@ -122,6 +122,9 @@ OfferedInput = OfferedFreeText | OfferedItemPick
 @final
 @dataclass(frozen=True)
 class OfferedAction:
+    """``ends_early_as`` は、道筋の最後の段より後の引数を省いてよいときの、省いたことの意味 (例: 棄権)。"""
+
     kind: ActionChoiceKind
     steps: tuple[OfferedStep, ...] = ()
     inputs: tuple[OfferedInput, ...] = ()
+    ends_early_as: DisplayName | None = None

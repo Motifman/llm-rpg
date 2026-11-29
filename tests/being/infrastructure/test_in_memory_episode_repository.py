@@ -4,7 +4,7 @@ import pytest
 
 from ai_rpg_world.application.being._memory_payload_codecs import being_episode_to_dict
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeRecalled, EpisodeWrittenEvent
+from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeRecalledEvent, EpisodeWrittenEvent
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import (
     InMemoryEpisodeRepository,
 )
@@ -395,7 +395,7 @@ class TestTheRepositoryFilesEpisodesByTheirOwner:
 
 
 class TestHandoff:
-    """エピソードを保存するときに、ためたイベント (EpisodeRecalled など) を取り出して配送器に渡すことを保証する (design_decisions D1837 の 6)。"""
+    """エピソードを保存するときに、ためたイベント (EpisodeRecalledEvent など) を取り出して配送器に渡すことを保証する (design_decisions D1837 の 6)。"""
 
     def test_written_episode_is_handed_off_when_added(self) -> None:
         """書いたばかりのエピソードを加えると、EpisodeWrittenEvent が配送器に渡り、呼び出し側のエピソードのイベントは空になる。"""
@@ -410,7 +410,7 @@ class TestHandoff:
         assert ([type(e) for e in handed], episode.get_events()) == ([EpisodeWrittenEvent], [])
 
     def test_saved_events_are_handed_off_and_cleared(self) -> None:
-        """思い出したエピソードを保存すると、EpisodeRecalled が配送器に渡り、呼び出し側のエピソードのイベントは空になる。"""
+        """思い出したエピソードを保存すると、EpisodeRecalledEvent が配送器に渡り、呼び出し側のエピソードのイベントは空になる。"""
         handed: list[object] = []
         repo = InMemoryEpisodeRepository(handoff=handed.extend)
         repo.add(_first())
@@ -419,7 +419,7 @@ class TestHandoff:
 
         repo.save(episode)
 
-        assert [type(e) for e in handed] == [EpisodeRecalled]
+        assert [type(e) for e in handed] == [EpisodeRecalledEvent]
         assert episode.get_events() == []
 
     def test_pending_events_without_handoff_stop_before_saving(self) -> None:
@@ -442,7 +442,7 @@ class TestHandoff:
 
         repo.replace_all_by_being(ADA, [episode])
 
-        assert [type(e) for e in handed] == [EpisodeRecalled]
+        assert [type(e) for e in handed] == [EpisodeRecalledEvent]
         assert repo.list_by_being(ADA)[0].recall_count == 1
 
     def test_restored_episodes_with_events_without_handoff_stop_before_storing(self) -> None:

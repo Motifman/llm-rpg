@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from typing import final
 
 from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesClearly, SeesShapes
-from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.sound.hearing_quality import HearsClearly, HearsFaintly, HearsMuffled
 
 
@@ -29,8 +28,7 @@ class NoticedOnWaking:
 @final
 @dataclass(frozen=True)
 class Completed:
-    summary: TextWithAssignedPeople
-    tool: str
+    pass
 
 
 PerceivedQuality = (

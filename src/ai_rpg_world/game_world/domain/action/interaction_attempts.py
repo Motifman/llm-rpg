@@ -22,6 +22,7 @@ from ai_rpg_world.game_world.domain.action.action_attempt import (
     WithPerson,
 )
 from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import ActionFixedBeforeEffect
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
 from ai_rpg_world.game_world.domain.action.manner import Manner
@@ -144,7 +145,7 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def acting_person(self) -> PersonId | NoActingPerson:
         return self.actor
 
-    def done_text_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
         return people_in_text(self._declared(design, situation.item_specs).success_text, self)
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
@@ -160,6 +161,9 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
         target = self._witnessed_target()
         people = {"actor": self.actor} | ({"target": target} if isinstance(target, PersonId) else {})
         return text.about_named(people, {**self._things_named(design, situation.item_specs), **how})
+
+    def refused_summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+        return self.summary_in(design, situation)
 
     def fixed_before_effect(self, design: WorldDesign, facts: WorldFacts) -> ActionFixedBeforeEffect:
         return ActionFixedBeforeEffect.of(self, design, facts)
