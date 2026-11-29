@@ -529,10 +529,11 @@ class NounReader:
         pack_capacity = fields.optional("pack_capacity")
         person = node.build(lambda: PersonId(name))
         self._read.beings[person] = _being(fields.required("being"))
+        objective = fields.optional("objective")
         self._read.briefings[person] = node.build(
             lambda: CharacterBriefing(
                 known_facts=description(fields.required("known_facts")),
-                objective=description(fields.required("objective")),
+                objective=None if objective is None else description(objective).text,
             )
         )
         return node.build(

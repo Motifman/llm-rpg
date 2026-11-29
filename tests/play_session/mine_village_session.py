@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 from typing import cast
@@ -115,6 +116,7 @@ class MineVillageSession:
         self,
         *,
         without: tuple[str, ...] = (),
+        without_objective: tuple[str, ...] = (),
         round_limit: int = 100,
         wake_waiting_after: int = 3,
         on_opening_world: Callable[[], None] = lambda: None,
@@ -150,7 +152,11 @@ class MineVillageSession:
         self.command = StartPlaySessionCommand(
             open_world=OpenWorldCommand(world_id=WORLD, design=scenario.design),
             environment_name=ENVIRONMENT_NAME,
-            roles=tuple(role for role in roles_from_scenario(scenario) if role.person.value not in without),
+            roles=tuple(
+                replace(role, objective=None) if role.person.value in without_objective else role
+                for role in roles_from_scenario(scenario)
+                if role.person.value not in without
+            ),
             casting=casting_by_person_name(scenario),
             round_limit=RoundCount(round_limit),
             wake_waiting_after=RoundCount(wake_waiting_after),

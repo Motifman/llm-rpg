@@ -4,9 +4,17 @@ import dataclasses
 
 import pytest
 
+from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.person_conditions import AllOutcomesDecidedCondition
+from ai_rpg_world.game_world.domain.condition.world_time_conditions import TickAtLeastCondition
+from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import (
+    EndingDeclaration,
+    NoEnding,
+    WorldEndingDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
 from ai_rpg_world.game_world.domain.exception.briefing_headings_exception import MalformedBriefingHeadingException
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName
+from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, WorldTick
 from tests.game_world.support.world_design_for_tests import briefing_headings
 
 _INTRODUCTION = WorldIntroduction(
@@ -16,6 +24,8 @@ _INTRODUCTION = WorldIntroduction(
     shows_world_map=False,
 )
 _MAP = "  井戸 (明るい) → 広場 まで 30 分"
+_ENDING_BY_OUTCOMES = EndingDeclaration(ends_when=AllOutcomesDecidedCondition(failure_text=NoText()))
+_ENDING_AT_A_TICK = EndingDeclaration(ends_when=TickAtLeastCondition(tick=WorldTick(40), failure_text=NoText()))
 _TITLE_AND_OVERVIEW = (
     "- 舞台のタイトル: 廃坑の山村",
     "- 概要: 冬が近い山あいの廃村。",
@@ -24,8 +34,8 @@ _TITLE_AND_OVERVIEW = (
 )
 
 
-def _premises(introduction: WorldIntroduction, world_map: str | None, has_deadline: bool) -> object:
-    premises, _ = briefing_headings().orientation(introduction, world_map, has_deadline).descriptions
+def _premises(introduction: WorldIntroduction, world_map: str | None, ending: WorldEndingDeclaration) -> object:
+    premises, _ = briefing_headings().orientation(introduction, world_map, ending).descriptions
     assert premises.heading == "世界の前提"
     return premises.text
 
@@ -35,7 +45,7 @@ class TestOrientation:
 
     def test_title_overview_premises_map_and_deadline_in_the_old_order(self) -> None:
         """題名、概要 (段落ごと)、前提の行、空行のあとの地図の見出しと地図、行動の制限の順に並ぶ。"""
-        assert _premises(_INTRODUCTION, _MAP, has_deadline=True) == "\n".join(
+        assert _premises(_INTRODUCTION, _MAP, _ENDING_AT_A_TICK) == "\n".join(
             (
                 *_TITLE_AND_OVERVIEW,
                 "- 昇降機は一度しか動かない。",
@@ -50,20 +60,32 @@ class TestOrientation:
         """前提の欄が空で、地図を見せず、締め切りの無い世界は、題名と概要だけになる。"""
         introduction = dataclasses.replace(_INTRODUCTION, premises=None)
 
-        assert _premises(introduction, None, has_deadline=False) == "\n".join(_TITLE_AND_OVERVIEW)
+        assert _premises(introduction, None, _ENDING_BY_OUTCOMES) == "\n".join(_TITLE_AND_OVERVIEW)
 
 
 class TestWorldRules:
     """BriefingHeadings.orientation が、世界の前提のあとに【この世界の決まり】を 2 つ目の説明として渡すことを保証する。"""
 
     def test_rules_follow_the_premises_as_their_own_description(self) -> None:
-        """案内は「世界の前提」「この世界の決まり」の順の 2 つで、決まりの本文は決まりの行をそのまま並べたもの。"""
-        premises, rules = briefing_headings().orientation(_INTRODUCTION, None, has_deadline=False).descriptions
+        """案内は「世界の前提」「この世界の決まり」の順の 2 つで、決まりの本文は決まりの行のあとに勝利条件の行を並べたもの。"""
+        premises, rules = briefing_headings().orientation(_INTRODUCTION, None, _ENDING_BY_OUTCOMES).descriptions
 
         assert (premises.heading, rules.heading, rules.text) == (
             "世界の前提",
             "この世界の決まり",
-            "- ラベルは表示されたものだけを使う。",
+            "- ラベルは表示されたものだけを使う。\n- 勝利条件は【現在の目的】に記される。",
+        )
+
+    def test_world_without_ending_closes_the_rules_with_the_no_victory_line(self) -> None:
+        """終わりを宣言しない世界 (NoEnding) では、決まりの最後の行が勝敗の無い世界の行になり、勝利条件の行は出ない。"""
+        _, rules = briefing_headings().orientation(_INTRODUCTION, None, NoEnding()).descriptions
+
+        assert rules.text == "- ラベルは表示されたものだけを使う。\n- この世界に固定された勝敗はない。"
+
+    def test_world_without_ending_has_no_deadline_line(self) -> None:
+        """終わりを宣言しない世界の【世界の前提】には、行動の制限の行が出ない。"""
+        assert _premises(_INTRODUCTION, None, NoEnding()) == "\n".join(
+            (*_TITLE_AND_OVERVIEW, "- 昇降機は一度しか動かない。")
         )
 
     @pytest.mark.parametrize("lines", [(), ("",), ("- 一つ目\n- 二つ目",)])
@@ -91,6 +113,12 @@ class TestBriefingHeadings:
     @pytest.mark.parametrize(("field", "text"), [("title", "- 舞台のタイトル"), ("overview", "- 概要: {title}")])
     def test_line_that_does_not_write_its_value_is_refused(self, field: str, text: str) -> None:
         """題名を書かない題名の行や、概要の代わりに別の値を書く概要の行は、MalformedBriefingHeadingException で断る。"""
+        with pytest.raises(MalformedBriefingHeadingException):
+            dataclasses.replace(briefing_headings(), **{field: text})
+
+    @pytest.mark.parametrize(("field", "text"), [("victory_rule", "- 一つ目\n- 二つ目"), ("no_victory_rule", " ")])
+    def test_multiline_or_blank_objective_rule_is_refused(self, field: str, text: str) -> None:
+        """勝利条件の行と勝敗の無い世界の行は、2 行にわたるか空白だけだと MalformedBriefingHeadingException で断る。"""
         with pytest.raises(MalformedBriefingHeadingException):
             dataclasses.replace(briefing_headings(), **{field: text})
 

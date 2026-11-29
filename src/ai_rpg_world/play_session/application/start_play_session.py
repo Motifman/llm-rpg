@@ -20,7 +20,7 @@ class Role:
     person: PersonId
     persona_fields: Mapping[str, object]
     known_facts: DescriptionText
-    objective: DescriptionText
+    objective: str | None
 
     @property
     def being_name(self) -> str:

@@ -94,7 +94,7 @@ class Cast(AggregateRoot[BeingCastInWorldEvent]):
         person: PersonId,
         *,
         orientation: Orientation,
-        imposed_goal: str,
+        imposed_goal: str | None,
         known_people: Sequence[PersonId],
         known_facts: str | None = None,
     ) -> None:

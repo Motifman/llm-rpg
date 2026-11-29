@@ -178,7 +178,7 @@ class _ScenarioLoading:
         briefing_headings = collector.attempt(
             lambda: world_reader.briefing_headings(self._fields.required("briefing_headings"))
         )
-        ending = collector.attempt(lambda: world_reader.ending(self._fields.required("ending"), self._conditions))
+        ending = collector.attempt(lambda: world_reader.ending(self._fields.optional("ending"), self._conditions))
         initial_stage = collector.attempt(self._initial_stage)
         day_night = (
             None
