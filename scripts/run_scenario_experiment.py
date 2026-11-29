@@ -1762,6 +1762,7 @@ def _run_game_world(
     runtime_config_source: Mapping[str, str],
 ) -> int:
     from ai_rpg_world.application.llm.services.prompt_dataset_capture import PromptDatasetCaptureSink
+    from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import StoredBeingsMismatchException
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.game_world_run import (
         BEINGS_SQLITE,
@@ -1773,6 +1774,10 @@ def _run_game_world(
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
     from ai_rpg_world.game_world.domain.exception.condition_exception import NotDeclaredInThisWorldException
     from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
+    from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import StoredWorldMismatchException
+    from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import (
+        StoredPlayStateMismatchException,
+    )
 
     if args.snapshot_load_dir is not None or config_source.get("snapshot_save"):
         parser.error("the game world cannot save or load snapshots yet")
@@ -1817,8 +1822,19 @@ def _run_game_world(
         parser.error(f"{args.scenario} declares no day and night. The game world needs time.day_night (D2222)")
     except WorldDesignFlawsException as flaws:
         parser.error(f"{args.scenario} has design flaws: {flaws}")
-    except ValueError as error:
+    except (
+        ValueError,
+        StoredWorldMismatchException,
+        StoredBeingsMismatchException,
+        StoredPlayStateMismatchException,
+    ) as error:
         parser.error(f"cannot prepare the game world: {error}")
+    if resume_from is not None:
+        # 乱数は前の run が止めたときの状態から続けるので、この run の SCENARIO_RANDOM_SEED は使わない
+        print(
+            f"[resume] from {resume_from}; random draws continue from it, so SCENARIO_RANDOM_SEED is not used",
+            flush=True,
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     trace_path = out_dir / "trace.jsonl"

@@ -580,6 +580,33 @@ class TestResumingAGameWorldRun:
         assert stopped.value.code == 2
         assert "was not stopped" in capsys.readouterr().err
 
+    @pytest.mark.parametrize(
+        ("file", "change", "message"),
+        [
+            ("world.sqlite", "UPDATE world SET scenario_hash = 'another'", "scenario whose content differs"),
+            ("world.sqlite", "UPDATE world SET storage_version = 1", "storage version 1"),
+            ("beings.sqlite", "UPDATE being_storage SET storage_version = 99", "storage version [99]"),
+        ],
+        ids=["another_scenario", "old_world_file", "old_beings_file"],
+    )
+    def test_file_of_another_scenario_or_version_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], file: str, change: str, message: str
+    ) -> None:
+        """止めたあとでシナリオの中身が変わった run や、版の違うファイルからは、続きから回さずに、違いを出して断る。"""
+        first = tmp_path / "first"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+        with sqlite3.connect(first / file) as connection:
+            connection.execute(change)
+
+        with pytest.raises(SystemExit) as stopped:
+            main(
+                ["--profile", "smoke_stub_game_world", "--out", str(tmp_path / "resumed"), "--resume-from", str(first)]
+            )
+
+        assert stopped.value.code == 2
+        assert message in capsys.readouterr().err
+        assert not (tmp_path / "resumed" / "world.sqlite").exists()
+
     def test_out_without_the_two_files_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """world.sqlite の無い OUT を続きの元に渡すと、止めた run の OUT を渡すよう断る。"""
         (tmp_path / "empty").mkdir()

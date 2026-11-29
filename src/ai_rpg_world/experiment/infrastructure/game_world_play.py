@@ -238,7 +238,13 @@ class GameWorldPlay:
             max_pending=settings.writing_max_pending,
         )
         beings_file = ":memory:" if beings_path is None else beings_path
-        self._beings_store = SqliteBeingStore.open(beings_file) if resuming else SqliteBeingStore.create(beings_file)
+        try:
+            self._beings_store = (
+                SqliteBeingStore.open(beings_file) if resuming else SqliteBeingStore.create(beings_file)
+            )
+        except BaseException:
+            self._world_file.close()
+            raise
         # 確定した範囲のイベントは裏の書き起こしの配り手にまとめて渡す。登録していない種類は配り手が素通りする
         self._being_scope = being_scope = BeingScope(self._beings_store, self.memory_writing.handoff)
         self._beings_directory = beings_directory
