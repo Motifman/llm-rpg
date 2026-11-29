@@ -92,6 +92,19 @@ class TestUnreadableRows:
         with pytest.raises(StoredMementoUnreadableException):
             PLAY_SESSION_CODECS.memento(stored, type(memento))
 
+    @pytest.mark.parametrize("field", ["person", "being_id"])
+    def test_blank_person_or_being_id_in_the_cast_is_reported_as_unreadable(self, field: str) -> None:
+        """配役の人や Being の ID が空白の行は、世界と Being の型が断るので、読めない行として止める。"""
+        memento = briefed_cast().memento()
+
+        def change(state: dict[str, object]) -> None:
+            state["members"][0][field] = " "  # type: ignore[index]
+
+        stored = _rewritten(PLAY_SESSION_CODECS.stored(memento), change)
+
+        with pytest.raises(StoredMementoUnreadableException):
+            PLAY_SESSION_CODECS.memento(stored, type(memento))
+
     def test_orientation_text_with_a_missing_person_is_reported_as_unreadable(self) -> None:
         """案内の人の穴と人の印が合わない行は、契約の型が断るので、読めない行として止める。"""
         memento = briefed_cast().memento()
