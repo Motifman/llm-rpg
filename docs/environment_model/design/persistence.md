@@ -261,6 +261,7 @@ run の分析は、コーディングエージェントが `sqlite3` で 2 つ�
 - 下の SQL は、テスト (`tests/docs/test_reading_memory_in_persistence_doc.py`) がこの節から読み出して、スタブの run の `OUT` に流す。SQL を直すときは、この節を直せばテストも追う
 - 各ブロックの 1 行目のコメントに、読むファイルを書く。2 行目に `-- 空のこともある` と書いたブロックは、行が無くてもよい (スタブはメモを書かない)
 - `json_extract` は、キーの名前を間違えても誤りにならず null を返す。テストは、どの列もまるごと null にならないことを見る。値が null になりうる欄は `json_type` で読む (無ければ null、JSON の null なら `'null'`)
+- 空のこともあるブロック (メモ帳) は、スタブの run では行が無いので、キーの名前の間違いをテストで見つけられない。直すときは codec (`memo_book_codec.py`) のキーと突き合わせる
 
 人と Being の対応 (配役) は `world.sqlite` にある。記憶は Being ごとなので、人の名前から読むときはここで Being の ID を引く。
 
