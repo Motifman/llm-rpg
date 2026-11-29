@@ -30,7 +30,10 @@ from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWr
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
 from ai_rpg_world.experiment.infrastructure.being_memory_files import BeingMemoryFiles, WrittenMemoryFiles
-from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
+from ai_rpg_world.experiment.infrastructure.game_world_play_settings import (
+    STOP_AT_ROUND_LIMIT_BY_INTERRUPTING,
+    GameWorldPlaySettings,
+)
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     CapturedActionChoosing,
     CountedPromptSink,
@@ -85,8 +88,11 @@ from ai_rpg_world.play_session.application.start_play_session import StartPlaySe
 from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
     ObservationPassedOnEvent,
+    RoundClosedEvent,
     RoundCount,
+    RoundLimitReached,
     RoundOpenedEvent,
+    RoundsStoppedAs,
     TurnFinishedEvent,
 )
 from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import SqlitePlayStateStore
@@ -135,6 +141,7 @@ class GameWorldPlayResult:
     being_memory_files_not_written: int = 0
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
+    stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
 
 
 class _PerceptionReportsCounted:
@@ -182,6 +189,8 @@ class GameWorldPlay:
             if stored_at is not None:
                 stored_at.parent.mkdir(parents=True, exist_ok=True)
         # 巡りと世界を同じトランザクションで確定できるよう、world.sqlite への接続を 1 本にして両方の保存先に渡す
+        self._random = SeedableRandomSource(settings.random_seed)
+        self._interrupts_at_round_limit = settings.stop_at_round_limit == STOP_AT_ROUND_LIMIT_BY_INTERRUPTING
         self._world_file = connect_world_file(":memory:" if world_path is None else world_path)
         try:
             self._store = SqliteWorldStore.create_on(
@@ -190,7 +199,7 @@ class GameWorldPlay:
                 scenario=scenario_path.stem,
                 scenario_hash=scenario_hash,
                 design=design,
-                random=SeedableRandomSource(settings.random_seed),
+                random=self._random,
             )
             play_state = SqlitePlayStateStore.create(self._world_file)
         except BaseException:
@@ -318,7 +327,15 @@ class GameWorldPlay:
                 for number, role in enumerate(roles, start=1)
             }
             stopped = self._play_rounds(PlayRoundsCommand(self.world))
-            left_environment = self._end_play(EndPlaySessionCommand(self.world))
+            stopped_as = self._stopped_as(stopped)
+            if stopped_as is RoundsStoppedAs.INTERRUPTED:
+                # 中断では環境から離れないので、書き終わった書き起こしを記憶に入れてから止める
+                self.memory_writing.shutdown()
+                left_environment: tuple[PersonLeftEnvironment, ...] = ()
+            else:
+                left_environment = self._end_play(EndPlaySessionCommand(self.world))
+            self._play_scope.run(lambda session: session.turn_rounds().get(self.world).stop(stopped_as))
+            self._store.keep_random_state(self._random.state())
             last_tick = self._scope.run(lambda session: session.facts().now())
         finally:
             try:
@@ -346,7 +363,14 @@ class GameWorldPlay:
             being_memory_files_not_written=self._written_memory.failures,
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
+            stopped_as=stopped_as,
         )
+
+    def _stopped_as(self, stopped: PlayStopped) -> RoundsStoppedAs:
+        # 中断は巡りの切れ目にだけ置く。世界が終わったときと、巡りの途中で止まったときは終わりにする
+        if isinstance(stopped.reason, RoundLimitReached) and self._interrupts_at_round_limit:
+            return RoundsStoppedAs.INTERRUPTED
+        return RoundsStoppedAs.ENDED
 
     def _write_memory_files(self, session: BeingSession) -> WrittenMemoryFiles:
         assert self._beings_directory is not None
@@ -391,6 +415,9 @@ class GameWorldPlay:
         for event in events:
             if isinstance(event, RoundOpenedEvent):
                 self._last_tick = event.round - 1
+            if isinstance(event, RoundClosedEvent):
+                # 世界と Being は別のファイルなので、開き直すときに、閉じた巡りの数が両方で合うかを確かめる
+                self._beings_store.mark_checkpoint(str(event.round))
             if not isinstance(event, TurnFinishedEvent):
                 continue
             self._finished_turns += 1

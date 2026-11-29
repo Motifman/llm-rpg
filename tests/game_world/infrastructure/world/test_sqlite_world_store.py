@@ -236,3 +236,30 @@ class TestSqliteWorldStoreItemIdsAcrossReopening:
         later = reopened.session().aggregates().bring_item_into_world(ROPE, WorldTick(2))
 
         assert later != earlier
+
+
+class TestKeptRandomState:
+    """SqliteWorldStore が、止めるときに残した乱数の状態を、開き直したあとも読めることを保証する (#2346)。"""
+
+    def test_random_state_kept_before_closing_is_read_after_reopening(self, tmp_path: Path) -> None:
+        """乱数の状態を残して閉じ、開き直すと、残した状態がそのまま読める。何も残さなければ None。"""
+        path = tmp_path / "world.sqlite"
+        store = _created(path, design_with_bell())
+        assert store.random_state() is None
+        store.keep_random_state("[3, [1, 2], null]")
+        store.close()
+
+        reopened = SqliteWorldStore.open(
+            path, scenario_hash=_HASH, design=design_with_bell(), random=SeedableRandomSource(1)
+        )
+
+        assert reopened.random_state() == "[3, [1, 2], null]"
+
+    def test_random_state_cannot_be_kept_while_a_session_is_open(self, tmp_path: Path) -> None:
+        """範囲が開いているあいだに乱数の状態を残そうとすると、WorldSessionStillOpenException で断る。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell())
+        session = store.session()
+
+        with pytest.raises(WorldSessionStillOpenException):
+            store.keep_random_state("[]")
+        session.roll_back()

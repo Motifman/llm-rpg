@@ -24,3 +24,12 @@ class TestSeedableRandomSource:
         second = _draw(SeedableRandomSource(), 10)
 
         assert first != second
+
+    def test_source_restored_from_a_kept_state_draws_what_the_original_draws_next(self) -> None:
+        """10 回引いたあとの状態を残して作り直すと、元の源が次に引く 20 個と同じ並びを引く。続きの run が通しの run と同じ乱数を引くため (#2346)。"""
+        original = SeedableRandomSource(seed=42)
+        _draw(original, 10)
+
+        restored = SeedableRandomSource.from_state(original.state())
+
+        assert _draw(restored, 20) == _draw(original, 20)

@@ -87,6 +87,7 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
         "being_memory_files": [str(path) for path in result.being_memory_files],
         "being_memory_files_not_written": result.being_memory_files_not_written,
+        "stopped_as": result.stopped_as.value,
         "left_environment": [
             {
                 "person": left.person.value,

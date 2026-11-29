@@ -120,14 +120,15 @@ from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import 
 )
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
 
 _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS world (
         world_id TEXT PRIMARY KEY,
         scenario TEXT NOT NULL,
         scenario_hash TEXT NOT NULL,
-        storage_version INTEGER NOT NULL
+        storage_version INTEGER NOT NULL,
+        random_state TEXT
     )""",
     """CREATE TABLE IF NOT EXISTS world_state (
         kind TEXT NOT NULL,
@@ -292,6 +293,15 @@ class SqliteWorldStore(WorldStore):
         if self._connection.in_transaction:
             raise WorldSessionStillOpenException("the previous session was neither committed nor rolled back")
         return SqliteWorldSession(self._connection, self._world)
+
+    def keep_random_state(self, state: str) -> None:
+        if self._connection.in_transaction:
+            raise WorldSessionStillOpenException("a session is open while the random state is being kept")
+        self._connection.execute("UPDATE world SET random_state = ?", (state,))
+
+    def random_state(self) -> str | None:
+        row = self._connection.execute("SELECT random_state FROM world").fetchone()
+        return cast("str | None", row[0])
 
     def close(self) -> None:
         if self._owns_connection:

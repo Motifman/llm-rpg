@@ -50,6 +50,19 @@ class TestGameWorldPlaySettings:
         with pytest.raises(ValueError):
             GameWorldPlaySettings.from_runtime_config({key: "0"})
 
+    def test_stop_at_round_limit_is_read_and_defaults_to_ending(self) -> None:
+        """PLAY_STOP_AT_ROUND_LIMIT に interrupt と書くと中断にし、書かなければ今までどおり終わりにする。"""
+        assert (
+            GameWorldPlaySettings.from_runtime_config({"PLAY_STOP_AT_ROUND_LIMIT": "interrupt"}).stop_at_round_limit
+            == "interrupt"
+        )
+        assert GameWorldPlaySettings.from_runtime_config({}).stop_at_round_limit == "end"
+
+    def test_unknown_stop_at_round_limit_is_refused(self) -> None:
+        """PLAY_STOP_AT_ROUND_LIMIT に end と interrupt 以外 (pause) を書くと ValueError で断る。"""
+        with pytest.raises(ValueError, match="PLAY_STOP_AT_ROUND_LIMIT"):
+            GameWorldPlaySettings.from_runtime_config({"PLAY_STOP_AT_ROUND_LIMIT": "pause"})
+
     def test_boolean_that_is_not_one_or_zero_is_refused(self) -> None:
         """真偽の鍵に 1 / 0 / true / false 以外 (yes) を書くと ValueError で断る。"""
         with pytest.raises(ValueError):
