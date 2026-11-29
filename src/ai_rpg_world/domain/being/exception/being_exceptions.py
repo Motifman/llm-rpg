@@ -266,7 +266,14 @@ class WorkingMemoryOrderException(BeingDomainException, ValidationException):
     error_code = "BEING.WORKING_MEMORY_ORDER"
 
 
+class BeingAlreadyStoredException(BeingDomainException, BusinessRuleException):
+    """同じ ID の Being が、もう保存先にいる。"""
+
+    error_code = "BEING.ALREADY_STORED"
+
+
 __all__ = [
+    "BeingAlreadyStoredException",
     "BeingAlreadyAttachedException",
     "BeingAttachmentValidationException",
     "BeingDomainException",
