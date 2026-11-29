@@ -30,6 +30,7 @@ from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import Sqli
 _MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _WORLD = WorldId("world")
 _GEN = PersonId("gen")
+_SAYO = PersonId("sayo")
 _OFFICE = SpotId("company_office")
 _OPEN_SAFE = "番号を合わせて金庫を開ける"
 
@@ -62,12 +63,15 @@ class _GenInTheOffice:
         self._design = design
 
     def _move_to_office(self, session: WorldSession, design: WorldDesign) -> None:
-        session.people_register().name(_GEN, DisplayName("ゲン"))
-        session.aggregates().whereabouts().teleport(PersonBody(_GEN), design.nouns.spot_of(self._spot), WorldTick(0))
+        for person, name in ((_GEN, "ゲン"), (_SAYO, "サヨ")):
+            session.people_register().name(person, DisplayName(name))
+            session.aggregates().whereabouts().teleport(
+                PersonBody(person), design.nouns.spot_of(self._spot), WorldTick(0)
+            )
 
-    def result_of(self, tool_name: str, **arguments: JsonValue) -> ActionTakenForActor:
+    def result_of(self, tool_name: str, *, by: PersonId = _GEN, **arguments: JsonValue) -> ActionTakenForActor:
         move = AgentMove(call_id="call_1", tool_name=tool_name, arguments=arguments)
-        reply = self._take(TakeChosenActionCommand(_GEN, move))
+        reply = self._take(TakeChosenActionCommand(by, move))
         return self.describe(DescribeActionTakenCommand(reply=reply, call_id="call_1"))
 
     def pass_ticks(self, count: int) -> None:
@@ -265,6 +269,15 @@ class TestCableClues:
         result = gen.result_of("explore")
 
         assert _noticed(result) == "辺りを探したが、何も見つからなかった。"
+
+    def test_cable_found_by_gen_is_still_found_by_sayo(self, mine_village: WorldDesign) -> None:
+        """ゲンが乗り場のケーブルを見つけたあとでも、サヨが初めて探せば、サヨもケーブルの文を知る (1 人に 1 回)。"""
+        gen = _GenInTheOffice(mine_village, SpotId("lift_landing"))
+        gen.result_of("explore")
+
+        result = gen.result_of("explore", by=_SAYO)
+
+        assert _noticed(result).startswith("操作盤の裏を探ると、太い黒いケーブルが")
 
 
 class TestWhatGenIsDoing:
