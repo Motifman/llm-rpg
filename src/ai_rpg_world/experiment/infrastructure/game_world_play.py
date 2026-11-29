@@ -56,7 +56,6 @@ from ai_rpg_world.game_world.application.name_person import NamePerson
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime

@@ -4,7 +4,9 @@ from collections.abc import Callable, Iterator, Sequence
 
 import pytest
 
+from ai_rpg_world.game_world.application import accept_world_time_passage
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerceptionCommand
+from ai_rpg_world.game_world.application.settle_world_conditions import WorldConditionsDidNotSettleError
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 from ai_rpg_world.play_session.application.play_rounds import (
@@ -247,3 +249,27 @@ class TestPlayRoundsTurns:
             (RoundClosedEvent, None),
         ]
         assert [e.person for e in events if isinstance(e, TurnFinishedEvent)] == takers.finished
+
+
+class TestRoundClosedWithTheWorldTime:
+    """PlayRounds が、巡りを閉じることを、世界の時間を進めて落ち着かせることと同じ確定に乗せることを保証する (#2346)。"""
+
+    def test_failure_while_settling_leaves_the_round_open_and_the_clock_where_it_was(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """1 巡り目の全員がターンを終えたあと、落ち着かせるところで例外が出ると、時刻も閉じた巡りの数も変わらず、巡りは全員が終えたまま開いている。"""
+        session = MineVillageSession(round_limit=3).started()
+        before = _now(session)
+
+        def fail(*_: object) -> None:
+            raise WorldConditionsDidNotSettleError("settling kept firing")
+
+        monkeypatch.setattr(accept_world_time_passage, "settle_in", fail)
+
+        with pytest.raises(WorldConditionsDidNotSettleError):
+            session.play_rounds(_TurnTakersForTests())(PlayRoundsCommand(WORLD))
+
+        rounds = session.turn_rounds.get(WORLD).memento()
+        assert _now(session) == before
+        assert rounds.closed_rounds == 0
+        assert rounds.open_round is not None and set(rounds.open_round.finished) == _EVERYONE
