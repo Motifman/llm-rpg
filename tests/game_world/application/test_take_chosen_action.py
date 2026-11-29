@@ -211,17 +211,27 @@ class TestTakeChosenAction:
         )
 
     @pytest.mark.parametrize(
-        ("reach", "voice", "heard"),
+        ("reach", "voice", "heard", "summary_text"),
         [
-            ("ふつうの声で話す", OrdinaryVoice(_SAYO), "{actor}が{target}に向かって「サヨ、こっちだ」と言った。"),
-            ("叫ぶ", Shout(_SAYO), "{actor}が{target}に向かって「サヨ、こっちだ」と叫んだ。"),
+            (
+                "ふつうの声で話す",
+                OrdinaryVoice(_SAYO),
+                "{actor}が{target}に向かって「サヨ、こっちだ」と言った。",
+                "あなたは「{target}」に向かって言った: 「サヨ、こっちだ」",
+            ),
+            (
+                "叫ぶ",
+                Shout(_SAYO),
+                "{actor}が{target}に向かって「サヨ、こっちだ」と叫んだ。",
+                "あなたは「{target}」に向かって叫んだ: 「サヨ、こっちだ」",
+            ),
         ],
         ids=["ordinary_voice", "shout"],
     )
     def test_speaking_toward_sayo_names_her_as_the_one_spoken_to(
-        self, mine_village: WorldDesign, reach: str, voice: OrdinaryVoice | Shout, heard: str
+        self, mine_village: WorldDesign, reach: str, voice: OrdinaryVoice | Shout, heard: str, summary_text: str
     ) -> None:
-        """ふつうの声でも叫ぶでも、サヨを to に選んで話すと、サヨに向かって言った声として確定し、聞き手には「…に向かって」の文で届く (#2384)。"""
+        """ふつうの声でも叫ぶでも、サヨを to に選んで話すと、サヨに向かって言った声として確定し、聞き手には「…に向かって」の文で、本人の要約にも相手と中身が残る (#2384)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("speak", reach=reach, to=_person(office.handle_of_sayo()), content="サヨ、こっちだ")
@@ -229,6 +239,9 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert office.acted() == [SpeechAttempt(_GEN, voice, SpeechContent("サヨ、こっちだ"))]
         assert office.voices() == [heard]
+        summary = reply.outcome.summary
+        assert not isinstance(summary, UnsummarizedAction)
+        assert summary.template.template == summary_text
 
     def test_whispering_to_sayo_by_her_handle_takes_effect(self, mine_village: WorldDesign) -> None:
         """サヨを人の印で選んでささやくと、書いた中身のささやきとして確定する。"""
