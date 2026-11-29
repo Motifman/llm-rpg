@@ -29,7 +29,6 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 from ai_rpg_world.game_world.domain.declaration.verb import (
     BuiltInActionPerceptions,
     DiscoverableDeclaration,
-    EndingDeclaration,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
     InteractionDeclaration,
@@ -41,6 +40,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     PassageTraversalDeclaration,
     ReactionDeclaration,
     SectionAccessDeclaration,
+    WorldEndingDeclaration,
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
@@ -121,7 +121,7 @@ class WorldDesign:
         discoverables: tuple[DiscoverableDeclaration, ...],
         joint_actions: tuple[JointActionDeclaration, ...],
         person_interactions: tuple[InteractionDeclaration, ...],
-        ending: EndingDeclaration,
+        ending: WorldEndingDeclaration,
         world_rules: WorldRules,
         refusal_texts: RefusalTexts,
         built_in_action_perceptions: BuiltInActionPerceptions,
@@ -196,7 +196,7 @@ class WorldDesign:
         discoverables: Iterable[DiscoverableDeclaration],
         joint_actions: Iterable[JointActionDeclaration],
         person_interactions: Iterable[InteractionDeclaration],
-        ending: EndingDeclaration,
+        ending: WorldEndingDeclaration,
         world_rules: WorldRules,
         refusal_texts: RefusalTexts,
         built_in_action_perceptions: BuiltInActionPerceptions,
@@ -321,7 +321,7 @@ class WorldDesign:
             review.effect(placement.at_field("on_timeout"), joint.on_timeout)
             review.notice(placement.at_field("complete_notice"), joint.complete_notice)
             review.notice(placement.at_field("timeout_notice"), joint.timeout_notice)
-        review.condition(RulePlacement.in_world(DesignLocation("ending", "ending", "ends_when")), ending.ends_when)
+        ending.reviewed_by(review)
         for declared_looks in object_looks:
             for index, look in enumerate(declared_looks.looks):
                 review.condition(
@@ -480,7 +480,7 @@ class WorldDesign:
         return self._world_rules
 
     @property
-    def ending(self) -> EndingDeclaration:
+    def ending(self) -> WorldEndingDeclaration:
         return self._ending
 
     @property
@@ -508,9 +508,7 @@ class WorldDesign:
         return self._surroundings_texts
 
     def orientation(self) -> Orientation:
-        return self._briefing_headings.orientation(
-            self._introduction, self.world_map_text(), self._ending.has_deadline()
-        )
+        return self._briefing_headings.orientation(self._introduction, self.world_map_text(), self._ending)
 
     def arrival_stimuli(
         self, where: SpotId, arriving: Occupant, origin: CameThrough | Teleported, at: WorldTick

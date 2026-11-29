@@ -108,7 +108,7 @@ class TestPersonaApartFromBriefing:
         briefing = mine_village.briefings[PersonId("gen")]
 
         assert "1907" in briefing.known_facts.text
-        assert briefing.objective == DescriptionText("サヨと二人そろって、坑道の奥の昇降機で外へ出る。")
+        assert briefing.objective == "サヨと二人そろって、坑道の奥の昇降機で外へ出る。"
 
     def test_no_persona_mentions_other_people_or_places_of_this_world(self, mine_village: LoadedScenario) -> None:
         """4 人の人柄の欄 (name を除く) は、登場人物の名前・この世界の場所の名前・「この」を含まない。それらは known_facts に書く。"""

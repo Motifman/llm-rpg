@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from string import Formatter
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.being.contract import Description, Orientation
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
@@ -10,6 +10,9 @@ from ai_rpg_world.game_world.domain.exception.briefing_headings_exception import
     MalformedBriefingHeadingException,
 )
 from ai_rpg_world.game_world.domain.value_object import DescriptionText
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import WorldEndingDeclaration
 
 _LINE_NAMES = {"title": ("title",), "overview": ("text",)}
 
@@ -24,6 +27,8 @@ class BriefingHeadings:
     deadline: str
     rules: str
     rule_lines: tuple[str, ...]
+    victory_rule: str
+    no_victory_rule: str
 
     def __post_init__(self) -> None:
         for heading in (self.premises, self.rules):
@@ -31,11 +36,12 @@ class BriefingHeadings:
                 raise MalformedBriefingHeadingException(
                     f"briefing heading must be a non-blank single line without 【】, got {heading!r}"
                 )
-        if not self.rule_lines or any("\n" in line for line in self.rule_lines):
+        rule_lines = (*self.rule_lines, self.victory_rule, self.no_victory_rule)
+        if not self.rule_lines or any("\n" in line for line in rule_lines):
             raise MalformedBriefingHeadingException(
-                f"BriefingHeadings.rule_lines must be single lines, at least one, got {self.rule_lines!r}"
+                f"BriefingHeadings rule lines must be single lines, at least one, got {rule_lines!r}"
             )
-        for line in (self.world_map, self.deadline, *self.rule_lines):
+        for line in (self.world_map, self.deadline, *rule_lines):
             if not isinstance(line, str) or not line.strip():
                 raise MalformedBriefingHeadingException(f"briefing line must not be blank, got {line!r}")
         # 埋める値を書き忘れた言い回しは、題名や概要が静かに消えるので、読み込みで断る
@@ -50,7 +56,9 @@ class BriefingHeadings:
                     f"BriefingHeadings.{field_name} must write exactly {list(names)}, got {text!r}"
                 )
 
-    def orientation(self, introduction: WorldIntroduction, world_map: str | None, has_deadline: bool) -> Orientation:
+    def orientation(
+        self, introduction: WorldIntroduction, world_map: str | None, ending: WorldEndingDeclaration
+    ) -> Orientation:
         lines = [
             self.title.format(title=introduction.title.text),
             self.overview.format(text=introduction.text.text),
@@ -58,11 +66,11 @@ class BriefingHeadings:
         ]
         if world_map is not None:
             lines += ["", self.world_map, world_map]
-        if has_deadline:
+        if ending.has_deadline():
             lines.append(self.deadline)
         return Orientation(
             (
                 Description(heading=self.premises, text="\n".join(lines)),
-                Description(heading=self.rules, text="\n".join(self.rule_lines)),
+                Description(heading=self.rules, text="\n".join((*self.rule_lines, ending.objective_rule(self)))),
             )
         )

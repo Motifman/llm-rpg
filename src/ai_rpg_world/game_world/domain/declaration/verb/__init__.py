@@ -2,7 +2,11 @@ from ai_rpg_world.game_world.domain.declaration.verb.built_in_action_perceptions
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.default_duration import DefaultDuration
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration, Finding
-from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import EndingDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import (
+    EndingDeclaration,
+    NoEnding,
+    WorldEndingDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.group_decision_rules_declaration import (
     GroupDecisionRulesDeclaration,
 )
@@ -50,6 +54,8 @@ __all__ = [
     "DefaultDuration",
     "DiscoverableDeclaration",
     "EndingDeclaration",
+    "NoEnding",
+    "WorldEndingDeclaration",
     "Finding",
     "GroupDecisionRulesDeclaration",
     "HappeningDeclaration",

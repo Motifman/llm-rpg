@@ -22,7 +22,7 @@ class TestRolesFromScenario:
 
         assert (gen.being_name, gen.persona_fields["first_person"]) == ("ゲン", "俺")
         assert "1907" in gen.known_facts.text
-        assert gen.objective.text == "サヨと二人そろって、坑道の奥の昇降機で外へ出る。"
+        assert gen.objective == "サヨと二人そろって、坑道の奥の昇降機で外へ出る。"
 
     def test_every_character_gets_a_role(self) -> None:
         """廃坑の山村 v2 の 4 人 (ゲン・サヨ・ハル・ミオ) がそれぞれ役になる。"""

@@ -133,9 +133,8 @@ class _Settling:
 
     def _end_if_over(self) -> None:
         ending = self._session.ending()
-        ends_when = self._design.ending.ends_when
-        if ending.has_ended() or not self._occasion.checks(ends_when):
+        if ending.has_ended():
             return
         now = self._session.clock().now()
-        if ends_when.holds(self._session.facts(), WorldConditionsSettling(now)):
+        if self._design.ending.reached(self._session.facts(), self._occasion, WorldConditionsSettling(now)):
             ending.end(now)

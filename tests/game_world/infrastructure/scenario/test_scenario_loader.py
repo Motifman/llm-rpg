@@ -251,8 +251,16 @@ class TestWhatEachPersonBringsIn:
 
         assert loaded.briefings[PersonId("haru")] == CharacterBriefing(
             known_facts=DescriptionText("昇降機の鍵は自分が持っている。"),
-            objective=DescriptionText("ミオと二人で昇降機に乗る。"),
+            objective="ミオと二人で昇降機に乗る。",
         )
+
+    def test_omitted_objective_is_read_as_none(self, tmp_path: Path) -> None:
+        """mio に objective を書かなくても読み込め、mio の CharacterBriefing.objective は None になる。"""
+        text = _LIFT_LANDING.replace("    objective: ハルと二人で昇降機に乗る。\n", "", 1)
+
+        loaded = _load(tmp_path, text)
+
+        assert loaded.briefings[PersonId("mio")].objective is None
 
     def test_omitted_premises_are_read_as_none(self, tmp_path: Path) -> None:
         """introduction に premises を書かないと、WorldIntroduction.premises は None になり、案内に前提の行は出ない。"""
@@ -326,14 +334,13 @@ class TestWhatEachPersonBringsIn:
         ("removed", "location"),
         [
             ("    known_facts: 籠には三人しか乗れない。\n", _mine("character", "mio", "known_facts")),
-            ("    objective: ハルと二人で昇降機に乗る。\n", _mine("character", "mio", "objective")),
             ("    being:\n      name: ミオ\n", _mine("character", "mio", "being")),
         ],
     )
     def test_unwritten_briefing_or_being_is_a_flaw(
         self, tmp_path: Path, removed: str, location: DesignLocation
     ) -> None:
-        """mio の known_facts・objective・being: のどれかを書かないと、その欄の場所を付けた DesignFlaw になる。"""
+        """mio の known_facts・being: のどちらかを書かないと、その欄の場所を付けた DesignFlaw になる。"""
         assert location in [flaw.location for flaw in _flaws(tmp_path, _LIFT_LANDING.replace(removed, "", 1))]
 
     @pytest.mark.parametrize(
@@ -547,6 +554,29 @@ class TestBriefingHeadings:
         flaws = _flaws(tmp_path, _LIFT_LANDING + "briefing_headings:\n" + line)
 
         assert [flaw.location.field.split(".")[0] for flaw in flaws] == ["briefing_headings"]
+
+
+class TestWorldWithoutEnding:
+    """ending を省いたシナリオが、勝ち負けの無い世界として読み込まれることを保証する。"""
+
+    def test_world_without_ending_closes_the_rules_with_the_no_victory_line(self, tmp_path: Path) -> None:
+        """ending を書かないと読み込めて、【この世界の決まり】の最後の行が共通の部品の勝敗の無い世界の行になる。"""
+        text = _LIFT_LANDING.replace("ending:\n  ends_when: all_outcomes_decided\n", "", 1)
+
+        _, rules = _load(tmp_path, text).design.orientation().descriptions
+
+        assert rules.text.splitlines()[-1] == (
+            "- この世界に固定された勝敗や達成すべき最終目的はない。"
+            "【現在の目的】があれば参照してよいが、無ければ自分の関心・状況・ペルソナに従って過ごす。"
+        )
+
+    def test_world_with_ending_keeps_the_victory_line(self, tmp_path: Path) -> None:
+        """ending を書いた世界では、【この世界の決まり】の最後の行が勝利条件の行のまま。"""
+        _, rules = _load(tmp_path).design.orientation().descriptions
+
+        assert rules.text.splitlines()[-1].startswith(
+            "- **このシナリオの勝利条件 (最終目的) は、【現在の目的】に記される**。"
+        )
 
 
 class TestBuiltInTargetTexts:

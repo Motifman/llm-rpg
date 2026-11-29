@@ -457,6 +457,8 @@ def briefing_headings() -> BriefingHeadings:
         deadline="- 行動の制限: 行動の総量には限りがある。",
         rules="この世界の決まり",
         rule_lines=("- ラベルは表示されたものだけを使う。",),
+        victory_rule="- 勝利条件は【現在の目的】に記される。",
+        no_victory_rule="- この世界に固定された勝敗はない。",
     )
 
 

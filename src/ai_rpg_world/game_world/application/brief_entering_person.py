@@ -5,21 +5,21 @@ from typing import final
 
 from ai_rpg_world.being.contract import Orientation
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, PersonId
+from ai_rpg_world.game_world.domain.value_object import PersonId
 
 
 @final
 @dataclass(frozen=True)
 class BriefEnteringPersonCommand:
     person: PersonId
-    objective: DescriptionText
+    objective: str | None
 
 
 @final
 @dataclass(frozen=True)
 class EntryBriefing:
     orientation: Orientation
-    imposed_goal: str
+    imposed_goal: str | None
     known_people: tuple[PersonId, ...]
 
 
@@ -32,6 +32,6 @@ class BriefEnteringPerson:
         character = self._design.nouns.character_of(command.person)
         return EntryBriefing(
             orientation=self._design.orientation(),
-            imposed_goal=command.objective.text,
+            imposed_goal=command.objective,
             known_people=character.knows_at_start,
         )
