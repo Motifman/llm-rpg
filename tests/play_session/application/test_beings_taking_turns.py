@@ -377,7 +377,7 @@ class TestArrivalComesBackAsOwnAction:
         last_prompt = [prompt for person, prompt in answers.prompts if person == _GEN][-1]
         recent = last_prompt[last_prompt.index("【直近の出来事】") : last_prompt.index("【思い出せる出来事】")]
         assert "] [行動] 「南の横坑口」から「南の横坑の奥」へ向かって出発した\n" in recent
-        assert "] 「南の横坑の奥」に到着した。ここから次の行動を選べる。\n" in recent
+        assert "] 「南の横坑の奥」に着いた。\n" in recent
         assert "travel_to()" not in recent
         assert "[結果]" not in recent
         assert "やって来た" not in recent

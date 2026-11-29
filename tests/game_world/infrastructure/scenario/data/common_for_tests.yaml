@@ -62,9 +62,6 @@ action_texts:
   travel:
     summary: 「{origin}」から「{destination}」へ向かって出発した
     done: 「{destination}」へ移動中。到着までは他の行動はできない。
-  arrival:
-    summary: 「{destination}」に着いた
-    done: 「{destination}」に到着した。ここから次の行動を選べる。
   whisper:
     summary: "「{target}」に囁いた: 「{speech}」"
     done: 「{speech}」とささやいた。
@@ -129,7 +126,7 @@ built_in_action_perceptions:
   whisper: *quiet
   speak: *quiet
   shout: *quiet
-  arrival: *quiet
+  arrival: { actor: "「{destination}」に着いた。", witness: { clear: "{actor}が動いた。" }, sound: null }
   listen: *quiet
   wait: *quiet
   hand_over: *quiet

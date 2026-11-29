@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.being.contract import Description, Orientation
-from ai_rpg_world.game_world.domain.action.offered_action import ActionChoiceKind
 from ai_rpg_world.game_world.domain.condition.condition import Condition, NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.declaration.belongings_texts import BelongingsTexts
@@ -518,9 +517,7 @@ class WorldDesign:
         people = {"actor": arriving.person}
         completion = OwnActionCompletion(
             person=arriving.person,
-            summary=self._action_texts.summary_of(ActionTextKey.ARRIVAL).about_named(people, names),
-            text=self._action_texts.done_of(ActionTextKey.ARRIVAL).about_named(people, names),
-            tool=ActionChoiceKind.TRAVEL_TO.choice_name,
+            text=self._built_in_action_perceptions.arrival_known_to_arriver.about_named(people, names),
             at=at,
         )
         return (completion, *seen)

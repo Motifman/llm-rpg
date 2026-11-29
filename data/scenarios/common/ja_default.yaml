@@ -55,52 +55,52 @@ rules:
 
 refusal_texts:
   common_rules:
-    actor_cannot_act: 今は体が動かない。
-    busy: 手が離せない。今していることが済むまで待つしかない。
-    not_together: ここには見当たらない。
-    out_of_reach: ここからでは手が届かない。
-    too_tired: 疲れ切っていて、体が言うことを聞かない。
-    not_allowed_in_this_stage: 今はそれをするときではない。
+    actor_cannot_act: 体が動かなかった。
+    busy: 今していることから手が離せなかった。
+    not_together: ここには見当たらなかった。
+    out_of_reach: ここからでは手が届かなかった。
+    too_tired: 疲れ切っていて、体が言うことを聞かなかった。
+    not_allowed_in_this_stage: 今は、それはできなかった。
     no_one_found_in_the_dark: 暗がりを探ったが、誰にも触れなかった。
-    not_carrying: それを持っていない。
+    not_carrying: それは持っていなかった。
   world_state:
     GAME_WORLD.GROUND_ITEM_NOT_FOUND: それはもう、そこには無かった。
     GAME_WORLD.ITEM_ALREADY_LEFT_WORLD: それはもう無くなっていた。
-    GAME_WORLD.ITEM_NOT_CARRIED: それを持っていない。
-    GAME_WORLD.ITEM_NOT_USABLE: それは使いようがない。
-    GAME_WORLD.INVENTORY_FULL: 荷がいっぱいで、これ以上は持てない。
-    GAME_WORLD.NOT_ENOUGH_ITEMS_OF_SPEC: 足りるだけの数を持っていない。
-    GAME_WORLD.PACK_IS_EMPTY: 荷には何も入っていない。
-    GAME_WORLD.ITEM_NOT_HELD: それを手に持っていない。
-    GAME_WORLD.ITEM_ALREADY_HELD: もう手に持っている。
-    GAME_WORLD.ITEM_NOT_PACKED: それは荷にしまっていない。
-    GAME_WORLD.NOT_ENOUGH_STOCK: もう残っていない。
-    GAME_WORLD.NOT_ENOUGH_COUNT: もう数が足りない。
-    GAME_WORLD.INSUFFICIENT_GOLD: 金が足りない。
-    GAME_WORLD.PERSON_NOT_ALIVE: その人は倒れているか、もう息をしていない。
-    GAME_WORLD.PERSON_NOT_DOWN: 相手は倒れていない。
-    GAME_WORLD.OUTCOME_ALREADY_DECIDED: その人の行く末は、もう決まっている。
-    GAME_WORLD.ALREADY_IN_GROUP: もうその集まりに入っている。
-    GAME_WORLD.ALREADY_IN_ANOTHER_GROUP_OF_GROUPING: もう別の集まりに入っている。
-    GAME_WORLD.NOT_IN_GROUP: その集まりには入っていない。
-    GAME_WORLD.WHEREABOUTS.SECTION_FULL: もう入る余地がない。
-    GAME_WORLD.WHEREABOUTS.OCCUPANT_ALREADY_IN_SECTION: もう中にいる。
-    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_IN_SECTION: 中にはいない。
-    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_AT_SECTION_SPOT: そこはこの場所には無い。
-    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_PLACED: その人はもうここにはいない。
-    GAME_WORLD.WHEREABOUTS.PASSAGE_ALREADY_REMOVED: その道はもう無い。
+    GAME_WORLD.ITEM_NOT_CARRIED: それは持っていなかった。
+    GAME_WORLD.ITEM_NOT_USABLE: それは使いようがなかった。
+    GAME_WORLD.INVENTORY_FULL: 荷がいっぱいで、これ以上は持てなかった。
+    GAME_WORLD.NOT_ENOUGH_ITEMS_OF_SPEC: 足りるだけの数を持っていなかった。
+    GAME_WORLD.PACK_IS_EMPTY: 荷には何も入っていなかった。
+    GAME_WORLD.ITEM_NOT_HELD: それは手に持っていなかった。
+    GAME_WORLD.ITEM_ALREADY_HELD: それはもう手に持っていた。
+    GAME_WORLD.ITEM_NOT_PACKED: それは荷にしまっていなかった。
+    GAME_WORLD.NOT_ENOUGH_STOCK: もう残っていなかった。
+    GAME_WORLD.NOT_ENOUGH_COUNT: もう数が足りなかった。
+    GAME_WORLD.INSUFFICIENT_GOLD: 金が足りなかった。
+    GAME_WORLD.PERSON_NOT_ALIVE: その人は倒れているか、もう息をしていなかった。
+    GAME_WORLD.PERSON_NOT_DOWN: 相手は倒れていなかった。
+    GAME_WORLD.OUTCOME_ALREADY_DECIDED: その人の行く末は、もう決まっていた。
+    GAME_WORLD.ALREADY_IN_GROUP: もうその集まりに入っていた。
+    GAME_WORLD.ALREADY_IN_ANOTHER_GROUP_OF_GROUPING: もう別の集まりに入っていた。
+    GAME_WORLD.NOT_IN_GROUP: その集まりには入っていなかった。
+    GAME_WORLD.WHEREABOUTS.SECTION_FULL: もう入る余地がなかった。
+    GAME_WORLD.WHEREABOUTS.OCCUPANT_ALREADY_IN_SECTION: もう中にいた。
+    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_IN_SECTION: 中にはいなかった。
+    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_AT_SECTION_SPOT: そこはこの場所には無かった。
+    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_PLACED: その人はもうここにはいなかった。
+    GAME_WORLD.WHEREABOUTS.PASSAGE_ALREADY_REMOVED: その道はもう無くなっていた。
     GAME_WORLD.WORLD_ALREADY_ENDED: 世界はもう終わった。
-    GAME_WORLD.GROUP_DECISION_NOT_OPEN: 今は決めるときではない。
-    GAME_WORLD.GROUP_DECISION_ALREADY_OPEN: もう決めているところだ。
-    GAME_WORLD.NO_VOTERS_GIVEN: 票を入れられる人がいない。
-    GAME_WORLD.NO_CHOICES_GIVEN: 選べる人がいない。
-    GAME_WORLD.VOTER_NOT_IN_DECISION: この決めごとに加わっていない。
-    GAME_WORLD.CHOICE_NOT_IN_DECISION: その人は選べない。
-    GAME_WORLD.BALLOT_ALREADY_CAST: もう票を入れた。
-    GAME_WORLD.ABSTAIN_NOT_ALLOWED: 票を入れずに済ませることはできない。
-    GAME_WORLD.WHEREABOUTS.NO_ROUTE: そこへ行く道が見当たらない。
-    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_AT_ROUTE_START: 今は道の途中だ。
-  hidden: 今はできない。
+    GAME_WORLD.GROUP_DECISION_NOT_OPEN: まだ、決めることにはなっていなかった。
+    GAME_WORLD.GROUP_DECISION_ALREADY_OPEN: もう決めているところだった。
+    GAME_WORLD.NO_VOTERS_GIVEN: 票を入れられる人がいなかった。
+    GAME_WORLD.NO_CHOICES_GIVEN: 選べる人がいなかった。
+    GAME_WORLD.VOTER_NOT_IN_DECISION: この決めごとには加わっていなかった。
+    GAME_WORLD.CHOICE_NOT_IN_DECISION: その人は選べなかった。
+    GAME_WORLD.BALLOT_ALREADY_CAST: もう票を入れていた。
+    GAME_WORLD.ABSTAIN_NOT_ALLOWED: 票を入れずに済ませることはできなかった。
+    GAME_WORLD.WHEREABOUTS.NO_ROUTE: そこへ行く道が見当たらなかった。
+    GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_AT_ROUTE_START: 今は道の途中だった。
+  hidden: 今は、それはできなかった。
   unlisted: うまくいかなかった。
 
 # 区画の出入りと操作の done は、作者が区画 (enter_text / leave_text) と操作 (success_text) に書く。
@@ -108,9 +108,7 @@ action_texts:
   travel:
     summary: 「{origin}」から「{destination}」へ向かって出発した
     done: 「{destination}」へ移動中。到着までは他の行動はできない。
-  arrival:
-    summary: 「{destination}」に着いた
-    done: 「{destination}」に到着した。ここから次の行動を選べる。
+    refused_summary: 「{destination}」へ向かおうとした
   whisper:
     summary: "「{target}」に囁いた: 「{speech}」"
     done: 「{speech}」とささやいた。
@@ -177,6 +175,7 @@ built_in_action_perceptions:
       dim: "{actor}がどこかへ去っていった。"
     sound: { loudness: whisper, clear: 足音が遠ざかっていった。, muffled: かすかな足音がした。 }
   arrival:
+    actor: 「{destination}」に着いた。
     witness:
       clear: "{actor}が「{origin}」から〈{passage}〉を通って{destination}にやってきた。"
       dim: "{actor}がどこからかやって来た。"

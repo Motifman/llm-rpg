@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Callable
 from enum import Enum
 from typing import TypeVar
@@ -148,16 +149,21 @@ def action_texts(node: YamlNode) -> ActionTexts:
     rows = node.fields(*keys)
     summaries = {}
     done = {}
+    refused_summaries = {}
     for written_as, key in keys.items():
-        row = rows.required(written_as).fields("summary", "done")
+        row = rows.required(written_as).fields("summary", "done", "refused_summary")
         summaries[key] = people_text(row.required("summary"))
         written_done = row.optional("done")
         if written_done is not None:
             done[key] = people_text(written_done)
-    return node.build(lambda: ActionTexts(summaries=summaries, done=done))
+        written_refused = row.optional("refused_summary")
+        if written_refused is not None:
+            refused_summaries[key] = people_text(written_refused)
+    return node.build(lambda: ActionTexts(summaries=summaries, done=done, refused_summaries=refused_summaries))
 
 
 _ITEM_JOINER = "item_joiner"
+_KNOWN_TO_ARRIVER = "actor"
 
 
 def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -> BuiltInActionPerceptions:
@@ -176,6 +182,17 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
     def read_row(row: BuiltInPerceptionRow) -> PerceptionDeclaration:
         return read(rows.required(row.name), row)
 
+    # 着いた本人が知る文は、ほかの人の知覚の宣言と同じ節に書くが、知覚の宣言としては読まない
+    arrival_node = rows.required(BuiltInPerceptionRow.arrival().name)
+    arrival_entries = dict(arrival_node.entries())
+    known_to_arriver = arrival_entries.get(_KNOWN_TO_ARRIVER)
+    if known_to_arriver is None:
+        raise arrival_node.unreadable(f"the arrival perception needs {_KNOWN_TO_ARRIVER!r}, what the arriver knows")
+    arrival_seen = dataclasses.replace(
+        arrival_node,
+        value={key: entry.value for key, entry in arrival_entries.items() if key != _KNOWN_TO_ARRIVER},
+    )
+
     by_kind = {
         YamlNode(name, written.path).enum(ActionKind): written
         for name, written in entries
@@ -188,7 +205,8 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
             whisper=read_row(whisper),
             ordinary_voice=read_row(ordinary_voice),
             shout=read_row(shout),
-            arrival=read_row(arrival),
+            arrival=read(arrival_seen, arrival),
+            arrival_known_to_arriver=people_text(known_to_arriver),
             item_joiner=ItemNameJoiner(rows.required(_ITEM_JOINER).text()),
         )
     )

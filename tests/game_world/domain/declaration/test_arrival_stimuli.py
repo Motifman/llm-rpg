@@ -26,7 +26,7 @@ def mine_village() -> WorldDesign:
 
 
 class TestArrivalStimuli:
-    """WorldDesign.arrival_stimuli が、着いた本人には自分の行動の結果だけを、ほかの人には目撃と足音を作ることを保証する。"""
+    """WorldDesign.arrival_stimuli が、着いた本人には着いたことの知覚だけを、ほかの人には目撃と足音を作ることを保証する。"""
 
     def test_sight_and_footsteps_are_withheld_from_the_arriver(self, mine_village: WorldDesign) -> None:
         """山村 v2 でゲンが南の横坑口から南の横坑の奥に着くと、目撃の文も足音も、ゲン自身には届けない印を持つ。"""
@@ -59,8 +59,8 @@ class TestArrivalStimuli:
             == "{actor}が「南の横坑口」から〈横坑〉を通って南の横坑の奥にやってきた。"
         )
 
-    def test_arriver_gets_the_old_runs_arrival_line(self, mine_village: WorldDesign) -> None:
-        """着いた本人には、古い run と同じ要約「「南の横坑の奥」に着いた」と結果の文が、行く (travel_to) の続きとして届く。"""
+    def test_arriver_knows_where_they_arrived(self, mine_village: WorldDesign) -> None:
+        """着いた本人には「「南の横坑の奥」に着いた。」が届く。"""
         [completion] = [
             s
             for s in mine_village.arrival_stimuli(
@@ -72,11 +72,7 @@ class TestArrivalStimuli:
             if isinstance(s, OwnActionCompletion)
         ]
 
-        assert (completion.summary.template.template, completion.text.template.template, completion.tool) == (
-            "「南の横坑の奥」に着いた",
-            "「南の横坑の奥」に到着した。ここから次の行動を選べる。",
-            "travel_to",
-        )
+        assert completion.text.template.template == "「南の横坑の奥」に着いた。"
 
 
 class TestTravelTexts:

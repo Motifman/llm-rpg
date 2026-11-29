@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from types import MappingProxyType
 from typing import final
@@ -17,7 +17,6 @@ class ActionTextKey(Enum):
     """``done_by_author`` の行は、成功の文を作者が行為ごとに書くので、ここには要約だけを置く。"""
 
     TRAVEL = ("travel", ("origin", "destination"), False, False)
-    ARRIVAL = ("arrival", ("destination",), False, False)
     WHISPER = ("whisper", ("speech",), True, False)
     SPEAK = ("speak", ("speech",), False, False)
     SHOUT = ("shout", ("speech",), False, False)
@@ -45,6 +44,8 @@ class ActionTextKey(Enum):
     ) -> None:
         self.written_as = written_as
         self.nameable = frozenset({*names_of_things, "actor", *(("target",) if has_target else ())})
+        # 断られた移動は出発していないので、出発した場所を書けない
+        self.nameable_when_refused = self.nameable - {"origin"}
         self.done_by_author = done_by_author
 
 
@@ -53,6 +54,7 @@ class ActionTextKey(Enum):
 class ActionTexts:
     summaries: Mapping[ActionTextKey, TextWithUnassignedPeople]
     done: Mapping[ActionTextKey, TextWithUnassignedPeople]
+    refused_summaries: Mapping[ActionTextKey, TextWithUnassignedPeople] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         missing = sorted(key.written_as for key in ActionTextKey if key not in self.summaries)
@@ -64,17 +66,26 @@ class ActionTexts:
             raise ActionTextMissingException(
                 f"action texts lack {missing} and must leave {written_by_author} to the author"
             )
-        for key, text in (*self.summaries.items(), *self.done.items()):
-            unfilled = sorted(text.placeholders() - key.nameable)
+        written = (
+            *((key, text, key.nameable) for key, text in (*self.summaries.items(), *self.done.items())),
+            *((key, text, key.nameable_when_refused) for key, text in self.refused_summaries.items()),
+        )
+        for key, text, nameable in written:
+            unfilled = sorted(text.placeholders() - nameable)
             if unfilled:
                 raise UnfilledNameInActionTextException(
-                    f"the {key.written_as} text can name only {sorted(key.nameable)}, but names {unfilled}"
+                    f"the {key.written_as} text can name only {sorted(nameable)}, but names {unfilled}"
                 )
         object.__setattr__(self, "summaries", MappingProxyType(dict(self.summaries)))
         object.__setattr__(self, "done", MappingProxyType(dict(self.done)))
+        object.__setattr__(self, "refused_summaries", MappingProxyType(dict(self.refused_summaries)))
 
     def summary_of(self, key: ActionTextKey) -> TextWithUnassignedPeople:
         return self.summaries[key]
 
     def done_of(self, key: ActionTextKey) -> TextWithUnassignedPeople:
         return self.done[key]
+
+    def refused_summary_of(self, key: ActionTextKey) -> TextWithUnassignedPeople | None:
+        """断られたときに、行ったとは読めない要約を作者が書いた行だけ答える。"""
+        return self.refused_summaries.get(key)

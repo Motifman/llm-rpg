@@ -154,6 +154,9 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
         summary = design.action_texts.summary_of(self._summary_key())
         return summary.about_named(people, {**self._things_named(design, situation.item_specs), **how})
 
+    def refused_summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+        return self.summary_in(design, situation)
+
     def fixed_before_effect(self, design: WorldDesign, facts: WorldFacts) -> ActionFixedBeforeEffect:
         return ActionFixedBeforeEffect.of(self, design, facts)
 
