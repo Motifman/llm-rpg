@@ -26,7 +26,7 @@ class OfferedBeingTools:
     episode_index_shown: bool = False
     """【思い出せる出来事】(エピソードの目次) を毎ターン出すか。"""
     memo_known_source_offered: bool = False
-    """メモの出どころに「前から知っていた」(known) を選ばせるか (#2377)。古い世界のプロンプトを変えないため既定は出さない。"""
+    """メモの出どころに「前から知っていた」(known) を選ばせるか。"""
 
     def __post_init__(self) -> None:
         for name in ("inner_thought", "memo", "episode_recall", "episode_index_revision"):
