@@ -696,7 +696,7 @@ spots:
     atmosphere: { lighting: dark, temperature: cold, ambient_sound: 足もとを流れる水の音 }
     discoverables:
       shortcut_cable:
-        found_text: 低い天井沿いに、太い黒いケーブルが這っていた。片方は乗り場のほうへ、もう片方は機械室のほうへ続いていた。
+        found_text: 手でたどると、太いケーブルが低い天井沿いを這っていた。片方は乗り場のほうへ、もう片方は機械室のほうへ続いていた。
         condition: { search_count_at_least: { who: actor, count: 1 } }
         when_found: { no_effect: null }
         finding: once_per_person
