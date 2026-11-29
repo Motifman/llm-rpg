@@ -42,7 +42,8 @@ def mine_village() -> WorldDesign:
 class _GenInTheOffice:
     """廃坑の山村 v2 を開き、ゲンが自分の名前で入って、金庫のある鉱山会社の事務所へ移る。"""
 
-    def __init__(self, design: WorldDesign) -> None:
+    def __init__(self, design: WorldDesign, spot: SpotId = _OFFICE) -> None:
+        self._spot = spot
         store = SqliteWorldStore.create(
             ":memory:",
             world_id=_WORLD,
@@ -62,7 +63,7 @@ class _GenInTheOffice:
 
     def _move_to_office(self, session: WorldSession, design: WorldDesign) -> None:
         session.people_register().name(_GEN, DisplayName("ゲン"))
-        session.aggregates().whereabouts().teleport(PersonBody(_GEN), design.nouns.spot_of(_OFFICE), WorldTick(0))
+        session.aggregates().whereabouts().teleport(PersonBody(_GEN), design.nouns.spot_of(self._spot), WorldTick(0))
 
     def result_of(self, tool_name: str, **arguments: JsonValue) -> ActionTakenForActor:
         move = AgentMove(call_id="call_1", tool_name=tool_name, arguments=arguments)
@@ -228,6 +229,42 @@ class TestDescribeActionTaken:
         assert (noticed.subject_is_self, noticed.addressed_to_self) == (True, True)
         assert result.taken.time.display == noticed.time.display == "Day 1 深夜 1:30"
         assert result.taken.order == noticed.order == OccurrenceOrder(environment=_WORLD.value, value=3)
+
+
+class TestCableClues:
+    """廃坑の山村 v2 で、籠の線が発電機につながることを、乗り場と下層の近道を探して見つけるケーブルの文から導けることを保証する (#2381)。"""
+
+    @pytest.mark.parametrize(
+        ("spot", "text"),
+        [
+            (
+                SpotId("lift_landing"),
+                "操作盤の裏を探ると、太い黒いケーブルが籠の吊り元から壁を這い、坑道の奥へ延びていた。",
+            ),
+            (
+                SpotId("lower_shortcut"),
+                "低い天井沿いに、太い黒いケーブルが這っていた。片方は乗り場のほうへ、もう片方は機械室のほうへ続いていた。",
+            ),
+        ],
+        ids=["lift_landing", "lower_shortcut"],
+    )
+    def test_first_search_finds_the_cable(self, mine_village: WorldDesign, spot: SpotId, text: str) -> None:
+        """乗り場と下層の近道をゲンが初めて探すと、本人が知った観測 (経路 OwnAction) は、その場所のケーブルの文になる。"""
+        gen = _GenInTheOffice(mine_village, spot)
+
+        result = gen.result_of("explore")
+
+        assert _noticed(result) == text
+
+    def test_cable_is_found_once_per_person(self, mine_village: WorldDesign) -> None:
+        """乗り場のケーブルを見つけたゲンが、探し終えてからもう一度探すと、ケーブルの文は出ず「何も見つからなかった」と知る。"""
+        gen = _GenInTheOffice(mine_village, SpotId("lift_landing"))
+        gen.result_of("explore")
+        gen.pass_ticks(3)
+
+        result = gen.result_of("explore")
+
+        assert _noticed(result) == "辺りを探したが、何も見つからなかった。"
 
 
 class TestWhatGenIsDoing:
