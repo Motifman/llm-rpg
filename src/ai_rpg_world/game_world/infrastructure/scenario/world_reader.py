@@ -160,9 +160,7 @@ def action_texts(node: YamlNode) -> ActionTexts:
         written_ongoing = row.optional("ongoing")
         if written_ongoing is not None:
             ongoing[key] = people_text(written_ongoing)
-    return node.build(
-        lambda: ActionTexts(summaries=summaries, refused_summaries=refused_summaries, ongoing=ongoing)
-    )
+    return node.build(lambda: ActionTexts(summaries=summaries, refused_summaries=refused_summaries, ongoing=ongoing))
 
 
 _ITEM_JOINER = "item_joiner"
