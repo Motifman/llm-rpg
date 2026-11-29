@@ -6,8 +6,8 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import (
     Episode,
     EpisodeIndex,
-    EpisodeIndexRevised,
-    EpisodeRecalled,
+    EpisodeIndexRevisedEvent,
+    EpisodeRecalledEvent,
     EpisodeWrittenEvent,
     IndexRevision,
 )
@@ -312,14 +312,14 @@ class TestRecallingAnEpisode:
         assert (episode.episode_id, episode.handle, episode.index, episode.body) == before
 
     def test_recall_records_episode_recalled(self) -> None:
-        """呼び出すと、ID・呼び名・ターン・呼び出したあとの回数を持つ EpisodeRecalled が 1 件たまる。"""
+        """呼び出すと、ID・呼び名・ターン・呼び出したあとの回数を持つ EpisodeRecalledEvent が 1 件たまる。"""
         episode = _write()
         episode.clear_events()
 
         episode.recall(turn=9)
 
         (event,) = episode.get_events()
-        assert isinstance(event, EpisodeRecalled)
+        assert isinstance(event, EpisodeRecalledEvent)
         assert (event.being_id, event.episode_id, event.handle, event.turn, event.recall_count) == (
             ADA,
             EPISODE_ID,
@@ -386,14 +386,14 @@ class TestRevisingTheIndex:
         )
 
     def test_revision_records_episode_index_revised(self) -> None:
-        """目次を直すと、前の版と新しい版とターンを持つ EpisodeIndexRevised が 1 件たまる。"""
+        """目次を直すと、前の版と新しい版とターンを持つ EpisodeIndexRevisedEvent が 1 件たまる。"""
         episode = _write()
         episode.clear_events()
 
         episode.revise_index(self.NEW_INDEX, turn=10)
 
         (event,) = episode.get_events()
-        assert isinstance(event, EpisodeIndexRevised)
+        assert isinstance(event, EpisodeIndexRevisedEvent)
         assert (event.being_id, event.episode_id, event.handle, event.previous, event.index, event.turn) == (
             ADA,
             EPISODE_ID,

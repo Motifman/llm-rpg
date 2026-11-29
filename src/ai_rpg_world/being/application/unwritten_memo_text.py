@@ -26,12 +26,12 @@ from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_UNKNOWN_EPISODE,
     REJECTED_UNKNOWN_KIND,
 )
+from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
 from ai_rpg_world.being.application.write_memos import UnwrittenMemo
 from ai_rpg_world.being.domain.memo_book import KIND_LIMITS, MEMO_TEXT_MAX_LENGTH, MemoKind
 
 WHOLE_MEMO = "メモの書き込み"
 
-_KIND_LABELS = {MemoKind.TODO: "やること", MemoKind.FACT: "分かったこと", MemoKind.PERSON: "人について"}
 _KIND_PLACES = {MemoKind.TODO: "やることに", MemoKind.FACT: "分かったことに", MemoKind.PERSON: "人についてのメモに"}
 
 _SHORT_REASONS = {
@@ -87,7 +87,7 @@ def attempted_raw_operation(raw: object) -> str:
 def short_reason(reason: str, *, kind: MemoKind | None = None) -> str:
     """操作の中身と重ならない短い理由。操作の側で呼び名を言うので、理由では繰り返さない。"""
     if reason == REJECTED_LIMIT_REACHED and kind is not None:
-        return f"{_KIND_LABELS[kind]}が上限の {KIND_LIMITS[kind]} 件。消すか書き換える"
+        return f"{MEMO_KIND_NAMES[kind]}が上限の {KIND_LIMITS[kind]} 件。消すか書き換える"
     return _SHORT_REASONS.get(reason, _SHORT_REASONS[REJECTED_INVALID])
 
 

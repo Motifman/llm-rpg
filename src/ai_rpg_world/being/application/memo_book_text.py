@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
 from ai_rpg_world.being.domain.memo_book import (
     Memo,
     MemoBook,
@@ -12,12 +13,6 @@ from ai_rpg_world.being.domain.memo_book import (
 )
 
 MEMO_BOOK_HEADING = "【メモ】"
-
-KIND_HEADINGS = {
-    MemoKind.TODO: "やること",
-    MemoKind.FACT: "分かったこと",
-    MemoKind.PERSON: "人について",
-}
 
 
 def _provenance_text(provenance: MemoProvenance) -> str:
@@ -42,7 +37,7 @@ def format_memo_book(book: MemoBook, *, current_environment_name: str) -> str:
     前にいた環境のメモは 1 件ずつ添えず、環境ごとの見出しでまとめる。
     """
     lines: list[str] = []
-    for kind, heading in KIND_HEADINGS.items():
+    for kind, heading in MEMO_KIND_NAMES.items():
         lines.append(f"{heading}:")
         memos = [m for m in book.memos if m.kind is kind]
         if not memos:
@@ -59,4 +54,4 @@ def format_memo_book(book: MemoBook, *, current_environment_name: str) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["KIND_HEADINGS", "MEMO_BOOK_HEADING", "format_memo_book"]
+__all__ = ["MEMO_BOOK_HEADING", "format_memo_book"]
