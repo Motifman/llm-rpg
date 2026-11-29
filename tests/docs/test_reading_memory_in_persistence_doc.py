@@ -75,6 +75,16 @@ class TestReadingMemoryInPersistenceDoc:
 
         assert all_null == []
 
+    def test_every_column_is_named(self, stub_run: Path) -> None:
+        """節の SQL が返すどの列にも、as で名前が付いている。名前が無いと、列の数字が何を指すかが読み手の暗黙の了解になるため。"""
+        unnamed = []
+        for file, query in _queries_in_the_reading_section():
+            with sqlite3.connect(stub_run / file) as connection:
+                names = [column[0] for column in connection.execute(query).description]
+            unnamed += [(query, name) for name in names if "(" in name or name == "*"]
+
+        assert unnamed == []
+
     def test_cast_query_maps_each_person_to_a_being(self, stub_run: Path) -> None:
         """節の最初の SQL (配役) は、4 人の人と Being の ID と名前の対応を返す。"""
         file, query = _queries_in_the_reading_section()[0]
