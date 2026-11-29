@@ -49,6 +49,23 @@ class _Briefed:
 
 @final
 @dataclass(frozen=True)
+class CastBriefing:
+    person: PersonId
+    entry: EnvironmentEntry
+    orientation: Orientation
+
+
+@final
+@dataclass(frozen=True)
+class CastMemento:
+    world: WorldId
+    environment_name: str
+    members: tuple[CastMember, ...]
+    briefings: tuple[CastBriefing, ...]
+
+
+@final
+@dataclass(frozen=True)
 class BeingCastInWorldEvent(DomainEvent):
     world: WorldId
     person: PersonId
@@ -78,6 +95,26 @@ class Cast(AggregateRoot[BeingCastInWorldEvent]):
         self._environment_name = environment_name
         self._members = {m.person: m for m in members}
         self._briefed: dict[PersonId, _Briefed] = {}
+
+    @classmethod
+    def from_memento(cls, memento: CastMemento) -> Cast:
+        cast = cls(memento.world, memento.environment_name, memento.members)
+        for briefing in memento.briefings:
+            cast._member(briefing.person)
+            if briefing.person in cast._briefed:
+                raise CastValidationException(f"cast briefs {briefing.person.value} twice")
+            cast._briefed[briefing.person] = _Briefed(briefing.entry, briefing.orientation)
+        return cast
+
+    def memento(self) -> CastMemento:
+        return CastMemento(
+            world=self._world,
+            environment_name=self._environment_name,
+            members=tuple(self._members.values()),
+            briefings=tuple(
+                CastBriefing(person, briefed.entry, briefed.orientation) for person, briefed in self._briefed.items()
+            ),
+        )
 
     @property
     def world(self) -> WorldId:

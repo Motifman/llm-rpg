@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import replace
+
 import pytest
 
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard, UnknownValue
@@ -10,6 +13,8 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     ReadinessToAct,
     UnableToAct,
 )
+from ai_rpg_world.play_session.domain.failures_by_person import FailuresByPerson
+from ai_rpg_world.play_session.domain.open_round import OpenRound
 from ai_rpg_world.play_session.domain.play_session_exception import (
     RoundAlreadyOpenException,
     RoundNotOpenException,
@@ -34,6 +39,8 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     TurnSkipReason,
     Waited,
 )
+from ai_rpg_world.play_session.domain.waiting_people import WaitingPeople, WaitingSince
+from tests.play_session.play_state_examples import CALL_TO_MIO, turn_rounds_in_the_middle_of_round_two
 
 _WORLD = WorldId("mine_village_v2#1")
 _HARU, _SAYO, _GEN, _MIO = PersonId("haru"), PersonId("sayo"), PersonId("gen"), PersonId("mio")
@@ -661,3 +668,89 @@ class TestReasonToStop:
         _play_round(rounds, _ALL_FREE, haru=_FAILED, sayo=_FAILED, gen=_FAILED, mio=_FAILED)
 
         assert rounds.reason_to_stop() == ChoosingKeptFailing((_FAILED.reason,) * 8)
+
+
+class TestTurnRoundsMemento:
+    """TurnRounds の memento が、巡りの途中の状態を作り直し、作り直した巡りが元と同じに進むことを保証する (#2346)。"""
+
+    def test_restored_rounds_keep_the_same_memento_and_emit_no_events(self) -> None:
+        """2 巡り目の途中の巡りを memento から作り直すと、memento が元と同じで、作り直しではイベントを出さない。"""
+        rounds = turn_rounds_in_the_middle_of_round_two()
+
+        restored = TurnRounds.from_memento(rounds.memento())
+
+        assert restored.memento() == rounds.memento()
+        assert restored.get_events() == []
+
+    def test_restored_rounds_hand_the_held_call_to_mio_after_her_turn(self) -> None:
+        """作り直した巡りでも、残りはハルとミオで、ミオがターンを終えると預かっていた呼びかけがミオに渡る。"""
+        restored = TurnRounds.from_memento(turn_rounds_in_the_middle_of_round_two().memento())
+
+        assert restored.due_turns() == (_HARU, _MIO)
+        restored.finish_turn(_MIO, Acted())
+
+        passed = [e for e in restored.get_events() if isinstance(e, ObservationPassedOnEvent)]
+        assert [(e.person, e.observation) for e in passed] == [(_MIO, CALL_TO_MIO)]
+
+    def test_restored_rounds_keep_sayo_waiting_and_count_gens_failures(self) -> None:
+        """作り直した巡りでも、待っているサヨは 3 巡り目に飛ばされ、ゲンはあと 1 回選べないと待つ人になる。"""
+        restored = TurnRounds.from_memento(turn_rounds_in_the_middle_of_round_two().memento())
+        restored.finish_turn(_HARU, Acted())
+        restored.finish_turn(_MIO, Acted())
+        restored.close_round()
+
+        restored.open_round({p: FreeToAct() for p in (_HARU, _SAYO, _GEN, _MIO)})
+        restored.finish_turn(_GEN, ChoiceFailed("ValueError: unknown tool"))
+        restored.finish_turn(_HARU, Acted())
+        restored.finish_turn(_MIO, Acted())
+        restored.close_round()
+        restored.open_round({p: FreeToAct() for p in (_HARU, _SAYO, _GEN, _MIO)})
+
+        assert restored.due_turns() == (_HARU, _MIO)
+
+    def test_negative_closed_rounds_are_refused(self) -> None:
+        """閉じた巡りの数が負の memento からは作らず、RoundValidationException で断る。"""
+        memento = replace(turn_rounds_in_the_middle_of_round_two().memento(), closed_rounds=-1, open_round=None)
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(memento)
+
+    def test_open_round_that_does_not_follow_the_closed_rounds_is_refused(self) -> None:
+        """閉じた巡りが 1 つなのに、開いている巡りの番号が 3 の memento は、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+        assert memento.open_round is not None
+        memento = replace(memento, open_round=replace(memento.open_round, number=3))
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(memento)
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            lambda opened: replace(opened, finished=(_SAYO,)),
+            lambda opened: replace(opened, finished=(_GEN, _GEN)),
+        ],
+        ids=["finished_by_someone_not_due", "finished_twice"],
+    )
+    def test_open_round_with_inconsistent_turns_is_refused(self, change: Callable[[OpenRound], OpenRound]) -> None:
+        """回っていないサヨが終えたことになっている、またはゲンが 2 回終えたことになっている巡りは、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+        assert memento.open_round is not None
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(replace(memento, open_round=change(memento.open_round)))
+
+    def test_failure_count_below_one_is_refused(self) -> None:
+        """ゲンの選べなかった数が 0 と書かれた memento は、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(replace(memento, failures_by_person=FailuresByPerson({_GEN: 0})))
+
+    def test_waiting_that_starts_after_the_current_round_is_refused(self) -> None:
+        """今は 2 巡り目なのに、サヨが 5 巡り目から待っている memento は、RoundValidationException で断る。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+        waiting = WaitingPeople({_SAYO: WaitingSince(5, TurnSkipReason.WAITING)})
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(replace(memento, waiting=waiting))

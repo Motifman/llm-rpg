@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import final
 
 from ai_rpg_world.game_world.domain.value_object import PersonId
-from ai_rpg_world.play_session.domain.play_session_exception import TurnNotDueException
+from ai_rpg_world.play_session.domain.play_session_exception import RoundValidationException, TurnNotDueException
 
 
 @final
@@ -13,6 +13,12 @@ class OpenRound:
     number: int
     due: tuple[PersonId, ...]
     finished: tuple[PersonId, ...] = ()
+
+    def __post_init__(self) -> None:
+        if len(set(self.due)) != len(self.due) or len(set(self.finished)) != len(self.finished):
+            raise RoundValidationException(f"round {self.number} lists someone twice")
+        if not set(self.finished) <= set(self.due):
+            raise RoundValidationException(f"round {self.number} has turns finished by people it was not due for")
 
     def remaining(self) -> tuple[PersonId, ...]:
         return tuple(person for person in self.due if person not in self.finished)

@@ -119,6 +119,21 @@ class ObservationPassedOnEvent(DomainEvent):
 TurnRoundsEvent = Union[RoundOpenedEvent, TurnFinishedEvent, RoundClosedEvent, ObservationPassedOnEvent]
 
 
+@final
+@dataclass(frozen=True)
+class TurnRoundsMemento:
+    world: WorldId
+    round_limit: RoundCount
+    wake_waiting_after: RoundCount
+    closed_rounds: int
+    open_round: OpenRound | None
+    held: ObservationsHeldWhileChoosing
+    waiting: WaitingPeople
+    addressed: AddressedPeople
+    failures_by_person: FailuresByPerson
+    failure_streak: ChoiceFailureStreak
+
+
 class TurnRounds(AggregateRoot[TurnRoundsEvent]):
     def __init__(self, world: WorldId, *, round_limit: RoundCount, wake_waiting_after: RoundCount) -> None:
         super().__init__()
@@ -132,6 +147,41 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
         self._addressed = AddressedPeople()
         self._failures_by_person = FailuresByPerson()
         self._failure_streak = ChoiceFailureStreak()
+
+    @classmethod
+    def from_memento(cls, memento: TurnRoundsMemento) -> TurnRounds:
+        closed = memento.closed_rounds
+        if isinstance(closed, bool) or not isinstance(closed, int) or closed < 0:
+            raise RoundValidationException(f"closed rounds must be a non-negative int, got {closed!r}")
+        if memento.open_round is not None and memento.open_round.number != closed + 1:
+            raise RoundValidationException(
+                f"the open round must follow the {closed} closed rounds, got round {memento.open_round.number}"
+            )
+        if any(waiting.since_round > closed + 1 for waiting in memento.waiting.by_person.values()):
+            raise RoundValidationException(f"someone started waiting after round {closed + 1}, the current round")
+        rounds = cls(memento.world, round_limit=memento.round_limit, wake_waiting_after=memento.wake_waiting_after)
+        rounds._closed_rounds = closed
+        rounds._open = memento.open_round
+        rounds._held = memento.held
+        rounds._waiting = memento.waiting
+        rounds._addressed = memento.addressed
+        rounds._failures_by_person = memento.failures_by_person
+        rounds._failure_streak = memento.failure_streak
+        return rounds
+
+    def memento(self) -> TurnRoundsMemento:
+        return TurnRoundsMemento(
+            world=self._world,
+            round_limit=self._round_limit,
+            wake_waiting_after=self._wake_waiting_after,
+            closed_rounds=self._closed_rounds,
+            open_round=self._open,
+            held=self._held,
+            waiting=self._waiting,
+            addressed=self._addressed,
+            failures_by_person=self._failures_by_person,
+            failure_streak=self._failure_streak,
+        )
 
     @property
     def world(self) -> WorldId:
