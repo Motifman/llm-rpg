@@ -19,6 +19,7 @@ class OfferedValue:
     listed: bool = False
     fixed_values: tuple[str, ...] = ()
     optional: bool = False
+    words_of_the_act: bool = False
 
 
 WHISPER = "ささやく"
@@ -49,6 +50,7 @@ INTRODUCTION_WORDS = OfferedValue(
     hidden_as="発言",
     max_length=200,
     optional=True,
+    words_of_the_act=True,
 )
 
 
@@ -97,8 +99,8 @@ class ActionChoiceKind(Enum):
         return SAY_INLINE in self.outline
 
     @property
-    def reads_say_inline_itself(self) -> bool:
-        return not self.takes_inline_speech and any(value.name == SAY_INLINE.name for value in self.outline)
+    def says_its_own_words(self) -> bool:
+        return any(value.words_of_the_act for value in self.outline)
 
 
 @final

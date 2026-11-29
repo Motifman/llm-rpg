@@ -25,6 +25,7 @@ from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import Act
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
 from ai_rpg_world.game_world.domain.action.declared_section_access import DeclaredSectionAccess
+from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
 from ai_rpg_world.game_world.domain.action.offered_action import (
     BALLOT,
@@ -42,7 +43,6 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedStep,
 )
 from ai_rpg_world.game_world.domain.action.speech import (
-    NoIntroductionWords,
     OrdinaryVoice,
     Shout,
     SpeechContent,
@@ -388,7 +388,7 @@ class IntroductionAttempt(_BuiltInAttempt):
         return entrances.introduce_self(self)
 
     actor: PersonId
-    words: SpeechContent | NoIntroductionWords = field(default_factory=NoIntroductionWords)
+    words: IntroductionWords | NoIntroductionWords = field(default_factory=NoIntroductionWords)
 
     def exertion(self) -> Exertion:
         return DoesNotUseBody()
@@ -398,7 +398,7 @@ class IntroductionAttempt(_BuiltInAttempt):
 
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
         return WitnessedAct(
-            perception=design.built_in_action_perceptions.introduction(self.words),
+            perception=self.words.perceived_through(design.built_in_action_perceptions),
             names=self._names(design, situation),
             target=NoTarget(),
             manner=Openly(),
@@ -406,19 +406,19 @@ class IntroductionAttempt(_BuiltInAttempt):
         )
 
     def _text_key(self) -> ActionTextKey:
-        if isinstance(self.words, SpeechContent):
-            return ActionTextKey.INTRODUCE_SELF_WITH_WORDS
-        return ActionTextKey.INTRODUCE_SELF
+        return self.words.text_key()
 
     def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
-        return {"speech": self.words} if isinstance(self.words, SpeechContent) else {}
+        return self.words.names()
 
     def can_start_while_busy(self) -> bool:
         return True
 
     def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self:
         written = values.get(INTRODUCTION_WORDS.name)
-        return replace(self, words=SpeechContent(written.text)) if isinstance(written, TextArgumentValue) else self
+        if not isinstance(written, TextArgumentValue):
+            return self
+        return replace(self, words=IntroductionWords(SpeechContent(written.text)))
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
         return OfferedAction(self._CHOICE, (), (OfferedFreeText(INTRODUCTION_WORDS),))

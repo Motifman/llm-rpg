@@ -118,7 +118,7 @@ class ChosenActionReading:
         return ChosenActionAttempts(attempt.chosen_with(values), inline_speech)
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
-        if said is None or (isinstance(said, str) and not said.strip()) or kind.reads_say_inline_itself:
+        if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:
             return ()
         if not kind.takes_inline_speech:
             return _Misfit(f"「{kind.label}」には一言を添えられなかった。")

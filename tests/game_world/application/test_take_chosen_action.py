@@ -22,9 +22,9 @@ from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import Unsum
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     IntroductionAttempt,
     ItemDropAttempt,
-    NoIntroductionWords,
     SpeechAttempt,
 )
+from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
@@ -318,11 +318,20 @@ class TestTakeChosenAction:
         reply = office.gen_chooses("introduce_self", say_inline="よろしく頼む")
 
         assert isinstance(reply, ActionDone)
-        assert office.acted() == [IntroductionAttempt(_GEN, SpeechContent("よろしく頼む"))]
+        assert office.acted() == [IntroductionAttempt(_GEN, IntroductionWords(SpeechContent("よろしく頼む")))]
         assert office.voices() == ["{actor}が「よろしく頼む」と名乗った。"]
         summary = reply.outcome.summary
         assert not isinstance(summary, UnsummarizedAction)
         assert summary.template.template == "名乗った: 「よろしく頼む」"
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_words_make_a_plain_introduction(self, mine_village: WorldDesign, blank: str) -> None:
+        """名乗りの一言 (say_inline) に空の文字か空白だけを書くと、一言の無い名乗りとして確定する (#2384)。"""
+        office = _Office(mine_village)
+
+        office.gen_chooses("introduce_self", say_inline=blank)
+
+        assert office.acted() == [IntroductionAttempt(_GEN, NoIntroductionWords())]
 
     def test_introducing_oneself_without_words_is_a_plain_introduction(self, mine_village: WorldDesign) -> None:
         """ゲンが一言を添えずに名乗ると、声は「{actor}が名乗った。」になり、本人の行動の要約は「名乗った」になる (#2384)。"""

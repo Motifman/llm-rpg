@@ -162,7 +162,9 @@ class TestOfferActionChoices:
         assert [(argument.name, argument.required) for argument in introduce.outline] == [("say_inline", False)]
         assert introduce.can_be_chosen()
 
-    def test_busy_gen_can_only_speak_and_sees_why_the_rest_is_unavailable(self, mine_village: WorldDesign) -> None:
+    def test_busy_gen_can_only_speak_and_introduce_self_and_sees_why_the_rest_is_unavailable(
+        self, mine_village: WorldDesign
+    ) -> None:
         """行っているあいだのゲンは、選べる選択肢が「話す」と「名乗る」だけで、行き先の井戸は候補から外れ、理由つきの「いまはできない」に並ぶ。"""
         office = _Office(mine_village)
         office.keep_gen_busy()

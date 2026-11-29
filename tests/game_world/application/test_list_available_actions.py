@@ -678,7 +678,7 @@ class TestListAvailableActions:
         with pytest.raises(ArgumentsNotChosenException):
             Speak(mine.carry_out)(SpeakCommand(SpeechAttempt(_ALICE, OrdinaryVoice(), _UNWORDED)))
 
-    def test_busy_person_can_only_speak(self) -> None:
+    def test_busy_person_can_only_speak_and_introduce_self(self) -> None:
         """行っている最中の alice は、話すことと名乗ることだけができるに分かれ、ほかの行為はどれも共通の決まり Busy の断りの文でできないに分かれる。"""
         mine = _Mine()
         mine.keep_alice_busy()
