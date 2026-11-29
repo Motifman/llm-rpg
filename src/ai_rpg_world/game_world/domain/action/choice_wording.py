@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 
 _SOMEONE_IN_THE_DARK = DisplayName("暗がりの誰か")
-_ABSTAIN = DisplayName("棄権する")
+_ABSTAIN = DisplayName("棄権")
 
 
 @final

@@ -62,17 +62,21 @@ class Candidate:
 
 @dataclass(frozen=True, kw_only=True)
 class PickOne:
-    """``writes`` は、候補を並べないときに、何を書くかを伝える言葉 (例: 奪う品の名前)。"""
+    """``writes`` は、候補を並べないときに、何を書くかを伝える言葉 (例: 奪う品の名前)。
+    ``omitted_means`` は、この値を省いてもよいときの、省いたことの意味 (例: 棄権)。
+    """
 
     name: str
     label: str
     candidates: Sequence[Candidate]
     writes: str | None = None
+    omitted_means: str | None = None
 
     def __post_init__(self) -> None:
         _require_name(self.name, "name")
         require_text(self.label, "label")
         require_optional_text(self.writes, "writes")
+        require_optional_text(self.omitted_means, "omitted_means")
         candidates = tuple(self.candidates)
         if not all(isinstance(c, Candidate) for c in candidates):
             raise ContractViolation("candidates must be Candidate items")
