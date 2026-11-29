@@ -239,6 +239,45 @@ class TestIntroducingToTheRoster:
         assert roster.get_events() == []
 
 
+class TestHearingANameInTheRoster:
+    """AcquaintanceRoster.hear_name_of が、環境で名前を知った相手を、名簿に名前つきで残すことを保証する (#2384)。"""
+
+    def test_stranger_is_added_knowing_the_name(self) -> None:
+        """名簿にいないゲンの名前を 4 ターン目に聞き知ると、会って名前を知った記録 (回数 1) が載り、AcquaintanceNameLearnedEvent がたまる。"""
+        roster = AcquaintanceRoster.empty(ADA)
+
+        roster.hear_name_of(environment_name="山村", name="ゲン", turn=4)
+
+        assert roster.acquaintances == (
+            Acquaintance.first_meeting(environment_name="山村", name="ゲン", turn=4, knows_name=True),
+        )
+        assert _events(roster) == [(AcquaintanceNameLearnedEvent, "ゲン", 1)]
+
+    def test_someone_met_without_the_name_learns_it(self) -> None:
+        """名前を知らずに会ったゲンの名前を聞き知ると、会った記録のまま名前を知ったターンが付く。"""
+        roster = AcquaintanceRoster.empty(ADA)
+        roster.meet(environment_name="山村", name="ゲン", turn=1, knows_name=False)
+        roster.clear_events()
+
+        roster.hear_name_of(environment_name="山村", name="ゲン", turn=3)
+
+        [gen] = roster.acquaintances
+        assert (gen.knows_name, gen.name_learned_turn, gen.met_count) == (True, 3, 1)
+        assert _events(roster) == [(AcquaintanceNameLearnedEvent, "ゲン", 1)]
+
+    def test_someone_whose_name_is_known_is_left_as_is(self) -> None:
+        """紹介で名前を知っているサヨの名前を聞き知っても、記録は変わらず、イベントもたまらない。"""
+        roster = AcquaintanceRoster.empty(ADA)
+        roster.introduce(environment_name="山村", name="サヨ", turn=0, relation_note=None)
+        before = roster.acquaintances
+        roster.clear_events()
+
+        roster.hear_name_of(environment_name="山村", name="サヨ", turn=3)
+
+        assert roster.acquaintances == before
+        assert roster.get_events() == []
+
+
 class TestMeetingInTheRoster:
     """AcquaintanceRoster.meet が、知らない相手は会って知った記録を作り、知っている相手は会った回数を進めることを保証する。"""
 

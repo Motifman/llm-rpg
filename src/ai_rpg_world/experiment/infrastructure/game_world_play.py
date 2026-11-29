@@ -12,6 +12,7 @@ from ai_rpg_world.being.application.current_working_memory import CurrentWorking
 from ai_rpg_world.being.application.end_being_turn import EndBeingTurn
 from ai_rpg_world.being.application.enter_environment import EnterEnvironment
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
+from ai_rpg_world.being.application.learn_name_of_acquaintance import LearnNameOfAcquaintance
 from ai_rpg_world.being.application.leave_environment import LeaveEnvironment
 from ai_rpg_world.being.application.memo_argument import MEMO_FIELD_NAME
 from ai_rpg_world.being.application.perceive_observation import PerceiveObservation
@@ -60,6 +61,7 @@ from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldC
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
+from ai_rpg_world.game_world.application.tell_names_learned import TellNamesLearned
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
@@ -76,6 +78,7 @@ from ai_rpg_world.play_session.application.end_play_session import (
     EndPlaySessionCommand,
     PersonLeftEnvironment,
 )
+from ai_rpg_world.play_session.application.hand_learned_name_to_being import HandLearnedNameToBeing
 from ai_rpg_world.play_session.application.hand_observation_to_being import HandObservationToBeing
 from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_handler import (
     PassObservationToBeingHandler,
@@ -269,6 +272,9 @@ class GameWorldPlay:
             self.perception_reports,
         )
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(scope, design, deliver_perception))
+        distributor.register_receiver(
+            TellNamesLearned(HandLearnedNameToBeing(world, play_scope, LearnNameOfAcquaintance(being_scope)))
+        )
 
         self._start = StartPlaySession(
             open_world=OpenWorld(self._store),
