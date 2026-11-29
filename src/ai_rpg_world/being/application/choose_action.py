@@ -9,8 +9,9 @@ from typing import Any
 from uuid import uuid4
 
 from ai_rpg_world.being.application.action_tools import ActionTools
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.closest_tool_name import unsupported_tool_failure
-from ai_rpg_world.being.application.current_working_memory import BeingLookup, CurrentWorkingMemory
+from ai_rpg_world.being.application.current_working_memory import CurrentWorkingMemory
 from ai_rpg_world.being.application.episode_index_revision_tool import (
     EpisodeIndexRevisionOutcome,
     index_revision_call_text,
@@ -43,14 +44,10 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
 )
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode import EpisodeRepository
-from ai_rpg_world.being.domain.memo_book import MemoBookRepository
-from ai_rpg_world.being.domain.memory_turn_clock import MemoryTurnClock
 from ai_rpg_world.being.domain.short_term_memory import (
     AttemptTaken,
     ShortTermMemoryRepository,
 )
-from ai_rpg_world.being.domain.visited_places import VisitedPlacesRepository
 from ai_rpg_world.being.domain.working_memory import Closing
 
 
@@ -146,36 +143,64 @@ class ActionNotChosen:
     exchange: LlmExchange
 
 
+@dataclass(frozen=True)
+class _RangeParts:
+    """1 つの範囲の中で使う部品。範囲のリポジトリから、範囲ごとに組み立てる。"""
+
+    session: BeingSession
+    recall_episodes: RecallEpisodes
+    revise_episode_index: ReviseEpisodeIndex
+    write_memos: WriteMemos
+    remember_visited_place: RememberVisitedPlace
+
+    @property
+    def short_term_memories(self) -> ShortTermMemoryRepository:
+        return self.session.short_term_memories()
+
+
 class ChooseAction:
-    """世界に渡した行動の返事は、世界が返したあとに ``ReceiveActionTaken`` で残す。"""
+    """世界に渡した行動の返事は、世界が返したあとに ``ReceiveActionTaken`` で残す。
+
+    プロンプトを組むのと、選んだ 1 手を記憶に残すのは、それぞれ 1 つの範囲にする。LLM を呼ぶあいだは範囲を開かない。
+    """
 
     def __init__(
         self,
         *,
-        beings: BeingLookup,
-        working_memory: CurrentWorkingMemory,
+        scope: BeingScope,
         completion: ActionChoosingCompletion,
-        short_term_memories: ShortTermMemoryRepository,
-        turn_clock: MemoryTurnClock,
-        memo_books: MemoBookRepository,
-        episodes: EpisodeRepository,
-        visited_places: VisitedPlacesRepository,
+        episode_index_limit: int,
         recall_limit: int,
         rechoose_name: RechooseName | None = None,
         writing_in_background: MemoryWritingInBackground | None = None,
     ) -> None:
-        self._recall_episodes = RecallEpisodes(episodes=episodes, recall_limit=recall_limit)
-        self._revise_episode_index = ReviseEpisodeIndex(episodes=episodes)
-        self._beings = beings
-        self._working_memory = working_memory
+        self._scope = scope
         self._completion = completion
-        self._short_term_memories = short_term_memories
-        self._turn_clock = turn_clock
-        self._write_memos = WriteMemos(memo_books=memo_books, episodes=episodes)
-        self._remember_visited_place = RememberVisitedPlace(visited_places=visited_places)
+        self._episode_index_limit = episode_index_limit
         self._recall_limit = recall_limit
         self._rechoose_name = rechoose_name
         self._writing_in_background = writing_in_background
+
+    def _working_memory(self, session: BeingSession) -> CurrentWorkingMemory:
+        return CurrentWorkingMemory(
+            beings=session.beings(),
+            short_term_memories=session.short_term_memories(),
+            acquaintances=session.acquaintances(),
+            episodes=session.episodes(),
+            memo_books=session.memo_books(),
+            visited_places=session.visited_places(),
+            episode_index_limit=self._episode_index_limit,
+        )
+
+    def _parts(self, session: BeingSession) -> _RangeParts:
+        episodes = session.episodes()
+        return _RangeParts(
+            session=session,
+            recall_episodes=RecallEpisodes(episodes=episodes, recall_limit=self._recall_limit),
+            revise_episode_index=ReviseEpisodeIndex(episodes=episodes),
+            write_memos=WriteMemos(memo_books=session.memo_books(), episodes=episodes),
+            remember_visited_place=RememberVisitedPlace(visited_places=session.visited_places()),
+        )
 
     def execute(self, command: ChooseActionCommand) -> ChoiceOutcome:
         return self.settle(self.think(self.prompt(command)))
@@ -183,6 +208,9 @@ class ChooseAction:
     def prompt(self, command: ChooseActionCommand) -> ActionPrompt:
         if self._writing_in_background is not None:
             self._writing_in_background.take_in_finished(command.being_id)
+        return self._scope.run(lambda session: self._prompt(self._working_memory(session), command))
+
+    def _prompt(self, working_memory: CurrentWorkingMemory, command: ChooseActionCommand) -> ActionPrompt:
         tools = ActionTools(
             command.choices,
             command.being_tools,
@@ -198,12 +226,10 @@ class ChooseAction:
             notices=tuple(_named_by(tools, d) for d in command.scene.notices),
             here=None if command.scene.here is None else _here_named_by(tools, command.scene.here),
         )
-        memory = self._working_memory.of(
+        memory = working_memory.of(
             command.being_id,
             # 人柄は人ごとに違うので、全員に同じ案内の後ろに置き、案内をプレフィックスのキャッシュに載せる。
-            orientation=Orientation(
-                (*command.orientation.descriptions, self._working_memory.persona(command.being_id))
-            ),
+            orientation=Orientation((*command.orientation.descriptions, working_memory.persona(command.being_id))),
             being_tools=command.being_tools,
             imposed_goal=command.imposed_goal,
             scene=scene,
@@ -225,17 +251,29 @@ class ChooseAction:
         )
 
     def settle(self, thought: ActionThought) -> ChoiceOutcome:
-        command = thought.prompt.command
         exchange = thought.exchange
         call = exchange.replies[-1].tool_call
         if call is None:
             return ActionNotChosen(requested_tool=None, suggestion=None, exchange=exchange)
-        outcome = self._outcome_of(call, thought.prompt.tools, command, exchange)
+        command = thought.prompt.command
+        # 名前の照合は LLM を呼ぶことがあり、記憶を読まないので、範囲を開く前に済ませる
+        matched = (
+            None
+            if call.tool_name in (command.being_tools.episode_index_revision, command.being_tools.episode_recall)
+            else self._names_matched(call, command, thought.prompt.tools)
+        )
+        return self._scope.run(lambda session: self._settle(self._parts(session), thought, call, matched))
+
+    def _settle(
+        self, parts: _RangeParts, thought: ActionThought, call: ToolCallReply, matched: NamesMatched | None
+    ) -> ChoiceOutcome:
+        command = thought.prompt.command
+        outcome = self._outcome_of(parts, call, thought.prompt.tools, command, thought.exchange, matched)
         if command.scene.here is not None:
-            self._remember_visited_place.execute(
+            parts.remember_visited_place.execute(
                 RememberVisitedPlaceCommand(
                     being_id=command.being_id,
-                    environment_name=self._beings.get(command.being_id).current_environment_name(),
+                    environment_name=parts.session.beings().get(command.being_id).current_environment_name(),
                     place=command.scene.here.place,
                 )
             )
@@ -252,11 +290,18 @@ class ChooseAction:
         return (first, self._completion.choose_action(messages, definitions, reasoning_off=True))
 
     def _outcome_of(
-        self, call: ToolCallReply, tools: ActionTools, command: ChooseActionCommand, exchange: LlmExchange
+        self,
+        parts: _RangeParts,
+        call: ToolCallReply,
+        tools: ActionTools,
+        command: ChooseActionCommand,
+        exchange: LlmExchange,
+        matched: NamesMatched | None,
     ) -> ChoiceOutcome:
         turn = _Turn(
+            parts=parts,
             being_id=command.being_id,
-            number=self._turn_clock.current_turn(command.being_id) + 1,
+            number=parts.session.memory_turns().current_turn(command.being_id) + 1,
             call_id=call.call_id or f"call_{uuid4().hex}",
             call=call,
             command=command,
@@ -270,10 +315,11 @@ class ChooseAction:
         route = routes.get(call.tool_name)
         if route is not None:
             return route(turn)
-        return self._act_on_world(turn, tools)
+        assert matched is not None
+        return self._act_on_world(turn, tools, matched)
 
     def _recall(self, turn: _Turn) -> TurnSpentRecalling:
-        recalled = self._recall_episodes.execute(
+        recalled = turn.parts.recall_episodes.execute(
             RecallEpisodesCommand(being_id=turn.being_id, arguments=turn.call.arguments, turn=turn.number)
         )
         move = turn.own_tool_move()
@@ -287,7 +333,7 @@ class ChooseAction:
         return TurnSpentRecalling(move=move, exchange=turn.exchange)
 
     def _revise(self, turn: _Turn) -> TurnSpentRevisingIndex:
-        revised = self._revise_episode_index.execute(
+        revised = turn.parts.revise_episode_index.execute(
             ReviseEpisodeIndexCommand(being_id=turn.being_id, arguments=turn.call.arguments, turn=turn.number)
         )
         move = turn.own_tool_move()
@@ -300,9 +346,8 @@ class ChooseAction:
         )
         return TurnSpentRevisingIndex(move=move, exchange=turn.exchange, revision=revised.revision)
 
-    def _act_on_world(self, turn: _Turn, tools: ActionTools) -> ActionChosen | ActionNotChosen:
+    def _act_on_world(self, turn: _Turn, tools: ActionTools, matched: NamesMatched) -> ActionChosen | ActionNotChosen:
         call = turn.call
-        matched = self._names_matched(turn, tools)
         move = tools.move_from(call_id=turn.call_id, tool_name=call.tool_name, arguments=matched.arguments)
         if move is None:
             failure = unsupported_tool_failure(
@@ -330,28 +375,31 @@ class ChooseAction:
         )
         return ActionChosen(move=move, exchange=turn.exchange, name_rechoices=matched.rechoices)
 
-    def _names_matched(self, turn: _Turn, tools: ActionTools) -> NamesMatched:
-        call = turn.call
+    def _names_matched(self, call: ToolCallReply, command: ChooseActionCommand, tools: ActionTools) -> NamesMatched:
         if self._rechoose_name is None:
             return NamesMatched(
                 arguments=tools.with_names_matched(call.tool_name, call.arguments, lambda *_: None), rechoices=()
             )
-        inner_thought = turn.inner_thought()
+        name = command.being_tools.inner_thought
+        thought = call.arguments.get(name) if name else None
         return self._rechoose_name.match_names(
-            tools, tool_name=call.tool_name, arguments=call.arguments, inner_thought=inner_thought
+            tools,
+            tool_name=call.tool_name,
+            arguments=call.arguments,
+            inner_thought=thought if isinstance(thought, str) else None,
         )
 
     def _write_memo(self, turn: _Turn) -> tuple[str, ...]:
         memo = turn.command.being_tools.memo
         if memo is None or memo not in turn.call.arguments:
             return ()
-        written = self._write_memos.execute(
+        written = turn.parts.write_memos.execute(
             WriteMemosCommand(
                 being_id=turn.being_id,
                 memo=turn.call.arguments[memo],
                 episode_source_offered=turn.command.being_tools.episode_index_shown,
                 turn=turn.number,
-                environment_name=self._beings.get(turn.being_id).current_environment_name(),
+                environment_name=turn.parts.session.beings().get(turn.being_id).current_environment_name(),
             )
         )
         return unwritten_memo_lines(written.unwritten)
@@ -366,15 +414,15 @@ class ChooseAction:
         memo_rejections: tuple[str, ...] = (),
         call_text: str | None = None,
     ) -> None:
-        # 保存が済んでから時計を進める。先に進めると、保存に失敗したときにターンの番号が 1 つ飛ぶ。
-        memory = self._short_term_memories.get(turn.being_id)
+        # 保存が済んでから時計を進める。古い世界のインメモリは巻き戻さないので、先に進めると保存に失敗したときに番号が飛ぶ
+        memory = turn.parts.short_term_memories.get(turn.being_id)
         memory.act(move, current_turn=turn.number, memo_rejections=memo_rejections, call_text=call_text)
         if taken is not None:
             memory.receive_response(AttemptTaken(taken), current_turn=turn.number)
         if noticed is not None:
             memory.perceive(noticed, current_turn=turn.number)
-        self._short_term_memories.save(memory)
-        self._turn_clock.advance_turn(turn.being_id)
+        turn.parts.short_term_memories.save(memory)
+        turn.parts.session.memory_turns().advance_turn(turn.being_id)
 
 
 def _present(description: Description | None) -> tuple[Description, ...]:
@@ -386,6 +434,7 @@ ChoiceOutcome = ActionChosen | TurnSpentRecalling | TurnSpentRevisingIndex | Act
 
 @dataclass(frozen=True, kw_only=True)
 class _Turn:
+    parts: _RangeParts
     being_id: BeingId
     number: int
     call_id: str
@@ -406,11 +455,6 @@ class _Turn:
     def action_summary(self) -> str:
         tools = self.command.being_tools
         return own_tool_summary(self.call.tool_name, self.call.arguments, hidden=(tools.inner_thought, tools.memo))
-
-    def inner_thought(self) -> str | None:
-        name = self.command.being_tools.inner_thought
-        thought = self.call.arguments.get(name) if name else None
-        return thought if isinstance(thought, str) else None
 
 
 def _people_in(scene: Scene) -> tuple[PersonInText, ...]:

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
+from typing import Any
 
 import pytest
 
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingReply,
     ActionChosen,
@@ -21,7 +24,7 @@ from ai_rpg_world.being.application.episode_index_revision_tool import (
 )
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingInBackground
 from ai_rpg_world.being.application.receive_action_taken import ReceiveActionTaken, ReceiveActionTakenCommand
-from ai_rpg_world.being.application.rechoose_name import NameChoiceAnswer, RechooseName
+from ai_rpg_world.being.application.rechoose_name import NameChoiceAnswer, NameChoiceQuestion, RechooseName
 from ai_rpg_world.being.contract import (
     UNKNOWN,
     ActionChoice,
@@ -65,9 +68,12 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
     InMemoryShortTermMemoryRepository,
 )
 from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository import InMemoryVisitedPlacesRepository
+from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.being.infrastructure.scripted_action_choosing import ScriptedActionChoosing
 from ai_rpg_world.being.infrastructure.scripted_name_choosing import ScriptedNameChoosing
+from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("being_gen")
 SAYO = PersonInText(handle=2, appearance="綿入れを着込んだ若い娘", visible_name="サヨ")
@@ -185,24 +191,17 @@ def _choose(
     memo_books = memo_books or InMemoryMemoBookRepository(handoff=discard_events)
     visited_places = visited_places or InMemoryVisitedPlacesRepository()
     completion = ScriptedActionChoosing(replies)
-    working_memory = CurrentWorkingMemory(
-        beings=_Beings(),
-        short_term_memories=short_term_memories,
-        acquaintances=InMemoryAcquaintanceRepository(handoff=discard_events),
-        episodes=episodes,
-        memo_books=memo_books,
-        visited_places=visited_places,
-        episode_index_limit=5,
-    )
     choose = ChooseAction(
-        beings=_Beings(),
-        working_memory=working_memory,
+        scope=in_memory_being_scope(
+            beings=_Beings(),
+            short_term_memories=short_term_memories,
+            episodes=episodes,
+            memo_books=memo_books,
+            visited_places=visited_places,
+            memory_turns=clock,
+        ),
         completion=completion,
-        short_term_memories=short_term_memories,
-        turn_clock=clock,
-        memo_books=memo_books,
-        episodes=episodes,
-        visited_places=visited_places,
+        episode_index_limit=5,
         recall_limit=2,
         rechoose_name=None if name_choosing is None else RechooseName(name_choosing, min_confidence=0.85),
         writing_in_background=writing_in_background,
@@ -217,22 +216,16 @@ def _chooser(
     memo_books = InMemoryMemoBookRepository(handoff=discard_events)
     visited_places = InMemoryVisitedPlacesRepository()
     return ChooseAction(
-        beings=_Beings(),
-        working_memory=CurrentWorkingMemory(
+        scope=in_memory_being_scope(
             beings=_Beings(),
             short_term_memories=memories,
-            acquaintances=InMemoryAcquaintanceRepository(handoff=discard_events),
             episodes=episodes,
             memo_books=memo_books,
             visited_places=visited_places,
-            episode_index_limit=5,
+            memory_turns=clock,
         ),
         completion=ScriptedActionChoosing(replies),
-        short_term_memories=memories,
-        turn_clock=clock,
-        memo_books=memo_books,
-        episodes=episodes,
-        visited_places=visited_places,
+        episode_index_limit=5,
         recall_limit=2,
     )
 
@@ -766,7 +759,9 @@ class TestReceiveActionTaken:
             addressed_to_self=True,
         )
 
-        ReceiveActionTaken(memories, clock).execute(ReceiveActionTakenCommand(GEN, taken, noticed))
+        ReceiveActionTaken(in_memory_being_scope(short_term_memories=memories, memory_turns=clock)).execute(
+            ReceiveActionTakenCommand(GEN, taken, noticed)
+        )
 
         attempt, kept = _attempt_and_noticed(memories)
         assert attempt.is_answered() and attempt.response == AttemptTaken(taken)
@@ -1039,3 +1034,95 @@ class TestRevisingTheEpisodeIndex:
 
         assert isinstance(outcome, ActionNotChosen) and outcome.requested_tool == "episode_revise_index"
         assert "episode_revise_index" not in {t["function"]["name"] for t in completion.calls[0].tools}
+
+
+class TestSettlingInOneRange:
+    """選んだ 1 手を記憶に残す処理が 1 つの範囲で動き、途中で断られたら何も残らないことを保証する (#2346)。"""
+
+    def _store(self) -> SqliteBeingStore:
+        store = SqliteBeingStore.create(":memory:")
+        store.add_being(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine_village_v2#1", environment_name="廃坑の山村"),
+            )
+        )
+        return store
+
+    def _choose(self, store: SqliteBeingStore) -> ChooseAction:
+        return ChooseAction(
+            scope=BeingScope(store, discard_events),
+            completion=ScriptedActionChoosing(
+                (_reply("interact", {"target": "金庫", "how": "番号を合わせて開ける", "details": {"code": "1907"}}),)
+            ),
+            episode_index_limit=5,
+            recall_limit=2,
+        )
+
+    def test_chosen_move_and_the_turn_are_kept_in_the_store(self) -> None:
+        """ゲンが金庫を開ける 1 手を選ぶと、次の範囲で、短期記憶にその 1 手があり、記憶のターンが 1 進み、事務所を訪れたことになっている。"""
+        store = self._store()
+
+        self._choose(store).execute(_command(OfferedBeingTools(inner_thought="inner_thought")))
+
+        turn, awaiting, visited = BeingScope(store, discard_events).run(
+            lambda s: (
+                s.memory_turns().current_turn(GEN),
+                s.short_term_memories().get(GEN).awaiting,
+                s.visited_places().get(GEN).has_visited(environment_name="廃坑の山村", place="鉱山会社の事務所"),
+            )
+        )
+        assert (turn, awaiting is not None, visited) == (1, True, True)
+
+    def test_refusal_while_settling_leaves_nothing(self) -> None:
+        """プロンプトを組んだあと、1 手を残す前にゲンが環境を離れていると、訪れた場所を残すところで断られ、1 手も記憶のターンも残らない。"""
+        store = self._store()
+        choose = self._choose(store)
+        thought = choose.think(choose.prompt(_command(OfferedBeingTools(inner_thought="inner_thought"))))
+
+        def leave(session: BeingSession) -> None:
+            session.beings().get(GEN).detach()
+
+        BeingScope(store, discard_events).run(leave)
+        with pytest.raises(BeingNotAttachedException):
+            choose.settle(thought)
+
+        turn, awaiting = BeingScope(store, discard_events).run(
+            lambda s: (s.memory_turns().current_turn(GEN), s.short_term_memories().get(GEN).awaiting)
+        )
+        assert (turn, awaiting) == (0, None)
+
+
+class _ChoosingWhileWatchingTheStore(ScriptedNameChoosing):
+    """名前を選ぶときに、Being の保存先の範囲が開いているかを覚える。"""
+
+    def __init__(self, store: SqliteBeingStore) -> None:
+        super().__init__([_confident("金庫")])
+        self._store = store
+        self.in_range: list[bool] = []
+
+    def choose(self, state: Mapping[str, Any], question: NameChoiceQuestion) -> NameChoiceAnswer:
+        self.in_range.append(self._store._connection.in_transaction)
+        return super().choose(state, question)
+
+
+class TestNamesRechosenOutsideTheRange:
+    """名前の選び直しで LLM を呼ぶあいだ、Being の記憶の範囲を開かないことを保証する (#2346)。"""
+
+    def test_name_is_rechosen_before_the_range_opens(self) -> None:
+        """target に「safe」と書いて名前を選び直すとき、保存先の範囲は開いておらず、選び直した 1 手は記憶に残る。"""
+        store = TestSettlingInOneRange()._store()
+        name_choosing = _ChoosingWhileWatchingTheStore(store)
+        choose = ChooseAction(
+            scope=BeingScope(store, discard_events),
+            completion=ScriptedActionChoosing((_reply("interact", {"target": "safe", "how": "番号を合わせて開ける"}),)),
+            episode_index_limit=5,
+            recall_limit=2,
+            rechoose_name=RechooseName(name_choosing, min_confidence=0.85),
+        )
+
+        outcome = choose.execute(_command(OfferedBeingTools(inner_thought="inner_thought")))
+
+        assert name_choosing.in_range == [False]
+        assert isinstance(outcome, ActionChosen) and dict(outcome.move.arguments)["target"] == "金庫"

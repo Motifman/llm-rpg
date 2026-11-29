@@ -24,6 +24,7 @@ from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWr
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")
 
@@ -89,7 +90,7 @@ class _Gen:
         self.memories.save(memory)
         clock = InMemoryMemoryTurnClock()
         clock.replace_all_by_being(GEN, turn=20)
-        self.end_turn = EndBeingTurn(self.memories, clock)
+        self.end_turn = EndBeingTurn(in_memory_being_scope(short_term_memories=self.memories, memory_turns=clock))
 
 
 class TestMemoryWritingOnThreads:

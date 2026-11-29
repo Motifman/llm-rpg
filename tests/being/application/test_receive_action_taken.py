@@ -21,6 +21,7 @@ from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemo
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
     InMemoryShortTermMemoryRepository,
 )
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")
 SAYO = PersonInText(handle=2, appearance="髪を結った娘", visible_name="サヨ")
@@ -66,7 +67,9 @@ class TestReceiveActionTaken:
         )
         noticed = _observation(TextWithPeople(template="{target}は手がふさがっている", people={"target": SAYO}))
 
-        ReceiveActionTaken(memories, clock).execute(ReceiveActionTakenCommand(GEN, taken, noticed))
+        ReceiveActionTaken(in_memory_being_scope(short_term_memories=memories, memory_turns=clock)).execute(
+            ReceiveActionTakenCommand(GEN, taken, noticed)
+        )
 
         assert recent_events_text(memories.get(GEN)) == (
             "- [1 日目 06:00] [行動] 「サヨ」に「鍵」を渡そうとした\n- [1 日目 06:00] サヨは手がふさがっている"
@@ -79,7 +82,9 @@ class TestReceiveActionTaken:
         _choosing(memories, clock)
         taken = ActionTaken(call_id="call_1", action_summary="待った", accepted=True, time=_TIME, order=_ORDER)
 
-        ReceiveActionTaken(memories, clock).execute(ReceiveActionTakenCommand(GEN, taken))
+        ReceiveActionTaken(in_memory_being_scope(short_term_memories=memories, memory_turns=clock)).execute(
+            ReceiveActionTakenCommand(GEN, taken)
+        )
 
         assert recent_events_text(memories.get(GEN)) == "- [1 日目 06:00] [行動] 待った"
 

@@ -7,6 +7,7 @@ from typing import final
 
 from ai_rpg_world.application.being.being_memory_snapshot_service import BeingMemorySnapshotService
 from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
+from ai_rpg_world.being.application.being_store import BeingScope
 from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ChooseAction
 from ai_rpg_world.being.application.current_working_memory import CurrentWorkingMemory
 from ai_rpg_world.being.application.end_being_turn import EndBeingTurn
@@ -35,6 +36,10 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
 )
 from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository import InMemoryVisitedPlacesRepository
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
+from ai_rpg_world.being.infrastructure.old_world.old_world_being_store import (
+    OldWorldBeingRepositories,
+    OldWorldBeingStore,
+)
 from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
 from ai_rpg_world.experiment.infrastructure.being_memory_files import BeingMemoryFiles, WrittenMemoryFiles
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
@@ -212,6 +217,21 @@ class GameWorldPlay:
         episodes = InMemoryEpisodeRepository(handoff=_discard)
         memo_books = InMemoryMemoBookRepository(handoff=_discard)
         visited_places = InMemoryVisitedPlacesRepository()
+        # 4c で SqliteBeingStore に切り替えるまで、インメモリのリポジトリを範囲の形で渡す (#2346)
+        being_scope = BeingScope(
+            OldWorldBeingStore(
+                OldWorldBeingRepositories(
+                    beings=beings,
+                    short_term_memories=short_term_memories,
+                    episodes=episodes,
+                    memo_books=memo_books,
+                    acquaintances=acquaintances,
+                    visited_places=visited_places,
+                    memory_turns=clock,
+                )
+            ),
+            _discard,
+        )
         self._memory_files = (
             None
             if beings_directory is None
@@ -244,7 +264,7 @@ class GameWorldPlay:
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_failed_handing_off)
         self._turn_round_dispatcher.register_after_commit(
             ObservationPassedOnEvent,
-            PassObservationToBeingHandler(casts, PerceiveObservation(short_term_memories, clock)).handle,
+            PassObservationToBeingHandler(casts, PerceiveObservation(being_scope)).handle,
             channel=DeliveryChannel.OBSERVATION,
             guarantee=DeliveryGuarantee.DURABLE_RETRY,
         )
@@ -294,22 +314,9 @@ class GameWorldPlay:
             tell_time=TellCurrentTime(scope, day_night, design.clock_wording),
             choose_action=LabeledChooseAction(
                 ChooseAction(
-                    beings=beings,
-                    working_memory=CurrentWorkingMemory(
-                        beings=beings,
-                        short_term_memories=short_term_memories,
-                        acquaintances=acquaintances,
-                        episodes=episodes,
-                        memo_books=memo_books,
-                        visited_places=visited_places,
-                        episode_index_limit=settings.episode_index_limit,
-                    ),
+                    scope=being_scope,
                     completion=CapturedActionChoosing(writers.action_choosing, self._capture),
-                    short_term_memories=short_term_memories,
-                    turn_clock=clock,
-                    memo_books=memo_books,
-                    episodes=episodes,
-                    visited_places=visited_places,
+                    episode_index_limit=settings.episode_index_limit,
                     recall_limit=settings.episode_recall_max_handles,
                     writing_in_background=self.memory_writing,
                 ),
@@ -317,8 +324,8 @@ class GameWorldPlay:
             ),
             take_chosen_action=TakeChosenAction(scope, design, SettleWorldConditions(scope, design)),
             describe_taken=DescribeActionTaken(world, scope, design, day_night),
-            receive_taken=ReceiveActionTaken(short_term_memories, clock),
-            end_being_turn=EndBeingTurn(short_term_memories, clock),
+            receive_taken=ReceiveActionTaken(being_scope),
+            end_being_turn=EndBeingTurn(being_scope),
             turn_rounds=turn_rounds,
         )
         self._play_rounds = PlayRounds(
