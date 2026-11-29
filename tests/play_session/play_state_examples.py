@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.being.contract import (
     UNKNOWN,
     Description,
@@ -35,8 +37,11 @@ CALL_TO_MIO = Observation(
 )
 
 
+QUESTION_TO_HARU = replace(CALL_TO_MIO, body="ゲンが「ハル、地図は？」と尋ねた", subject_name="ゲン", wants_wake=None)
+
+
 def turn_rounds_in_the_middle_of_round_two() -> TurnRounds:
-    """1 巡り目にサヨが待ち、ゲンが選べず、2 巡り目は 3 人が選び始め、ゲンがまた選べず、ミオに呼びかけが預かられている。"""
+    """1 巡り目にサヨが待ち、ゲンが選べず、2 巡り目はハルが尋ねられてから 3 人が選び始め、ゲンがまた選べず、ミオに呼びかけが預かられている。"""
     rounds = TurnRounds(WORLD, round_limit=RoundCount(10), wake_waiting_after=RoundCount(3))
     everyone = {person: FreeToAct() for person in (HARU, SAYO, GEN, MIO)}
     rounds.open_round(everyone)
@@ -46,6 +51,7 @@ def turn_rounds_in_the_middle_of_round_two() -> TurnRounds:
     rounds.finish_turn(MIO, Acted())
     rounds.close_round()
     rounds.open_round(everyone)
+    rounds.notice_observation(HARU, QUESTION_TO_HARU)
     rounds.begin_choosing(rounds.due_turns())
     rounds.notice_observation(MIO, CALL_TO_MIO)
     rounds.finish_turn(GEN, ChoiceFailed("ValueError: unknown tool"))
