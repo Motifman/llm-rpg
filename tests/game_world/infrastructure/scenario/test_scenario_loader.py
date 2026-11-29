@@ -520,6 +520,42 @@ class TestSurroundingsTexts:
         assert "people_here" in flaws[0].reason
 
 
+class TestSearchTexts:
+    """探して何も見つからなかったときの文 (search_texts) が、共通の部品から読まれ、欠けと誤りが読み込みで DesignFlaw になることを保証する (#2383)。"""
+
+    def test_nothing_found_is_read_from_the_common_part(self, tmp_path: Path) -> None:
+        """共通の部品の search_texts.nothing_found が、そのまま WorldDesign の何も見つからなかったときの文になる。"""
+        noticed = _load(tmp_path).design.search_texts.nothing_found_noticed()
+
+        assert noticed.template.template == "辺りを探したが、何も見つからなかった。"
+
+    def test_missing_section_is_a_flaw_naming_it(self, tmp_path: Path) -> None:
+        """共通の部品にもシナリオにも search_texts が無いと、シナリオ (mine.yaml) の search_texts の場所を付けた DesignFlaw になる。"""
+        path = _scenario(tmp_path, _LIFT_LANDING)
+        common = tmp_path / "common.yaml"
+        common.write_text(
+            common.read_text(encoding="utf-8").replace(
+                "search_texts:\n  nothing_found: 辺りを探したが、何も見つからなかった。\n", ""
+            ),
+            encoding="utf-8",
+        )
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(path)
+
+        assert [flaw.location for flaw in raised.value.flaws] == [
+            DesignLocation("world", "world", "search_texts").in_file(ScenarioFile("mine.yaml"))
+        ]
+
+    def test_text_with_a_name_to_fill_is_a_flaw(self, tmp_path: Path) -> None:
+        """nothing_found に {actor} を書くと、埋める名前が無いので search_texts の DesignFlaw になる。"""
+        flaws = _flaws(
+            tmp_path, _LIFT_LANDING + 'search_texts:\n  nothing_found: "{actor}は何も見つけられなかった。"\n'
+        )
+
+        assert [flaw.location.field for flaw in flaws] == ["search_texts"]
+
+
 class TestBriefingHeadings:
     """入るときの案内の見出し (briefing_headings) が、共通の部品から読まれ、欠けと誤りが読み込みで DesignFlaw になることを保証する。"""
 

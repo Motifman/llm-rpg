@@ -70,6 +70,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.world_progress.group_decision import Abstain, VoteFor
 from tests.game_world.domain.whereabouts._builders import section, spot
+from tests.game_world.support.action_attempt_for_tests import situation_for_tests
 from tests.game_world.support.declarations_for_tests import SectionAccessForTests
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
 from tests.game_world.support.world_design_for_tests import compose_world
@@ -304,6 +305,11 @@ class TestSubjectsAndItemsOfBuiltInAttempts:
         """何が見つかるかを決める前 (settled_in の前) の探索で世界を変えようとすると、SpotSearchNotSettledException を投げる。"""
         with pytest.raises(SpotSearchNotSettledException):
             SpotSearchAttempt(ALICE).search(compose_world(), FACTS_NOT_READ, cast(WorldAggregates, _WorldNotChanged()))
+
+    def test_search_not_settled_cannot_tell_what_was_noticed(self) -> None:
+        """何が見つかるかを決める前の探索に、本人が知ったことを問うと、黙って「何も無い」と答えず SpotSearchNotSettledException を投げる。"""
+        with pytest.raises(SpotSearchNotSettledException):
+            SpotSearchAttempt(ALICE).noticed_in(compose_world(), situation_for_tests())
 
     def test_hand_over_answers_no_single_item(self) -> None:
         """渡す (ItemHandOverAttempt) は品物を 1 つに決められないので、this_item() は ItemNotInTriggerException を投げる。"""

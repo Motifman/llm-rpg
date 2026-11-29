@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.trigger import SpotSearchInProgress
+from ai_rpg_world.game_world.domain.exception.action_exception import SpotSearchNotSettledException
 from ai_rpg_world.game_world.domain.value_object import Count, PersonId, SpotId
 
 if TYPE_CHECKING:
@@ -35,7 +36,7 @@ class SearchFindings:
 @dataclass(frozen=True)
 class SearchNotSettled:
     def noticed_with(self, texts: SearchTexts) -> TextAboutPeople | NothingNoticed:
-        return NothingNoticed()
+        raise SpotSearchNotSettledException("what the searcher noticed is asked before what is found is settled")
 
 
 @final

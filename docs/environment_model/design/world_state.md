@@ -448,7 +448,7 @@ ItemStateChangedEvent, ItemCameIntoWorldEvent, ItemLeftWorldEvent, ItemRanOutEve
 ItemReceivedEvent, ItemGivenUpEvent, ItemHeldEvent, ItemPutAwayEvent, GoldEarnedEvent, GoldPaidEvent
 ShopOpenedEvent, ShopClosedEvent, ShopLookRewrittenEvent, ShopLineChangedEvent, ShopSoldItemsEvent, ShopBoughtItemsEvent, ShopReceivedItemsCollectedEvent, ShopItemsRanOutEvent
 GroundItemPlacedEvent, GroundItemTakenEvent
-SpotSearchedEvent, DiscoverableFoundEvent
+SpotSearchedEvent, DiscoverableFoundEvent, SpotSearchFoundNothingEvent
 WorldFlagRaisedEvent, WorldFlagLoweredEvent
 PassageStateChangedEvent, PassageRevealedEvent, PassageRemovedEvent
 SpotAtmosphereChangedEvent
