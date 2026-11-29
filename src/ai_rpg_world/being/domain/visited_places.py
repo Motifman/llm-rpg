@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import final
 
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.domain.being.exception.being_exceptions import VisitedPlacesValidationException
+from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 
 
 @dataclass(frozen=True)
@@ -23,8 +25,16 @@ class VisitedPlace:
                 raise VisitedPlacesValidationException(f"{field_name} must be non-blank str")
 
 
-class VisitedPlaces:
+@final
+@dataclass(frozen=True)
+class VisitedPlacesMemento:
+    being_id: BeingId
+    places: tuple[VisitedPlace, ...]
+
+
+class VisitedPlaces(AggregateRoot[DomainEvent]):
     def __init__(self, being_id: BeingId, places: tuple[VisitedPlace, ...] = ()) -> None:
+        super().__init__()
         if not isinstance(being_id, BeingId):
             raise VisitedPlacesValidationException("being_id must be BeingId")
         if not all(isinstance(p, VisitedPlace) for p in places) or len(set(places)) != len(places):
@@ -35,6 +45,13 @@ class VisitedPlaces:
     @classmethod
     def empty(cls, being_id: BeingId) -> VisitedPlaces:
         return cls(being_id)
+
+    @classmethod
+    def from_memento(cls, memento: VisitedPlacesMemento) -> VisitedPlaces:
+        return cls(memento.being_id, memento.places)
+
+    def memento(self) -> VisitedPlacesMemento:
+        return VisitedPlacesMemento(being_id=self._being_id, places=self._places)
 
     @property
     def being_id(self) -> BeingId:

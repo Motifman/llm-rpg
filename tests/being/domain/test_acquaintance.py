@@ -350,3 +350,21 @@ class TestBuildingTheRoster:
         """BeingId でない値を持ち主に渡すと AcquaintanceValidationException を投げる。"""
         with pytest.raises(AcquaintanceValidationException):
             AcquaintanceRoster("being_ada")  # type: ignore[arg-type]
+
+
+class TestAcquaintanceRosterMemento:
+    """AcquaintanceRoster の memento が、知り合いをそのまま作り直せることを保証する (#2346)。"""
+
+    def test_memento_round_trips_with_acquaintances(self) -> None:
+        """紹介されたノアと、名前を知らずに 2 回会ったリオを持つ名簿を memento から作り直すと、memento が元と同じで、イベントはたまらない。"""
+        roster = AcquaintanceRoster.empty(ADA)
+        roster.introduce(environment_name="山村", name="ノア", turn=0, relation_note="仲間")
+        roster.meet(environment_name="山村", name="リオ", turn=2, knows_name=False)
+        roster.meet(environment_name="山村", name="リオ", turn=4, knows_name=False)
+
+        restored = AcquaintanceRoster.from_memento(roster.memento())
+
+        assert restored.memento() == roster.memento()
+        assert (restored.being_id, restored.acquaintances) == (ADA, roster.acquaintances)
+        assert [a.name for a in restored.acquaintances] == ["ノア", "リオ"]
+        assert restored.get_events() == []

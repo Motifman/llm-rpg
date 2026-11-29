@@ -547,3 +547,19 @@ class TestWritingAnOperation:
             self._write(book, MemoRemoval("m_000000"))
 
         assert (len(book.memos), book.get_events()) == (1, [])
+
+
+class TestMemoBookMemento:
+    """MemoBook の memento が、メモをそのまま作り直せることを保証する (#2346)。"""
+
+    def test_memento_round_trips_with_memos(self) -> None:
+        """メモを 2 件書いたメモ帳を memento から作り直すと、memento が元と同じで、イベントはたまらない。"""
+        book = _add(MemoBook.empty(ADA))
+        _add(book, memo_id=SECOND_ID, kind=MemoKind.FACT, text="鍵は事務所にある", provenance=SURE_BY_SELF)
+
+        restored = MemoBook.from_memento(book.memento())
+
+        assert restored.memento() == book.memento()
+        assert (restored.being_id, restored.memos) == (ADA, book.memos)
+        assert len(restored.memos) == 2
+        assert restored.get_events() == []

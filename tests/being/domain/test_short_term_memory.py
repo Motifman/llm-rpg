@@ -1171,3 +1171,30 @@ class TestRangeFilledAfterLeaving:
 
         [filled] = [e for e in memory.get_events() if isinstance(e, ShortTermMemoryRangeFilledEvent)]
         assert filled.experiences_to_write_in_episodes == filled.experiences
+
+
+class TestShortTermMemoryMemento:
+    """ShortTermMemory の memento が、出来事・いきさつ・待っているもの・印をそのまま作り直せることを保証する (#2346)。"""
+
+    def test_memento_round_trips_with_every_part(self) -> None:
+        """ターン 1〜20 の出来事、待っているいきさつ、いきさつ 1 つ、返事を待つ 1 手、印を持つ短期記憶を memento から作り直すと、memento が元と同じで、イベントはたまらない。"""
+        memory = _empty()
+        for turn in range(1, 21):
+            _act_and_answer(memory, f"call-{turn}", turn)
+        memory.end_turn(turn=20)
+        memory.add_backstory(_backstory(5, written_turn=20))
+        memory.act(_move("call-21"), current_turn=21)
+        memory.mark_written_in_episodes(8)
+
+        restored = ShortTermMemory.from_memento(memory.memento())
+
+        assert restored.memento() == memory.memento()
+        assert (restored.being_id, restored.experiences, restored.backstories, restored.recent_from) == (
+            memory.being_id,
+            memory.experiences,
+            memory.backstories,
+            memory.recent_from,
+        )
+        assert restored.written_in_episodes_until == 8
+        assert (restored.awaiting, restored.awaited_backstory) == (memory.awaiting, memory.awaited_backstory)
+        assert restored.get_events() == []

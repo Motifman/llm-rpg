@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import final
+
 from ai_rpg_world.being.contract import EnvironmentEntry
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_id import BeingId
@@ -17,6 +20,14 @@ from ai_rpg_world.domain.being.exception.being_exceptions import (
     BeingValidationException,
 )
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent
+
+
+@final
+@dataclass(frozen=True)
+class BeingMemento:
+    being_id: BeingId
+    persona: Persona
+    attachment: BeingAttachment | None
 
 
 class Being(AggregateRoot[DomainEvent]):
@@ -38,6 +49,13 @@ class Being(AggregateRoot[DomainEvent]):
         self._being_id = being_id
         self._persona = persona
         self._attachment: BeingAttachment | None = attachment
+
+    @classmethod
+    def from_memento(cls, memento: BeingMemento) -> Being:
+        return cls(memento.being_id, memento.persona, memento.attachment)
+
+    def memento(self) -> BeingMemento:
+        return BeingMemento(being_id=self._being_id, persona=self._persona, attachment=self._attachment)
 
     @property
     def being_id(self) -> BeingId:
@@ -109,4 +127,4 @@ class Being(AggregateRoot[DomainEvent]):
         return f"Being(being_id={self._being_id!r}, persona={self._persona!r}, attachment={self._attachment!r})"
 
 
-__all__ = ["Being"]
+__all__ = ["Being", "BeingMemento"]
