@@ -56,6 +56,10 @@ make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_
 make experiment EXPERIMENT_PROFILE= EXPERIMENT_CONFIG=path/to/experiment.json \
     OUT=var/runs/<run_id>
 
+# 新しい世界 (game_world) で止めた run を、別の OUT で続きから回す。MAX_WORLD_TICKS は、この run で回す巡りの数。
+# 前の OUT の world.sqlite と beings.sqlite を写して開く。巡りの途中で落ちた run は開き直さない (#2346)。
+make experiment-resume-game-world EXPERIMENT_PROFILE=<profile> OUT=var/runs/<run_id>_resume RESUME_FROM=var/runs/<run_id>
+
 # snapshot を保存して、別 run で再開する。
 make experiment-with-snapshot EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory OUT=var/runs/<run_id>
 make experiment-resume EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory \

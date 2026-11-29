@@ -246,22 +246,50 @@ class SqliteWorldStore(WorldStore):
     def open(
         cls, path: Path | str, *, scenario_hash: str, design: WorldDesign, random: RandomSource
     ) -> SqliteWorldStore:
-        connection = _connected(path)
-        rows = connection.execute("SELECT world_id, scenario_hash, storage_version FROM world").fetchall()
+        connection = connect_world_file(path)
         try:
-            if len(rows) != 1:
-                raise StoredWorldMismatchException(f"{path} holds {len(rows)} worlds, not 1")
-            world_id, stored_hash, stored_version = rows[0]
-            if stored_version != STORAGE_VERSION:
-                raise StoredWorldMismatchException(
-                    f"{path} was written in storage version {stored_version}, but this code reads {STORAGE_VERSION}"
-                )
-            if stored_hash != scenario_hash:
-                raise StoredWorldMismatchException(f"{path} was opened with a scenario whose content differs")
-        except StoredWorldMismatchException:
+            return cls._opened_on(
+                connection, scenario_hash=scenario_hash, design=design, random=random, owns_connection=True
+            )
+        except StoredWorldMismatchException as mismatch:
             connection.close()
-            raise
-        return cls(connection, _OpenedWorld.of(WorldId(world_id), design, random))
+            raise StoredWorldMismatchException(f"{path}: {mismatch}") from mismatch
+
+    @classmethod
+    def open_on(
+        cls, connection: sqlite3.Connection, *, scenario_hash: str, design: WorldDesign, random: RandomSource
+    ) -> SqliteWorldStore:
+        """渡された接続は閉じない。遊びの進行の保存先と 1 本の接続を分け合い、閉じるのは組み立ての役なので。"""
+        return cls._opened_on(
+            connection, scenario_hash=scenario_hash, design=design, random=random, owns_connection=False
+        )
+
+    @classmethod
+    def _opened_on(
+        cls,
+        connection: sqlite3.Connection,
+        *,
+        scenario_hash: str,
+        design: WorldDesign,
+        random: RandomSource,
+        owns_connection: bool,
+    ) -> SqliteWorldStore:
+        _with_schema(connection)
+        rows = connection.execute("SELECT world_id, scenario_hash, storage_version FROM world").fetchall()
+        if len(rows) != 1:
+            raise StoredWorldMismatchException(f"this file holds {len(rows)} worlds, not 1")
+        world_id, stored_hash, stored_version = rows[0]
+        if stored_version != STORAGE_VERSION:
+            raise StoredWorldMismatchException(
+                f"this file was written in storage version {stored_version}, but this code reads {STORAGE_VERSION}"
+            )
+        if stored_hash != scenario_hash:
+            raise StoredWorldMismatchException("this file was opened with a scenario whose content differs")
+        return cls(connection, _OpenedWorld.of(WorldId(world_id), design, random), owns_connection=owns_connection)
+
+    @property
+    def world_id(self) -> WorldId:
+        return self._world.world_id
 
     def start_world(self, aggregates: Iterable[AggregateWithMemento]) -> None:
         if self._connection.in_transaction:
@@ -350,10 +378,6 @@ def _with_schema(connection: sqlite3.Connection) -> sqlite3.Connection:
     for statement in _SCHEMA:
         connection.execute(statement)
     return connection
-
-
-def _connected(path: Path | str) -> sqlite3.Connection:
-    return _with_schema(connect_world_file(path))
 
 
 @final

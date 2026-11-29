@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -44,8 +45,16 @@ def prepare_game_world_play(
     settings: GameWorldPlaySettings,
     round_limit: int,
     out_dir: Path | None = None,
+    resume_from: Path | None = None,
 ) -> GameWorldPlay:
     capture = LlmCallCapture()
+    if resume_from is not None:
+        if out_dir is None:
+            raise ValueError("resuming needs an OUT to copy the stopped run into")
+        # 前の run の終わりの状態を分析の材料として残すため、写しを開いて続ける
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for kept in (WORLD_SQLITE, BEINGS_SQLITE):
+            shutil.copyfile(resume_from / kept, out_dir / kept)
     return GameWorldPlay(
         scenario_path=scenario_path,
         scenario=load_scenario(scenario_path),
@@ -57,6 +66,7 @@ def prepare_game_world_play(
         world_path=None if out_dir is None else out_dir / WORLD_SQLITE,
         beings_path=None if out_dir is None else out_dir / BEINGS_SQLITE,
         beings_directory=None if out_dir is None else out_dir / BEINGS_DIRECTORY,
+        resuming=resume_from is not None,
     )
 
 
@@ -88,6 +98,7 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "being_memory_files": [str(path) for path in result.being_memory_files],
         "being_memory_files_not_written": result.being_memory_files_not_written,
         "stopped_as": result.stopped_as.value,
+        "closed_rounds_at_start": result.closed_rounds_at_start,
         "left_environment": [
             {
                 "person": left.person.value,

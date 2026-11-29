@@ -108,7 +108,8 @@ experiment:
 		$(if $(OUT),--out $(OUT),) \
 		$(if $(PUBLISH),--publish-gist,) \
 		$(if $(SNAPSHOT_SAVE_DIR),--snapshot-save-dir $(SNAPSHOT_SAVE_DIR),$(if $(OUT),--snapshot-save-dir $(OUT)/snapshots,)) \
-		$(if $(SNAPSHOT_LOAD_DIR),--snapshot-load-dir $(SNAPSHOT_LOAD_DIR),)
+		$(if $(SNAPSHOT_LOAD_DIR),--snapshot-load-dir $(SNAPSHOT_LOAD_DIR),) \
+		$(if $(RESUME_FROM),--resume-from $(RESUME_FROM),)
 
 # Phase 6 (Issue #470): 実験 run の Being snapshot を OUT 配下の snapshots/ に
 # 自動保存する shortcut。次回 run-resume で読み込める。
@@ -143,6 +144,23 @@ experiment-resume:
 		PUBLISH=$(PUBLISH) \
 		SNAPSHOT_LOAD_DIR=$(SNAPSHOT_LOAD_DIR) \
 		SNAPSHOT_SAVE_DIR=$(if $(OUT),$(OUT)/snapshots,)
+
+# 新しい世界 (game_world) で止めた run を、別の OUT で続きから回す (#2346)。
+# MAX_WORLD_TICKS は、この run で回す巡りの数。
+# 使い方:
+#   make experiment-resume-game-world EXPERIMENT_PROFILE=... OUT=var/runs/foo_resume RESUME_FROM=var/runs/foo
+experiment-resume-game-world:
+	@if [ -z "$(RESUME_FROM)" ] || [ -z "$(OUT)" ]; then \
+		echo "RESUME_FROM and OUT are required. e.g. make experiment-resume-game-world EXPERIMENT_PROFILE=... OUT=var/runs/foo_resume RESUME_FROM=var/runs/foo"; \
+		exit 2; \
+	fi
+	$(MAKE) experiment \
+		EXPERIMENT_PROFILE=$(EXPERIMENT_PROFILE) \
+		EXPERIMENT_CONFIG=$(EXPERIMENT_CONFIG) \
+		SCENARIO=$(SCENARIO) \
+		MAX_WORLD_TICKS=$(MAX_WORLD_TICKS) \
+		OUT=$(OUT) \
+		RESUME_FROM=$(RESUME_FROM)
 
 # experiment + secret gist 自動 publish (PUBLISH=1 と同等)
 experiment-publish:

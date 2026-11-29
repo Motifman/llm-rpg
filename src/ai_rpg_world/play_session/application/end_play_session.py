@@ -31,6 +31,8 @@ class EndPlaySession:
         cast_members = self._scope.run(lambda session: session.casts().get(command.world).members())
         # 離れるときは LLM で書き起こすので、遊びの進行の範囲の外で呼ぶ
         return tuple(
-            PersonLeftEnvironment(person, self._leave_environment.execute(LeaveEnvironmentCommand(being_id)))
-            for person, being_id in cast_members
+            PersonLeftEnvironment(
+                member.person, self._leave_environment.execute(LeaveEnvironmentCommand(member.being_id))
+            )
+            for member in cast_members
         )

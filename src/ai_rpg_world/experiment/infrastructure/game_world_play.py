@@ -83,8 +83,11 @@ from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_ha
     PassObservationToBeingHandler,
 )
 from ai_rpg_world.play_session.application.play_rounds import PlayRounds, PlayRoundsCommand, PlayStopped
-from ai_rpg_world.play_session.application.play_state_store import PlayScope
+from ai_rpg_world.play_session.application.play_state_store import PlayScope, PlayStateSession
+from ai_rpg_world.play_session.application.resume_play_session import ResumePlaySession, ResumePlaySessionCommand
 from ai_rpg_world.play_session.application.start_play_session import StartPlaySession, StartPlaySessionCommand
+from ai_rpg_world.play_session.domain.cast import CastMember
+from ai_rpg_world.play_session.domain.play_session_exception import CastNotFoundException, TurnRoundsNotFoundException
 from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
     ObservationPassedOnEvent,
@@ -142,6 +145,7 @@ class GameWorldPlayResult:
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
+    closed_rounds_at_start: int | None = None
 
 
 class _PerceptionReportsCounted:
@@ -151,6 +155,17 @@ class _PerceptionReportsCounted:
 
     def receive(self, report: PerceptionDeliveryReport) -> None:
         self.count += 1
+
+
+class ResumeRefusedError(ValueError):
+    pass
+
+
+def _kept_random_state(store: SqliteWorldStore) -> str:
+    state = store.random_state()
+    if state is None:
+        raise ResumeRefusedError("world.sqlite keeps no random state; it was not stopped, so it is not resumed")
+    return state
 
 
 def _failed_handing_off(*_: object) -> None:
@@ -174,6 +189,7 @@ class GameWorldPlay:
         world_path: Path | None = None,
         beings_path: Path | None = None,
         beings_directory: Path | None = None,
+        resuming: bool = False,
     ) -> None:
         design = scenario.design
         self._writers = writers
@@ -193,15 +209,22 @@ class GameWorldPlay:
         self._interrupts_at_round_limit = settings.stop_at_round_limit == STOP_AT_ROUND_LIMIT_BY_INTERRUPTING
         self._world_file = connect_world_file(":memory:" if world_path is None else world_path)
         try:
-            self._store = SqliteWorldStore.create_on(
-                self._world_file,
-                world_id=world,
-                scenario=scenario_path.stem,
-                scenario_hash=scenario_hash,
-                design=design,
-                random=self._random,
-            )
-            play_state = SqlitePlayStateStore.create(self._world_file)
+            if resuming:
+                self._store = SqliteWorldStore.open_on(
+                    self._world_file, scenario_hash=scenario_hash, design=design, random=self._random
+                )
+                play_state = SqlitePlayStateStore.open(self._world_file)
+                self._random.restore(_kept_random_state(self._store))
+            else:
+                self._store = SqliteWorldStore.create_on(
+                    self._world_file,
+                    world_id=world,
+                    scenario=scenario_path.stem,
+                    scenario_hash=scenario_hash,
+                    design=design,
+                    random=self._random,
+                )
+                play_state = SqlitePlayStateStore.create(self._world_file)
         except BaseException:
             self._world_file.close()
             raise
@@ -214,7 +237,8 @@ class GameWorldPlay:
             workers=settings.writing_workers,
             max_pending=settings.writing_max_pending,
         )
-        self._beings_store = SqliteBeingStore.create(":memory:" if beings_path is None else beings_path)
+        beings_file = ":memory:" if beings_path is None else beings_path
+        self._beings_store = SqliteBeingStore.open(beings_file) if resuming else SqliteBeingStore.create(beings_file)
         # 確定した範囲のイベントは裏の書き起こしの配り手にまとめて渡す。登録していない種類は配り手が素通りする
         self._being_scope = being_scope = BeingScope(self._beings_store, self.memory_writing.handoff)
         self._beings_directory = beings_directory
@@ -312,12 +336,26 @@ class GameWorldPlay:
                 ),
             ),
         )
+        self._resume = ResumePlaySession(scope=play_scope, enter_environment=EnterEnvironment(being_scope))
+        self._resuming = resuming
+        self._more_rounds = RoundCount(round_limit)
+        self._closed_rounds_at_start: int | None = None
+        if resuming:
+            try:
+                self._closed_rounds_at_start = self._resumable_from()
+            except BaseException:
+                self._world_file.close()
+                self._beings_store.close()
+                raise
 
     def play(self, *, prompts: CountedPromptSink | None = None, run_id: str = "") -> GameWorldPlayResult:
         if prompts is not None:
             self._capture.attach(prompts, run_id)
         try:
-            self._start(self._start_command)
+            if self._resuming:
+                self._resume(ResumePlaySessionCommand(self.world, self._more_rounds))
+            else:
+                self._start(self._start_command)
             roles = self._start_command.roles
             beings = self._play_scope.run(
                 lambda session: {role.person: session.casts().get(self.world).being_of(role.person) for role in roles}
@@ -365,7 +403,49 @@ class GameWorldPlay:
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,
+            closed_rounds_at_start=self._closed_rounds_at_start,
         )
+
+    def _resumable_from(self) -> int:
+        # 世界と Being は別のファイルで別々に確定するので、同じ所まで進んだ 2 つかを確かめてから続ける (persistence.md)
+        if self._store.world_id != self.world:
+            raise ResumeRefusedError(
+                f"world.sqlite holds {self._store.world_id.value}, but this scenario plays {self.world.value}"
+            )
+        try:
+            members, closed, stopped_as = self._play_scope.run(self._cast_and_rounds_to_resume)
+        except (CastNotFoundException, TurnRoundsNotFoundException) as missing:
+            raise ResumeRefusedError(f"world.sqlite has no play state for {self.world.value}: {missing}") from missing
+        if stopped_as is None:
+            raise ResumeRefusedError(
+                "world.sqlite was not stopped; a run that broke off in the middle of a round is not resumed"
+            )
+        cast_names = {member.being_id: member.being_name for member in members}
+        stored_ids = self._beings_store.being_ids()
+        if stored_ids != cast_names.keys():
+            raise ResumeRefusedError(
+                f"the cast in world.sqlite is {sorted(b.value for b in cast_names)}, "
+                f"but beings.sqlite holds {sorted(b.value for b in stored_ids)}"
+            )
+        stored_names = self._being_scope.run(
+            lambda session: {being_id: session.beings().get(being_id).persona.name for being_id in stored_ids}
+        )
+        if stored_names != cast_names:
+            raise ResumeRefusedError(
+                f"the cast in world.sqlite names {cast_names}, but beings.sqlite names {stored_names}"
+            )
+        checkpoint = self._beings_store.checkpoint()
+        if checkpoint != str(closed):
+            raise ResumeRefusedError(
+                f"world.sqlite has closed {closed} rounds, but beings.sqlite has closed {checkpoint} rounds"
+            )
+        return closed
+
+    def _cast_and_rounds_to_resume(
+        self, session: PlayStateSession
+    ) -> tuple[tuple[CastMember, ...], int, RoundsStoppedAs | None]:
+        rounds = session.turn_rounds().get(self.world)
+        return session.casts().get(self.world).members(), rounds.memento().closed_rounds, rounds.stopped_as
 
     def _stopped_as(self, stopped: PlayStopped) -> RoundsStoppedAs:
         # 中断は巡りの切れ目にだけ置く。世界が終わったときと、巡りの途中で止まったときは終わりにする

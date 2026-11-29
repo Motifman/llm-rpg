@@ -456,3 +456,145 @@ class TestGameWorldEndStateThroughTheRun:
 
         assert not (out / "world.sqlite").exists()
         assert not (out / "beings.sqlite").exists()
+
+
+def _interrupting_profile(tmp_path: Path) -> Path:
+    profile = json.loads((_REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json").read_text())
+    return _profile(tmp_path, runtime_config={**profile["runtime_config"], "PLAY_STOP_AT_ROUND_LIMIT": "interrupt"})
+
+
+def _stored_state(out: Path) -> dict[str, object]:
+    with sqlite3.connect(out / "world.sqlite") as world, sqlite3.connect(out / "beings.sqlite") as beings:
+        short_term = {
+            being_id: json.loads(state)
+            for being_id, state in beings.execute(
+                "SELECT being_id, state FROM being_state WHERE kind = 'short_term_memory'"
+            )
+        }
+        return {
+            "world_state": sorted(world.execute("SELECT kind, key, state FROM world_state")),
+            "play_state": sorted(world.execute("SELECT kind, key, state FROM play_state")),
+            "random_state": world.execute("SELECT random_state FROM world").fetchone()[0],
+            "memory_turns": sorted(
+                beings.execute("SELECT being_id, state FROM being_state WHERE kind = 'memory_turn'")
+            ),
+            # スタブは 1 回の run の中で呼び出しの番号を数えるので、run をまたいだ比べから外す
+            "short_term_memories": _without_call_ids(short_term),
+            "checkpoint": beings.execute("SELECT checkpoint FROM being_storage").fetchone()[0],
+        }
+
+
+def _without_call_ids(value: object) -> object:
+    if isinstance(value, dict):
+        return {key: "-" if key == "call_id" else _without_call_ids(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_without_call_ids(item) for item in value]
+    return value
+
+
+class TestResumingAGameWorldRun:
+    """run の入口が、止めた run の OUT を新しい OUT に写して続きから回し、続けられない OUT を断ることを保証する (#2346)。"""
+
+    def test_three_ticks_resumed_for_three_more_leave_what_six_ticks_leave(self, tmp_path: Path) -> None:
+        """中断で止めた 3 tick の run を開き直して 3 tick 続けると、通しで 6 tick 回した run と、世界の行・巡り・乱数・記憶のターン・短期記憶・チェックポイントが同じになる。"""
+        profile = _interrupting_profile(tmp_path)
+        first, resumed, whole = tmp_path / "first", tmp_path / "resumed", tmp_path / "whole"
+
+        main(["--experiment-config", str(profile), "--out", str(first)])
+        main(["--experiment-config", str(profile), "--out", str(resumed), "--resume-from", str(first)])
+        main(["--experiment-config", str(profile), "--out", str(whole), "--max-world-ticks", "6"])
+
+        assert _stored_state(resumed) == _stored_state(whole)
+        end = _run_end(resumed)
+        assert (end["resumed_from"], end["closed_rounds_at_start"], end["last_tick"]) == (str(first), 3, 6)
+
+    def test_run_resumed_after_ending_enters_again_and_writes_only_what_is_new(self, tmp_path: Path) -> None:
+        """終わりで止めた 3 tick の run を開き直して 3 tick 続けると、全員が入り直して回り、離れるときに新しい 6 つの出来事だけを書き、エピソードは 1 人 2 件になる。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+        main(["--profile", "smoke_stub_game_world", "--out", str(resumed), "--resume-from", str(first)])
+
+        end = _run_end(resumed)
+        assert [left["experience_count"] for left in end["left_environment"]] == [6, 6, 6, 6]  # type: ignore[union-attr]
+        with sqlite3.connect(resumed / "beings.sqlite") as beings:
+            episodes = sorted(
+                beings.execute("SELECT being_id, COUNT(*) FROM being_state WHERE kind = 'episode' GROUP BY being_id")
+            )
+        assert episodes == [("gen", 2), ("haru", 2), ("mio", 2), ("sayo", 2)]
+
+    def test_resuming_leaves_the_stopped_run_as_it_was(self, tmp_path: Path) -> None:
+        """続きから回しても、前の run の world.sqlite の巡りは閉じた巡り 3 のまま残る。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(resumed), "--resume-from", str(first)])
+
+        assert _stored_rounds(first)["closed_rounds"] == 3
+
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            ("UPDATE being_storage SET checkpoint = '2'", "closed 3 rounds, but beings.sqlite has closed 2"),
+            (
+                "UPDATE being_state SET being_id = 'aki' WHERE kind = 'being' AND being_id = 'gen'",
+                "beings.sqlite holds",
+            ),
+        ],
+        ids=["checkpoint_behind", "another_being"],
+    )
+    def test_beings_file_that_does_not_match_the_world_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], change: str, message: str
+    ) -> None:
+        """beings.sqlite のチェックポイントが世界の巡りの数と違うか、配役にいない Being がいると、どちらのファイルの何が違うかを出して断る。"""
+        first = tmp_path / "first"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+        with sqlite3.connect(first / "beings.sqlite") as beings:
+            beings.execute(change)
+
+        with pytest.raises(SystemExit) as stopped:
+            main(
+                ["--profile", "smoke_stub_game_world", "--out", str(tmp_path / "resumed"), "--resume-from", str(first)]
+            )
+
+        assert stopped.value.code == 2
+        assert message in capsys.readouterr().err
+        assert not (tmp_path / "resumed" / "world.sqlite").exists()
+
+    def test_run_that_broke_off_without_stopping_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """巡りが止まっていない (巡りの途中で落ちた) world.sqlite からは、続きから回さずに断る。"""
+        first = tmp_path / "first"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+        with sqlite3.connect(first / "world.sqlite") as world:
+            world.execute(
+                "UPDATE play_state SET state = json_set(state, '$.stopped_as', NULL) WHERE kind = 'turn_rounds'"
+            )
+
+        with pytest.raises(SystemExit) as stopped:
+            main(
+                ["--profile", "smoke_stub_game_world", "--out", str(tmp_path / "resumed"), "--resume-from", str(first)]
+            )
+
+        assert stopped.value.code == 2
+        assert "was not stopped" in capsys.readouterr().err
+
+    def test_out_without_the_two_files_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """world.sqlite の無い OUT を続きの元に渡すと、止めた run の OUT を渡すよう断る。"""
+        (tmp_path / "empty").mkdir()
+
+        with pytest.raises(SystemExit) as stopped:
+            main(
+                [
+                    "--profile",
+                    "smoke_stub_game_world",
+                    "--out",
+                    str(tmp_path / "resumed"),
+                    "--resume-from",
+                    str(tmp_path / "empty"),
+                ]
+            )
+
+        assert stopped.value.code == 2
+        assert "Pass the OUT of a stopped game world run" in capsys.readouterr().err
