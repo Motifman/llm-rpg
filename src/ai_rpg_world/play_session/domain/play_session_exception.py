@@ -44,3 +44,15 @@ class TurnNotDueException(PlaySessionDomainException):
 
 class TurnRoundsNotFoundException(PlaySessionDomainException):
     error_code = "PLAY_SESSION.TURN_ROUNDS_NOT_FOUND"
+
+
+class RoundsStoppedException(PlaySessionDomainException):
+    error_code = "PLAY_SESSION.ROUNDS_STOPPED"
+
+
+class RoundsStillRunningException(PlaySessionDomainException):
+    error_code = "PLAY_SESSION.ROUNDS_STILL_RUNNING"
+
+
+class RoundLeftOpenException(PlaySessionDomainException):
+    error_code = "PLAY_SESSION.ROUND_LEFT_OPEN"

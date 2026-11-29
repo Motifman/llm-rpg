@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import Enum
 from typing import Protocol, Union, final
 
 from typing_extensions import assert_never
@@ -22,7 +23,10 @@ from ai_rpg_world.play_session.domain.observations_held_while_choosing import Ob
 from ai_rpg_world.play_session.domain.open_round import OpenRound
 from ai_rpg_world.play_session.domain.play_session_exception import (
     RoundAlreadyOpenException,
+    RoundLeftOpenException,
     RoundNotOpenException,
+    RoundsStillRunningException,
+    RoundsStoppedException,
     RoundStillHasTurnsException,
     RoundValidationException,
 )
@@ -82,6 +86,11 @@ class ChoosingKeptFailing:
 ReasonToStop = Union[RoundLimitReached, ChoosingKeptFailing]
 
 
+class RoundsStoppedAs(Enum):
+    INTERRUPTED = "interrupted"
+    ENDED = "ended"
+
+
 @final
 @dataclass(frozen=True)
 class RoundOpenedEvent(DomainEvent):
@@ -132,6 +141,7 @@ class TurnRoundsMemento:
     addressed: AddressedPeople
     failures_by_person: FailuresByPerson
     failure_streak: ChoiceFailureStreak
+    stopped_as: RoundsStoppedAs | None
 
 
 class TurnRounds(AggregateRoot[TurnRoundsEvent]):
@@ -147,6 +157,7 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
         self._addressed = AddressedPeople()
         self._failures_by_person = FailuresByPerson()
         self._failure_streak = ChoiceFailureStreak()
+        self._stopped_as: RoundsStoppedAs | None = None
 
     @classmethod
     def from_memento(cls, memento: TurnRoundsMemento) -> TurnRounds:
@@ -157,6 +168,8 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             raise RoundValidationException(
                 f"the open round must follow the {closed} closed rounds, got round {memento.open_round.number}"
             )
+        if memento.stopped_as is RoundsStoppedAs.INTERRUPTED and memento.open_round is not None:
+            raise RoundValidationException(f"rounds were interrupted while round {closed + 1} was open")
         if any(waiting.since_round > closed + 1 for waiting in memento.waiting.by_person.values()):
             raise RoundValidationException(f"someone started waiting after round {closed + 1}, the current round")
         rounds = cls(memento.world, round_limit=memento.round_limit, wake_waiting_after=memento.wake_waiting_after)
@@ -167,6 +180,7 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
         rounds._addressed = memento.addressed
         rounds._failures_by_person = memento.failures_by_person
         rounds._failure_streak = memento.failure_streak
+        rounds._stopped_as = memento.stopped_as
         return rounds
 
     def memento(self) -> TurnRoundsMemento:
@@ -181,13 +195,41 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             addressed=self._addressed,
             failures_by_person=self._failures_by_person,
             failure_streak=self._failure_streak,
+            stopped_as=self._stopped_as,
         )
 
     @property
     def world(self) -> WorldId:
         return self._world
 
+    @property
+    def stopped_as(self) -> RoundsStoppedAs | None:
+        return self._stopped_as
+
+    def stop(self, how: RoundsStoppedAs) -> None:
+        if self._stopped_as is not None:
+            raise RoundsStoppedException(
+                f"rounds of {self._world.value} were already stopped as {self._stopped_as.value}"
+            )
+        # 中断は続きから回すためのものなので、巡りの切れ目にだけ置く。途中で止めると、開き直して半分の巡りを続けられない
+        if how is RoundsStoppedAs.INTERRUPTED and self._open is not None:
+            raise RoundLeftOpenException(
+                f"round {self._current_round} of {self._world.value} is open; it cannot be interrupted"
+            )
+        self._stopped_as = how
+
+    def resume(self, more_rounds: RoundCount) -> None:
+        # 止めずに落ちた run は、世界と Being の記憶がどこで食い違っているか分からないので、続けない
+        if self._stopped_as is None:
+            raise RoundsStillRunningException(f"rounds of {self._world.value} were not stopped, so they cannot resume")
+        if self._open is not None:
+            raise RoundLeftOpenException(f"round {self._current_round} of {self._world.value} was left open")
+        self._stopped_as = None
+        self._round_limit = RoundCount(self._closed_rounds + more_rounds.value)
+
     def open_round(self, readiness: Mapping[PersonId, ReadinessToAct]) -> None:
+        if self._stopped_as is not None:
+            raise RoundsStoppedException(f"rounds of {self._world.value} were stopped as {self._stopped_as.value}")
         if self._open is not None:
             raise RoundAlreadyOpenException(f"round {self._current_round} of {self._world.value} is already open")
         self._waiting = self._waiting.woken_after(self._current_round, self._wake_waiting_after.value)

@@ -20,7 +20,7 @@ from ai_rpg_world.play_session.domain.choice_failure_streak import ChoiceFailure
 from ai_rpg_world.play_session.domain.failures_by_person import FailuresByPerson
 from ai_rpg_world.play_session.domain.observations_held_while_choosing import ObservationsHeldWhileChoosing
 from ai_rpg_world.play_session.domain.open_round import OpenRound
-from ai_rpg_world.play_session.domain.turn_rounds import RoundCount, TurnRoundsMemento
+from ai_rpg_world.play_session.domain.turn_rounds import RoundCount, RoundsStoppedAs, TurnRoundsMemento
 from ai_rpg_world.play_session.domain.turn_skip import TurnSkipReason
 from ai_rpg_world.play_session.domain.waiting_people import WaitingPeople, WaitingSince
 
@@ -92,7 +92,7 @@ def _streak_from_json(raw: object) -> ChoiceFailureStreak:
 @final
 class TurnRoundsCodec:
     kind = "turn_rounds"
-    version = 1
+    version = 2
     memento_type = TurnRoundsMemento
 
     def to_json(self, memento: TurnRoundsMemento) -> object:
@@ -110,6 +110,7 @@ class TurnRoundsCodec:
             "addressed": _people_to_json(memento.addressed.people),
             "failures_by_person": {p.value: count for p, count in memento.failures_by_person.counts.items()},
             "failure_streak": _streak_to_json(memento.failure_streak),
+            "stopped_as": None if memento.stopped_as is None else enum_to_json(memento.stopped_as),
         }
 
     def from_json(self, raw: object) -> TurnRoundsMemento:
@@ -126,6 +127,7 @@ class TurnRoundsCodec:
                 "addressed",
                 "failures_by_person",
                 "failure_streak",
+                "stopped_as",
             ),
         )
         return TurnRoundsMemento(
@@ -139,4 +141,5 @@ class TurnRoundsCodec:
             addressed=AddressedPeople(distinct_items(fields["addressed"], _person_from_json)),
             failures_by_person=FailuresByPerson(keyed_items(fields["failures_by_person"], PersonId, json_int)),
             failure_streak=_streak_from_json(fields["failure_streak"]),
+            stopped_as=optional_from_json(fields["stopped_as"], lambda raw: enum_from_json(raw, RoundsStoppedAs)),
         )

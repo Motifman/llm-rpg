@@ -8,6 +8,9 @@ from typing import Any, final
 _STUB = "stub"
 LITELLM = "litellm"
 _CLIENTS = (_STUB, LITELLM)
+STOP_AT_ROUND_LIMIT_BY_ENDING = "end"
+STOP_AT_ROUND_LIMIT_BY_INTERRUPTING = "interrupt"
+_STOPS_AT_ROUND_LIMIT = (STOP_AT_ROUND_LIMIT_BY_ENDING, STOP_AT_ROUND_LIMIT_BY_INTERRUPTING)
 # 古い世界と同じ作り方で LiteLLM のクライアントを組むので、値の確かめ方と既定値は古い世界の読み手に任せる
 _LLM_KEYS = frozenset(
     {
@@ -39,6 +42,7 @@ class GameWorldPlaySettings:
     writing_max_pending: int = 100
     random_seed: int = 42
     turn_parallel_workers: int | None = None
+    stop_at_round_limit: str = STOP_AT_ROUND_LIMIT_BY_ENDING
     llm_values: Mapping[str, str] = field(default_factory=dict)
 
     @classmethod
@@ -68,6 +72,10 @@ class GameWorldPlaySettings:
             raise ValueError("ASYNC_EVENT_SHUTDOWN_TIMEOUT_SECONDS must be a finite number >= 0")
         if self.turn_parallel_workers is not None and self.turn_parallel_workers < 1:
             raise ValueError(f"LLM_TURN_PARALLEL_WORKERS must be >= 1, got {self.turn_parallel_workers}")
+        if self.stop_at_round_limit not in _STOPS_AT_ROUND_LIMIT:
+            raise ValueError(
+                f"PLAY_STOP_AT_ROUND_LIMIT must be one of {list(_STOPS_AT_ROUND_LIMIT)}, got {self.stop_at_round_limit!r}"
+            )
         if self.llm_values and self.llm_client != LITELLM:
             raise ValueError(f"LLM keys {sorted(self.llm_values)} are only read when LLM_CLIENT is litellm")
 
@@ -92,4 +100,5 @@ _READERS: dict[str, tuple[str, Any]] = {
     "ASYNC_EVENT_MAX_PENDING": ("writing_max_pending", int),
     "SCENARIO_RANDOM_SEED": ("random_seed", int),
     "LLM_TURN_PARALLEL_WORKERS": ("turn_parallel_workers", int),
+    "PLAY_STOP_AT_ROUND_LIMIT": ("stop_at_round_limit", str),
 }

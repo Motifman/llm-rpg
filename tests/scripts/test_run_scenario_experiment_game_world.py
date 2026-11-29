@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import shutil
+import sqlite3
 import sys
 from pathlib import Path
 
@@ -50,6 +51,22 @@ def _without_day_night(tmp_path: Path) -> Path:
     scenario = tmp_path / "mine_village_without_day_night.yaml"
     scenario.write_text(text[:start] + "  day_night: null\n" + text[end:], encoding="utf-8")
     return scenario
+
+
+def _stored_rounds(out: Path) -> dict[str, object]:
+    with sqlite3.connect(out / "world.sqlite") as connection:
+        (state,) = connection.execute("SELECT state FROM play_state WHERE kind = 'turn_rounds'").fetchone()
+    return json.loads(state)  # type: ignore[no-any-return]
+
+
+def _beings_checkpoint(out: Path) -> str | None:
+    with sqlite3.connect(out / "beings.sqlite") as connection:
+        return connection.execute("SELECT checkpoint FROM being_storage").fetchone()[0]  # type: ignore[no-any-return]
+
+
+def _world_random_state(out: Path) -> str | None:
+    with sqlite3.connect(out / "world.sqlite") as connection:
+        return connection.execute("SELECT random_state FROM world").fetchone()[0]  # type: ignore[no-any-return]
 
 
 def _profile(tmp_path: Path, **overrides: object) -> Path:
@@ -357,6 +374,42 @@ class TestGameWorldEndStateThroughTheRun:
         assert sorted(p.value for p in people) == ["gen", "haru", "mio", "sayo"]
         assert closed == 3
         assert world_rows > 0
+
+    def test_run_that_ends_at_the_round_limit_leaves_what_resuming_needs(self, tmp_path: Path) -> None:
+        """smoke を既定のまま回すと、run_end に止め方「終わり」と 2 つの DB の場所が載り、巡りは終わりで止まり、beings.sqlite のチェックポイントは閉じた巡りの数 3 で、world.sqlite に乱数の状態が残る。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        end = _run_end(out)
+        assert end["stopped_as"] == "ended"
+        assert (end["world_sqlite"], end["beings_sqlite"]) == (str(out / "world.sqlite"), str(out / "beings.sqlite"))
+        assert _stored_rounds(out)["stopped_as"] == "ENDED"
+        assert _beings_checkpoint(out) == "3"
+        assert _world_random_state(out) is not None
+
+    def test_run_interrupted_at_the_round_limit_stays_in_the_environment(self, tmp_path: Path) -> None:
+        """PLAY_STOP_AT_ROUND_LIMIT を interrupt にして回すと、run_end の止め方は「中断」で、だれも環境から離れず、巡りは中断で止まり、Being は環境にいるまま。"""
+        profile = json.loads((_REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json").read_text())
+        out = tmp_path / "run"
+        path = _profile(tmp_path, runtime_config={**profile["runtime_config"], "PLAY_STOP_AT_ROUND_LIMIT": "interrupt"})
+
+        main(["--experiment-config", str(path), "--out", str(out)])
+
+        end = _run_end(out)
+        assert (end["outcome"], end["stopped_as"], end["left_environment"]) == (
+            "ROUND_LIMIT_REACHED",
+            "interrupted",
+            [],
+        )
+        assert _stored_rounds(out)["stopped_as"] == "INTERRUPTED"
+        assert _beings_checkpoint(out) == "3"
+        with sqlite3.connect(out / "beings.sqlite") as connection:
+            attachments = [
+                json.loads(state)["attachment"]
+                for (state,) in connection.execute("SELECT state FROM being_state WHERE kind = 'being'")
+            ]
+        assert len(attachments) == 4 and all(attachment is not None for attachment in attachments)
 
     def test_out_that_already_holds_beings_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """前の run の beings.sqlite が残った OUT を渡すと、どちらの記憶か分からなくなるので断る。"""

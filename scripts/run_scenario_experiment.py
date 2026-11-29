@@ -1868,6 +1868,8 @@ def _run_game_world(
             rec.record(TraceEventKind.RUN_END, world=_GAME_WORLD, outcome="ERROR", error=repr(error))
             raise
         summary["elapsed_sec"] = time.monotonic() - started
+        summary["world_sqlite"] = str(out_dir / WORLD_SQLITE)
+        summary["beings_sqlite"] = str(out_dir / BEINGS_SQLITE)
         rec.record(TraceEventKind.RUN_END, **summary)
     report_path.write_text(_game_world_report(args.scenario, summary), encoding="utf-8")
     (out_dir / args.scenario.name).write_bytes(args.scenario.read_bytes())

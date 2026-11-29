@@ -17,7 +17,10 @@ from ai_rpg_world.play_session.domain.failures_by_person import FailuresByPerson
 from ai_rpg_world.play_session.domain.open_round import OpenRound
 from ai_rpg_world.play_session.domain.play_session_exception import (
     RoundAlreadyOpenException,
+    RoundLeftOpenException,
     RoundNotOpenException,
+    RoundsStillRunningException,
+    RoundsStoppedException,
     RoundStillHasTurnsException,
     RoundValidationException,
     TurnNotDueException,
@@ -32,6 +35,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     RoundCount,
     RoundLimitReached,
     RoundOpenedEvent,
+    RoundsStoppedAs,
     SkippedTurn,
     TurnFinishedEvent,
     TurnOutcome,
@@ -754,3 +758,98 @@ class TestTurnRoundsMemento:
 
         with pytest.raises(RoundValidationException):
             TurnRounds.from_memento(replace(memento, waiting=waiting))
+
+
+def _three_rounds_played(round_limit: int = 3) -> TurnRounds:
+    rounds = _rounds(round_limit=round_limit)
+    for _ in range(3):
+        _play_round(rounds, _ALL_FREE)
+    return rounds
+
+
+class TestStoppingAndResumingRounds:
+    """TurnRounds の stop と resume が、中断は巡りの切れ目にだけ置き、止めた巡りだけを続けさせることを保証する (#2346)。"""
+
+    def test_interrupted_rounds_open_no_more_rounds(self) -> None:
+        """3 巡り閉じたあとで中断すると、止め方が中断になり、次の巡りを開こうとすると RoundsStoppedException で断る。"""
+        rounds = _three_rounds_played()
+
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+
+        assert rounds.stopped_as is RoundsStoppedAs.INTERRUPTED
+        with pytest.raises(RoundsStoppedException):
+            rounds.open_round(_ALL_FREE)
+
+    def test_rounds_cannot_be_interrupted_in_the_middle_of_a_round(self) -> None:
+        """巡りを開いたままで中断しようとすると、RoundLeftOpenException で断り、止まらない。"""
+        rounds = _rounds()
+        rounds.open_round(_ALL_FREE)
+
+        with pytest.raises(RoundLeftOpenException):
+            rounds.stop(RoundsStoppedAs.INTERRUPTED)
+        assert rounds.stopped_as is None
+
+    def test_rounds_can_end_in_the_middle_of_a_round(self) -> None:
+        """巡りの途中 (世界が終わった、など) でも、終わりとして止められる。"""
+        rounds = _rounds()
+        rounds.open_round(_ALL_FREE)
+
+        rounds.stop(RoundsStoppedAs.ENDED)
+
+        assert rounds.stopped_as is RoundsStoppedAs.ENDED
+
+    def test_rounds_cannot_be_stopped_twice(self) -> None:
+        """中断した巡りをもう一度止めようとすると、RoundsStoppedException で断る。"""
+        rounds = _three_rounds_played()
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+
+        with pytest.raises(RoundsStoppedException):
+            rounds.stop(RoundsStoppedAs.ENDED)
+
+    def test_running_rounds_cannot_resume(self) -> None:
+        """止めていない巡りを続けようとすると、RoundsStillRunningException で断る。巡りの途中で落ちた run を開き直さないため。"""
+        rounds = _three_rounds_played()
+
+        with pytest.raises(RoundsStillRunningException):
+            rounds.resume(RoundCount(3))
+
+    def test_rounds_ended_in_the_middle_of_a_round_cannot_resume(self) -> None:
+        """巡りの途中で終わった巡りを続けようとすると、RoundLeftOpenException で断る。"""
+        rounds = _rounds()
+        rounds.open_round(_ALL_FREE)
+        rounds.stop(RoundsStoppedAs.ENDED)
+
+        with pytest.raises(RoundLeftOpenException):
+            rounds.resume(RoundCount(3))
+
+    @pytest.mark.parametrize("how", [RoundsStoppedAs.INTERRUPTED, RoundsStoppedAs.ENDED])
+    def test_resumed_rounds_play_the_given_number_of_rounds_more(self, how: RoundsStoppedAs) -> None:
+        """上限 3 で 3 巡り閉じて止めたあと、3 巡り延ばして続けると、上限で止まる理由が消え、さらに 3 巡り閉じると上限で止まる。"""
+        rounds = _three_rounds_played(round_limit=3)
+        assert rounds.reason_to_stop() == RoundLimitReached()
+        rounds.stop(how)
+
+        rounds.resume(RoundCount(3))
+
+        assert (rounds.stopped_as, rounds.reason_to_stop()) == (None, None)
+        for _ in range(2):
+            _play_round(rounds, _ALL_FREE)
+        assert rounds.reason_to_stop() is None
+        _play_round(rounds, _ALL_FREE)
+        assert rounds.reason_to_stop() == RoundLimitReached()
+
+    def test_stopped_rounds_keep_how_they_stopped_through_the_memento(self) -> None:
+        """中断した巡りを memento から作り直すと、止め方が中断のまま残る。"""
+        rounds = _three_rounds_played()
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+
+        restored = TurnRounds.from_memento(rounds.memento())
+
+        assert restored.stopped_as is RoundsStoppedAs.INTERRUPTED
+
+    def test_memento_interrupted_with_an_open_round_is_refused(self) -> None:
+        """開いている巡りがあるのに中断と書かれた memento は、RoundValidationException で断る。"""
+        memento = replace(turn_rounds_in_the_middle_of_round_two().memento(), stopped_as=RoundsStoppedAs.INTERRUPTED)
+
+        with pytest.raises(RoundValidationException):
+            TurnRounds.from_memento(memento)

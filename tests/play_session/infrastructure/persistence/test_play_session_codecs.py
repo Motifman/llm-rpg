@@ -9,9 +9,9 @@ import pytest
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
 from ai_rpg_world.play_session.domain.cast import Cast
-from ai_rpg_world.play_session.domain.turn_rounds import TurnRounds
+from ai_rpg_world.play_session.domain.turn_rounds import RoundCount, RoundsStoppedAs, TurnRounds
 from ai_rpg_world.play_session.infrastructure.persistence.play_session_codecs import PLAY_SESSION_CODECS
-from tests.play_session.play_state_examples import briefed_cast, turn_rounds_in_the_middle_of_round_two
+from tests.play_session.play_state_examples import WORLD, briefed_cast, turn_rounds_in_the_middle_of_round_two
 
 
 def _rewritten(stored: StoredMemento, change: Callable[[dict[str, object]], None]) -> StoredMemento:
@@ -48,6 +48,17 @@ class TestRoundTrip:
         assert (state["closed_rounds"], state["open_round"]["number"]) == (1, 2)
         assert [o["body"]["template"] for o in state["held"]["held"]["mio"]] == ["{caller}が「ミオ、こっちだ」と呼んだ"]
 
+    def test_stopped_rounds_survive_a_round_trip(self) -> None:
+        """中断した巡りを行にして読み戻すと、止め方が中断のまま、元の memento と等しい。"""
+        rounds = TurnRounds(WORLD, round_limit=RoundCount(1), wake_waiting_after=RoundCount(3))
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+        memento = rounds.memento()
+
+        read = PLAY_SESSION_CODECS.memento(PLAY_SESSION_CODECS.stored(memento), type(memento))
+
+        assert read == memento
+        assert json.loads(PLAY_SESSION_CODECS.stored(memento).state)["stopped_as"] == "INTERRUPTED"
+
 
 class TestUnreadableRows:
     """壊れた配役と巡りの行を、読み捨てずに StoredMementoUnreadableException で止めることを保証する (#2346)。"""
@@ -56,6 +67,14 @@ class TestUnreadableRows:
         """知らないキーのある巡りの行は読まない。"""
         memento = turn_rounds_in_the_middle_of_round_two().memento()
         stored = _rewritten(PLAY_SESSION_CODECS.stored(memento), lambda state: state.update(paused=True))
+
+        with pytest.raises(StoredMementoUnreadableException):
+            PLAY_SESSION_CODECS.memento(stored, type(memento))
+
+    def test_unknown_way_of_stopping_is_refused(self) -> None:
+        """止め方に知らない名前 (paused) が書かれた巡りの行は読まない。"""
+        memento = turn_rounds_in_the_middle_of_round_two().memento()
+        stored = _rewritten(PLAY_SESSION_CODECS.stored(memento), lambda state: state.update(stopped_as="paused"))
 
         with pytest.raises(StoredMementoUnreadableException):
             PLAY_SESSION_CODECS.memento(stored, type(memento))
