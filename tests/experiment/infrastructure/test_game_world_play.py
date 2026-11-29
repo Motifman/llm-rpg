@@ -59,6 +59,16 @@ class TestGameWorldPlay:
         second_round = completion.prompts[4:]
         assert any("が「ふむ」と言った。" in prompt for prompt in second_round)
 
+    def test_prompt_carries_the_worlds_recent_events_preamble_and_closing(self) -> None:
+        """本番の部品で組むと、【直近の出来事】の頭に世界の前置き「観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。」が、末尾に世界の締めの文が来る。"""
+        completion = _RecordingMurmurs()
+
+        _play(completion, round_limit=1).play()
+
+        first = completion.prompts[0]
+        assert "【直近の出来事】\n観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。\n" in first
+        assert first.rstrip().endswith("利用可能なツールから、次に取るべき 1 つの行動だけを選んでください。")
+
     def test_last_tick_and_turns_are_counted_after_the_play(self) -> None:
         """2 巡り回すと、最後の tick は 2 で、4 人ぶん 8 ターンを終えたと数える。"""
         result = _play(MurmuringActionChoosing(), round_limit=2).play()
