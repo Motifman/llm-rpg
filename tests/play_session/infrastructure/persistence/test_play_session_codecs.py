@@ -11,7 +11,7 @@ from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnrea
 from ai_rpg_world.play_session.domain.cast import Cast
 from ai_rpg_world.play_session.domain.turn_rounds import TurnRounds
 from ai_rpg_world.play_session.infrastructure.persistence.play_session_codecs import PLAY_SESSION_CODECS
-from tests.play_session.play_state_examples import CALL_TO_MIO, briefed_cast, turn_rounds_in_the_middle_of_round_two
+from tests.play_session.play_state_examples import briefed_cast, turn_rounds_in_the_middle_of_round_two
 
 
 def _rewritten(stored: StoredMemento, change: Callable[[dict[str, object]], None]) -> StoredMemento:
@@ -42,11 +42,11 @@ class TestRoundTrip:
         assert Cast.from_memento(read).memento() == memento
 
     def test_turn_rounds_row_shows_the_open_round_and_the_held_call(self) -> None:
-        """巡りの行には、開いている巡りの番号と、ミオに預かった呼びかけの本文が入る。"""
+        """巡りの行には、開いている巡りの番号と、ミオに預かった呼びかけの本文が、人の穴を残したまま入る。"""
         state = json.loads(PLAY_SESSION_CODECS.stored(turn_rounds_in_the_middle_of_round_two().memento()).state)
 
         assert (state["closed_rounds"], state["open_round"]["number"]) == (1, 2)
-        assert [o["body"] for o in state["held"]["held"]["mio"]] == [CALL_TO_MIO.body]
+        assert [o["body"]["template"] for o in state["held"]["held"]["mio"]] == ["{caller}が「ミオ、こっちだ」と呼んだ"]
 
 
 class TestUnreadableRows:

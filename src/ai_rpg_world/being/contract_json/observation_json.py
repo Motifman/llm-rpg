@@ -13,6 +13,7 @@ from ai_rpg_world.being.contract import (
     SeenOrHeard,
     ToldOrWritten,
 )
+from ai_rpg_world.being.contract_json.text_json import text_from_json, text_to_json
 from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
@@ -87,7 +88,7 @@ def occurrence_order_from_json(raw: object) -> OccurrenceOrder:
 
 def observation_to_json(observation: Observation) -> object:
     return {
-        "body": observation.body,
+        "body": text_to_json(observation.body),
         "route": _ROUTES.to_json(observation.route),
         "time": observed_time_to_json(observation.time),
         "subject_is_self": observation.subject_is_self,
@@ -105,7 +106,7 @@ def observation_to_json(observation: Observation) -> object:
 def observation_from_json(raw: object) -> Observation:
     fields = exact_fields(raw, _OBSERVATION_FIELDS)
     return Observation(
-        body=json_str(fields["body"]),
+        body=text_from_json(fields["body"]),
         route=_ROUTES.from_json(fields["route"]),  # type: ignore[arg-type]
         time=observed_time_from_json(fields["time"]),
         subject_is_self=json_bool(fields["subject_is_self"]),

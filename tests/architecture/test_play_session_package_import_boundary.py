@@ -70,6 +70,7 @@ _INFRASTRUCTURE = (
     "ai_rpg_world.game_world.infrastructure.scenario",
     "ai_rpg_world.persistence.json_parts",
     "ai_rpg_world.persistence.aggregate_codecs",
+    "ai_rpg_world.persistence.stored_memento_exception",
     "ai_rpg_world.being.contract_json",
     "ai_rpg_world.game_world.domain.exception.game_world_exception.GameWorldDomainException",
     "ai_rpg_world.domain.being.exception.being_exceptions.BeingDomainException",

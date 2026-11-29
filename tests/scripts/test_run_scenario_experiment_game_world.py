@@ -19,9 +19,14 @@ from ai_rpg_world.being.domain.being_id import BeingId  # noqa: E402
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import game_world_run  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult  # noqa: E402
-from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick  # noqa: E402
+from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick  # noqa: E402
+from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import connect_world_file  # noqa: E402
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, PlayStopped, WorldEnded  # noqa: E402
+from ai_rpg_world.play_session.application.play_state_store import PlayScope  # noqa: E402
 from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, RoundLimitReached  # noqa: E402
+from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import (  # noqa: E402
+    SqlitePlayStateStore,
+)
 
 _SCENARIOS = _REPO_ROOT / "data" / "scenarios"
 _MINE_VILLAGE_V2 = _SCENARIOS / "mine_village_v2.yaml"
@@ -329,6 +334,29 @@ class TestGameWorldEndStateThroughTheRun:
             written = json.loads((out / "beings" / f"{name}.json").read_text())["memory"]
             assert (turn, len(episode_ids)) == (4, 1)
             assert episode_ids == [episode["episode_id"] for episode in written["being_episodes"]]
+
+    def test_world_file_reopened_after_the_run_holds_the_cast_and_the_closed_rounds(self, tmp_path: Path) -> None:
+        """smoke で 3 tick 回したあと OUT/world.sqlite を開き直すと、世界の行と並んで、4 人の配役と、閉じた巡り 3 の巡りが読める。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        connection = connect_world_file(out / "world.sqlite")
+        try:
+            scope = PlayScope(SqlitePlayStateStore.open(connection), lambda events: None)
+            world = WorldId("mine_village_v2#1")
+            people, closed = scope.run(
+                lambda session: (
+                    session.casts().get(world).people(),
+                    session.turn_rounds().get(world).memento().closed_rounds,
+                )
+            )
+            world_rows = connection.execute("SELECT COUNT(*) FROM world_state").fetchone()[0]
+        finally:
+            connection.close()
+        assert sorted(p.value for p in people) == ["gen", "haru", "mio", "sayo"]
+        assert closed == 3
+        assert world_rows > 0
 
     def test_out_that_already_holds_beings_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """前の run の beings.sqlite が残った OUT を渡すと、どちらの記憶か分からなくなるので断る。"""

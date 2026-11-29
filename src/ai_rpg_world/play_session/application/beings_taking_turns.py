@@ -15,7 +15,7 @@ from ai_rpg_world.being.application.choose_action import (
 )
 from ai_rpg_world.being.application.end_being_turn import EndBeingTurn, EndBeingTurnCommand
 from ai_rpg_world.being.application.receive_action_taken import ReceiveActionTaken, ReceiveActionTakenCommand
-from ai_rpg_world.being.contract import OfferedBeingTools
+from ai_rpg_world.being.contract import OfferedBeingTools, Orientation
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.working_memory import Closing
 from ai_rpg_world.game_world.application.describe_action_taken import (
@@ -29,13 +29,13 @@ from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAct
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime, TellCurrentTimeCommand
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, FinishedTurn, TurnsInProgress
-from ai_rpg_world.play_session.domain.cast import CastRepository
+from ai_rpg_world.play_session.application.play_state_store import PlayScope
+from ai_rpg_world.play_session.domain.cast import Cast
 from ai_rpg_world.play_session.domain.turn_rounds import (
     Acted,
     ChoiceFailed,
     ChoseNoAction,
     TurnOutcome,
-    TurnRoundsRepository,
     Waited,
 )
 
@@ -58,7 +58,7 @@ class BeingTurnSteps:
         self,
         *,
         world: WorldId,
-        casts: CastRepository,
+        scope: PlayScope,
         being_tools: OfferedBeingTools,
         closing: Closing,
         recent_events_preamble: str,
@@ -71,10 +71,9 @@ class BeingTurnSteps:
         describe_taken: DescribeActionTaken,
         receive_taken: ReceiveActionTaken,
         end_being_turn: EndBeingTurn,
-        turn_rounds: TurnRoundsRepository,
     ) -> None:
         self.world = world
-        self._casts = casts
+        self._scope = scope
         self._being_tools = being_tools
         self._closing = closing
         self._recent_events_preamble = recent_events_preamble
@@ -87,18 +86,19 @@ class BeingTurnSteps:
         self._describe_taken = describe_taken
         self._receive_taken = receive_taken
         self._end_being_turn = end_being_turn
-        self._turn_rounds = turn_rounds
 
     def being_of(self, person: PersonId) -> BeingId:
-        return self._casts.get(self.world).being_of(person)
+        return self._scope.run(lambda session: session.casts().get(self.world).being_of(person))
 
     def command_for(self, person: PersonId) -> ChooseActionCommand:
-        cast = self._casts.get(self.world)
+        being_id, orientation, imposed_goal = self._scope.run(
+            lambda session: _cast_for_choosing(session.casts().get(self.world), person)
+        )
         command = ChooseActionCommand(
-            being_id=cast.being_of(person),
-            orientation=cast.orientation_of(person),
+            being_id=being_id,
+            orientation=orientation,
             being_tools=self._being_tools,
-            imposed_goal=cast.entry_of(person).imposed_goal,
+            imposed_goal=imposed_goal,
             scene=self._describe_scene(DescribeSceneCommand(person)),
             closing=self._closing,
             recent_events_preamble=self._recent_events_preamble,
@@ -121,17 +121,17 @@ class BeingTurnSteps:
         return Waited() if reply.was_waiting() else Acted()
 
     def begin_choosing(self, people: Sequence[PersonId]) -> None:
-        rounds = self._turn_rounds.get(self.world)
-        rounds.begin_choosing(people)
-        self._turn_rounds.save(rounds)
+        self._scope.run(lambda session: session.turn_rounds().get(self.world).begin_choosing(people))
 
     def finish_choosing(self, person: PersonId) -> None:
-        rounds = self._turn_rounds.get(self.world)
-        rounds.finish_choosing(person)
-        self._turn_rounds.save(rounds)
+        self._scope.run(lambda session: session.turn_rounds().get(self.world).finish_choosing(person))
 
     def end_turn(self, person: PersonId) -> None:
         self._end_being_turn.execute(EndBeingTurnCommand(self.being_of(person)))
+
+
+def _cast_for_choosing(cast: Cast, person: PersonId) -> tuple[BeingId, Orientation, str | None]:
+    return cast.being_of(person), cast.orientation_of(person), cast.entry_of(person).imposed_goal
 
 
 def _failed(error: Exception) -> ChoiceFailed:

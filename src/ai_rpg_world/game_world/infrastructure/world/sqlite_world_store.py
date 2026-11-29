@@ -166,9 +166,10 @@ class _OpenedWorld:
 
 @final
 class SqliteWorldStore(WorldStore):
-    def __init__(self, connection: sqlite3.Connection, world: _OpenedWorld) -> None:
+    def __init__(self, connection: sqlite3.Connection, world: _OpenedWorld, *, owns_connection: bool = True) -> None:
         self._connection = connection
         self._world = world
+        self._owns_connection = owns_connection
 
     @classmethod
     def create(
@@ -181,15 +182,63 @@ class SqliteWorldStore(WorldStore):
         design: WorldDesign,
         random: RandomSource,
     ) -> SqliteWorldStore:
-        connection = _connected(path)
-        if connection.execute("SELECT COUNT(*) FROM world").fetchone()[0] != 0:
+        connection = connect_world_file(path)
+        try:
+            return cls._created_on(
+                connection,
+                world_id=world_id,
+                scenario=scenario,
+                scenario_hash=scenario_hash,
+                design=design,
+                random=random,
+                owns_connection=True,
+            )
+        except StoredWorldMismatchException:
             connection.close()
-            raise StoredWorldMismatchException(f"{path} already holds a world")
+            raise
+
+    @classmethod
+    def create_on(
+        cls,
+        connection: sqlite3.Connection,
+        *,
+        world_id: WorldId,
+        scenario: str,
+        scenario_hash: str,
+        design: WorldDesign,
+        random: RandomSource,
+    ) -> SqliteWorldStore:
+        """渡された接続は閉じない。遊びの進行の保存先と 1 本の接続を分け合い、閉じるのは組み立ての役なので。"""
+        return cls._created_on(
+            connection,
+            world_id=world_id,
+            scenario=scenario,
+            scenario_hash=scenario_hash,
+            design=design,
+            random=random,
+            owns_connection=False,
+        )
+
+    @classmethod
+    def _created_on(
+        cls,
+        connection: sqlite3.Connection,
+        *,
+        world_id: WorldId,
+        scenario: str,
+        scenario_hash: str,
+        design: WorldDesign,
+        random: RandomSource,
+        owns_connection: bool,
+    ) -> SqliteWorldStore:
+        _with_schema(connection)
+        if connection.execute("SELECT COUNT(*) FROM world").fetchone()[0] != 0:
+            raise StoredWorldMismatchException("this file already holds a world")
         connection.execute(
             "INSERT INTO world (world_id, scenario, scenario_hash, storage_version) VALUES (?, ?, ?, ?)",
             (world_id.value, scenario, scenario_hash, STORAGE_VERSION),
         )
-        return cls(connection, _OpenedWorld.of(world_id, design, random))
+        return cls(connection, _OpenedWorld.of(world_id, design, random), owns_connection=owns_connection)
 
     @classmethod
     def open(
@@ -244,7 +293,8 @@ class SqliteWorldStore(WorldStore):
         return SqliteWorldSession(self._connection, self._world)
 
     def close(self) -> None:
-        self._connection.close()
+        if self._owns_connection:
+            self._connection.close()
 
 
 _OWNER_OF_MEMENTO: dict[type, Callable[[Any], str]] = {
@@ -278,11 +328,21 @@ _ONE_PER_WORLD: frozenset[type] = frozenset(
 )
 
 
-def _connected(path: Path | str) -> sqlite3.Connection:
-    connection = sqlite3.connect(path, isolation_level=None)
+def connect_world_file(path: Path | str) -> sqlite3.Connection:
+    """トランザクションは保存先が BEGIN と COMMIT で区切るので、sqlite3 の自動の区切りを切る。"""
+    return sqlite3.connect(path, isolation_level=None)
+
+
+def _with_schema(connection: sqlite3.Connection) -> sqlite3.Connection:
+    if connection.isolation_level is not None:
+        raise ValueError("the world store needs a connection opened by connect_world_file")
     for statement in _SCHEMA:
         connection.execute(statement)
     return connection
+
+
+def _connected(path: Path | str) -> sqlite3.Connection:
+    return _with_schema(connect_world_file(path))
 
 
 @final
