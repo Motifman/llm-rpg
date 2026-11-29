@@ -170,3 +170,10 @@ class TestHandoff:
         repository.save(_memory())
 
         assert _flows(repository.get(ADA)) == ["坑道の奥で鍵を探していた"]
+
+    def test_mark_written_in_episodes_is_kept_through_save_and_get(self) -> None:
+        """エピソードに書いた印は、保存して取り出しても残る。写しで落とすと、次に離れたときに同じ出来事を書き直す。"""
+        repository = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        repository.save(ShortTermMemory(ADA, written_in_episodes_until=12))
+
+        assert repository.get(ADA).written_in_episodes_until == 12

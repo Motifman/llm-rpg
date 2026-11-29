@@ -23,6 +23,7 @@ def _copy(memory: ShortTermMemory) -> ShortTermMemory:
         recent_from=memory.recent_from,
         awaiting=memory.awaiting,
         awaited_backstory=memory.awaited_backstory,
+        written_in_episodes_until=memory.written_in_episodes_until,
     )
 
 

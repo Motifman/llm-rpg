@@ -4,6 +4,7 @@ from collections.abc import Iterator
 
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory, AddEpisodesToMemoryCommand
 from ai_rpg_world.being.application.handlers.write_episodes_handler import (
+    EpisodeRangeToWrite,
     EpisodeWritingCircumstances,
     WriteEpisodesHandler,
 )
@@ -15,6 +16,7 @@ from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeCont
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import ShortTermMemory, ShortTermMemoryRangeFilledEvent
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
+from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import InMemoryShortTermMemoryRepository
 from ai_rpg_world.eventing import AsyncEventHandler
 from tests.event_handoff_helpers import discard_events
 
@@ -68,13 +70,15 @@ def _range_filled() -> ShortTermMemoryRangeFilledEvent:
 class _World:
     def __init__(self) -> None:
         self.episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        self.memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        self.already_written: list[BeingId] = []
         self.writer = _Writer()
         self.looked_up: list[BeingId] = []
         self.persona_looked_up: list[BeingId] = []
         ids = _ids()
         self.handler = WriteEpisodesHandler(
             writer=self.writer,
-            add_episodes=AddEpisodesToMemory(self.episodes, new_episode_id=lambda: next(ids)),
+            add_episodes=AddEpisodesToMemory(self.episodes, self.memories, new_episode_id=lambda: next(ids)),
             persona_of=lambda being_id: (
                 self.persona_looked_up.append(being_id),
                 Persona(name="エイダ", first_person="わたし"),
@@ -83,6 +87,7 @@ class _World:
                 self.looked_up.append(being_id),
                 EpisodeWritingCircumstances(persona_text="慎重", environment_name="廃坑の山村"),
             )[1],
+            on_already_written=self.already_written.append,
         )
 
 
@@ -90,21 +95,38 @@ class TestWriteEpisodesHandler:
     """WriteEpisodesHandler が、範囲が埋まったイベントからエピソードを書き、その Being の記憶に加えることを保証する。"""
 
     def test_prepare_builds_a_write_command_with_the_circumstances(self) -> None:
-        """prepare は、Being の保存先から引いた人柄、ゲームの側の関数で引いた人格の文といる環境、まとめる出来事、埋まったターンを持つ WriteEpisodesCommand を作る。"""
+        """prepare は、Being の保存先から引いた人柄、ゲームの側の関数で引いた人格の文といる環境、まとめる出来事、埋まったターンを持つ WriteEpisodesCommand と、範囲の終わり (10) を作る。"""
         world = _World()
         event = _range_filled()
 
-        command = world.handler.prepare(event)
+        prepared = world.handler.prepare(event)
 
-        assert command == WriteEpisodesCommand(
-            being_id=ADA,
-            persona=Persona(name="エイダ", first_person="わたし"),
-            persona_text="慎重",
-            experiences=event.experiences,
-            environment_name="廃坑の山村",
-            written_turn=20,
+        assert prepared == EpisodeRangeToWrite(
+            command=WriteEpisodesCommand(
+                being_id=ADA,
+                persona=Persona(name="エイダ", first_person="わたし"),
+                persona_text="慎重",
+                experiences=event.experiences,
+                environment_name="廃坑の山村",
+                written_turn=20,
+            ),
+            until_turn=10,
         )
         assert (world.persona_looked_up, world.looked_up) == ([ADA], [ADA])
+
+    def test_prepare_leaves_out_events_already_written_on_leaving(self) -> None:
+        """ターン 6 までを離れたときにエピソードに書いていれば、prepare が書き手に渡すのは、ターン 10 までの範囲のうちターン 7〜10 の出来事だけ。"""
+        world = _World()
+        memory = ShortTermMemory(ADA, written_in_episodes_until=6)
+        for turn in range(0, 20):
+            memory.perceive(_seen(f"ターン {turn + 1} の出来事"), current_turn=turn)
+        memory.end_turn(turn=20)
+        (event,) = memory.get_events()
+        assert isinstance(event, ShortTermMemoryRangeFilledEvent)
+
+        prepared = world.handler.prepare(event)
+
+        assert [e.turn for e in prepared.command.experiences] == [7, 8, 9, 10]
 
     def test_handle_writes_and_returns_a_command_to_add_the_episodes(self) -> None:
         """handle はエピソードの中身を書き、環境と書いたターンとともに記憶に加える AddEpisodesToMemoryCommand を返す。記憶はまだ変えない。"""
@@ -113,7 +135,7 @@ class TestWriteEpisodesHandler:
         command = world.handler.handle(world.handler.prepare(_range_filled()))
 
         assert command == AddEpisodesToMemoryCommand(
-            being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20
+            being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
         )
         assert world.episodes.list_by_being(ADA) == ()
 
@@ -122,11 +144,28 @@ class TestWriteEpisodesHandler:
         world = _World()
 
         world.handler.apply(
-            AddEpisodesToMemoryCommand(being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20)
+            AddEpisodesToMemoryCommand(
+                being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+            )
         )
 
         (episode,) = world.episodes.list_by_being(ADA)
         assert (episode.index.summary, episode.environment_name, episode.written_turn) == ("鐘の記憶", "廃坑の山村", 20)
+        assert world.already_written == []
+
+    def test_late_range_already_written_on_leaving_is_dropped_and_counted(self) -> None:
+        """離れるときにターン 15 まで書いたあとで、ターン 10 までの範囲の書き起こしが届くと、エピソードは入れず、捨てたことを Being ごとに知らせる。"""
+        world = _World()
+        world.memories.save(ShortTermMemory(ADA, written_in_episodes_until=15))
+
+        world.handler.apply(
+            AddEpisodesToMemoryCommand(
+                being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+            )
+        )
+
+        assert world.episodes.list_by_being(ADA) == ()
+        assert world.already_written == [ADA]
 
     def test_handler_is_an_async_event_handler(self) -> None:
         """イベント基盤の非同期のハンドラの基底を継ぐ (design_decisions D1824-15)。"""

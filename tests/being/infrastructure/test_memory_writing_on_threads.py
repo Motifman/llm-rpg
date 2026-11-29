@@ -172,6 +172,24 @@ class TestMemoryWritingOnThreads:
 
         assert len(gen.episodes.list_by_being(GEN)) == 1
 
+    def test_late_range_already_written_on_leaving_is_dropped_and_counted(self) -> None:
+        """待ちきれないあいだにターン 20 まで離れるときに書いていれば、遅れて書き終わったターン 10 までの範囲は入れず、ゲンの分として 1 つ数える。"""
+        release = Event()
+        gen = _Gen(_BlockedWriter(release), wait_limit_seconds=0.05)
+        try:
+            gen.end_turn.execute(EndBeingTurnCommand(GEN))
+            assert gen.writing.finish(GEN) is False
+            memory = gen.memories.get(GEN)
+            memory.mark_written_in_episodes(20)
+            gen.memories.save(memory)
+            release.set()
+        finally:
+            release.set()
+            gen.writing.shutdown()
+
+        assert gen.episodes.list_by_being(GEN) == ()
+        assert gen.writing.already_written_ranges() == {GEN: 1}
+
     def test_taking_in_brings_only_the_asking_beings_writing(self) -> None:
         """ゲンの書き起こしが書き終わっていても、別の Being が入れるよう頼んだときには入らない。"""
         gen = _Gen(ScriptedEpisodeWriter())

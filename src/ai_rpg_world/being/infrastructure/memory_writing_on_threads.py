@@ -31,6 +31,7 @@ class MemoryWritingOnThreads(MemoryWritingInBackground):
             raise ValueError("wait_limit_seconds must be a finite number >= 0")
         self._wait_limit_seconds = wait_limit_seconds
         self._failures: Counter[str] = Counter()
+        self._already_written: Counter[BeingId] = Counter()
         self._failures_lock = Lock()
         self._executor = AsyncEventExecutor(
             failure_observer=self._count_failure, max_workers=workers, max_pending=max_pending
@@ -70,9 +71,10 @@ class MemoryWritingOnThreads(MemoryWritingInBackground):
             ShortTermMemoryRangeFilledEvent,
             WriteEpisodesHandler(
                 writer=episode_writer,
-                add_episodes=AddEpisodesToMemory(episodes),
+                add_episodes=AddEpisodesToMemory(episodes, short_term_memories),
                 persona_of=circumstances.persona_of,
                 circumstances_of=circumstances.circumstances_of,
+                on_already_written=self._count_already_written,
             ),
             channel=DeliveryChannel.AUXILIARY,
             guarantee=DeliveryGuarantee.BEST_EFFORT,
@@ -99,6 +101,15 @@ class MemoryWritingOnThreads(MemoryWritingInBackground):
         """待ちきれなかった書き起こしも、上限の時間までに書き終われば記憶に入れる。書いたものを捨てない。"""
         self._executor.shutdown(timeout=self._wait_limit_seconds)
         self._executor.apply_all_results()
+
+    def already_written_ranges(self) -> dict[BeingId, int]:
+        """書き終える前に離れるときに同じ範囲を書いていたので、入れずに捨てた範囲の数を Being ごとに返す。"""
+        with self._failures_lock:
+            return dict(self._already_written)
+
+    def _count_already_written(self, being_id: BeingId) -> None:
+        with self._failures_lock:
+            self._already_written[being_id] += 1
 
     def _count_failure(self, failure: AsyncFailure) -> None:
         self._count(failure.reason)

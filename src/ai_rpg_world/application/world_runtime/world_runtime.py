@@ -3988,7 +3988,7 @@ def _wire_episode_writing(
         ShortTermMemoryRangeFilledEvent,
         WriteEpisodesHandler(
             writer=LlmEpisodeWriter(_episode_writing_completion(cfg, runtime=runtime)),
-            add_episodes=AddEpisodesToMemory(runtime._being_episode_store),
+            add_episodes=AddEpisodesToMemory(runtime._being_episode_store, runtime._being_short_term_memory_store),
             persona_of=runtime.being_persona,
             circumstances_of=_circumstances_of,
         ),
@@ -4027,7 +4027,7 @@ def _build_player_episode_writing(
         write_episodes=WriteEpisodesOnLeaving(
             runtime._being_short_term_memory_store,
             LlmEpisodeWriter(completion),
-            AddEpisodesToMemory(runtime._being_episode_store),
+            AddEpisodesToMemory(runtime._being_episode_store, runtime._being_short_term_memory_store),
         ),
         being_id_of=_being_id_of,
         turn_reader=turn_reader,
