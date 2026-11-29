@@ -294,12 +294,11 @@ class TravelAttempt(_BuiltInAttempt):
                 return failure
         return None
 
-    def set_off(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
+    def set_off(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> None:
         route = design.route(self._start(facts), self.destination.spot_id, self._passable(design, facts))
         if isinstance(route, NoRoute):
             raise NoRouteToDestinationException(f"{self.actor.value} has no route to {self.destination.spot_id.value}")
         world.whereabouts().start_travel(self._occupant(facts), route)
-        return route.total_ticks()
 
     def _occupant(self, facts: WorldFacts) -> Occupant:
         return facts.vitals(self.actor).occupant_in_world(facts.rules().departed_persons_act)

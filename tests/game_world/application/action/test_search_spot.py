@@ -6,6 +6,7 @@ from ai_rpg_world.game_world.application.action.action_reply import ActionDone, 
 from ai_rpg_world.game_world.application.stimulus_translator import StimulusTranslator
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import NotEnoughItemsOfSpecException
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import OccupantNotAtRouteStartException
@@ -135,7 +136,7 @@ class TestSearchSpot:
         assert _found(world) == []
 
     def test_person_on_the_way_is_refused_and_search_is_not_counted(self) -> None:
-        """浜へ向かう道の途中にいる alice が調べると OCCUPANT_NOT_AT_ROUTE_START で断られ、洞窟で調べた回数は増えない。"""
+        """浜へ向かう道の途中にいる alice が調べると、行っている最中 (BUSY) の断りで断られ、洞窟で調べた回数は増えない。"""
         world = WorldForSearchAndTend()
         world.travel_to_shore(ALICE)
         world.pass_ticks(1)
@@ -143,7 +144,7 @@ class TestSearchSpot:
         reply = world.search(ALICE)
 
         assert isinstance(reply, ActionRefused)
-        assert reply.refusal.reason == WorldStateRefusal(RefusalCode(OccupantNotAtRouteStartException.error_code))
+        assert reply.refusal.reason == Busy()
         session = world.read()
         assert session.facts().search_progress(CAVE).search_count(ALICE) == Count(0)
         session.roll_back()

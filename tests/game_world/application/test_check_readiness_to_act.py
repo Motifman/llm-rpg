@@ -17,7 +17,8 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     TravellingBetweenSpots,
     UnableToAct,
 )
-from tests.game_world.application.action.world_for_action_tests import ALICE, BOB, SHAFT, WorldForActions
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody
+from tests.game_world.application.action.world_for_action_tests import ADIT, ALICE, BOB, LADDER, SHAFT, WorldForActions
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -73,6 +74,25 @@ class TestCheckReadinessToAct:
         world.travel(ALICE, SHAFT)
         for _ in range(3):
             PassWorldTime(world.scope)(PassWorldTimeCommand())
+
+        assert _readiness(world, ALICE) == FreeToAct()
+
+    def test_person_turned_back_by_a_closed_passage_is_free_to_act(self) -> None:
+        """3 tick かかる梯子を降り始めた人は、梯子が無くなって次の tick に出発した場所へ戻されると、本来の到着より前でも FreeToAct と答える。"""
+        world = WorldForActions()
+        world.travel(ALICE, SHAFT)
+        world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
+        PassWorldTime(world.scope)(PassWorldTimeCommand())
+
+        assert _readiness(world, ALICE) == FreeToAct()
+
+    def test_person_teleported_off_the_way_is_free_to_act(self) -> None:
+        """梯子を降り始めた人は、移動の途中で別の場所へ移されると、すぐに FreeToAct と答える。"""
+        world = WorldForActions()
+        world.travel(ALICE, SHAFT)
+        world.scope.run(
+            lambda session: session.aggregates().whereabouts().teleport(PersonBody(ALICE), ADIT, session.facts().now())
+        )
 
         assert _readiness(world, ALICE) == FreeToAct()
 

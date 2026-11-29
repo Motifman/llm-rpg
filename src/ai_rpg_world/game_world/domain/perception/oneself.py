@@ -6,7 +6,14 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoDayNight
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_time import DayAndClockTime
-from ai_rpg_world.game_world.domain.people import PeopleSeenBy, PersonRef, TextWithAssignedPeople, Unidentified
+from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
+from ai_rpg_world.game_world.domain.people import (
+    PeopleSeenBy,
+    PersonRef,
+    TextAboutPeople,
+    TextWithAssignedPeople,
+    Unidentified,
+)
 from ai_rpg_world.game_world.domain.person import Busy
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
 from ai_rpg_world.game_world.domain.value_object import (
@@ -17,12 +24,15 @@ from ai_rpg_world.game_world.domain.value_object import (
     HungerAmount,
     ItemSpecId,
     PersonId,
+    WorldTick,
 )
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SceneTexts
     from ai_rpg_world.game_world.domain.declaration.time_and_weather.clock_wording import ClockWording
+    from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTexts
+    from ai_rpg_world.game_world.domain.whereabouts.location import TravelInProgress
 
 
 @final
@@ -64,7 +74,7 @@ class Oneself:
     doing: DoingNow | NotDoingAnything
 
     @classmethod
-    def of(cls, person: PersonId, facts: WorldFacts) -> Oneself:
+    def of(cls, person: PersonId, facts: WorldFacts, action_texts: ActionTexts) -> Oneself:
         inventory = facts.inventory(person)
         vitals = facts.vitals(person)
         rules = facts.rules()
@@ -93,7 +103,7 @@ class Oneself:
             fatigue_limit=rules.fatigue.limit,
             fatigue_felt=rules.fatigue.level_of(vitals.fatigue()).felt_as,
             change=vitals.change_since_shown(),
-            doing=_doing_now(person, facts),
+            doing=_doing_now(person, facts, action_texts),
         )
 
     def lines(self, wording: SceneTexts) -> list[str]:
@@ -160,13 +170,32 @@ class Oneself:
         ]
 
 
-def _doing_now(person: PersonId, facts: WorldFacts) -> DoingNow | NotDoingAnything:
-    busy = facts.vitals(person).doing_at(facts.now())
+def _doing_now(person: PersonId, facts: WorldFacts, action_texts: ActionTexts) -> DoingNow | NotDoingAnything:
+    vitals = facts.vitals(person)
+    now = facts.now()
+    travel = facts.whereabouts().travel_of(vitals.occupant_in_world(facts.rules().departed_persons_act))
+    if travel is not None:
+        return _doing(person, facts, _travelling(person, travel, facts, action_texts), travel.arrives_at(now))
+    busy = vitals.doing_at(now)
     if not isinstance(busy, Busy):
         return NotDoingAnything()
+    return _doing(person, facts, busy.doing, busy.until)
+
+
+def _travelling(
+    person: PersonId, travel: TravelInProgress, facts: WorldFacts, action_texts: ActionTexts
+) -> TextAboutPeople:
+    nouns = facts.nouns()
+    return action_texts.ongoing_of(ActionTextKey.TRAVEL).about_named(
+        {"actor": person},
+        {"origin": nouns.spot_of(travel.route.start).name, "destination": nouns.spot_of(travel.route.destination).name},
+    )
+
+
+def _doing(person: PersonId, facts: WorldFacts, text: TextAboutPeople, until: WorldTick) -> DoingNow:
     day_night = facts.day_night()
-    until = None if isinstance(day_night, NoDayNight) else day_night.day_and_clock_time_at(busy.until)
-    return DoingNow(text=busy.doing.seen_by(PeopleSeenBy.in_world(person, facts)), until=until)
+    shown_until = None if isinstance(day_night, NoDayNight) else day_night.day_and_clock_time_at(until)
+    return DoingNow(text=text.seen_by(PeopleSeenBy.in_world(person, facts)), until=shown_until)
 
 
 def _rekeyed(text: TextWithAssignedPeople, prefix: str, holes: dict[str, PersonRef | Unidentified]) -> str:

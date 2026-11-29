@@ -32,4 +32,6 @@ class StartTravel:
         return attempt.unmet_route_condition(self._design, facts)
 
     def change_world(self, attempt: TravelAttempt, facts: WorldFacts, world: WorldAggregates) -> Ticks:
-        return attempt.set_off(self._design, facts, world)
+        attempt.set_off(self._design, facts, world)
+        # いつ着くかは居場所だけが持つ。行っている最中に写すと、通路が閉じて戻されたときに写しだけが残る
+        return Ticks(0)

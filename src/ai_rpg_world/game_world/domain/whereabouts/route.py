@@ -23,9 +23,6 @@ class Route:
     def destination(self) -> SpotId:
         return self._stops()[-1]
 
-    def total_ticks(self) -> Ticks:
-        return Ticks(sum(passage.travel_ticks.value for passage in self.passages))
-
     def end_of_passage(self, passage_index: int) -> SpotId:
         return self._stops()[passage_index + 1]
 

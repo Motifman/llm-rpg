@@ -13,7 +13,7 @@ from ai_rpg_world.game_world.domain.sound.hearing_values import HearingValues
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel
 from ai_rpg_world.game_world.domain.sound.sound_network import NotReached, SoundReach
-from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, SpotSectionId, Ticks
+from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, SpotSectionId, Ticks, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
 
 
@@ -73,6 +73,10 @@ class TravelInProgress:
 
     def is_at(self, spot: SpotId) -> bool:
         return False
+
+    def arrives_at(self, now: WorldTick) -> WorldTick:
+        later = self.route.passages[self.passage_index + 1 :]
+        return now + Ticks(self.ticks_left_on_passage.value + sum(passage.travel_ticks.value for passage in later))
 
     def position(self) -> TravelPosition:
         return TravelPosition(

@@ -50,7 +50,14 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.readiness_to_act import ReadinessToAct
-from ai_rpg_world.game_world.domain.whereabouts import Location, NotAtSpot, Occupant, OpenArea, PassageInState
+from ai_rpg_world.game_world.domain.whereabouts import (
+    Location,
+    NotAtSpot,
+    Occupant,
+    OpenArea,
+    PassageInState,
+    TravelInProgress,
+)
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.subject import Anyone
@@ -80,6 +87,8 @@ class WhereaboutsReading(Protocol):
     def is_at(self, occupant: Occupant, spot: SpotDeclaration) -> bool: ...
 
     def is_travelling(self, occupant: Occupant) -> bool: ...
+
+    def travel_of(self, occupant: Occupant) -> TravelInProgress | None: ...
 
     def is_in_section(self, occupant: Occupant, section: SpotSectionDeclaration) -> bool: ...
 

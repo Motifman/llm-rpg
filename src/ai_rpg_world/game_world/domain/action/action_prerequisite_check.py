@@ -116,7 +116,8 @@ class ActionPrerequisiteCheck:
         if not _is_allowed_in_current_stage(attempt, facts):
             return NotAllowedInThisStage()
         vitals = facts.vitals(attempt.actor)
-        if vitals.is_busy(facts.now()) and not attempt.can_start_while_busy():
+        occupied = vitals.is_busy(facts.now()) or facts.whereabouts().is_travelling(actor)
+        if occupied and not attempt.can_start_while_busy():
             return Busy()
         if attempt.exertion().is_too_tiring_for(vitals, facts.rules().fatigue):
             return TooTired()

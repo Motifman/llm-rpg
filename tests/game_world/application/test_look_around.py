@@ -406,7 +406,7 @@ def test_oneself_takes_each_limit_from_its_own_rule() -> None:
     world = _World(Lighting.BRIGHT, fatigue=FatigueRule(FatigueAmount(2), FatigueAmount(50), _TIRING.levels[:1]))
     read: list[Oneself] = []
 
-    world.change(lambda s: read.append(Oneself.of(_ALICE, s.facts())))
+    world.change(lambda s: read.append(Oneself.of(_ALICE, s.facts(), world.design.action_texts)))
 
     assert (read[0].fatigue_limit, read[0].hunger_limit) == (FatigueAmount(50), HungerAmount(100))
 
@@ -425,7 +425,7 @@ def test_oneself_feels_the_fatigue_level_reached() -> None:
     world.change(lambda s: s.aggregates().vitals(_ALICE).exert(felt))
     read: list[Oneself] = []
 
-    world.change(lambda s: read.append(Oneself.of(_ALICE, s.facts())))
+    world.change(lambda s: read.append(Oneself.of(_ALICE, s.facts(), world.design.action_texts)))
 
     assert read[0].fatigue_felt == DisplayName("重い")
 
@@ -435,7 +435,7 @@ def test_oneself_lists_the_held_rope_apart_from_the_packed_one() -> None:
     world = _World(Lighting.BRIGHT)
     read: list[Oneself] = []
 
-    world.change(lambda s: read.append(Oneself.of(_BOB, s.facts())))
+    world.change(lambda s: read.append(Oneself.of(_BOB, s.facts(), world.design.action_texts)))
 
     assert [(kind.name, kind.count, kind.held) for kind in read[0].belongings] == [
         (_ROPE.name, 1, True),

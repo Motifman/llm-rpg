@@ -55,6 +55,7 @@ from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAct
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
 from ai_rpg_world.game_world.domain.action.manner import Openly
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import (
     Notable,
@@ -106,6 +107,10 @@ ENVIRONMENT_NAME = "廃坑の山村"
 @cache
 def _scenario() -> LoadedScenario:
     return load_scenario(_MINE_VILLAGE)
+
+
+def mine_village_design() -> WorldDesign:
+    return _scenario().design
 
 
 class _OpenWorldNoticed:
