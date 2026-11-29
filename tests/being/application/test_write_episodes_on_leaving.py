@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
+from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory, AddEpisodesToMemoryCommand
 from ai_rpg_world.being.application.write_episodes_on_leaving import (
     WriteEpisodesOnLeaving,
     WriteEpisodesOnLeavingCommand,
@@ -78,16 +78,17 @@ def _command() -> WriteEpisodesOnLeavingCommand:
 class TestWriteEpisodesOnLeaving:
     """WriteEpisodesOnLeaving が、範囲が埋まったときにまとめていない出来事からエピソードを書き、記憶に加えることを保証する (design_decisions D1824-23)。"""
 
-    def test_writes_from_experiences_after_the_awaited_range_and_adds_them(self) -> None:
-        """範囲 (ターン 10 まで) のいきさつを待っているとき、書き手にはターン 11 から 21 の出来事だけを渡し、書いた中身を環境と書いたターンを付けて記憶に加える。"""
+    def test_writes_events_after_the_range_written_in_the_background(self) -> None:
+        """範囲 (ターン 10 まで) のエピソードを裏で書き終えていれば、書き手にはターン 11 から 21 の出来事だけを渡し、書いた中身を環境と書いたターンを付けて記憶に加える。"""
         store = _remembered_turns(21)
         memory = store.get(ADA)
         memory.end_turn(turn=20)
+        memory.mark_written_in_episodes(10)
         store.save(memory)
         writer = _Writer()
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
 
-        outcome = WriteEpisodesOnLeaving(store, writer, AddEpisodesToMemory(episodes)).execute(_command())
+        outcome = WriteEpisodesOnLeaving(store, writer, AddEpisodesToMemory(episodes, store)).execute(_command())
 
         (events_text,) = writer.events_texts
         assert events_text.splitlines() == [f"- [1日目 朝] ターン {turn} の出来事" for turn in range(11, 22)]
@@ -105,7 +106,7 @@ class TestWriteEpisodesOnLeaving:
         writer = _Writer()
 
         outcome = WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events))
+            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
         ).execute(_command())
 
         assert writer.events_texts == []
@@ -116,7 +117,7 @@ class TestWriteEpisodesOnLeaving:
         store = _remembered_turns(3)
 
         outcome = WriteEpisodesOnLeaving(
-            store, _Writer(), AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events))
+            store, _Writer(), AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
         ).execute(_command())
 
         assert outcome.awaited_until_turn is None
@@ -127,7 +128,7 @@ class TestWriteEpisodesOnLeaving:
         before = store.get(ADA).experiences
 
         WriteEpisodesOnLeaving(
-            store, _Writer(), AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events))
+            store, _Writer(), AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
         ).execute(_command())
 
         assert store.get(ADA).experiences == before
@@ -150,7 +151,95 @@ class TestWriteEpisodesOnLeaving:
         writer = _Writer()
 
         WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events))
+            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
         ).execute(_command())
 
         assert writer.events_texts == ["- [1日目 朝] [行動] その場で待機した\n- [1日目 朝] しばらく様子を見た。"]
+
+
+class TestLeavingTwice:
+    """WriteEpisodesOnLeaving を 2 回呼んでも、同じ出来事のエピソードを 2 回書かないことを保証する (#2296)。"""
+
+    def test_second_leaving_writes_only_events_after_the_first(self) -> None:
+        """ターン 1〜3 を見て離れ、ターン 4〜5 を見てまた離れると、2 回目の書き手にはターン 4〜5 だけが渡り、印は 5 になる。"""
+        store = _remembered_turns(3)
+        writer = _Writer()
+        leave = WriteEpisodesOnLeaving(
+            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+        )
+        leave.execute(_command())
+        memory = store.get(ADA)
+        for turn in (4, 5):
+            memory.perceive(_observation(f"ターン {turn} の出来事"), current_turn=turn - 1)
+        store.save(memory)
+
+        second = leave.execute(_command())
+
+        assert writer.events_texts[1].splitlines() == [f"- [1日目 朝] ターン {turn} の出来事" for turn in (4, 5)]
+        assert second.written_in_episodes_until == 5
+
+    def test_leaving_again_with_nothing_new_writes_nothing(self) -> None:
+        """ターン 1〜3 を見て離れたあと、何も起きないまままた離れると、書き手は 1 回しか呼ばれない。"""
+        store = _remembered_turns(3)
+        writer = _Writer()
+        leave = WriteEpisodesOnLeaving(
+            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+        )
+        leave.execute(_command())
+
+        second = leave.execute(_command())
+
+        assert len(writer.events_texts) == 1
+        assert (second.experience_count, second.result, second.written_in_episodes_until) == (0, None, 3)
+
+
+class TestMarkWhenNothingIsWritten:
+    """まとめていない出来事が行にならず書き手を呼ばなかったときも、印を付けることを保証する (#2296)。"""
+
+    def test_move_without_response_is_marked_and_not_handed_over_again(self) -> None:
+        """返事の無いターン 1 の 1 手だけで離れても印は 1 になり、ターン 2 の出来事を見てまた離れると、書き手にはターン 2 だけが渡る。"""
+        store = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        memory = ShortTermMemory.empty(ADA)
+        memory.act(AgentMove(call_id="call-1", tool_name="wait", arguments={}), current_turn=1)
+        store.save(memory)
+        writer = _Writer()
+        leave = WriteEpisodesOnLeaving(
+            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+        )
+
+        first = leave.execute(_command())
+        memory = store.get(ADA)
+        memory.perceive(_observation("ターン 2 の出来事"), current_turn=1)
+        store.save(memory)
+        second = leave.execute(_command())
+
+        assert (first.result, first.written_in_episodes_until) == (None, 1)
+        assert second.experience_count == 1
+        assert writer.events_texts == ["- [1日目 朝] ターン 2 の出来事"]
+
+
+class TestLeavingBeforeTheBackgroundFinishes:
+    """裏の書き起こしが終わらないまま離れても、その範囲の出来事が抜け落ちず、遅れて届いても重ならないことを保証する (#2296)。"""
+
+    def test_range_still_being_written_is_written_on_leaving_and_the_late_one_is_dropped(self) -> None:
+        """ゲンのターン 1〜10 の範囲がターン 20 で埋まり、書き起こしが終わらないままターン 23 で離れると、離れるときにターン 1〜23 を書いて印は 23。遅れて届いたターン 1〜10 のエピソードは入らない。"""
+        store = _remembered_turns(23)
+        memory = store.get(ADA)
+        memory.end_turn(turn=20)
+        store.save(memory)
+        writer = _Writer()
+        episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        add = AddEpisodesToMemory(episodes, store)
+
+        outcome = WriteEpisodesOnLeaving(store, writer, add).execute(_command())
+        late = add.add(
+            AddEpisodesToMemoryCommand(
+                being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+            )
+        )
+
+        (events_text,) = writer.events_texts
+        assert events_text.splitlines() == [f"- [1日目 朝] ターン {turn} の出来事" for turn in range(1, 24)]
+        assert (outcome.awaited_until_turn, outcome.written_in_episodes_until) == (10, 23)
+        assert late.already_written
+        assert len(episodes.list_by_being(ADA)) == 1

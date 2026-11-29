@@ -37,7 +37,7 @@ happenings: { ... }
 reactions: { ... }
 joint_actions: { ... }
 person_interactions: { ... }          # 殴る、盗むなど、人への操作
-ending: { ends_when: ... }
+ending: { ends_when: ... }            # 省くと勝ち負けの無い世界 (NoEnding)。巡りの上限で止まるまで続く (D2293)
 refusal_texts: { ... }                # RefusalTexts。ふつうは includes から取り込み、行を書き換える
 built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (行為は travel、hand_over などの snake_case)
 surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking・darkening の知らせの文
@@ -86,7 +86,7 @@ precondition:
 | `groupings.<名前>` | `name`, `visibility`, `changes`, `groups` (`<集まり>: { name, members_know_each_other, shared_description }`) |
 | `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`), `senses` (`{ sees_in_dark, hears_from }`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`null` か割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`chance` を書かなければ必ず落とす), `perceptions` (書かなければ `monster_perceptions`) |
 | `monster_spawns.<名前>` | `kind`, `count`, `home`, `territory`, `present_while` (書かなければ最初からいる) |
-| `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (必須), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
+| `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
 | `world_stages.<名前>` | `name`, `description`, `allowed_actions` (`all` か一覧), `when_entered`, `when_left` |
 | `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots`, `voters`, `choices`, `when_decided`, `when_undecided` |
@@ -396,6 +396,6 @@ shop_texts:                                       # ふつうは共通の部品�
 
 ## 決めたこと (#2227)
 
-1. 登場人物の `being:`、`known_facts`、`objective` はどれも必須。書き忘れは `DesignFlaw`。「無い」の書き方は、要るシナリオが出たときに決める
+1. 登場人物の `being:`、`known_facts` は必須。書き忘れは `DesignFlaw`。`objective` は #2293 で任意にした (D2293)
 2. `being:` の中で必須なのは `name` だけ。ほかの登場人物や、この世界の場所に触れる文は `being:` に書かず、`known_facts` に書く。`traits`、`values`、`fears` は文の一覧で書く。空白だけの文は `DesignFlaw`
 3. 読み込む側は `Persona` を作らず、欄ごとに確かめた地図を `LoadedScenario.beings` に返す。`Persona` を作るのは Being を用意する側

@@ -22,8 +22,16 @@ class EpisodeWritingCircumstances:
     environment_name: str
 
 
+@dataclass(frozen=True)
+class EpisodeRangeToWrite:
+    """``until_turn`` は範囲の終わり。書き終えて記憶に入れるとき、そこまで「エピソードに書いた」印を進める。"""
+
+    command: WriteEpisodesCommand
+    until_turn: int
+
+
 class WriteEpisodesHandler(
-    AsyncEventHandler[ShortTermMemoryRangeFilledEvent, WriteEpisodesCommand, AddEpisodesToMemoryCommand]
+    AsyncEventHandler[ShortTermMemoryRangeFilledEvent, EpisodeRangeToWrite, AddEpisodesToMemoryCommand]
 ):
     """範囲が埋まったときだけ受ける。いきさつが遅れた (``ShortTermMemoryBackstoryOverdueEvent``) ときは受けない。同じ範囲のエピソードを 2 回書かないため (design_decisions D1824-11)。
 
@@ -39,33 +47,43 @@ class WriteEpisodesHandler(
         add_episodes: AddEpisodesToMemory,
         persona_of: Callable[[BeingId], Persona],
         circumstances_of: Callable[[BeingId], EpisodeWritingCircumstances],
+        on_already_written: Callable[[BeingId], None] | None = None,
     ) -> None:
+        """``on_already_written`` は、書き終える前に同じ範囲を離れるときに書いていたので、入れずに捨てたときに呼ぶ。"""
         self._write = WriteEpisodes(writer)
         self._add = add_episodes
         self._persona_of = persona_of
         self._circumstances_of = circumstances_of
+        self._on_already_written = on_already_written
 
-    def prepare(self, event: ShortTermMemoryRangeFilledEvent) -> WriteEpisodesCommand:
+    def prepare(self, event: ShortTermMemoryRangeFilledEvent) -> EpisodeRangeToWrite:
         circumstances = self._circumstances_of(event.being_id)
-        return WriteEpisodesCommand(
-            being_id=event.being_id,
-            persona=self._persona_of(event.being_id),
-            persona_text=circumstances.persona_text,
-            experiences=event.experiences,
-            environment_name=circumstances.environment_name,
-            written_turn=event.turn,
+        return EpisodeRangeToWrite(
+            command=WriteEpisodesCommand(
+                being_id=event.being_id,
+                persona=self._persona_of(event.being_id),
+                persona_text=circumstances.persona_text,
+                experiences=event.experiences_to_write_in_episodes,
+                environment_name=circumstances.environment_name,
+                written_turn=event.turn,
+            ),
+            until_turn=event.until_turn,
         )
 
-    def handle(self, command: WriteEpisodesCommand) -> AddEpisodesToMemoryCommand:
+    def handle(self, prepared: EpisodeRangeToWrite) -> AddEpisodesToMemoryCommand:
+        command = prepared.command
         return AddEpisodesToMemoryCommand(
             being_id=command.being_id,
             contents=self._write.execute(command),
             environment_name=command.environment_name,
             written_turn=command.written_turn,
+            written_until=prepared.until_turn,
         )
 
     def apply(self, result: AddEpisodesToMemoryCommand) -> None:
-        self._add.add(result)
+        added = self._add.add(result)
+        if added.already_written and self._on_already_written is not None:
+            self._on_already_written(result.being_id)
 
 
-__all__ = ["EpisodeWritingCircumstances", "WriteEpisodesHandler"]
+__all__ = ["EpisodeRangeToWrite", "EpisodeWritingCircumstances", "WriteEpisodesHandler"]

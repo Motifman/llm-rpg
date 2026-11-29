@@ -34,7 +34,11 @@ from ai_rpg_world.game_world.domain.condition.settling_occasion import SettlingO
 from ai_rpg_world.game_world.domain.condition.subject import EachPerson, NamedPerson
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
-from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import EndingDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import (
+    EndingDeclaration,
+    NoEnding,
+    WorldEndingDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import (
     AnnouncementTo,
@@ -127,6 +131,7 @@ class _SettledWorld:
         reactions: tuple[ReactionDeclaration, ...] = (),
         joint_actions: tuple[JointActionDeclaration, ...] = (),
         ends_when: Condition | None = None,
+        ending: WorldEndingDeclaration | None = None,
         bob_pack_full: bool = False,
         declares_never_firing_happening: bool = True,
     ) -> None:
@@ -146,7 +151,8 @@ class _SettledWorld:
             happenings=(*happenings, *never_firing),
             reactions=reactions,
             joint_actions=joint_actions,
-            ending=EndingDeclaration(
+            ending=ending
+            or EndingDeclaration(
                 ends_when=ends_when if ends_when is not None else NotCondition(AlwaysHolds(), NoText())
             ),
         )
@@ -476,6 +482,18 @@ class TestSettleWorldConditionsEnding:
         world.settle(_AFTER_COMMAND)
 
         assert [type(event) for event in world.events].count(WorldEndedEvent) == 1
+
+    def test_world_without_ending_does_not_end_while_happenings_fire(self) -> None:
+        """終わりを宣言しない世界 (NoEnding) は、時間が経っても操作のあとでも、出来事が発火しても WorldEndedEvent を出さない。"""
+        world = _SettledWorld(
+            happenings=(_happening("bell", AlwaysHolds(), RaiseFlagEffect(_BELL)),), ending=NoEnding()
+        )
+
+        world.settle(_AFTER_TIME)
+        world.settle(_AFTER_COMMAND)
+
+        assert any(isinstance(event, HappeningFiredEvent) for event in world.events)
+        assert not any(isinstance(event, WorldEndedEvent) for event in world.events)
 
 
 class TestSettleWorldConditionsRoundLimit:

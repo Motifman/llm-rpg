@@ -493,6 +493,12 @@ class EndingDeclaration:
 
 @final
 @dataclass(frozen=True)
+class NoEnding: ...                          # ending を省いた、勝ち負けの無い世界。終わらず、締め切りも無い (D2293)
+
+WorldEndingDeclaration = EndingDeclaration | NoEnding
+
+@final
+@dataclass(frozen=True)
 class WeatherDeclaration:
     initial: WeatherType
     changes: NoChange | ChangesEvery
@@ -782,7 +788,7 @@ class WorldDesign:
         discoverables: Iterable[DiscoverableDeclaration],
         joint_actions: Iterable[JointActionDeclaration],
         person_interactions: Iterable[InteractionDeclaration],
-        ending: EndingDeclaration,
+        ending: WorldEndingDeclaration,
         world_rules: WorldRules,
         refusal_texts: RefusalTexts,
         built_in_action_perceptions: BuiltInActionPerceptions,
@@ -803,7 +809,7 @@ class WorldDesign:
     @property
     def world_rules(self) -> WorldRules: ...
     @property
-    def ending(self) -> EndingDeclaration: ...
+    def ending(self) -> WorldEndingDeclaration: ...
     @property
     def introduction(self) -> WorldIntroduction: ...
     @property

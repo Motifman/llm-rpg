@@ -94,3 +94,26 @@ class TestReplacingTheTurn:
             clock.replace_all_by_being(RIO, turn=turn)  # type: ignore[arg-type]
 
         assert clock.current_turn(RIO) == 1
+
+
+class TestSeparatingTurnsOnLeaving:
+    """MemoryTurnClock.separate_turns_on_leaving が、離れる前と後の出来事が同じターンに混ざらないよう、要るときだけターンを進めることを保証する (#2296)。"""
+
+    def test_turn_is_advanced_when_written_events_are_ahead_of_it(self) -> None:
+        """いまのターンが 5 で、エピソードに書いた所が 6 (5 の行動のあとに届いた観測) なら、ターンを 6 に進める。"""
+        clock = InMemoryMemoryTurnClock()
+        clock.replace_all_by_being(RIO, turn=5)
+
+        clock.separate_turns_on_leaving(RIO, written_in_episodes_until=6)
+
+        assert clock.current_turn(RIO) == 6
+
+    @pytest.mark.parametrize("written", [5, 3, None])
+    def test_turn_is_kept_when_nothing_is_written_ahead(self, written: int | None) -> None:
+        """エピソードに書いた所がいまのターン 5 以下か、まだ何も書いていなければ、ターンは 5 のまま。"""
+        clock = InMemoryMemoryTurnClock()
+        clock.replace_all_by_being(RIO, turn=5)
+
+        clock.separate_turns_on_leaving(RIO, written_in_episodes_until=written)
+
+        assert clock.current_turn(RIO) == 5

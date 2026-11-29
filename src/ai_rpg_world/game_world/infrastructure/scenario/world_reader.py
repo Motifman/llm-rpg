@@ -42,7 +42,9 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     BuiltInActionPerceptions,
     BuiltInPerceptionRow,
     EndingDeclaration,
+    NoEnding,
     PerceptionDeclaration,
+    WorldEndingDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
@@ -347,7 +349,10 @@ def world_words(node: YamlNode) -> WorldWords:
 
 
 def briefing_headings(node: YamlNode) -> BriefingHeadings:
-    fields = node.fields("premises", "title", "overview", "world_map", "deadline", "rules", "rule_lines")
+    fields = node.fields(
+        "premises", "title", "overview", "world_map", "deadline", "rules", "rule_lines", "objective_rule"
+    )
+    objective_rule = fields.required("objective_rule").fields("with_victory", "without_victory")
     return node.build(
         lambda: BriefingHeadings(
             premises=fields.required("premises").text(),
@@ -357,6 +362,8 @@ def briefing_headings(node: YamlNode) -> BriefingHeadings:
             deadline=fields.required("deadline").text(),
             rules=fields.required("rules").text(),
             rule_lines=tuple(line.text() for line in fields.required("rule_lines").items()),
+            victory_rule=objective_rule.required("with_victory").text(),
+            no_victory_rule=objective_rule.required("without_victory").text(),
         )
     )
 
@@ -375,7 +382,9 @@ def introduction(node: YamlNode) -> WorldIntroduction:
     )
 
 
-def ending(node: YamlNode, conditions: ConditionReader) -> EndingDeclaration:
+def ending(node: YamlNode | None, conditions: ConditionReader) -> WorldEndingDeclaration:
+    if node is None:
+        return NoEnding()
     return node.build(
         lambda: EndingDeclaration(ends_when=conditions.read(node.fields("ends_when").required("ends_when")))
     )

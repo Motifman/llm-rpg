@@ -296,11 +296,17 @@ class _RangeToSummarize(ShortTermMemoryEvent):
     until_turn: int
     experiences: tuple[Experience, ...]
     backstories: tuple[Backstory, ...]
+    written_in_episodes_until: int | None = None
 
     @property
     def latest_backstory(self) -> Backstory | None:
         """新しいいきさつが続きを書く、いま持っているいちばん新しいいきさつ。"""
         return self.backstories[-1] if self.backstories else None
+
+    @property
+    def experiences_to_write_in_episodes(self) -> tuple[Experience, ...]:
+        """離れたときにエピソードに書いた出来事は除く。いきさつには、自分が続いて生きていることを保つため全部渡す。"""
+        return _after_written(self.experiences, self.written_in_episodes_until)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -351,12 +357,18 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         recent_from: int = 1,
         awaiting: Attempt | None = None,
         awaited_backstory: AwaitedBackstory | None = None,
+        written_in_episodes_until: int | None = None,
     ) -> None:
         if not isinstance(being_id, BeingId):
             raise ShortTermMemoryValidationException("being_id must be BeingId")
         super().__init__()
         self._being_id = being_id
         self._become(experiences, backstories, recent_from, awaiting, awaited_backstory)
+        self._written_in_episodes_until = (
+            None
+            if written_in_episodes_until is None
+            else _require_turn(written_in_episodes_until, "written_in_episodes_until")
+        )
 
     @classmethod
     def empty(cls, being_id: BeingId) -> ShortTermMemory:
@@ -387,6 +399,10 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
     def awaited_backstory(self) -> AwaitedBackstory | None:
         return self._awaited
 
+    @property
+    def written_in_episodes_until(self) -> int | None:
+        return self._written_in_episodes_until
+
     def is_empty(self) -> bool:
         return (
             not self._experiences
@@ -394,6 +410,7 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
             and self._recent_from == 1
             and self._awaiting is None
             and self._awaited is None
+            and self._written_in_episodes_until is None
         )
 
     def perceive(self, observation: Observation, *, current_turn: int) -> None:
@@ -447,13 +464,28 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         return _in_recent_order(self._experiences)
 
     def unsummarized(self) -> tuple[Experience, ...]:
-        """範囲が埋まったときに、いきさつとエピソードの材料として渡していない出来事。``recent()`` と同じ順。
+        """まだエピソードに書いていない出来事。``recent()`` と同じ順。返事を待っている 1 手も、返事の無い試みとして含める。
 
-        いきさつを待っていれば、待っている範囲より後の出来事。返事を待っている 1 手も、返事の無い試みとして含める。
+        範囲が埋まって裏で書いている途中の範囲も含める。裏の書き起こしが終わらないまま離れても、その範囲が抜け落ちないように。
         """
-        experiences = self._experiences if self._awaiting is None else self._with(self._awaiting)
-        until_turn = self._awaited.until_turn if self._awaited is not None else self._recent_from - 1
-        return _in_recent_order(tuple(e for e in experiences if e.turn > until_turn))
+        held = self._experiences if self._awaiting is None else self._with(self._awaiting)
+        return _in_recent_order(_after_written(held, self._written_in_episodes_until))
+
+    def has_written_in_episodes(self, until_turn: int) -> bool:
+        return self._written_in_episodes_until is not None and until_turn <= self._written_in_episodes_until
+
+    def mark_written_in_episodes(self, until_turn: int | None = None) -> None:
+        """``until_turn`` が None なら、いま持っている出来事の最後のターンまで。離れるときのターンで区切ると、最後の 1 手の
+        あとに届いた観測 (次のターンに入っている) が残り、次に離れたときにもう一度書いてしまう。
+        """
+        if until_turn is None:
+            held = self._experiences if self._awaiting is None else self._with(self._awaiting)
+            if not held:
+                return
+            until_turn = held[-1].turn
+        until_turn = _require_turn(until_turn, "until_turn")
+        if self._written_in_episodes_until is None or until_turn > self._written_in_episodes_until:
+            self._written_in_episodes_until = until_turn
 
     def end_turn(self, *, turn: int) -> None:
         """ターンの終わりに、直近の範囲の大きさを見る (design_decisions D1824-11、D1824-17)。
@@ -515,8 +547,12 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         self._become(self._experiences, self._backstories, self._recent_from, self._awaiting, awaited)
 
     def _material(self, until_turn: int) -> dict[str, Any]:
-        """いきさつとエピソードの材料。外す範囲の出来事と、今のいきさつ。"""
-        return {"experiences": _in_recent_order(self._up_to(until_turn)), "backstories": self._backstories}
+        """いきさつとエピソードの材料。外す範囲の出来事と、今のいきさつと、エピソードに書いた最後のターン。"""
+        return {
+            "experiences": _in_recent_order(self._up_to(until_turn)),
+            "backstories": self._backstories,
+            "written_in_episodes_until": self._written_in_episodes_until,
+        }
 
     def _up_to(self, until_turn: int) -> tuple[Experience, ...]:
         """``until_turn`` までの出来事。そのターンまでに選んだまま返事の来ない 1 手も含む。"""
@@ -594,6 +630,12 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         self._recent_from = recent_from
         self._awaiting = awaiting
         self._awaited = awaited
+
+
+def _after_written(experiences: tuple[Experience, ...], written_until: int | None) -> tuple[Experience, ...]:
+    if written_until is None:
+        return experiences
+    return tuple(e for e in experiences if e.turn > written_until)
 
 
 def _in_recent_order(experiences: tuple[Experience, ...]) -> tuple[Experience, ...]:

@@ -99,6 +99,7 @@ class _AnswersByPerson(ActionChoosingCompletion):
         self._answers = answers
         self.asked: list[PersonId] = []
         self.prompts: list[tuple[PersonId, str]] = []
+        self.systems: list[tuple[PersonId, str]] = []
 
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
@@ -106,6 +107,7 @@ class _AnswersByPerson(ActionChoosingCompletion):
         person = self._session.turn_rounds.get(WORLD).due_turns()[0]
         self.asked.append(person)
         self.prompts.append((person, messages[-1]["content"]))
+        self.systems.append((person, messages[0]["content"]))
         planned = self._answers.get(person, [])
         return planned.pop(0) if planned else _murmur(f"murmur_{len(self.asked)}")
 
@@ -1050,6 +1052,22 @@ class TestLettingGoUnderTheCap:
                 session.turn_steps(_CountingThinkers()),
                 max_thinking=0,
             )
+
+
+class TestCurrentObjective:
+    """人ごとの目的 (objective) を書かなかった人には、【現在の目的】の節を出さないことを保証する。"""
+
+    def test_person_without_objective_gets_no_current_objective_section(self) -> None:
+        """ゲンの目的を省くと、ゲンのシステムプロンプトに【現在の目的】が無く、目的のあるサヨには自分の目的が出る。"""
+        session = MineVillageSession(round_limit=1, without_objective=("gen",)).started()
+        answers = _AnswersByPerson(session, {})
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        systems = dict(answers.systems)
+        assert "【現在の目的】" not in systems[_GEN].splitlines()
+        assert "【現在の目的】" in systems[PersonId("sayo")].splitlines()
+        assert "ゲンと二人そろって、坑道の奥の昇降機で外へ出る。" in systems[PersonId("sayo")]
 
 
 class TestClosingComesFromTheWorld:

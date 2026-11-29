@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
+
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
 from ai_rpg_world.being.application.leave_environment import EnvironmentLeft, LeaveEnvironment, LeaveEnvironmentCommand
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingInBackground
@@ -21,6 +23,7 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
     InMemoryShortTermMemoryRepository,
 )
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
+from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 from tests.event_handoff_helpers import discard_events
 
 GEN = BeingId("gen")
@@ -70,6 +73,8 @@ class _Leaving:
     writer: _RecordingWriter
     episodes: InMemoryEpisodeRepository
     left: EnvironmentLeft
+    beings: InMemoryBeingRepository
+    memories: InMemoryShortTermMemoryRepository
 
 
 def _leave(*, finished: bool) -> _Leaving:
@@ -92,11 +97,12 @@ def _leave(*, finished: bool) -> _Leaving:
     episodes = InMemoryEpisodeRepository(handoff=discard_events)
     left = LeaveEnvironment(
         writing_in_background=_Background(steps, finished=finished),
-        write_episodes=WriteEpisodesOnLeaving(memories, writer, AddEpisodesToMemory(episodes)),
+        write_episodes=WriteEpisodesOnLeaving(memories, writer, AddEpisodesToMemory(episodes, memories)),
         circumstances=CircumstancesOfBeings(beings),
-        turn_reader=clock,
+        turn_clock=clock,
+        beings=beings,
     ).execute(LeaveEnvironmentCommand(GEN))
-    return _Leaving(steps, writer, episodes, left)
+    return _Leaving(steps, writer, episodes, left, beings, memories)
 
 
 class TestLeaveEnvironment:
@@ -121,3 +127,109 @@ class TestLeaveEnvironment:
 
         assert leaving.left.background_finished is False
         assert len(leaving.episodes.list_by_being(GEN)) == 1
+
+
+class TestLeavingDetachesTheBeing:
+    """LeaveEnvironment が、エピソードを書いたあとに Being を環境から外し、出来事に印を付けることを保証する (#2296)。"""
+
+    def test_being_is_detached_after_leaving(self) -> None:
+        """離れたあとのゲンはどの環境にも入っておらず、いまの環境の名前を問うと BeingNotAttachedException を投げる。"""
+        leaving = _leave(finished=True)
+
+        gen = leaving.beings.get(GEN)
+        assert gen.attachment is None
+        with pytest.raises(BeingNotAttachedException):
+            gen.current_environment_name()
+
+    def test_written_events_stay_as_events_with_a_mark(self) -> None:
+        """ターン 3 に届いた「鐘が鳴った」はエピソードに書かれたあとも短期記憶に残り、印は 3 になる。"""
+        leaving = _leave(finished=True)
+
+        memory = leaving.memories.get(GEN)
+        assert [e.turn for e in memory.experiences] == [3]
+        assert memory.written_in_episodes_until == 3
+        assert leaving.left.episodes.written_in_episodes_until == 3
+
+    def test_failed_writing_leaves_no_mark_and_keeps_the_being_inside(self) -> None:
+        """書き手が例外を投げると、例外がそのまま上がり、印は付かず、ゲンは廃坑の山村に入ったまま。"""
+        beings = InMemoryBeingRepository()
+        beings.add_if_absent(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        memory = ShortTermMemory.empty(GEN)
+        memory.perceive(_seen("鐘が鳴った"), current_turn=2)
+        memories.save(memory)
+        leave = LeaveEnvironment(
+            writing_in_background=_Background([], finished=True),
+            write_episodes=WriteEpisodesOnLeaving(
+                memories,
+                _FailingWriter(),
+                AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), memories),
+            ),
+            circumstances=CircumstancesOfBeings(beings),
+            turn_clock=InMemoryMemoryTurnClock(),
+            beings=beings,
+        )
+
+        with pytest.raises(RuntimeError, match="writer is down"):
+            leave.execute(LeaveEnvironmentCommand(GEN))
+
+        assert memories.get(GEN).written_in_episodes_until is None
+        assert beings.get(GEN).current_environment_name() == "廃坑の山村"
+
+
+class _FailingWriter:
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        raise RuntimeError("writer is down")
+
+
+class TestGensFirstMoveAfterLeaving:
+    """離れる直前の観測と、入り直したあとの最初の 1 手が同じターンに混ざらず、どちらもエピソードに書かれることを保証する (#2296)。"""
+
+    def test_bell_after_the_last_move_and_the_first_move_elsewhere_are_both_written(self) -> None:
+        """ゲンがターン 5 に行動し、6 に鐘を聞いて離れると、記憶のターンは 6 に進み、別の環境の最初の行動は 7 になって、次に離れたときに書かれる。"""
+        beings = InMemoryBeingRepository()
+        beings.add_if_absent(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        clock = InMemoryMemoryTurnClock()
+        clock.replace_all_by_being(GEN, turn=5)
+        memory = ShortTermMemory.empty(GEN)
+        memory.perceive(_seen("坑道で鍵を拾った"), current_turn=4)
+        memory.perceive(_seen("鐘が鳴った"), current_turn=5)
+        memories.save(memory)
+        writer = _RecordingWriter([])
+        leave = LeaveEnvironment(
+            writing_in_background=_Background([], finished=True),
+            write_episodes=WriteEpisodesOnLeaving(
+                memories, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), memories)
+            ),
+            circumstances=CircumstancesOfBeings(beings),
+            turn_clock=clock,
+            beings=beings,
+        )
+
+        leave.execute(LeaveEnvironmentCommand(GEN))
+        gen = beings.get(GEN)
+        gen.attach(BeingAttachment(environment_id="island#1", environment_name="遭難の島"))
+        beings.save(gen)
+        first_move_turn = clock.advance_turn(GEN)
+        memory = memories.get(GEN)
+        memory.perceive(_seen("浜に流木があった"), current_turn=first_move_turn)
+        memories.save(memory)
+        leave.execute(LeaveEnvironmentCommand(GEN))
+
+        assert first_move_turn == 7
+        first, second = (events_text for _, events_text in writer.written)
+        assert "鐘が鳴った" in first and "浜に流木があった" not in first
+        assert "浜に流木があった" in second and "鐘が鳴った" not in second
