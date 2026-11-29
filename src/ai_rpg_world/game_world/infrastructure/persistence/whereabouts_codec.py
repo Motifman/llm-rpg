@@ -13,7 +13,8 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     TravelPosition,
     WhereaboutsMemento,
 )
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_id_from_json
+from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
     distinct_items,
@@ -21,8 +22,6 @@ from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     json_int,
     json_str,
     ordered_items,
-    person_id_from_json,
-    world_id_from_json,
 )
 
 

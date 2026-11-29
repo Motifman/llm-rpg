@@ -9,13 +9,8 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
     PersonInventoryMemento,
 )
 from ai_rpg_world.game_world.domain.value_object import Capacity, Gold, HandsNeeded, ItemSpecId
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    exact_fields,
-    json_int,
-    json_str,
-    ordered_items,
-    person_id_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json
+from ai_rpg_world.persistence.json_parts import exact_fields, json_int, json_str, ordered_items
 
 
 def _held_from_json(raw: object) -> HeldItem:

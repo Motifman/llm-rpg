@@ -10,16 +10,13 @@ import pytest
 from ai_rpg_world.game_world.domain.value_object import FlagId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress.world_clock import WorldClockMemento
 from ai_rpg_world.game_world.domain.world_records.world_flags import FlagPosition, WorldFlagsMemento
-from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import (
-    GAME_WORLD_CODECS,
-    AggregateCodecs,
-    StoredMemento,
-)
-from ai_rpg_world.game_world.infrastructure.persistence.stored_memento_exception import (
+from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
+from ai_rpg_world.game_world.infrastructure.persistence.world_clock_codec import WorldClockCodec
+from ai_rpg_world.persistence.aggregate_codecs import AggregateCodecs, StoredMemento
+from ai_rpg_world.persistence.stored_memento_exception import (
     MementoNotStorableException,
     StoredMementoUnreadableException,
 )
-from ai_rpg_world.game_world.infrastructure.persistence.world_clock_codec import WorldClockCodec
 
 _WORLD = WorldId("w1")
 _CLOCK = WorldClockMemento(world_id=_WORLD, now=WorldTick(42))
@@ -176,7 +173,7 @@ class TestRegistration:
     def test_same_kind_registered_twice_is_refused(self) -> None:
         """同じ変換を 2 つ渡して AggregateCodecs を作ると ValueError になる。"""
         with pytest.raises(ValueError, match="world_clock"):
-            AggregateCodecs([WorldClockCodec(), WorldClockCodec()])
+            AggregateCodecs([WorldClockCodec(), WorldClockCodec()], readable_errors=())
 
 
 @dataclass(frozen=True)
@@ -198,7 +195,7 @@ class _NaNClockCodec:
 
 def test_value_json_cannot_hold_is_refused() -> None:
     """変換が NaN のように JSON に書けない値を返すと、MementoNotStorableException で止まる。"""
-    codecs = AggregateCodecs([_NaNClockCodec()])
+    codecs = AggregateCodecs([_NaNClockCodec()], readable_errors=())
 
     with pytest.raises(MementoNotStorableException, match="nan_clock"):
         codecs.stored(_ClockAtNaN(_WORLD))

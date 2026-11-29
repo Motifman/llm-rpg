@@ -4,18 +4,13 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.objects_and_items import ObjectStateKeyValue, ObjectStateMemento, ObjectStockLevel
 from ai_rpg_world.game_world.domain.value_object import ObjectId
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    distinct_items,
-    exact_fields,
-    json_bool,
-    json_str,
-    world_tick_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_tick_from_json
 from ai_rpg_world.game_world.infrastructure.persistence.state_value_json import (
     STATE_VALUE,
     count_from_json,
     state_key_from_json,
 )
+from ai_rpg_world.persistence.json_parts import distinct_items, exact_fields, json_bool, json_str
 
 
 def _key_value_from_json(raw: object) -> ObjectStateKeyValue:

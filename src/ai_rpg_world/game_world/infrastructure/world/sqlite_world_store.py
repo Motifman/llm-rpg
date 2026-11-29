@@ -111,12 +111,13 @@ from ai_rpg_world.game_world.domain.world_records import (
     WorldFlags,
     WorldFlagsMemento,
 )
-from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS, StoredMemento
+from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import (
     StoredWorldMismatchException,
     WorldSessionEndedException,
     WorldSessionStillOpenException,
 )
+from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 
 STORAGE_VERSION = 1
 

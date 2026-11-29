@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import final
 
 from ai_rpg_world.game_world.domain.world_progress import WorldEndingMemento
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import exact_fields, json_bool, world_id_from_json
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_id_from_json
+from ai_rpg_world.persistence.json_parts import exact_fields, json_bool
 
 
 @final

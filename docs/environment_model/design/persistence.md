@@ -46,7 +46,7 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
 
 - memento の中身は、値オブジェクトと、それをまとめた値の変わらない形だけ。宣言そのものは入れず、ID で持つ
 - `from_memento` は、中で読む設計の部分だけを受け取る。設計を読まない集約 (`WorldClock`、`WorldFlags` など) は memento だけ、宣言を確かめる集約は `DeclaredNouns`、`SpotSearchProgress` はその場所で見つけられるものを受け取る (#2119)
-- memento と JSON のあいだの変換は `game_world/infrastructure/persistence/` の `AggregateCodecs` が受け持ち、集約の種類 (`kind`) ごとに変換と形の版を登録する。memento から集約を作り直すのは作業単位の役目
+- memento と JSON のあいだの変換は `AggregateCodecs` (`persistence/`) が受け持ち、集約の種類 (`kind`) ごとに変換と形の版を登録する。世界の集約の codec と登録 (`GAME_WORLD_CODECS`) は `game_world/infrastructure/persistence/` にある。memento から集約を作り直すのは作業単位の役目
 - `from_memento` はイベントを出さない。作り直すことは、世界で何かが起きたことではない
 - 帳簿 (`ScenarioProgress`、`MissedNotices`、`SoundsThisTick`、`MonsterSpawnRecords`) も同じ形で持つ
 
@@ -149,7 +149,7 @@ CREATE TABLE being_state (                 -- 集約。1 つを 1 行
 
 ### 共通の部品の置き場所
 
-memento と JSON のあいだの変換の枠 (`AggregateCodec`、`StoredMemento`、`AggregateCodecs`、JSON の部品) は、ゲームにも Being にも属さないトップレベルのパッケージ `src/ai_rpg_world/persistence/` に置き、両方から使う。Being はゲームのパッケージを import しないため。集約ごとの codec は、それぞれの側に置く (`game_world/infrastructure/persistence/`、`being/infrastructure/persistence/`)。
+memento と JSON のあいだの変換の枠 (`AggregateCodec`、`StoredMemento`、`AggregateCodecs`、JSON の部品) は、ゲームにも Being にも属さないトップレベルのパッケージ `src/ai_rpg_world/persistence/` に置き、両方から使う。Being はゲームのパッケージを import しないため。集約ごとの codec は、それぞれの側に置く (`game_world/infrastructure/persistence/`、`being/infrastructure/persistence/`)。読み戻した memento から集約を作るときに集約が投げる例外は、側ごとに違う (`GameWorldDomainException`、`BeingDomainException`) ので、登録するときに `readable_errors` として渡し、壊れた行として扱わせる。
 
 ### application から見た形
 

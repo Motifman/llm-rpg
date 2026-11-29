@@ -17,7 +17,8 @@ from ai_rpg_world.game_world.domain.person.person_vitals import Busy, NotBusy, P
 from ai_rpg_world.game_world.domain.person.shown_body import LastShownBody, NothingShownYet, ShownBody
 from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect, StatusEffectType
 from ai_rpg_world.game_world.domain.value_object import FatigueAmount, HitPoints, HungerAmount, WorldTick
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_tick_from_json
+from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
     distinct_items,
@@ -25,8 +26,6 @@ from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     json_int,
     json_str,
     keyed_items,
-    person_id_from_json,
-    world_tick_from_json,
 )
 
 

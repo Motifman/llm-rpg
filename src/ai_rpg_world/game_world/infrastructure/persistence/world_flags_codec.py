@@ -3,13 +3,8 @@ from __future__ import annotations
 from typing import final
 
 from ai_rpg_world.game_world.domain.world_records.world_flags import FlagPosition, WorldFlagsMemento
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    distinct_items,
-    exact_fields,
-    flag_id_from_json,
-    json_bool,
-    world_id_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import flag_id_from_json, world_id_from_json
+from ai_rpg_world.persistence.json_parts import distinct_items, exact_fields, json_bool
 
 
 def _position_from_json(raw: object) -> FlagPosition:

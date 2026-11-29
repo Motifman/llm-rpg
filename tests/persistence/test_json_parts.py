@@ -4,14 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    exact_fields,
-    json_bool,
-    json_int,
-    json_str,
-    keyed_items,
-)
-from ai_rpg_world.game_world.infrastructure.persistence.stored_memento_exception import (
+from ai_rpg_world.persistence.json_parts import exact_fields, json_bool, json_int, json_str, keyed_items
+from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
 

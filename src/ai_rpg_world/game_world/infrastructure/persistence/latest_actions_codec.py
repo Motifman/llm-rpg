@@ -8,6 +8,11 @@ from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import InteractionId, PersonId
 from ai_rpg_world.game_world.domain.world_records import ActionLastDoneAt, LatestActionsMemento
 from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+    person_id_from_json,
+    world_id_from_json,
+    world_tick_from_json,
+)
+from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
     distinct_items,
@@ -15,9 +20,6 @@ from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     enum_to_json,
     exact_fields,
     json_str,
-    person_id_from_json,
-    world_id_from_json,
-    world_tick_from_json,
 )
 
 _WHO: JsonUnion[PersonId | Anyone] = JsonUnion(

@@ -12,8 +12,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import ItemSerialCounter
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from ai_rpg_world.game_world.domain.world_progress import WorldEnding, WorldEndingMemento
 from ai_rpg_world.game_world.domain.world_records import WorldFlags
-from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS, StoredMemento
-from ai_rpg_world.game_world.infrastructure.persistence.stored_memento_exception import MementoNotStorableException
+from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import (
     _ONE_PER_WORLD,
@@ -26,6 +25,8 @@ from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import 
     WorldSessionEndedException,
     WorldSessionStillOpenException,
 )
+from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
+from ai_rpg_world.persistence.stored_memento_exception import MementoNotStorableException
 from tests.game_world.application.world_store_contract import (
     BELL,
     ROPE,

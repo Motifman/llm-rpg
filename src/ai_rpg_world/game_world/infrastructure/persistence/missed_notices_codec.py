@@ -8,7 +8,8 @@ from ai_rpg_world.game_world.domain.people.text_with_assigned_people import Text
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName
 from ai_rpg_world.game_world.domain.world_records import MissedNoticesMemento
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_tick_from_json
+from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
     exact_fields,
@@ -16,8 +17,6 @@ from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     json_str,
     keyed_items,
     ordered_items,
-    person_id_from_json,
-    world_tick_from_json,
 )
 
 _VISIBLE_NAME: JsonUnion[DisplayName | NoVisibleName] = JsonUnion(

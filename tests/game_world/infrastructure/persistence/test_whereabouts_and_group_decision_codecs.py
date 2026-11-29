@@ -56,8 +56,9 @@ from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecisionMemento,
     VoteFor,
 )
-from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS, StoredMemento
-from ai_rpg_world.game_world.infrastructure.persistence.stored_memento_exception import (
+from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
+from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
+from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
 from tests.game_world.support.world_design_for_tests import group_decision, passage, section, spot

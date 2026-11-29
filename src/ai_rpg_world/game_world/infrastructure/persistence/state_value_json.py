@@ -12,16 +12,8 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     WrittenText,
 )
 from ai_rpg_world.game_world.domain.value_object import Count, StateKeyId
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
-    JsonUnion,
-    JsonUnionMember,
-    exact_fields,
-    json_bool,
-    json_int,
-    json_str,
-    person_id_from_json,
-    world_tick_from_json,
-)
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_tick_from_json
+from ai_rpg_world.persistence.json_parts import JsonUnion, JsonUnionMember, exact_fields, json_bool, json_int, json_str
 
 
 def _flag_from_json(raw: object) -> FlagValue:

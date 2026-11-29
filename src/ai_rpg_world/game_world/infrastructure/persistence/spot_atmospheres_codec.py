@@ -6,7 +6,8 @@ from ai_rpg_world.game_world.domain.declaration.spot import NoAmbientSound, NoSm
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, SpotId
 from ai_rpg_world.game_world.domain.whereabouts import AtmosphereAtSpot, SpotAtmospheresMemento
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_id_from_json
+from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
     distinct_items,
@@ -15,7 +16,6 @@ from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     exact_fields,
     json_bool,
     json_str,
-    world_id_from_json,
 )
 
 
