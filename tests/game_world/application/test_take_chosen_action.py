@@ -168,6 +168,16 @@ class TestTakeChosenAction:
             _GEN, "「相手」に選んだ人は選べなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
         )
 
+    def test_a_person_written_as_text_is_left_out_of_the_summary(self, mine_village: WorldDesign) -> None:
+        """人の段に印ではなく文字 ("3") を書くと確定せず、[行動] の要約にも案内の文にもその文字を出さない。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ささやく", to="3", content="聞こえるか")
+
+        assert reply == TurnGuidance(
+            _GEN, "「相手」に選んだ人は選べなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
+        )
+
     def test_whispering_to_sayo_by_her_handle_takes_effect(self, mine_village: WorldDesign) -> None:
         """サヨを人の印で選んでささやくと、書いた中身のささやきとして確定する。"""
         office = _Office(mine_village)

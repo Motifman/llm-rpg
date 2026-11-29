@@ -402,7 +402,7 @@ class TestRefusalsReadAsPastEvents:
         assert lines[second + 1] == "金庫の扉はもう開いていた。中は空だった。"
 
     def test_choosing_a_destination_not_offered_shows_the_choice_and_the_past_tense_guidance(self) -> None:
-        """ゲンが行き先の候補に無い「北の坑道」を選ぶと、行動の行は「「行く」で「北の坑道」を選んだ」になり、呼び出しの行を挟まずにすぐ後に「「北の坑道」は選べなかった。」が出る。"""
+        """ゲンが行き先の候補に無い「北の坑道」を選ぶと、行動の行は「「行く」で「北の坑道」を選んだ」になり、すぐ後に「「北の坑道」は選べなかった。」が出る。"""
         session = MineVillageSession(round_limit=1).started()
         answers = _AnswersByPerson(session, {_GEN: [_reply("travel_to", "go_north", destination="北の坑道")]})
 

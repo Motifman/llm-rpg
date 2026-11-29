@@ -127,10 +127,10 @@ class ChosenActionReading:
 def _misfit_summary(
     kind: ActionChoiceKind, offers: list[tuple[ActionAttempt, OfferedAction]], arguments: Mapping[str, JsonValue]
 ) -> str:
-    # 人の印は内部の番号で、自由に書いた文は選んだものではないので、選ぶ段と品物の名前だけを要約に戻す
-    chosen_names = {step.value.name for _, offered in offers for step in offered.steps} | {
-        pick.value.name for _, offered in offers for pick in offered.inputs if isinstance(pick, OfferedItemPick)
-    }
+    # 人の段は内部の番号で書き、自由に書いた文は選んだものではないので、人でない段と品物の名前だけを要約に戻す
+    chosen_names = {
+        step.value.name for _, offered in offers for step in offered.steps if not isinstance(step.candidate, PersonRef)
+    } | {pick.value.name for _, offered in offers for pick in offered.inputs if isinstance(pick, OfferedItemPick)}
     values = [
         value for name, value in arguments.items() if name in chosen_names and isinstance(value, str) and value.strip()
     ]
