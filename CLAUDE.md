@@ -96,11 +96,11 @@ run 後はまず `experiment.config.resolved.json` を見て、意図した prof
 
 ## セットアップとテスト実行
 
-依存のインストール:
+依存のインストール (uv で `.venv` に入れる。`uv.lock` と食い違えば止まる):
 
 ```bash
-make install       # ランタイム依存
-make dev-install   # + pytest / pytest-cov (テスト実行に必要)
+make dev-install   # CI と同じ依存。ふだんはこれ (uv sync --locked --extra dev --extra export)
+make install       # ランタイム依存だけ。dev と export の extra は .venv から外れる
 ```
 
 テストの実行 (このリポジトリは uv で回す):

@@ -6,8 +6,7 @@
 ## 実行方法
 
 ```bash
-source venv/bin/activate
-python -m demos.escape_game.run_escape_game
+uv run python -m demos.escape_game.run_escape_game
 ```
 
 ## 概要

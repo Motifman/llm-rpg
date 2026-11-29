@@ -63,17 +63,14 @@
 
 ### 準備
 
-1. Python仮想環境を有効化してください：
+1. プロジェクトのルートディレクトリで依存を入れてください：
    ```bash
-   cd /path/to/project
-   source venv/bin/activate  # Linux/Mac
-   # または
-   venv\Scripts\activate     # Windows
+   make dev-install
    ```
 
 2. プロジェクトのルートディレクトリからデモを実行：
    ```bash
-   python demos/sns/demo_sns_system.py
+   uv run python demos/sns/demo_sns_system.py
    ```
 
 ### メニュー構造
