@@ -86,7 +86,7 @@ class LlmExchange:
 
 @dataclass(frozen=True, kw_only=True)
 class ChooseActionCommand:
-    """``now`` は世界の今の時刻。選べなかったことを覚えるときに使う。``recent_events_preamble`` は【直近の出来事】の頭に置く環境の一文。"""
+    """``now`` は世界の今の時刻。選べなかったことを覚えるときに使う。"""
 
     being_id: BeingId
     orientation: Orientation

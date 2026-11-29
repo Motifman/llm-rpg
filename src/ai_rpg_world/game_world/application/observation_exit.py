@@ -72,10 +72,10 @@ def noticed_by_actor(
         case NothingNoticed():
             return None
         case _:
-            return own_action_noticed(text_with_people(noticed.seen_by(view)), time, order)
+            return own_action_observation(text_with_people(noticed.seen_by(view)), time, order)
 
 
-def own_action_noticed(body: str | TextWithPeople, time: ObservedTime, order: OccurrenceOrder) -> Observation:
+def own_action_observation(body: str | TextWithPeople, time: ObservedTime, order: OccurrenceOrder) -> Observation:
     return Observation(
         body=body,
         route=OwnAction(),

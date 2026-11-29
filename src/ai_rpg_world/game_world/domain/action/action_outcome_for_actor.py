@@ -26,8 +26,6 @@ class NothingNoticed:
 @final
 @dataclass(frozen=True)
 class ActionOutcomeForActor:
-    """``noticed`` は、その行為について本人が知ったこと。行為の言い直しにすぎないときは何も知らない。"""
-
     noticed: TextAboutPeople | NothingNoticed
     summary: TextAboutPeople | UnsummarizedAction
 

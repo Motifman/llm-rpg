@@ -35,7 +35,7 @@ from ai_rpg_world.game_world.application.action.use_item import UseItem, UseItem
 from ai_rpg_world.game_world.application.action.wait import Wait, WaitCommand
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.list_available_actions import ListAvailableActions
-from ai_rpg_world.game_world.application.observation_exit import own_action_noticed
+from ai_rpg_world.game_world.application.observation_exit import own_action_observation
 from ai_rpg_world.game_world.application.settle_world_conditions import (
     SettleWorldConditions,
     SettleWorldConditionsCommand,
@@ -93,7 +93,7 @@ class TurnGuidance:
         return self.person
 
     def noticed_for_actor(self, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder) -> Observation | None:
-        return own_action_noticed(self.text, time, order)
+        return own_action_observation(self.text, time, order)
 
     def summary_for_actor(self, view: PeopleAsSeen) -> None:
         return None

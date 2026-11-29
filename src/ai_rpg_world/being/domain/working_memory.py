@@ -118,7 +118,6 @@ class WorkingMemory:
         closing: Closing,
         recent_events_preamble: str,
     ) -> WorkingMemory:
-        """``recent_events_preamble`` は【直近の出来事】の頭に置く、環境の言葉の一文。"""
         system = cls.system_sections(orientation, conduct, imposed_goal)
         optional = (
             (KNOWN_PEOPLE_HEADING, memory.known_people.strip(), Steadiness.GROWING),

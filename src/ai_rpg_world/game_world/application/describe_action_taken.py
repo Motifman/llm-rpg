@@ -4,13 +4,9 @@ from dataclasses import dataclass
 from typing import final
 
 from ai_rpg_world.being.contract import (
-    UNKNOWN,
     ActionTaken,
     Observation,
-    ObservedTime,
     OccurrenceOrder,
-    OwnAction,
-    TextWithPeople,
 )
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
 from ai_rpg_world.game_world.application.command_scope import CommandScope

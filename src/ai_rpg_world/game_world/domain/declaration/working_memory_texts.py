@@ -9,11 +9,6 @@ from ai_rpg_world.game_world.domain.exception.game_world_exception import ValueO
 @final
 @dataclass(frozen=True)
 class WorkingMemoryTexts:
-    """Being が毎ターンのプロンプトの枠に置く、世界の言葉の文。
-
-    ``recent_events_preamble`` は【直近の出来事】の頭に置く一文、``closing`` は行動を選ばせる締めの一文。
-    """
-
     recent_events_preamble: str
     closing: str
 
