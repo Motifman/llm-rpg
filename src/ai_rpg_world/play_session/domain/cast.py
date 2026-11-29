@@ -123,6 +123,9 @@ class Cast(AggregateRoot[BeingCastInWorldEvent]):
     def people(self) -> tuple[PersonId, ...]:
         return tuple(self._members)
 
+    def members(self) -> tuple[tuple[PersonId, BeingId], ...]:
+        return tuple((member.person, member.being_id) for member in self._members.values())
+
     def being_of(self, person: PersonId) -> BeingId:
         return self._member(person).being_id
 

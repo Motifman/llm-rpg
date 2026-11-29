@@ -193,9 +193,9 @@ class SqliteWorldStore(WorldStore):
                 random=random,
                 owns_connection=True,
             )
-        except StoredWorldMismatchException:
+        except StoredWorldMismatchException as mismatch:
             connection.close()
-            raise
+            raise StoredWorldMismatchException(f"{path}: {mismatch}") from mismatch
 
     @classmethod
     def create_on(

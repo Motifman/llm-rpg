@@ -184,14 +184,19 @@ class GameWorldPlay:
                 stored_at.parent.mkdir(parents=True, exist_ok=True)
         # 巡りと世界を同じトランザクションで確定できるよう、world.sqlite への接続を 1 本にして両方の保存先に渡す
         self._world_file = connect_world_file(":memory:" if world_path is None else world_path)
-        self._store = SqliteWorldStore.create_on(
-            self._world_file,
-            world_id=world,
-            scenario=scenario_path.stem,
-            scenario_hash=scenario_hash,
-            design=design,
-            random=SeedableRandomSource(settings.random_seed),
-        )
+        try:
+            self._store = SqliteWorldStore.create_on(
+                self._world_file,
+                world_id=world,
+                scenario=scenario_path.stem,
+                scenario_hash=scenario_hash,
+                design=design,
+                random=SeedableRandomSource(settings.random_seed),
+            )
+            play_state = SqlitePlayStateStore.create(self._world_file)
+        except BaseException:
+            self._world_file.close()
+            raise
         distributor = CommittedEventsDistributor()
         scope = CommandScope(self._store, distributor)
         self._scope = scope
@@ -212,9 +217,7 @@ class GameWorldPlay:
             scope=being_scope,
         )
 
-        self._play_scope = play_scope = PlayScope(
-            SqlitePlayStateStore.create(self._world_file), self._hand_off_play_state_events
-        )
+        self._play_scope = play_scope = PlayScope(play_state, self._hand_off_play_state_events)
         self._finished_turns = 0
         self._failed_choices: list[str] = []
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_failed_handing_off)

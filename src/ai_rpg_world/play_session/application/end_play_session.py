@@ -28,12 +28,7 @@ class EndPlaySession:
         self._leave_environment = leave_environment
 
     def __call__(self, command: EndPlaySessionCommand) -> tuple[PersonLeftEnvironment, ...]:
-        cast_members = self._scope.run(
-            lambda session: tuple(
-                (person, session.casts().get(command.world).being_of(person))
-                for person in session.casts().get(command.world).people()
-            )
-        )
+        cast_members = self._scope.run(lambda session: session.casts().get(command.world).members())
         # 離れるときは LLM で書き起こすので、遊びの進行の範囲の外で呼ぶ
         return tuple(
             PersonLeftEnvironment(person, self._leave_environment.execute(LeaveEnvironmentCommand(being_id)))
