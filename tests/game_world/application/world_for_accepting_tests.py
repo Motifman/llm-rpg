@@ -116,7 +116,7 @@ class WorldForAccepting:
         settle = SettleWorldConditions(self.scope, self.design)
         self._settle = settle
         self._take = TakeChosenAction(self.scope, self.design, settle)
-        self.accept_time = AcceptWorldTimePassage(PassWorldTime(self.scope), settle)
+        self.accept_time = AcceptWorldTimePassage(self.scope, self.design)
         self._enter_section = EnterSection(CarryOutAction(self.scope, self.design), self.design)
 
     def receive(self, events: tuple[DomainEvent, ...]) -> None:

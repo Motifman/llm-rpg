@@ -35,9 +35,13 @@ class SettleWorldConditions:
 
     def __call__(self, command: SettleWorldConditionsCommand) -> None:
         try:
-            self._scope.run(lambda session: _Settling(session, self._design, command.occasion).settle())
+            self._scope.run(lambda session: settle_in(session, self._design, command.occasion))
         except WorldAlreadyEndedException:
             return
+
+
+def settle_in(session: WorldSession, design: WorldDesign, occasion: SettlingOccasion) -> None:
+    _Settling(session, design, occasion).settle()
 
 
 @final

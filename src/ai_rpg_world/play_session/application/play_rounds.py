@@ -117,9 +117,13 @@ class PlayRounds:
             except Exception:
                 _logger.exception("letting go of the remaining turns failed while stopping on an error")
             raise
-        self._scope.run(lambda session: session.turn_rounds().get(world).close_round())
+        # 巡りは世界の tick と 1 対 1 に進むので、巡りを閉じることと時間を進めることを 1 つの確定にする (#2346)。
         # 断られるのは世界が終わっていたときだけなので、返事ではなく次の巡りの前の問いで止める
-        self._accept_time_passage(AcceptWorldTimePassageCommand())
+        self._accept_time_passage(
+            AcceptWorldTimePassageCommand(
+                with_changes=self._scope.with_the_world(lambda session: session.turn_rounds().get(world).close_round())
+            )
+        )
         return None
 
 

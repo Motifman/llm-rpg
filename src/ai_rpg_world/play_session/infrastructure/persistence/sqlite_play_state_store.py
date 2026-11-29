@@ -53,6 +53,10 @@ class PlayStateSessionEndedException(Exception):
     pass
 
 
+class NoOpenTransactionException(Exception):
+    pass
+
+
 def _with_schema(connection: sqlite3.Connection) -> sqlite3.Connection:
     for statement in _SCHEMA:
         connection.execute(statement)
@@ -88,7 +92,12 @@ class SqlitePlayStateStore(PlayStateStore):
     def session(self) -> SqlitePlayStateSession:
         if self._connection.in_transaction:
             raise PlayStateSessionStillOpenException("a session is still open on this connection")
-        return SqlitePlayStateSession(self._connection)
+        return SqlitePlayStateSession(self._connection, in_open_transaction=False)
+
+    def session_in_open_transaction(self) -> SqlitePlayStateSession:
+        if not self._connection.in_transaction:
+            raise NoOpenTransactionException("no transaction is open on this connection to write in")
+        return SqlitePlayStateSession(self._connection, in_open_transaction=True)
 
 
 @final
@@ -100,11 +109,13 @@ class _Held:
 
 @final
 class SqlitePlayStateSession(PlayStateSession):
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(self, connection: sqlite3.Connection, *, in_open_transaction: bool) -> None:
         self._connection = connection
         self._held: dict[_Key, _Held] = {}
         self._in_scope = True
-        connection.execute("BEGIN")
+        self._in_open_transaction = in_open_transaction
+        if not in_open_transaction:
+            connection.execute("BEGIN")
 
     def casts(self) -> CastRepository:
         return _SessionCasts(self)
@@ -115,13 +126,16 @@ class SqlitePlayStateSession(PlayStateSession):
     def commit(self) -> tuple[DomainEvent, ...]:
         self._require_in_scope()
         self._in_scope = False
-        try:
+        if self._in_open_transaction:
             self._write_held()
-            self._connection.execute("COMMIT")
-        except BaseException:
-            if self._connection.in_transaction:
-                self._connection.execute("ROLLBACK")
-            raise
+        else:
+            try:
+                self._write_held()
+                self._connection.execute("COMMIT")
+            except BaseException:
+                if self._connection.in_transaction:
+                    self._connection.execute("ROLLBACK")
+                raise
         events: list[DomainEvent] = []
         for held in self._held.values():
             events.extend(held.aggregate.get_events())
@@ -132,7 +146,8 @@ class SqlitePlayStateSession(PlayStateSession):
     def roll_back(self) -> None:
         self._require_in_scope()
         self._in_scope = False
-        self._connection.execute("ROLLBACK")
+        if not self._in_open_transaction:
+            self._connection.execute("ROLLBACK")
         self._held.clear()
 
     def held(

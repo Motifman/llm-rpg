@@ -292,7 +292,7 @@ class GameWorldPlay:
             else BeingsTakingTurnsOneByOne(steps),
             check_readiness=CheckReadinessToAct(scope),
             world_has_ended=WorldHasEnded(scope),
-            accept_time_passage=AcceptWorldTimePassage(PassWorldTime(scope), SettleWorldConditions(scope, design)),
+            accept_time_passage=AcceptWorldTimePassage(scope, design),
         )
         self._end_play = EndPlaySession(
             scope=play_scope,

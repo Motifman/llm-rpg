@@ -265,9 +265,7 @@ class MineVillageSession:
             turn_takers=turn_takers,
             check_readiness=CheckReadinessToAct(self.scope),
             world_has_ended=world_has_ended or WorldHasEnded(self.scope),
-            accept_time_passage=AcceptWorldTimePassage(
-                PassWorldTime(self.scope), SettleWorldConditions(self.scope, design)
-            ),
+            accept_time_passage=AcceptWorldTimePassage(self.scope, design),
         )
 
     def _hand_off_play_state_events(self, events: Sequence[DomainEvent]) -> None:

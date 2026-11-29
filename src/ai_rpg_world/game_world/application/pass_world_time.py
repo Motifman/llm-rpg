@@ -20,10 +20,10 @@ class PassWorldTime:
         self._scope = scope
 
     def __call__(self, command: PassWorldTimeCommand) -> None:
-        self._scope.run(_pass_one_tick)
+        self._scope.run(pass_one_tick)
 
 
-def _pass_one_tick(session: WorldSession) -> None:
+def pass_one_tick(session: WorldSession) -> None:
     session.ending().admit_change()
     facts = session.facts()
     world = session.aggregates()
