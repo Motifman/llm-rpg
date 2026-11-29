@@ -28,4 +28,8 @@ class CheckReadinessToAct:
 
 
 def _readiness_of(person: PersonId, facts: WorldFacts) -> ReadinessToAct:
-    return facts.vitals(person).readiness_to_act(facts.now(), facts.outcomes().is_undecided(person))
+    vitals = facts.vitals(person)
+    occupant = vitals.occupant_in_world(facts.rules().departed_persons_act)
+    return vitals.readiness_to_act(
+        facts.now(), facts.outcomes().is_undecided(person), facts.whereabouts().is_travelling(occupant)
+    )
