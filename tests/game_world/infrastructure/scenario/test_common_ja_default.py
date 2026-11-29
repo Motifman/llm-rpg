@@ -202,12 +202,12 @@ class TestBuiltInActionPerceptions:
         )
 
     def test_only_actions_with_a_target_tell_the_target(self, tmp_path: Path) -> None:
-        """相手が見る文は、相手のいる渡す・介抱・ささやくにだけあり、ほかの行には無い。"""
+        """相手が見る文は、相手のいる渡す・介抱・ささやく・相手に向かって話す・相手に向かって叫ぶにだけあり、ほかの行には無い。"""
         perceptions = _load_smallest_scenario(tmp_path).design.built_in_action_perceptions
 
         telling = {row.name for row, perception in perceptions.rows() if not isinstance(perception.target, NoTarget)}
 
-        assert telling == {"HAND_OVER", "TEND", "whisper"}
+        assert telling == {"HAND_OVER", "TEND", "whisper", "speak_to", "shout_to"}
 
     def test_arriver_knows_only_where_it_arrived(self, tmp_path: Path) -> None:
         """着いた本人には、着いた場所だけを書いた「「{destination}」に着いた。」が届く。"""

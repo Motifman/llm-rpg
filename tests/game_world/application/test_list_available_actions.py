@@ -507,6 +507,8 @@ class TestListAvailableActions:
                 SpeechAttempt(_ALICE, OrdinaryVoice(), _UNWORDED),
                 SpeechAttempt(_ALICE, Shout(), _UNWORDED),
                 SpeechAttempt(_ALICE, Whisper(_CAROL), _UNWORDED),
+                SpeechAttempt(_ALICE, OrdinaryVoice(_CAROL), _UNWORDED),
+                SpeechAttempt(_ALICE, Shout(_CAROL), _UNWORDED),
                 IntroductionAttempt(_ALICE),
                 TravelAttempt(_ALICE, outside),
                 GroundItemPickupAttempt(_ALICE, mine.rope, Openly()),
@@ -689,6 +691,8 @@ class TestListAvailableActions:
             SpeechAttempt(_ALICE, OrdinaryVoice(), _UNWORDED),
             SpeechAttempt(_ALICE, Shout(), _UNWORDED),
             SpeechAttempt(_ALICE, Whisper(_CAROL), _UNWORDED),
+            SpeechAttempt(_ALICE, OrdinaryVoice(_CAROL), _UNWORDED),
+            SpeechAttempt(_ALICE, Shout(_CAROL), _UNWORDED),
             IntroductionAttempt(_ALICE),
         ]
         assert {_reason_of(actions, attempt) for attempt in _not_now(actions)} == {"BUSY のためできない。"}

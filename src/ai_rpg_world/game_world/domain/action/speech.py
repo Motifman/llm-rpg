@@ -15,19 +15,18 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     WHISPER,
     OfferedStep,
 )
-from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ArgumentsNotChosenException,
     BlankSpeechContentException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import NoTarget, NotWhispered, Voice
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import CallingByName
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
+    from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 
 _WHISPER = OfferedStep(REACH, DisplayName(WHISPER))
 _ORDINARY_VOICE = OfferedStep(REACH, DisplayName(ORDINARY_VOICE))
@@ -54,8 +53,8 @@ class Whisper:
     def ends_early_as(self, wording: ChoiceWording) -> DisplayName | None:
         return None
 
-    def text_key(self) -> ActionTextKey:
-        return ActionTextKey.WHISPER
+    def calls_someone(self) -> bool:
+        return True
 
 
 @final
@@ -101,8 +100,8 @@ class OrdinaryVoice:
     def ends_early_as(self, wording: ChoiceWording) -> DisplayName | None:
         return self._aloud().ends_early_as(wording)
 
-    def text_key(self) -> ActionTextKey:
-        return ActionTextKey.SPEAK_TO if isinstance(self.to, PersonId) else ActionTextKey.SPEAK
+    def calls_someone(self) -> bool:
+        return isinstance(self.to, PersonId)
 
     def _aloud(self) -> _AloudToward:
         return _AloudToward(_ORDINARY_VOICE, self.to)
@@ -128,8 +127,8 @@ class Shout:
     def ends_early_as(self, wording: ChoiceWording) -> DisplayName | None:
         return self._aloud().ends_early_as(wording)
 
-    def text_key(self) -> ActionTextKey:
-        return ActionTextKey.SHOUT_TO if isinstance(self.to, PersonId) else ActionTextKey.SHOUT
+    def calls_someone(self) -> bool:
+        return isinstance(self.to, PersonId)
 
     def _aloud(self) -> _AloudToward:
         return _AloudToward(_SHOUT, self.to)

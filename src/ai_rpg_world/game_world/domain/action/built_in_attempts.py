@@ -361,7 +361,7 @@ class SpeechAttempt(_BuiltInAttempt):
         return True
 
     def _text_key(self) -> ActionTextKey:
-        return self.reach.text_key()
+        return _TEXT_KEY_OF_REACH[(type(self.reach), self.reach.calls_someone())]
 
     def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
         return {"speech": self._chosen_content()}
@@ -807,4 +807,11 @@ _TEXT_KEY_OF_KIND: Mapping[ActionKind, ActionTextKey] = {
     ActionKind.CAST_BALLOT: ActionTextKey.CAST_BALLOT,
     ActionKind.ENTER_SECTION: ActionTextKey.ENTER_SECTION,
     ActionKind.LEAVE_SECTION: ActionTextKey.LEAVE_SECTION,
+}
+_TEXT_KEY_OF_REACH: Mapping[tuple[type[SpeechReach], bool], ActionTextKey] = {
+    (Whisper, True): ActionTextKey.WHISPER,
+    (OrdinaryVoice, False): ActionTextKey.SPEAK,
+    (OrdinaryVoice, True): ActionTextKey.SPEAK_TO,
+    (Shout, False): ActionTextKey.SHOUT,
+    (Shout, True): ActionTextKey.SHOUT_TO,
 }
