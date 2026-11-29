@@ -11,7 +11,9 @@ from ai_rpg_world.being.contract import (
 )
 from ai_rpg_world.game_world.domain.action.available_actions import Doable, NotNow
 from ai_rpg_world.game_world.domain.action.offered_action import (
+    BALLOT,
     CONTENT,
+    DECISION,
     DESTINATION,
     HOW,
     ITEM,
@@ -171,6 +173,31 @@ class TestOffersOfOneTurn:
         assert isinstance(pick, PickOne)
         assert [c.shown_under for c in pick.candidates] == ["昇降機の籠"]
         assert [u.shown_under for u in move.unavailable] == ["昇降機の籠"]
+
+    def test_choice_after_a_decision_that_may_end_early_says_what_leaving_it_out_means(self) -> None:
+        """決めごとだけで止める道筋 (棄権) があると、その決めごとの下の選び先は、省いたときの意味「棄権」を持つ。"""
+        decision = OfferedStep(DECISION, DisplayName("誰を残すか"))
+        abstain = OfferedAction(ActionChoiceKind.VOTE, (decision,), ends_early_as=DisplayName("棄権"))
+        for_sayo = OfferedAction(ActionChoiceKind.VOTE, (decision, OfferedStep(BALLOT, _SAYO_AS_SEEN)))
+
+        vote = _choice(_choices((for_sayo, Doable()), (abstain, Doable())), ActionChoiceKind.VOTE)
+
+        [decisions] = vote.values
+        assert isinstance(decisions, PickOne)
+        [ballot] = decisions.candidates[0].values
+        assert isinstance(ballot, PickOne) and ballot.omitted_means == "棄権"
+
+    def test_choice_after_a_decision_that_cannot_end_early_has_no_meaning_for_leaving_it_out(self) -> None:
+        """棄権の道筋が無ければ、選び先は省いたときの意味を持たない。"""
+        decision = OfferedStep(DECISION, DisplayName("誰を残すか"))
+        for_sayo = OfferedAction(ActionChoiceKind.VOTE, (decision, OfferedStep(BALLOT, _SAYO_AS_SEEN)))
+
+        vote = _choice(_choices((for_sayo, Doable())), ActionChoiceKind.VOTE)
+
+        [decisions] = vote.values
+        assert isinstance(decisions, PickOne)
+        [ballot] = decisions.candidates[0].values
+        assert isinstance(ballot, PickOne) and ballot.omitted_means is None
 
     def test_items_with_the_same_name_become_one_candidate_with_a_count(self) -> None:
         """同じ名前の油 3 つを置く試みは、数 3 の 1 つの候補になる。"""

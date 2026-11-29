@@ -1,6 +1,6 @@
-# 世界の状態の保存 (SQLite)
+# 世界と Being の記憶の保存 (SQLite)
 
-世界の状態 (集約と帳簿) は、最初から SQLite に置く。本番もテストも同じ実装を使い、テストは SQLite のメモリ上の DB (`:memory:`) で回す。メモリだけの実装は持たない。決めた経緯は #2084。
+世界の状態 (集約と帳簿) は、最初から SQLite に置く。Being の記憶と遊びの進行も、同じ形で SQLite に置く ([Being の記憶と遊びの進行](#being-の記憶と遊びの進行)、#2346)。本番もテストも同じ実装を使い、テストは SQLite のメモリ上の DB (`:memory:`) で回す。メモリだけの実装は持たない。決めた経緯は #2084。
 
 ## 決まり
 
@@ -110,7 +110,147 @@ SQLite の実装 (`SqliteWorldSession`) は次のように動く。
 - 集約ごとに、状態を変えたあと保存して読み戻すと、元と同じ memento になることを確かめる
 - JSON にするときに知らない形の値が来たら止める (黙って捨てない)
 
+## Being の記憶と遊びの進行
+
+Being の記憶と遊びの進行 (配役 `Cast`、巡り `TurnRounds`) も、世界と同じ決まりで SQLite に置く。run を止めても、残った `OUT` を開き直して続きから回せるようにするため。決めた経緯は #2346。
+
+### 置き場所
+
+| 何を | ファイル | 理由 |
+|---|---|---|
+| 世界の状態 | `OUT/world.sqlite` | 上の節のとおり |
+| 遊びの進行 (`Cast`、`TurnRounds`) | `OUT/world.sqlite` の表 `play_state` | 巡りは世界の tick と 1 対 1 に進む。同じファイルなら、巡りと世界を同じトランザクションで確定でき、ずれが生まれない |
+| Being の記憶 | `OUT/beings.sqlite` | Being は環境 (世界) をまたいで生き続けるので、世界の DB に入れない |
+
+遊びの進行の保存先は play_session の側に置き、世界の保存先と同じ接続を受け取る。play_session は game_world の infrastructure を import しない。
+
+### Being の記憶の表
+
+```sql
+CREATE TABLE being_storage (               -- 1 行だけ
+    storage_version INTEGER NOT NULL,      -- 表の形の版
+    checkpoint TEXT                        -- 遊びの進行が書くチェックポイント。Being は中身を読まない
+);
+
+CREATE TABLE being_state (                 -- 集約。1 つを 1 行
+    kind TEXT NOT NULL,                    -- "being"、"short_term_memory"、"episode" など
+    being_id TEXT NOT NULL,                -- 持ち主の Being
+    key TEXT NOT NULL,                     -- Being に 1 つの集約は being_id、エピソードは episode_id
+    version INTEGER NOT NULL,              -- その kind の JSON の形の版
+    state TEXT NOT NULL,                   -- memento を JSON にしたもの
+    PRIMARY KEY (kind, being_id, key)
+);
+```
+
+- 世界の `world_state` と違うのは `being_id` の列だけ。エピソードは 1 件ずつの集約なので、持ち主の Being で引く列が要る。JSON の中を SQL で検索しない決まりは同じ
+- 1 行にする集約: `Being` (人柄と居場所)、`ShortTermMemory`、`Episode` (1 件ずつ)、`MemoBook`、`AcquaintanceRoster`、`VisitedPlaces`、`MemoryTurn`
+- 記憶のターン数は、値 1 つの集約 `MemoryTurn` にする。読む側 (`MemoryTurnReader`) と進める側 (`MemoryTurnClock`) に分かれている形は保つ
+- memento、`from_memento` がイベントを出さないこと、行の版が合わなければ止めることは、世界と同じ
+
+### 共通の部品の置き場所
+
+memento と JSON のあいだの変換の枠 (`AggregateCodec`、`StoredMemento`、`AggregateCodecs`、JSON の部品) は、ゲームにも Being にも属さないトップレベルのパッケージ `src/ai_rpg_world/persistence/` に置き、両方から使う。Being はゲームのパッケージを import しないため。集約ごとの codec は、それぞれの側に置く (`game_world/infrastructure/persistence/`、`being/infrastructure/persistence/`)。
+
+### application から見た形
+
+```python
+class BeingStore(Protocol):
+    def add_being(self, being: Being) -> None: ...        # 初めて会う Being を一度だけ書く。すでにいれば断る
+    def session(self) -> BeingSession: ...                # 1 つの確定の範囲を始める
+    def mark_checkpoint(self, label: str) -> None: ...    # 遊びの進行が書くチェックポイント。Being は中身を読まない
+    def checkpoint(self) -> str | None: ...
+
+class BeingSession(Protocol):
+    def beings(self) -> BeingRepository: ...
+    def short_term_memories(self) -> ShortTermMemoryRepository: ...
+    def episodes(self) -> EpisodeRepository: ...
+    def memo_books(self) -> MemoBookRepository: ...
+    def acquaintances(self) -> AcquaintanceRepository: ...
+    def visited_places(self) -> VisitedPlacesRepository: ...
+    def memory_turns(self) -> MemoryTurnClock: ...
+    def commit(self) -> tuple[DomainEvent, ...]: ...      # 確定し、範囲の中で出たイベントを出た順に返す
+    def roll_back(self) -> None: ...
+```
+
+- 範囲の中のリポジトリは、今の形 (`get` / `save`) のまま。`save` は範囲の手元に持つだけで、`commit` でまとめて書き出す。今はリポジトリが `save` のたびにイベントを配り手に渡しているが、それを `commit` のあとに移す。世界の `CommandScope` と同じく、確定したイベントだけを配る
+- ユースケースは、世界の `CommandScope` と同じ形の `BeingScope` から範囲を受け取る。今コンストラクタで受けているリポジトリは、範囲から引く形に変える
+- 範囲の外へ集約を持ち出さない、イベントは `commit` が返したものだけを配る、は世界と同じ
+
+### 範囲の切り方
+
+Being の記憶の 1 つの範囲は、1 つのユースケースの呼び出し。世界の範囲とは別のファイルの、別のトランザクションになる。
+
+ゲンが金庫を開けるターンを例にする。全員が同時に考える進め方 (`BeingsTakingTurnsAtOnce`、run の既定) の順で、【】が 1 つのトランザクション。
+
+| 順 | 何をするか | どこが | トランザクション |
+|---|---|---|---|
+| 1 | 全員について、場面・選べる候補・時刻を組み、見せた体の値を覚える | 世界 (`DescribeScene`、`OfferActionChoices`、`MarkBodyAsShown`) | 1 人ごとに【世界】。覚えるところだけ書く |
+| 2 | 全員について、裏で書き終わったいきさつ・エピソードを記憶に入れてから、作業記憶を組んでプロンプトを作る | Being (`ChooseAction.prompt` の `take_in_finished`) | 書き起こし 1 件ごとに【Being】。プロンプトを組むのは読むだけ |
+| 3 | 巡りに「全員が選び始めた」と書く | 遊びの進行 (`TurnRounds.begin_choosing`) | 【世界】 |
+| 4 | 全員の LLM が並んで考える。ゲンの LLM は「金庫を開ける (番号 1907)」を返す | 裏のスレッド (`ChooseAction.think`) | どの DB にも触れない |
+| 5 | 返ってきた人から順に、巡りに「選び終わった」と書く | 遊びの進行 (`finish_choosing`) | 【世界】 |
+| 6 | メモを書き、短期記憶に 1 手を書き、記憶のターンを進め、訪れた場所を覚える | Being (`ChooseAction.settle`) | 【Being 1】途中で例外なら全部巻き戻す |
+| 7 | 金庫を開ける。金庫の中身が出てくる | 世界 (`TakeChosenAction`) | 【世界】世界が断れば巻き戻す |
+| 8 | ゲンが知ったこと (金庫が開いた、中に手紙がある) を短期記憶に書く | Being (`ReceiveActionTaken`) | 【Being 2】 |
+| 9 | ゲンのターンを終える。短期記憶の範囲が埋まれば、裏の書き起こしを頼むイベントが出る | Being (`EndBeingTurn`) | 【Being 3】確定したあとに、イベントを裏のスレッドに渡す |
+| 10 | 巡りに「ゲンのターンが終わった」と書く | 遊びの進行 (`finish_turn`) | 【世界】 |
+| 11 | 全員のターンが終われば、巡りを閉じて世界の時間を進める | 遊びの進行 (`close_round`) と世界 (`AcceptWorldTimePassage`) | 【世界】1 つの範囲にする |
+| 12 | Being の側に、閉じた巡りの数をチェックポイントとして書く | Being (`mark_checkpoint`) | 【Being】 |
+
+- 1 人ずつ考える進め方 (`BeingsTakingTurnsOneByOne`) では、1 人ごとに 1・3・2・4・6 の順に進み、5 は 6 のあとになる。トランザクションの切り方は同じ
+- 思い出す・目次を直すを選んだターンは、6 で思い出す・目次を直すを書き、世界には渡さない。7 と 8 は起きない
+- 6 を 1 つのトランザクションにすると、今のコードが順番で守っている「1 手を短期記憶に書いてから記憶のターンを進める」は、まとめて確定するので要らなくなる。訪れた場所だけ書けずに残る、という途中の状態も無くなる
+- 11 で巡りを閉じることと時間を進めることを 1 つの範囲にするのは、巡りが世界の tick と 1 対 1 に進むため。今は別々の範囲で、間で落ちると閉じた巡りの数と tick がずれる
+- LLM を呼ぶのは 4 (`think`) と、裏のスレッドの書き起こしだけにする。範囲を開いたまま LLM を待たない。`settle` の中で名前を選び直す (`RechooseName`) と LLM を呼ぶので、使うときは範囲の外に出す
+- 裏のスレッドは LLM を呼ぶだけで、記憶の読み書き (`prepare` と `apply`) は本線で行う。なので、Being の DB への接続は本線の 1 本で足りる。`prepare` は確定したイベントを配るときに動くので、それ自身の読む範囲を開く
+- 環境に入る (`EnterEnvironment`)、離れる (`LeaveEnvironment` の書き起こしを記憶に入れるところ)、観測を受け取る (`PerceiveObservation`) も、それぞれ 1 つの範囲
+
+世界と Being は別のトランザクションなので、巡りの途中で落ちると食い違いが残る。たとえば 6 と 7 のあいだで落ちると、Being は金庫を開ける 1 手を覚えているのに、世界では金庫が閉じたまま。8 の前で落ちると、世界では金庫が開いたのに、ゲンは知らない。食い違いは戻さず、巡りの途中で落ちた run は開き直さない (下の「開き直すときに確かめること」)。
+
+### 止め方: 中断と終わり
+
+| 止め方 | 何をするか | 開き直せるか |
+|---|---|---|
+| 中断 | 環境から離れずに止める。短期記憶は DB にそのまま残る | 開き直して続きから回せる |
+| 終わり | 今と同じく、全員が環境から離れ、まだ書き起こしていない短期記憶をエピソードに書く | 開き直せない。開こうとしたら止める |
+
+- 世界が終わった (結末が出た) ときは、終わり
+- 巡りの途中で止まったとき (選べない状態が続いた、など) も、終わり。中断は巡りの切れ目にだけ置く
+- 巡りの上限で止まったとき (巡りの切れ目で止まる) にどちらにするかは、実験の設定 (profile) で決める。既定は今と同じ終わりなので、分析で見ている run の終わりの記憶は変わらない
+- 中断するときは、裏の書き起こしを上限の時間まで待ち、書き終わった分を記憶に入れてから止める (`MemoryWritingOnThreads.shutdown`)。待ちきれなかった書き起こしがあれば、中断にせず終わりにする。範囲が埋まったことを知らせるイベントは一度しか出ないので、捨てた範囲のエピソードは開き直しても書かれないため
+- 遊びの進行の `play_state` に、止め方を残す。回っているあいだは「回っている」で、中断か終わりで止めたときに書き換える
+- 離れたあとの短期記憶の扱い (2 回離れてもエピソードを重ねない) は #2296 で決める。それまで、終わりで止めた run は開き直せない
+
+### 開き直すときに確かめること
+
+どれかが合わなければ、読み捨てずに止める。止めたときの文に、どちらのファイルの何が違うかを出す。
+
+- 両方のファイルの表の版が、今のコードと同じ
+- 世界の DB の `world_id` と、遊びの進行の世界が同じ
+- 配役 (`Cast`) の Being と、`beings.sqlite` の Being が同じ集まり (ID と名前)
+- 遊びの進行の止め方が中断。「回っている」なら巡りの途中で落ちているので止める。終わりなら止める
+- 遊びの進行の「閉じた巡りの数」と、`beings.sqlite` のチェックポイントが同じ。違えば、巡りを閉じてからチェックポイントを書くまでのあいだで落ちている。止めたときの文に「world.sqlite は N 巡り、beings.sqlite は M 巡り」と出す。Being の側を戻す仕組みは作らない
+
+チェックポイントは遊びの進行が書き、Being は中身を読まない。Being はゲームの巡りを知らないので、中身の分からない文字列として持つ。
+
+### 書き忘れを止める
+
+- アーキテクチャのテストで、`being/domain` のすべての集約に、memento と JSON の変換が登録されていることを見張る。play_session の集約 (`Cast`、`TurnRounds`) も同じ
+- 集約ごとに、状態を変えたあと保存して読み戻すと、元と同じ memento になることを確かめる
+- `BeingStore` の実装が守る約束 (範囲の中で書き換えたものがすぐ読める、断られたら何も残らない、`commit` がイベントを出た順に返す) は、実装に依らない共通のテストにまとめる
+- 世界と同じく、メモリだけの実装は持たず、テストは SQLite のメモリ上の DB (`:memory:`) で回す。古い世界が使うメモリの実装は、古い世界を消す #2236 まで残す
+
+### 置き換わるもの
+
+- run の終わりに書く `OUT/beings/<person_id>.json` (#2322)。`beings.sqlite` を開けば記憶を読める
+- 新しい世界が借りている `BeingMemorySnapshotService` の使い道。古い世界の Snapshot そのものは #2236 で消す
+
+### run_end に残すもの
+
+- 開いた DB のファイル (`world.sqlite`、`beings.sqlite`)
+- 続きから回したかどうかと、どの巡りから続けたか
+- どちらの止め方 (中断 / 終わり) で止めたか
+
 ## この先
 
-- Being の記憶 (今は Snapshot) も同じ SQLite に移し、Snapshot をなくす。世界の保存ができてから、別の Issue で行う
 - 版から版への変換は、要るときに版ごとの関数として足す
