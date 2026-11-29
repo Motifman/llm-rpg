@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.persistence.json_parts import exact_fields, json_bool, json_int, json_str, keyed_items
+from ai_rpg_world.persistence.json_parts import (
+    exact_fields,
+    json_bool,
+    json_int,
+    json_str,
+    keyed_items,
+    optional_from_json,
+)
 from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
@@ -51,3 +58,17 @@ def test_keyed_items_refuses_keys_read_as_the_same_key() -> None:
     """2 つのキーが同じキーとして読まれると、後の値で上書きせずに止まる。"""
     with pytest.raises(StoredMementoUnreadableException, match="same key"):
         keyed_items({"actor": 1, "ACTOR": 2}, str.lower, json_int)
+
+
+class TestOptionalFromJson:
+    """optional_from_json が、null は None に、それ以外は渡した読み方で読むことを保証する。"""
+
+    def test_null_is_read_as_none(self) -> None:
+        """null は読み方を呼ばずに None になる。"""
+        assert optional_from_json(None, json_int) is None
+
+    def test_value_is_read_with_the_given_reader(self) -> None:
+        """null でなければ渡した読み方で読み、読めなければ StoredMementoUnreadableException を投げる。"""
+        assert optional_from_json(3, json_int) == 3
+        with pytest.raises(StoredMementoUnreadableException):
+            optional_from_json("3", json_int)

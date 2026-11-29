@@ -44,6 +44,10 @@ def json_bool(raw: object) -> bool:
     return raw
 
 
+def optional_from_json(raw: object, read: Callable[[object], _Item]) -> _Item | None:
+    return None if raw is None else read(raw)
+
+
 def _json_list(raw: object) -> list[object]:
     if not isinstance(raw, list):
         raise StoredMementoUnreadableException(f"expected a list, got {raw!r}")
