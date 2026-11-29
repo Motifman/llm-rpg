@@ -68,7 +68,12 @@ from ai_rpg_world.game_world.domain.value_object import (
     Ticks,
     WorldTick,
 )
-from ai_rpg_world.game_world.domain.value_object.readiness_to_act import FreeToAct, InTheMiddleOfAction, UnableToAct
+from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
+    FreeToAct,
+    InTheMiddleOfAction,
+    TravellingBetweenSpots,
+    UnableToAct,
+)
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, DepartedPerson, OpenArea, PersonBody
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
@@ -1073,27 +1078,43 @@ class TestActsInLivingBody:
 
 
 class TestReadinessToAct:
-    """readiness_to_act が、生きた体で動けるか・行為の最中かから、ターンを回せるかを答えることを保証する。"""
+    """readiness_to_act が、生きた体で動けるか・移動の途中か・行為の最中かから、ターンを回せるかを答えることを保証する。"""
 
     def test_person_with_nothing_going_on_is_free_to_act(self) -> None:
         """生きていて結末が未決で、何もしていない人は FreeToAct。"""
-        assert _vitals().readiness_to_act(WorldTick(0), outcome_undecided=True) == FreeToAct()
+        assert _vitals().readiness_to_act(WorldTick(0), outcome_undecided=True, travelling=False) == FreeToAct()
 
     def test_person_busy_until_later_is_in_the_middle_of_action(self) -> None:
         """tick 3 まで行為を続ける人は、tick 1 に InTheMiddleOfAction。"""
         vitals = _vitals()
         vitals.start_action(busy_until(WorldTick(3)))
 
-        assert vitals.readiness_to_act(WorldTick(1), outcome_undecided=True) == InTheMiddleOfAction()
+        assert vitals.readiness_to_act(WorldTick(1), outcome_undecided=True, travelling=False) == InTheMiddleOfAction()
+
+    def test_person_busy_on_the_way_is_travelling_between_spots(self) -> None:
+        """tick 3 まで行為を続け、通路の上にいる人は、tick 1 に InTheMiddleOfAction ではなく TravellingBetweenSpots。"""
+        vitals = _vitals()
+        vitals.start_action(busy_until(WorldTick(3)))
+
+        assert (
+            vitals.readiness_to_act(WorldTick(1), outcome_undecided=True, travelling=True) == TravellingBetweenSpots()
+        )
+
+    def test_person_on_the_way_whose_outcome_is_decided_is_unable_to_act(self) -> None:
+        """結末が決まった人は、通路の上にいても UnableToAct。"""
+        vitals = _vitals()
+        vitals.start_action(busy_until(WorldTick(3)))
+
+        assert vitals.readiness_to_act(WorldTick(1), outcome_undecided=False, travelling=True) == UnableToAct()
 
     def test_person_whose_outcome_is_decided_is_unable_even_when_busy(self) -> None:
         """結末が決まった人は、行為の最中でも UnableToAct。"""
         vitals = _vitals()
         vitals.start_action(busy_until(WorldTick(3)))
 
-        assert vitals.readiness_to_act(WorldTick(1), outcome_undecided=False) == UnableToAct()
+        assert vitals.readiness_to_act(WorldTick(1), outcome_undecided=False, travelling=False) == UnableToAct()
 
     @pytest.mark.parametrize("vitals", [_fallen, _dead], ids=["fallen", "dead"])
     def test_person_not_in_living_body_is_unable_to_act(self, vitals: Callable[[], PersonVitals]) -> None:
         """気を失った人と死んだ人は UnableToAct。"""
-        assert vitals().readiness_to_act(WorldTick(9), outcome_undecided=True) == UnableToAct()
+        assert vitals().readiness_to_act(WorldTick(9), outcome_undecided=True, travelling=False) == UnableToAct()

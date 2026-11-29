@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     FreeToAct,
     InTheMiddleOfAction,
     ReadinessToAct,
+    TravellingBetweenSpots,
     UnableToAct,
 )
 from ai_rpg_world.play_session.domain.failures_by_person import FailuresByPerson
@@ -78,12 +79,12 @@ class TestWhoGetsATurn:
         rounds = _rounds()
         _play_round(rounds, _ALL_FREE, gen=Waited())
 
-        rounds.open_round({_HARU: InTheMiddleOfAction(), _SAYO: UnableToAct(), _GEN: FreeToAct(), _MIO: FreeToAct()})
+        rounds.open_round({_HARU: TravellingBetweenSpots(), _SAYO: UnableToAct(), _GEN: FreeToAct(), _MIO: FreeToAct()})
 
         assert rounds.due_turns() == (_MIO,)
 
     def test_person_in_the_middle_of_action_gets_a_turn_when_addressed(self) -> None:
-        """移動中のハルも、前の巡りで自分に向けた観測 (addressed_to_self=True) を受けていれば、ターンが回る。"""
+        """探している最中 (InTheMiddleOfAction) のハルも、前の巡りで自分に向けた観測 (addressed_to_self=True) を受けていれば、ターンが回る。"""
         rounds = _rounds()
         rounds.notice_observation(_HARU, _observation(wants_wake=True, addressed_to_self=True))
 
@@ -92,7 +93,7 @@ class TestWhoGetsATurn:
         assert rounds.due_turns() == (_HARU,)
 
     def test_person_in_the_middle_of_action_is_not_woken_by_what_only_calls_attention(self) -> None:
-        """移動中のハルは、目立つだけで自分に向けたものではない観測 (wants_wake=True、addressed_to_self=False) では、ターンが回らない。"""
+        """探している最中のハルは、目立つだけで自分に向けたものではない観測 (wants_wake=True、addressed_to_self=False) では、ターンが回らない。"""
         rounds = _rounds()
         rounds.notice_observation(_HARU, _observation(wants_wake=True, addressed_to_self=False))
 
@@ -101,7 +102,7 @@ class TestWhoGetsATurn:
         assert rounds.due_turns() == ()
 
     def test_being_addressed_is_used_up_by_the_turn(self) -> None:
-        """自分に向けた観測で回ったターンを終えたら、次の巡りでは、移動中のハルにはもう回らない。"""
+        """自分に向けた観測で回ったターンを終えたら、次の巡りでは、探している最中のハルにはもう回らない。"""
         rounds = _rounds()
         rounds.notice_observation(_HARU, _observation(wants_wake=True, addressed_to_self=True))
         _play_round(rounds, {_HARU: InTheMiddleOfAction()})
@@ -111,12 +112,41 @@ class TestWhoGetsATurn:
         assert rounds.due_turns() == ()
 
     def test_being_addressed_while_unable_is_not_carried_over(self) -> None:
-        """気を失っているあいだに受けた自分に向けた観測は、その後に移動中になった巡りへ持ち越されない。"""
+        """気を失っているあいだに受けた自分に向けた観測は、その後に行為の最中になった巡りへ持ち越されない。"""
         rounds = _rounds()
         rounds.notice_observation(_SAYO, _observation(wants_wake=True, addressed_to_self=True))
         _play_round(rounds, {_SAYO: UnableToAct()})
 
         rounds.open_round({_SAYO: InTheMiddleOfAction()})
+
+        assert rounds.due_turns() == ()
+
+    def test_travelling_person_gets_no_turn_even_when_addressed(self) -> None:
+        """通路の上を移動している (TravellingBetweenSpots) ハルには、前の巡りで自分に向けた観測を受けていても、ターンは回らない。"""
+        rounds = _rounds()
+        rounds.notice_observation(_HARU, _observation(wants_wake=True, addressed_to_self=True))
+
+        rounds.open_round({_HARU: TravellingBetweenSpots()})
+
+        assert rounds.due_turns() == ()
+
+    def test_travelling_person_is_skipped_with_its_own_reason(self) -> None:
+        """自分に向けた観測を受けて移動しているハルを飛ばすと、RoundOpenedEvent に、行為の最中とは別の「移動の途中」の理由が残る。"""
+        rounds = _rounds()
+        rounds.notice_observation(_HARU, _observation(wants_wake=True, addressed_to_self=True))
+
+        rounds.open_round({_HARU: TravellingBetweenSpots()})
+
+        [opened] = [e for e in rounds.get_events() if isinstance(e, RoundOpenedEvent)]
+        assert opened.skipped == (SkippedTurn(_HARU, TurnSkipReason.TRAVELLING_BETWEEN_SPOTS),)
+
+    def test_being_addressed_while_travelling_is_not_carried_past_arrival(self) -> None:
+        """移動の途中に受けた自分に向けた観測は、着いたあとに行為の最中になった巡りへ持ち越されない。"""
+        rounds = _rounds()
+        rounds.notice_observation(_HARU, _observation(wants_wake=True, addressed_to_self=True))
+        _play_round(rounds, {_HARU: TravellingBetweenSpots()})
+
+        rounds.open_round({_HARU: InTheMiddleOfAction()})
 
         assert rounds.due_turns() == ()
 

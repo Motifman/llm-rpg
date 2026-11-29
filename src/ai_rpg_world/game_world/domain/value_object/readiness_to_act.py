@@ -18,8 +18,14 @@ class InTheMiddleOfAction:
 
 @final
 @dataclass(frozen=True)
+class TravellingBetweenSpots:
+    pass
+
+
+@final
+@dataclass(frozen=True)
 class UnableToAct:
     pass
 
 
-ReadinessToAct = FreeToAct | InTheMiddleOfAction | UnableToAct
+ReadinessToAct = FreeToAct | InTheMiddleOfAction | TravellingBetweenSpots | UnableToAct
