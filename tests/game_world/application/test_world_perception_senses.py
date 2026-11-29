@@ -193,6 +193,16 @@ class TestViewFor:
         assert senses.view_for(_ALICE).ref_of(_BOB).visible_name == DisplayName("ボブ")
         assert senses.view_for(_BOB).ref_of(_ALICE).visible_name == NoVisibleName()
 
+    def test_name_learned_in_the_world_is_shown(self) -> None:
+        """alice を知らずに始まった bob が、世界で alice の名前を知ると、bob から見た alice は名前つきになる (#2384)。"""
+        world = world_in_memory(
+            world=_WORLD, spots=(_SQUARE,), characters=(character("alice", "square"), character("bob", "square"))
+        )
+        world.people_register().name(_ALICE, DisplayName("アリス"))
+        world.aggregates().names_known_by(_BOB).learn(_ALICE)
+
+        assert WorldPerceptionSenses(world.facts()).view_for(_BOB).ref_of(_ALICE).visible_name == DisplayName("アリス")
+
 
 class TestPerceiversInWorld:
     """perceivers_in_world が、世界の人それぞれを、生死と居場所に合った知覚する人にすることを保証する。"""

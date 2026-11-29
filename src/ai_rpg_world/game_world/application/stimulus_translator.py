@@ -35,6 +35,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.spot_search_progress impor
     SpotSearchedEvent,
     SpotSearchFoundNothingEvent,
 )
+from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonNameLearnedEvent
 from ai_rpg_world.game_world.domain.people.people_register import (
     PersonNamedEvent,
 )
@@ -230,6 +231,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         PersonHealedEvent,
         PersonJoinedGroupEvent,
         PersonLeftGroupEvent,
+        PersonNameLearnedEvent,
         PersonNamedEvent,
         PersonRevivedEvent,
         ReactionFiredEvent,

@@ -21,6 +21,7 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     ItemReading,
     LatestActionsReading,
     MissedNoticesReading,
+    NamesKnownReading,
     ObjectStateReading,
     PassageStatesReading,
     PeopleRegisterReading,
@@ -72,6 +73,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PeopleRegister, PeopleRegisterMemento
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson, NamesKnownByPersonMemento
 from ai_rpg_world.game_world.domain.person import (
     GroupMembership,
     GroupMembershipMemento,
@@ -120,7 +122,7 @@ from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import 
 )
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 
-STORAGE_VERSION = 2
+STORAGE_VERSION = 3
 
 _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS world (
@@ -340,6 +342,7 @@ _OWNER_OF_MEMENTO: dict[type, Callable[[Any], str]] = {
     PersonVitalsMemento: lambda memento: memento.person.value,
     PersonInventoryMemento: lambda memento: memento.person_id.value,
     MissedNoticesMemento: lambda memento: memento.person.value,
+    NamesKnownByPersonMemento: lambda memento: memento.person.value,
     ItemMemento: lambda memento: memento.item_id.value,
     ObjectStateMemento: lambda memento: memento.object_id.value,
     GroundItemsMemento: lambda memento: memento.spot_id.value,
@@ -627,6 +630,9 @@ class _SqliteWorldFacts(WorldFacts):
     def missed_notices(self, person: PersonId) -> MissedNoticesReading:
         return self._aggregates.missed_notices(person)
 
+    def names_known_by(self, person: PersonId) -> NamesKnownReading:
+        return self._aggregates.names_known_by(person)
+
     def group_decision(self, decision: GroupDecisionDeclaration) -> GroupDecisionReading:
         return self._aggregates.group_decision(decision)
 
@@ -708,6 +714,9 @@ class _SqliteWorldAggregates(WorldAggregates):
 
     def missed_notices(self, person: PersonId) -> MissedNotices:
         return self._session.held_aggregate(MissedNoticesMemento, person.value, MissedNotices.from_memento)
+
+    def names_known_by(self, person: PersonId) -> NamesKnownByPerson:
+        return self._session.held_aggregate(NamesKnownByPersonMemento, person.value, NamesKnownByPerson.from_memento)
 
     def group_decision(self, decision: GroupDecisionDeclaration) -> GroupDecision:
         return self._session.held_aggregate(

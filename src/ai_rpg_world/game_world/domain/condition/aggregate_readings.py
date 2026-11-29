@@ -259,6 +259,10 @@ class GroupDecisionReading(Protocol):
     def ballot_refusal(self, voter: PersonId, choice: VoteFor | Abstain) -> WorldRefusal | None: ...
 
 
+class NamesKnownReading(Protocol):
+    def knows(self, person: PersonId) -> bool: ...
+
+
 class PeopleRegisterReading(Protocol):
     def handle_of(self, person: PersonId) -> PersonHandle: ...
 

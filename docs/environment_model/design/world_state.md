@@ -125,6 +125,17 @@ class PeopleRegister:                             # 世界に 1 つ。人の番�
     def appearance_of(self, person: PersonId) -> DescriptionText: ...
 
 
+class NamesKnownByPerson:                         # 人ごと。その人が名前を知っている相手 (#2384)
+    @classmethod
+    def start(cls, person: PersonId, known_at_start: frozenset[PersonId]) -> "NamesKnownByPerson": ...
+        # 世界の始まりに、登場人物の宣言の knows_at_start で中身を作る。名前を出すかの判定 (PeopleSeenBy) はこれだけを読む
+    def knows(self, person: PersonId) -> bool: ...
+        # 自分の名前はいつも知っている
+    def learn(self, person: PersonId) -> None: ...
+        # 知らなかった名前を知ったら PersonNameLearnedEvent。知っている名前と自分の名前は、状態が変わらないので何もしない
+        # 名前は、PeopleRegister (世界に 1 つの本名) とは別に持つ。誰が誰の名前を知っているかは、知っている本人のものだから
+
+
 class PersonOutcomes:                             # 世界に 1 つ
     def decide(self, person: PersonId, outcome: Outcome) -> None: ...
         # 一度決まった結末は変えない (二度目はドメイン例外)。結末が決まった人はもう行為をしない (ActorCannotAct)。

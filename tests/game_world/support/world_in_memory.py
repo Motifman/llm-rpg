@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
     SpotSearchProgress,
 )
 from ai_rpg_world.game_world.domain.people import PeopleRegister
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.person import GroupMembership, PersonOutcomes, PersonVitals
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
@@ -233,6 +234,10 @@ def _aggregates_at_start(
         *items,
         *object_states,
         *(MissedNotices.start(person) for person in everyone),
+        *(
+            NamesKnownByPerson.start(person, frozenset(nouns.character_of(person).knows_at_start))
+            for person in everyone
+        ),
         *(GroundItems.start(declared.spot_id) for declared in spots),
         *(SpotSearchProgress.start(declared.spot_id) for declared in spots),
         *(GroupDecision.not_started(decision) for decision in nouns.all_group_decisions()),
