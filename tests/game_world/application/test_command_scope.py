@@ -15,6 +15,7 @@ from tests.game_world.application.changes_recorded import ChangesRecorded
 from tests.game_world.application.world_for_scope_tests import (
     BELL,
     DOOR,
+    GATE,
     ROPE,
     WORLD,
     BatchesReceived,
@@ -167,6 +168,30 @@ class TestCommandScopeInParts:
         assert [[type(event) for event in batch] for batch in receiver.batches] == [
             [WorldFlagRaisedEvent],
             [WorldEndedEvent],
+        ]
+
+    def test_end_of_a_part_inside_a_refused_attempt_does_not_split_later_events(self) -> None:
+        """鐘の旗のあと、断られた試みの中で扉の旗を立てて部分を区切っても、試みと一緒に区切りも消え、そのあとの門の旗と世界の終わりは鐘と同じ 1 つのまとまりで渡る。"""
+        store = store_holding(WorldFlags.start(WORLD), WorldEnding.start(WORLD))
+        distributor = CommittedEventsDistributor()
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+
+        def refused_attempt(session: WorldSession) -> None:
+            raise_flag(DOOR)(session)
+            session.end_part()
+            raise WorldAlreadyEndedException("refused for the test")
+
+        def work(session: WorldSession) -> None:
+            raise_flag(BELL)(session)
+            session.attempt_apart(lambda: refused_attempt(session))
+            raise_flag(GATE)(session)
+            end_world(session)
+
+        CommandScope(store, distributor).run(work)
+
+        assert [[type(event) for event in batch] for batch in receiver.batches] == [
+            [WorldFlagRaisedEvent, WorldFlagRaisedEvent, WorldEndedEvent]
         ]
 
 
