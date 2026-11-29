@@ -7,7 +7,7 @@ from typing import final
 
 from ai_rpg_world.application.being.being_memory_snapshot_service import BeingMemorySnapshotService
 from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
-from ai_rpg_world.being.application.being_store import BeingScope
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ChooseAction
 from ai_rpg_world.being.application.current_working_memory import CurrentWorkingMemory
 from ai_rpg_world.being.application.end_being_turn import EndBeingTurn
@@ -26,20 +26,8 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode_writer import EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.working_memory import Closing
-from ai_rpg_world.being.infrastructure.in_memory_acquaintance_repository import InMemoryAcquaintanceRepository
-from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
-from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
-from ai_rpg_world.being.infrastructure.in_memory_memo_book_repository import InMemoryMemoBookRepository
-from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemoryMemoryTurnClock
-from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
-    InMemoryShortTermMemoryRepository,
-)
-from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository import InMemoryVisitedPlacesRepository
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
-from ai_rpg_world.being.infrastructure.old_world.old_world_being_store import (
-    OldWorldBeingRepositories,
-    OldWorldBeingStore,
-)
+from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
 from ai_rpg_world.experiment.infrastructure.being_memory_files import BeingMemoryFiles, WrittenMemoryFiles
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
@@ -179,6 +167,7 @@ class GameWorldPlay:
         capture: LlmCallCapture | None = None,
         turns_at_once: bool = True,
         world_path: Path | None = None,
+        beings_path: Path | None = None,
         beings_directory: Path | None = None,
     ) -> None:
         design = scenario.design
@@ -190,9 +179,10 @@ class GameWorldPlay:
         # 時刻の札を作る部品は昼夜を前提にするので、昼夜を宣言しない世界は組み立てる前に断る (D2222)
         day_night = design.day_night_declaration()
         self.world = world = WorldId(f"{scenario_path.stem}#1")
-        if world_path is not None:
-            # 入口の点検 (昼夜の宣言など) を通ってから、出力の場所を作る
-            world_path.parent.mkdir(parents=True, exist_ok=True)
+        # 入口の点検 (昼夜の宣言など) を通ってから、出力の場所を作る
+        for stored_at in (world_path, beings_path):
+            if stored_at is not None:
+                stored_at.parent.mkdir(parents=True, exist_ok=True)
         self._store = SqliteWorldStore.create(
             ":memory:" if world_path is None else world_path,
             world_id=world,
@@ -205,49 +195,15 @@ class GameWorldPlay:
         scope = CommandScope(self._store, distributor)
         self._scope = scope
 
-        beings = InMemoryBeingRepository()
-        acquaintances = InMemoryAcquaintanceRepository(handoff=_discard)
-        clock = InMemoryMemoryTurnClock()
         self.memory_writing = MemoryWritingOnThreads(
             wait_limit_seconds=settings.writing_wait_limit_seconds,
             workers=settings.writing_workers,
             max_pending=settings.writing_max_pending,
         )
-        short_term_memories = InMemoryShortTermMemoryRepository(handoff=self.memory_writing.handoff)
-        episodes = InMemoryEpisodeRepository(handoff=_discard)
-        memo_books = InMemoryMemoBookRepository(handoff=_discard)
-        visited_places = InMemoryVisitedPlacesRepository()
-        # 4c で SqliteBeingStore に切り替えるまで、インメモリのリポジトリを範囲の形で渡す (#2346)
-        being_scope = BeingScope(
-            OldWorldBeingStore(
-                OldWorldBeingRepositories(
-                    beings=beings,
-                    short_term_memories=short_term_memories,
-                    episodes=episodes,
-                    memo_books=memo_books,
-                    acquaintances=acquaintances,
-                    visited_places=visited_places,
-                    memory_turns=clock,
-                )
-            ),
-            _discard,
-        )
-        self._memory_files = (
-            None
-            if beings_directory is None
-            else BeingMemoryFiles(
-                beings_directory,
-                beings=beings,
-                memories=BeingMemorySnapshotService(
-                    acquaintance_store=acquaintances,
-                    being_episode_store=episodes,
-                    being_memo_store=memo_books,
-                    memory_turn_clock=clock,
-                    being_short_term_memory_store=short_term_memories,
-                    being_visited_places_store=visited_places,
-                ),
-            )
-        )
+        self._beings_store = SqliteBeingStore.create(":memory:" if beings_path is None else beings_path)
+        # 確定した範囲のイベントは裏の書き起こしの配り手にまとめて渡す。登録していない種類は配り手が素通りする
+        self._being_scope = being_scope = BeingScope(self._beings_store, self.memory_writing.handoff)
+        self._beings_directory = beings_directory
         self._written_memory = WrittenMemoryFiles((), 0)
         self.memory_writing.write_with(
             backstory_writer=LabeledBackstoryWriter(writers.backstory_writer, label_for=self._label_for_persona),
@@ -367,12 +323,13 @@ class GameWorldPlay:
             finally:
                 try:
                     # 止まった遊びも分析できるよう、書き起こしを入れたあとの記憶を残す
-                    if self._memory_files is not None:
-                        self._written_memory = self._memory_files.write(
-                            (person, name, being_id) for name, (person, being_id, _) in self._people_by_name.items()
-                        )
+                    if self._beings_directory is not None:
+                        self._written_memory = self._being_scope.run(self._write_memory_files)
                 finally:
-                    self._store.close()
+                    try:
+                        self._store.close()
+                    finally:
+                        self._beings_store.close()
         return GameWorldPlayResult(
             stopped=stopped,
             last_tick=last_tick,
@@ -386,6 +343,22 @@ class GameWorldPlay:
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
         )
+
+    def _write_memory_files(self, session: BeingSession) -> WrittenMemoryFiles:
+        assert self._beings_directory is not None
+        files = BeingMemoryFiles(
+            self._beings_directory,
+            beings=session.beings(),
+            memories=BeingMemorySnapshotService(
+                acquaintance_store=session.acquaintances(),
+                being_episode_store=session.episodes(),
+                being_memo_store=session.memo_books(),
+                memory_turn_clock=session.memory_turns(),
+                being_short_term_memory_store=session.short_term_memories(),
+                being_visited_places_store=session.visited_places(),
+            ),
+        )
+        return files.write((person, name, being_id) for name, (person, being_id, _) in self._people_by_name.items())
 
     def forward_aux_calls(self, forward: Callable[[AuxLlmCall], None]) -> None:
         if self._writers.aux_calls is not None:
