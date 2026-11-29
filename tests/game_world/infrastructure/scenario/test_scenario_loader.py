@@ -262,6 +262,12 @@ class TestWhatEachPersonBringsIn:
 
         assert loaded.briefings[PersonId("mio")].objective is None
 
+    def test_null_objective_is_a_flaw(self, tmp_path: Path) -> None:
+        """目的を省けるのは欄ごと書かないときだけで、mio に objective: null と書くと objective の場所の DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace("    objective: ハルと二人で昇降機に乗る。\n", "    objective: null\n", 1)
+
+        assert _mine("character", "mio", "objective") in [flaw.location for flaw in _flaws(tmp_path, text)]
+
     def test_omitted_premises_are_read_as_none(self, tmp_path: Path) -> None:
         """introduction に premises を書かないと、WorldIntroduction.premises は None になり、案内に前提の行は出ない。"""
         text = _LIFT_LANDING.replace("  premises: 昇降機は一度しか動かない。\n", "", 1)
