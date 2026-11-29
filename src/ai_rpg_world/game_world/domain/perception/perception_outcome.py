@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Final, Protocol, final
 
@@ -30,6 +30,17 @@ class PerceptionRecipient(Protocol):
     def not_perceived(self, perceiver: PersonId, reason: NotPerceivedReason) -> None: ...
 
 
+class PerceptionDeliveredTo(PerceptionRecipient, Protocol):
+    def learned_name(self, knower: PersonId, known: PersonId) -> None: ...
+
+
+@final
+@dataclass(frozen=True)
+class NoNameLearned:
+    def follow(self, knower: PersonId, recipient: PerceptionDeliveredTo) -> None:
+        pass
+
+
 @final
 @dataclass(frozen=True)
 class Perceived:
@@ -40,6 +51,7 @@ class Perceived:
     calls_attention: bool
     addressed_to_perceiver: bool
     conveys: WhatPerceivedConveys
+    name_learned: NameLearned | NoNameLearned = field(default_factory=NoNameLearned)
 
     def hand_over(self, perceiver: PersonId, recipient: PerceptionRecipient) -> None:
         recipient.perceived(self)
@@ -61,6 +73,17 @@ _ROUTES: Final[Mapping[type, Route]] = MappingProxyType(
         Completed: OwnAction(),
     }
 )
+
+
+@final
+@dataclass(frozen=True)
+class NameLearned:
+    known: PersonId
+    notice: Perceived
+
+    def follow(self, knower: PersonId, recipient: PerceptionDeliveredTo) -> None:
+        recipient.learned_name(knower, self.known)
+        recipient.perceived(self.notice)
 
 
 @final

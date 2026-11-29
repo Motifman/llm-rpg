@@ -104,6 +104,31 @@ class TestNameLearnedAfterStart:
         assert ref.visible_name == DisplayName("ハル")
 
 
+class TestKnowingOneMore:
+    """PeopleSeenBy.knowing が、元の見え方を変えずに、その人の名前も知っている見え方を返すことを保証する (#2384)。"""
+
+    def test_view_knowing_a_stranger_shows_the_name_and_the_original_does_not(self) -> None:
+        """bob だけを知る alice の見え方から knowing(carol) を作ると、carol は名前「ハル」で出て、元の見え方では見た目のまま。"""
+        view = _seen_by_alice(name_tags=False, knows=frozenset({_BOB}))
+
+        knowing = view.knowing(_CAROL)
+
+        assert knowing.ref_of(_CAROL).visible_name == DisplayName("ハル")
+        assert view.ref_of(_CAROL).visible_name == NoVisibleName()
+
+    def test_view_knowing_one_more_still_knows_the_others(self) -> None:
+        """knowing(carol) を作っても、もとから知っていた bob は名前「トオル」で出る。"""
+        knowing = _seen_by_alice(name_tags=False, knows=frozenset({_BOB})).knowing(_CAROL)
+
+        assert knowing.ref_of(_BOB).visible_name == DisplayName("トオル")
+
+    def test_whether_a_ref_is_named(self) -> None:
+        """名前が見えている PersonRef は is_named が真、見た目だけの PersonRef は偽。"""
+        view = _seen_by_alice(name_tags=False, knows=frozenset({_BOB}))
+
+        assert (view.ref_of(_BOB).is_named(), view.ref_of(_CAROL).is_named()) == (True, False)
+
+
 class TestPersonNotYetNamed:
     """名前を出すべき相手の名前がまだ記録されていないとき、PeopleSeenBy.ref_of が見た目だけに落とさず断ることを保証する。"""
 

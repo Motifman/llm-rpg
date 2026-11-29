@@ -31,6 +31,9 @@ class PeopleByHandle:
     def ref_of(self, person: PersonId) -> PersonRef:
         return self._refs[person]
 
+    def knowing(self, person: PersonId) -> PeopleByHandle:
+        return self
+
 
 VIEW = PeopleByHandle({ALICE: ref(1), BOB: ref(2), CAROL: ref(3)})
 

@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.domain.declaration.character import (
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemSpecDeclaration,
@@ -322,6 +323,10 @@ def search_texts() -> SearchTexts:
     return SearchTexts(nothing_found=TextWithUnassignedPeople("辺りを探したが、何も見つからなかった。"))
 
 
+def name_learning_texts() -> NameLearningTexts:
+    return NameLearningTexts(learned=TextWithUnassignedPeople("{person}は、{name}というらしい。"))
+
+
 def clock_wording() -> ClockWording:
     return ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6)
 
@@ -535,6 +540,7 @@ def compose_world(
         clock_wording=clock_wording(),
         belongings_texts=belongings_texts(),
         search_texts=search_texts(),
+        name_learning_texts=name_learning_texts(),
         world_map_wording=world_map_wording(),
         choice_descriptions=choice_descriptions(),
         working_memory_texts=working_memory_texts(),

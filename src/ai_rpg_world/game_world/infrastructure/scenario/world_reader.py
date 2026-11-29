@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.belongings_texts import Belongin
 from ai_rpg_world.game_world.domain.declaration.body_tiers import HitPointsTier, HitPointsTiers, NeedTier, NeedTiers
 from ai_rpg_world.game_world.domain.declaration.briefing_headings import BriefingHeadings
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
+from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
 from ai_rpg_world.game_world.domain.declaration.search_texts import SearchTexts
@@ -226,6 +227,11 @@ def belongings_texts(node: YamlNode) -> BelongingsTexts:
 def search_texts(node: YamlNode) -> SearchTexts:
     fields = node.fields("nothing_found")
     return node.build(lambda: SearchTexts(nothing_found=people_text(fields.required("nothing_found"))))
+
+
+def name_learning_texts(node: YamlNode) -> NameLearningTexts:
+    fields = node.fields("learned")
+    return node.build(lambda: NameLearningTexts(learned=people_text(fields.required("learned"))))
 
 
 def clock_wording(node: YamlNode) -> ClockWording:

@@ -122,6 +122,7 @@ class TestCommonJaDefaultReads:
             "clock",
             "belongings_texts",
             "search_texts",
+            "name_learning_texts",
             "briefing_headings",
             "perception_defaults",
             "defaults",

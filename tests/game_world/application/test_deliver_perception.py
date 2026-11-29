@@ -39,10 +39,10 @@ from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.perception.perception_outcome import PerceptionOutcome
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
-from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction, NotWhispered
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.sound import Loudness
-from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody, Route
 from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, OpenArea
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
@@ -162,6 +162,15 @@ class _World:
 
     def teleports(self, person: PersonId, to: SpotDeclaration) -> None:
         self.scope.run(lambda session: session.aggregates().whereabouts().teleport(PersonBody(person), to, _AT))
+
+    def names(self, person: PersonId, name: str) -> None:
+        self.scope.run(lambda session: session.people_register().name(person, DisplayName(name)))
+
+    def knows_name(self, knower: PersonId, known: PersonId) -> bool:
+        session = self.store.session()
+        knows = session.facts().names_known_by(knower).knows(known)
+        session.roll_back()
+        return knows
 
     def missed_notice_templates_of(self, person: PersonId) -> list[str]:
         session = self.store.session()
@@ -500,3 +509,95 @@ class TestObservationTime:
         assert [observation.time for observation in world.received.by_person[_ALICE]] == [
             ObservedTime("Day 1 深夜 0:00")
         ]
+
+
+_LEARNED = TextWithUnassignedPeople("{person}は、{name}というらしい。")
+
+
+def _introduction(speaker: PersonId, where: SpotDeclaration = _SQUARE) -> SoundStimulus:
+    return SoundStimulus(
+        origin=where.spot_id,
+        loudness=Loudness.NORMAL,
+        clear=_about("{actor}が名乗った。", actor=speaker),
+        muffled=_about("誰かの話し声がした。"),
+        noticed_later=NotNoticedLater(),
+        source=Voice(whispered_to=NotWhispered(), introduction=Introduction(speaker=speaker, learned=_LEARNED)),
+        involved=(),
+        salience=Background(),
+        at=_AT,
+        withheld_from=frozenset({speaker}),
+    )
+
+
+def _spoken_by(speaker: PersonId) -> SoundStimulus:
+    return replace(
+        _introduction(speaker), clear=_about("{actor}が「やあ」と言った。", actor=speaker), source=Voice(NotWhispered())
+    )
+
+
+def _visible_names(observation: Observation) -> dict[str, str | None]:
+    assert isinstance(observation.body, TextWithPeople)
+    return {key: getattr(person, "visible_name", None) for key, person in observation.body.people.items()}
+
+
+class TestNameLearnedFromAnIntroduction:
+    """名乗りがはっきり聞こえて話し手が見えている人だけが、話し手の名前を知り、声の行のすぐ後に知ったことの観測を受け取ることを保証する (#2384)。"""
+
+    def test_listener_who_sees_the_speaker_learns_the_name_right_after_the_voice(self) -> None:
+        """明るい広場で alice (アリス) が名乗ると、bob には声の行のすぐ後に「{person}は、{name}というらしい。」が届く。{person} は見た目のまま、{name} は名前で、bob は alice の名前を知る。"""
+        world = _World()
+        world.names(_ALICE, "アリス")
+
+        world.deliver(from_actions=(_introduction(_ALICE),))
+
+        assert world.received.templates_of(_BOB) == ["{actor}が名乗った。", "{person}は、{name}というらしい。"]
+        assert _visible_names(world.received.by_person[_BOB][1]) == {"person": None, "name": "アリス"}
+        assert world.knows_name(_BOB, _ALICE)
+
+    def test_listener_who_hears_it_muffled_learns_nothing(self) -> None:
+        """隣の広間の carol には名乗りがくぐもって届き、名前を知ったことの観測は無く、alice の名前も知らない。"""
+        world = _World()
+        world.names(_ALICE, "アリス")
+
+        world.deliver(from_actions=(_introduction(_ALICE),))
+
+        assert world.received.templates_of(_CAROL) == ["誰かの話し声がした。"]
+        assert not world.knows_name(_CAROL, _ALICE)
+
+    def test_listener_who_cannot_see_the_speaker_in_the_dark_learns_nothing(self) -> None:
+        """暗い部屋で alice が名乗ると、同じ部屋の bob には声ははっきり届くが、話し手が見えないので名前は知らない。"""
+        world = _World()
+        world.names(_ALICE, "アリス")
+        world.teleports(_ALICE, _DARK_ROOM)
+        world.teleports(_BOB, _DARK_ROOM)
+
+        world.deliver(from_actions=(_introduction(_ALICE, _DARK_ROOM),))
+
+        assert world.received.templates_of(_BOB) == ["{actor}が名乗った。"]
+        assert not world.knows_name(_BOB, _ALICE)
+
+    def test_name_already_known_is_not_told_again(self) -> None:
+        """alice が 2 度名乗っても、bob に名前を知ったことの観測が届くのは 1 度目だけ。"""
+        world = _World()
+        world.names(_ALICE, "アリス")
+
+        world.deliver(from_actions=(_introduction(_ALICE),))
+        world.deliver(from_actions=(_introduction(_ALICE),))
+
+        assert world.received.templates_of(_BOB) == [
+            "{actor}が名乗った。",
+            "{person}は、{name}というらしい。",
+            "{actor}が名乗った。",
+        ]
+
+    def test_speaker_is_named_from_the_next_observation(self) -> None:
+        """alice の名前を知った bob には、次に届く alice の声から、alice が名前「アリス」で出る (名乗りの声の行は見た目のまま)。"""
+        world = _World()
+        world.names(_ALICE, "アリス")
+        world.deliver(from_actions=(_introduction(_ALICE),))
+
+        world.deliver(from_actions=(_spoken_by(_ALICE),))
+
+        voice, _, next_voice = world.received.by_person[_BOB]
+        assert _visible_names(voice) == {"actor": None}
+        assert _visible_names(next_voice) == {"actor": "アリス"}
