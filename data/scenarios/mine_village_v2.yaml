@@ -540,7 +540,7 @@ spots:
               salience: background
       generator:
         name: 発電機
-        description: 古い発電機。給油口と始動の把手、燃料計が付いている。
+        description: 古い発電機。給油口と始動の把手、燃料計が付いている。脇の端子から太い黒いケーブルが出て、壁を這って坑道へ延びている。
         looks:
           - { when: { object_value_is: { key: generator.fuel, value: 0 } }, text: 燃料計の針は空を指している }
           - { when: { object_value_is: { key: generator.fuel, value: 1 } }, text: 燃料計の針は1つ目の目盛りを指している }
@@ -694,6 +694,12 @@ spots:
     name: 下層の近道
     description: 下層へ下る近道。低い坑道が昇降機の乗り場へまっすぐ続いている。
     atmosphere: { lighting: dark, temperature: cold, ambient_sound: 足もとを流れる水の音 }
+    discoverables:
+      shortcut_cable:
+        found_text: 手でたどると、太いケーブルが低い天井沿いを這っていた。片方は乗り場のほうへ、もう片方は機械室のほうへ続いていた。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { no_effect: null }
+        finding: once_per_person
 
   timber_passage:
     name: 古い支柱の通路
@@ -728,6 +734,12 @@ spots:
     name: 昇降機の乗り場
     description: 坑道の最も深い所にある昇降機の乗り場。鉄の籠が地上へ続く縦穴に吊られている。
     atmosphere: { lighting: dark, temperature: cold, ambient_sound: 縦穴を吹き上がる風の音 }
+    discoverables:
+      lift_cable:
+        found_text: 操作盤の裏を探ると、太い黒いケーブルが籠の吊り元から壁を這い、坑道の奥へ延びていた。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { no_effect: null }
+        finding: once_per_person
     sections:
       cage:
         name: 昇降機の籠

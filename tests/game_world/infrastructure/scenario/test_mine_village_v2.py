@@ -162,6 +162,16 @@ class TestLiftCage:
         ]
 
 
+class TestGeneratorCable:
+    """機械室の発電機の説明が、発電機から坑道へ延びるケーブルを書くことを保証する (#2381)。"""
+
+    def test_generator_description_shows_its_cable(self, mine_village: LoadedScenario) -> None:
+        """発電機の説明の終わりに「脇の端子から太い黒いケーブルが出て、壁を這って坑道へ延びている。」がある。"""
+        generator = mine_village.design.nouns.object_of(ObjectId("generator"))
+
+        assert generator.description.text.endswith("脇の端子から太い黒いケーブルが出て、壁を這って坑道へ延びている。")
+
+
 class TestTeams:
     """2 組の所属が、本人にだけ分かる分け方として宣言されていることを保証する。"""
 
