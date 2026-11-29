@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
 
-from ai_rpg_world.application.being.being_memory_snapshot_service import BeingMemorySnapshotService
 from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ChooseAction
@@ -29,7 +28,6 @@ from ai_rpg_world.being.domain.working_memory import Closing
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
-from ai_rpg_world.experiment.infrastructure.being_memory_files import BeingMemoryFiles, WrittenMemoryFiles
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import (
     STOP_AT_ROUND_LIMIT_BY_INTERRUPTING,
     GameWorldPlaySettings,
@@ -140,8 +138,6 @@ class GameWorldPlayResult:
     writing_failures: dict[str, int]
     llm_calls_recorded: int = 0
     llm_calls_not_recorded: int = 0
-    being_memory_files: tuple[Path, ...] = ()
-    being_memory_files_not_written: int = 0
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
@@ -188,7 +184,6 @@ class GameWorldPlay:
         turns_at_once: bool = True,
         world_path: Path | None = None,
         beings_path: Path | None = None,
-        beings_directory: Path | None = None,
         resuming: bool = False,
     ) -> None:
         design = scenario.design
@@ -247,8 +242,6 @@ class GameWorldPlay:
             raise
         # 確定した範囲のイベントは裏の書き起こしの配り手にまとめて渡す。登録していない種類は配り手が素通りする
         self._being_scope = being_scope = BeingScope(self._beings_store, self.memory_writing.handoff)
-        self._beings_directory = beings_directory
-        self._written_memory = WrittenMemoryFiles((), 0)
         self.memory_writing.write_with(
             backstory_writer=LabeledBackstoryWriter(writers.backstory_writer, label_for=self._label_for_persona),
             episode_writer=LabeledEpisodeWriter(writers.episode_writer, label_for=self._label_for_persona),
@@ -388,14 +381,9 @@ class GameWorldPlay:
                 self.memory_writing.shutdown()
             finally:
                 try:
-                    # 止まった遊びも分析できるよう、書き起こしを入れたあとの記憶を残す
-                    if self._beings_directory is not None:
-                        self._written_memory = self._being_scope.run(self._write_memory_files)
+                    self._world_file.close()
                 finally:
-                    try:
-                        self._world_file.close()
-                    finally:
-                        self._beings_store.close()
+                    self._beings_store.close()
         return GameWorldPlayResult(
             stopped=stopped,
             last_tick=last_tick,
@@ -404,8 +392,6 @@ class GameWorldPlay:
             writing_failures=self.memory_writing.failures(),
             llm_calls_recorded=0 if self._capture.sink is None else self._capture.sink.recorded,
             llm_calls_not_recorded=0 if self._capture.sink is None else self._capture.sink.failed,
-            being_memory_files=self._written_memory.paths,
-            being_memory_files_not_written=self._written_memory.failures,
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,
@@ -458,22 +444,6 @@ class GameWorldPlay:
         if isinstance(stopped.reason, RoundLimitReached) and self._interrupts_at_round_limit:
             return RoundsStoppedAs.INTERRUPTED
         return RoundsStoppedAs.ENDED
-
-    def _write_memory_files(self, session: BeingSession) -> WrittenMemoryFiles:
-        assert self._beings_directory is not None
-        files = BeingMemoryFiles(
-            self._beings_directory,
-            beings=session.beings(),
-            memories=BeingMemorySnapshotService(
-                acquaintance_store=session.acquaintances(),
-                being_episode_store=session.episodes(),
-                being_memo_store=session.memo_books(),
-                memory_turn_clock=session.memory_turns(),
-                being_short_term_memory_store=session.short_term_memories(),
-                being_visited_places_store=session.visited_places(),
-            ),
-        )
-        return files.write((person, name, being_id) for name, (person, being_id, _) in self._people_by_name.items())
 
     def forward_aux_calls(self, forward: Callable[[AuxLlmCall], None]) -> None:
         if self._writers.aux_calls is not None:

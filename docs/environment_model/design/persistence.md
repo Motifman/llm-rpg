@@ -252,10 +252,103 @@ Being の記憶の 1 つの範囲は、1 つのユースケースの呼び出し
 - `BeingStore` の実装が守る約束 (範囲の中で書き換えたものがすぐ読める、断られたら何も残らない、`commit` がイベントを出た順に返す) は、実装に依らない共通のテストにまとめる
 - 世界と同じく、メモリだけの実装は持たず、テストは SQLite のメモリ上の DB (`:memory:`) で回す。古い世界が使うメモリの実装は、古い世界を消す #2236 まで残す
 
-### 置き換わるもの
+### 記憶の読み方
 
-- run の終わりに書く `OUT/beings/<person_id>.json` (#2322)。`beings.sqlite` を開けば記憶を読める
-- 新しい世界が借りている `BeingMemorySnapshotService` の使い道。古い世界の Snapshot そのものは #2236 で消す
+run の分析は、コーディングエージェントが `sqlite3` で 2 つのファイルを読んで行う。書き出す入口は持たない。同じ中身の写しを持つと、保守するものが増えるため (#2321、#2322 と同じ判断)。
+
+各集約の行の `state` の列は、memento を JSON にしたもの (codec の形) なので、`json_extract` と `json_each` で読める。下の例は `haru` を読む。別の人を読むときは `haru` を置き換える。
+
+- 下の SQL は、テスト (`tests/docs/test_reading_memory_in_persistence_doc.py`) がこの節から読み出して、スタブの run の `OUT` に流す。SQL を直すときは、この節を直せばテストも追う
+- 各ブロックの 1 行目のコメントに、読むファイルを書く。2 行目に `-- 空のこともある` と書いたブロックは、行が無くてもよい (スタブはメモを書かない)
+- `json_extract` は、キーの名前を間違えても誤りにならず null を返す。テストは、どの列もまるごと null にならないことを見る。値が null になりうる欄は `json_type` で読む (無ければ null、JSON の null なら `'null'`)
+
+人と Being の対応 (配役) は `world.sqlite` にある。記憶は Being ごとなので、人の名前から読むときはここで Being の ID を引く。
+
+```sql
+-- world.sqlite
+select json_extract(m.value, '$.person') as person,
+       json_extract(m.value, '$.being_id') as being_id,
+       json_extract(m.value, '$.being_name') as being_name
+from play_state, json_each(json_extract(state, '$.members')) as m
+where kind = 'cast';
+```
+
+ある Being の記憶の種類と件数:
+
+```sql
+-- beings.sqlite
+select kind, count(*) from being_state where being_id = 'haru' group by kind order by kind;
+```
+
+人柄と居場所 (環境にいなければ居場所の型は `'null'`、いれば `'object'` で、中身は `json_extract(state, '$.attachment')` で読む):
+
+```sql
+-- beings.sqlite
+select json_extract(state, '$.persona.name'), json_extract(state, '$.persona.background'),
+       json_type(state, '$.attachment')
+from being_state where kind = 'being' and being_id = 'haru';
+```
+
+記憶のターンと、短期記憶のうちエピソードに書き終えた所:
+
+```sql
+-- beings.sqlite
+select json_extract(turn.state, '$.turn') as memory_turn,
+       json_extract(short.state, '$.written_in_episodes_until') as written_in_episodes_until
+from being_state as turn join being_state as short on short.being_id = turn.being_id
+where turn.kind = 'memory_turn' and short.kind = 'short_term_memory' and turn.being_id = 'haru';
+```
+
+エピソード (書いたターン、目次、本文):
+
+```sql
+-- beings.sqlite
+select json_extract(state, '$.written_turn'), json_extract(state, '$.index.summary'), json_extract(state, '$.body')
+from being_state where kind = 'episode' and being_id = 'haru'
+order by json_extract(state, '$.written_turn');
+```
+
+短期記憶の出来事 (1 手は `attempt`、知ったことは `perception`):
+
+```sql
+-- beings.sqlite
+select coalesce(json_extract(e.value, '$.attempt.turn'), json_extract(e.value, '$.perception.turn')) as turn,
+       json_extract(e.value, '$.attempt.call_text') as action,
+       json_extract(e.value, '$.perception.observation.body') as perceived
+from being_state, json_each(json_extract(state, '$.experiences')) as e
+where kind = 'short_term_memory' and being_id = 'haru';
+```
+
+知り合いと、訪れた場所:
+
+```sql
+-- beings.sqlite
+select json_extract(a.value, '$.name'), json_extract(a.value, '$.how_known'), json_extract(a.value, '$.met_count')
+from being_state, json_each(json_extract(state, '$.acquaintances')) as a
+where kind = 'acquaintance_roster' and being_id = 'haru';
+```
+
+```sql
+-- beings.sqlite
+select json_extract(p.value, '$.environment_name'), json_extract(p.value, '$.place')
+from being_state, json_each(json_extract(state, '$.places')) as p
+where kind = 'visited_places' and being_id = 'haru';
+```
+
+メモ帳:
+
+```sql
+-- beings.sqlite
+-- 空のこともある
+select json_extract(m.value, '$.kind'), json_extract(m.value, '$.text'), json_extract(m.value, '$.written_turn')
+from being_state, json_each(json_extract(state, '$.memos')) as m
+where kind = 'memo_book' and being_id = 'haru';
+```
+
+### 置き換わったもの
+
+- run の終わりに書いていた `OUT/beings/<person_id>.json` (#2322) は、#2346 で消した。記憶は `beings.sqlite` を上の読み方で読む
+- 新しい世界は `BeingMemorySnapshotService` を使わなくなった。古い世界の Snapshot そのものは #2236 で消す
 
 ### run_end に残すもの
 

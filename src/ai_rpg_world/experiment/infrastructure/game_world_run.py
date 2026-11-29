@@ -35,7 +35,6 @@ from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, Ro
 GAME_WORLD = "game_world"
 WORLD_SQLITE = "world.sqlite"
 BEINGS_SQLITE = "beings.sqlite"
-BEINGS_DIRECTORY = "beings"
 
 
 def prepare_game_world_play(
@@ -65,7 +64,6 @@ def prepare_game_world_play(
         capture=capture,
         world_path=None if out_dir is None else out_dir / WORLD_SQLITE,
         beings_path=None if out_dir is None else out_dir / BEINGS_SQLITE,
-        beings_directory=None if out_dir is None else out_dir / BEINGS_DIRECTORY,
         resuming=resume_from is not None,
     )
 
@@ -95,8 +93,6 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "memory_writing_failures": dict(sorted(result.writing_failures.items())),
         "llm_calls_recorded": result.llm_calls_recorded,
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
-        "being_memory_files": [str(path) for path in result.being_memory_files],
-        "being_memory_files_not_written": result.being_memory_files_not_written,
         "stopped_as": result.stopped_as.value,
         "closed_rounds_at_start": result.closed_rounds_at_start,
         "left_environment": [
