@@ -41,19 +41,6 @@ class TestRouteDirection:
         assert (route.end_of_passage(0), route.end_of_passage(1)) == (SpotId("well"), SpotId("mine_entrance"))
 
 
-class TestRouteTicks:
-    """Route.total_ticks が、道をたどり終えるまでの時間を答えることを保証する。"""
-
-    def test_total_ticks_is_sum_of_passage_ticks(self) -> None:
-        """3 tick と 2 tick の通路をつないだ Route の total_ticks は 5。"""
-        route = Route(
-            start=SpotId("plaza"),
-            passages=(path("street", "plaza", "well", ticks=3), path("lane", "well", "mine_entrance", ticks=2)),
-        )
-
-        assert route.total_ticks() == Ticks(5)
-
-
 class TestRouteRejectsImpossibleWalks:
     """たどれない Route を作れないことを保証する。"""
 

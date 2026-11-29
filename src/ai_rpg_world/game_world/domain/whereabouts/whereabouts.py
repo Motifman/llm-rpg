@@ -243,6 +243,10 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
     def is_travelling(self, occupant: Occupant) -> bool:
         return isinstance(self._locations.get(occupant), TravelInProgress)
 
+    def travel_of(self, occupant: Occupant) -> TravelInProgress | None:
+        location = self._locations.get(occupant)
+        return location if isinstance(location, TravelInProgress) else None
+
     def is_in_section(self, occupant: Occupant, section: SpotSectionDeclaration) -> bool:
         return self._locations.get(occupant) == AtSpot(spot=section.spot_id, section=section.section_id)
 

@@ -24,12 +24,14 @@ from ai_rpg_world.game_world.application.deliver_perception import DeliverPercep
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import WorldConditionsSettling
+from ai_rpg_world.game_world.domain.perception.oneself import Oneself
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     FlagId,
     ItemSpecId,
     ObjectId,
+    PassageId,
     PersonId,
     SpotId,
     SpotSectionId,
@@ -37,7 +39,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.value_object.readiness_to_act import FreeToAct
-from ai_rpg_world.game_world.domain.whereabouts import PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody
 from ai_rpg_world.play_session.application.beings_taking_turns import BeingsTakingTurnsAtOnce
 from ai_rpg_world.play_session.application.play_rounds import PlayRoundsCommand, PlayStopped, WorldEnded
 from ai_rpg_world.play_session.domain.turn_rounds import (
@@ -50,7 +52,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     TurnFinishedEvent,
     TurnSkipReason,
 )
-from tests.play_session.mine_village_session import WORLD, MineVillageSession, door_breaks_at
+from tests.play_session.mine_village_session import WORLD, MineVillageSession, door_breaks_at, mine_village_design
 
 _GEN = PersonId("gen")
 
@@ -1006,6 +1008,52 @@ class TestNoTurnOnTheWay:
         recent = last_prompt[last_prompt.index("【直近の出来事】") : last_prompt.index("【思い出せる出来事】")]
         assert "] サヨが「倉庫に缶があるはずだ」とささやいた。\n" in recent
         assert "] 「倉庫」に着いた。\n" in recent
+
+
+class _StoreRoadClosesAfterGen(_AnswersByPerson):
+    """1 巡り目のサヨに頼む前に、倉庫と南の横坑口の道を無くす。ゲンはその前に倉庫へ向かって出発している。"""
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        if self._session.turn_rounds.get(WORLD).due_turns()[0] == _SAYO and not any(p == _SAYO for p in self.asked):
+            self._session.scope.run(_remove_the_store_road)
+        return super().choose_action(messages, tools, reasoning_off=reasoning_off)
+
+
+def _remove_the_store_road(session: WorldSession) -> None:
+    [road] = [p for p in session.facts().nouns().all_passages() if p.passage_id == PassageId("store_sam")]
+    session.aggregates().passages().remove(road)
+
+
+class TestTurnedBackOnTheWay:
+    """移動の途中で道が閉じて戻された人が、本来の到着を待たずに、戻された巡りからまた頼まれることを保証する。"""
+
+    def test_gen_turned_back_by_the_closed_road_is_asked_in_the_next_round_without_doing_anything(self) -> None:
+        """ゲンが倉庫 (3 tick 先) へ向かった直後に道が無くなると、2 巡り目にゲンは南の横坑口で頼まれ、そのプロンプトの身体の状態に「いましていること」が出ない。"""
+        session = MineVillageSession(round_limit=2).started()
+        answers = _StoreRoadClosesAfterGen(session, {_GEN: [_reply("travel_to", "gen_goes", destination="倉庫")]})
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        gens = [prompt for person, prompt in answers.prompts if person == _GEN]
+        assert len(gens) == 2
+        assert "いましていること" not in gens[1]
+        location = session.store.session().facts().whereabouts().location_of(PersonBody(_GEN))
+        assert location == AtSpot(SpotId("south_adit_mouth"), OpenArea())
+
+    def test_gen_on_the_way_is_doing_the_travel_until_the_arrival_time(self) -> None:
+        """道が閉じなければ、倉庫 (3 tick 先) へ向かったゲンの身体の状態は、1 巡り後に「いましていること: 「倉庫」へ向かっている (Day 1 深夜 1:30 ごろまで)」になる。移動を行っている最中に写していたときと同じ文面。"""
+        session = MineVillageSession(round_limit=1).started()
+        answers = _AnswersByPerson(session, {_GEN: [_reply("travel_to", "gen_goes", destination="倉庫")]})
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        design = mine_village_design()
+        oneself = Oneself.of(_GEN, session.store.session().facts(), design.action_texts)
+        assert oneself.doing_lines(design.surroundings_texts.scene, design.clock_wording, {}) == [
+            "  いましていること: 「倉庫」へ向かっている (Day 1 深夜 1:30 ごろまで)"
+        ]
 
 
 class _CountingThinkers(ActionChoosingCompletion):

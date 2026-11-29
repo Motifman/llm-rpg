@@ -36,5 +36,5 @@ class DescribeScene:
             NamesInWorld(facts),
             self._design.world_words,
             self._design.clock_wording,
-            Oneself.of(person, facts),
+            Oneself.of(person, facts, self._design.action_texts),
         )
