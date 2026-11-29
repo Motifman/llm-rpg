@@ -18,6 +18,8 @@ class ActionTextKey(Enum):
     WHISPER = ("whisper", ("speech",), True)
     SPEAK = ("speak", ("speech",), False)
     SHOUT = ("shout", ("speech",), False)
+    INTRODUCE_SELF = ("introduce_self", (), False)
+    INTRODUCE_SELF_WITH_WORDS = ("introduce_self_with_words", ("speech",), False)
     LISTEN = ("listen", (), False)
     WAIT = ("wait", (), False)
     TEND = ("tend", (), True)

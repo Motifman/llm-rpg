@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.application.action.interact_with_person import (
     InteractWithPerson,
     InteractWithPersonCommand,
 )
+from ai_rpg_world.game_world.application.action.introduce_self import IntroduceSelf, IntroduceSelfCommand
 from ai_rpg_world.game_world.application.action.leave_section import LeaveSection, LeaveSectionCommand
 from ai_rpg_world.game_world.application.action.pick_up_ground_item import PickUpGroundItem, PickUpGroundItemCommand
 from ai_rpg_world.game_world.application.action.put_away_item import PutAwayItem, PutAwayItemCommand
@@ -57,6 +58,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
     HoldItemAttempt,
+    IntroductionAttempt,
     ItemDropAttempt,
     ItemHandOverAttempt,
     ItemUseAttempt,
@@ -328,6 +330,8 @@ class _Mine:
         design, carry_out = self.design, self.carry_out
         if isinstance(attempt, SpotSearchAttempt):
             return SearchSpot(carry_out, design)(SearchSpotCommand(attempt))
+        if isinstance(attempt, IntroductionAttempt):
+            return IntroduceSelf(carry_out)(IntroduceSelfCommand(attempt))
         if isinstance(attempt, TravelAttempt):
             return StartTravel(carry_out, design)(StartTravelCommand(attempt))
         if isinstance(attempt, GroundItemPickupAttempt):
@@ -503,6 +507,7 @@ class TestListAvailableActions:
                 SpeechAttempt(_ALICE, OrdinaryVoice(), _UNWORDED),
                 SpeechAttempt(_ALICE, Shout(), _UNWORDED),
                 SpeechAttempt(_ALICE, Whisper(_CAROL), _UNWORDED),
+                IntroductionAttempt(_ALICE),
                 TravelAttempt(_ALICE, outside),
                 GroundItemPickupAttempt(_ALICE, mine.rope, Openly()),
                 ItemDropAttempt(_ALICE, lamp, Openly()),
@@ -529,7 +534,7 @@ class TestListAvailableActions:
         replies = [(attempt, _Mine().tries(attempt)) for attempt in doable]
 
         assert [(attempt, reply) for attempt, reply in replies if not isinstance(reply, ActionDone)] == []
-        assert len(replies) == 17
+        assert len(replies) == 18
 
     def test_not_now_action_is_refused_when_tried_with_the_same_text(self) -> None:
         """鍵が無いあいだ、扉を開けるはできないに分かれ、理由は作者の failure_text。試すと同じ文で断られる。"""
@@ -673,8 +678,8 @@ class TestListAvailableActions:
         with pytest.raises(ArgumentsNotChosenException):
             Speak(mine.carry_out)(SpeakCommand(SpeechAttempt(_ALICE, OrdinaryVoice(), _UNWORDED)))
 
-    def test_busy_person_can_only_speak(self) -> None:
-        """行っている最中の alice は、話すことだけができるに分かれ、ほかの行為はどれも共通の決まり Busy の断りの文でできないに分かれる。"""
+    def test_busy_person_can_only_speak_and_introduce_self(self) -> None:
+        """行っている最中の alice は、話すことと名乗ることだけができるに分かれ、ほかの行為はどれも共通の決まり Busy の断りの文でできないに分かれる。"""
         mine = _Mine()
         mine.keep_alice_busy()
 
@@ -684,6 +689,7 @@ class TestListAvailableActions:
             SpeechAttempt(_ALICE, OrdinaryVoice(), _UNWORDED),
             SpeechAttempt(_ALICE, Shout(), _UNWORDED),
             SpeechAttempt(_ALICE, Whisper(_CAROL), _UNWORDED),
+            IntroductionAttempt(_ALICE),
         ]
         assert {_reason_of(actions, attempt) for attempt in _not_now(actions)} == {"BUSY のためできない。"}
 
@@ -825,6 +831,7 @@ class TestOfferedActions:
             SpotSearchAttempt: (ActionChoiceKind.EXPLORE, None),
             WaitAttempt: (ActionChoiceKind.WAIT, None),
             SpeechAttempt: (ActionChoiceKind.SPEAK, "reach"),
+            IntroductionAttempt: (ActionChoiceKind.INTRODUCE_SELF, None),
             TravelAttempt: (ActionChoiceKind.TRAVEL_TO, "destination"),
             GroundItemPickupAttempt: (ActionChoiceKind.PICKUP_ITEM, "item"),
             ItemDropAttempt: (ActionChoiceKind.DROP_ITEM, "item"),

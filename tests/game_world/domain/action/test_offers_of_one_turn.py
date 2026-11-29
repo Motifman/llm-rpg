@@ -67,11 +67,15 @@ class TestOffersOfOneTurn:
     """OffersOfOneTurn が、行為の試みごとの道筋を、行動の種類ごとの木にまとめて契約の型にする決まりを保証する。"""
 
     def test_every_choice_is_offered_even_without_any_attempt(self) -> None:
-        """試みが 1 つも無くても、14 の選択肢が並び、候補のある行動はどれも選べない。"""
+        """試みが 1 つも無くても、15 の選択肢が並び、候補のある行動はどれも選べない。候補の要らない探す・待つ・名乗るは選べる。"""
         choices = _choices()
 
         assert len(choices.choices) == len(ActionChoiceKind)
-        assert [choice.name for choice in choices.choices if choice.can_be_chosen()] == ["explore", "wait"]
+        assert [choice.name for choice in choices.choices if choice.can_be_chosen()] == [
+            "explore",
+            "wait",
+            "introduce_self",
+        ]
 
     def test_outline_of_interact_stays_the_same_with_or_without_the_safe(self) -> None:
         """操作できる物が無いターンと、金庫を番号で開けられるターンで、interact の見取り図 (target・how・say_inline) と takes_details が同じになる。"""

@@ -6,6 +6,7 @@ from enum import Enum
 class ActionKind(Enum):
     TRAVEL = "TRAVEL"
     SPEAK = "SPEAK"
+    INTRODUCE_SELF = "INTRODUCE_SELF"
     LISTEN = "LISTEN"
     WAIT = "WAIT"
     TEND = "TEND"

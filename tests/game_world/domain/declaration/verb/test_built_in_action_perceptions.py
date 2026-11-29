@@ -54,6 +54,7 @@ _KEPT_KINDS = (
     ActionKind.HOLD,
     ActionKind.PUT_AWAY,
     ActionKind.CAST_BALLOT,
+    ActionKind.INTRODUCE_SELF,
 )
 
 
@@ -72,6 +73,7 @@ def _perceptions(
     ordinary_voice: PerceptionDeclaration | None = None,
     shout: PerceptionDeclaration | None = None,
     arrival: PerceptionDeclaration | None = None,
+    introduction_with_words: PerceptionDeclaration | None = None,
     arrival_known_to_arriver: TextWithUnassignedPeople = TextWithUnassignedPeople("「{destination}」に着いた。"),
 ) -> BuiltInActionPerceptions:
     return BuiltInActionPerceptions(
@@ -80,6 +82,7 @@ def _perceptions(
         ordinary_voice=ordinary_voice or _seen_as("{actor}が何か話している。"),
         shout=shout or _seen_as("{actor}が叫んだ。"),
         arrival=arrival or _seen_as("{actor}がやって来た。"),
+        introduction_with_words=introduction_with_words or _seen_as("{actor}が名乗った。"),
         arrival_known_to_arriver=arrival_known_to_arriver,
         item_joiner=ItemNameJoiner("と"),
     )

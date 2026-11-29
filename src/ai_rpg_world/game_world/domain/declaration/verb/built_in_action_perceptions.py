@@ -45,6 +45,7 @@ class BuiltInActionPerceptions:
     ordinary_voice: PerceptionDeclaration
     shout: PerceptionDeclaration
     arrival: PerceptionDeclaration
+    introduction_with_words: PerceptionDeclaration
     arrival_known_to_arriver: TextWithUnassignedPeople
     item_joiner: ItemNameJoiner
 
@@ -90,6 +91,7 @@ class BuiltInActionPerceptions:
             (BuiltInPerceptionRow.speak(), self.ordinary_voice),
             (BuiltInPerceptionRow.shout(), self.shout),
             (BuiltInPerceptionRow.arrival(), self.arrival),
+            (BuiltInPerceptionRow.introduction_with_words(), self.introduction_with_words),
         )
 
     def speech(self, reach: SpeechReach) -> PerceptionDeclaration:

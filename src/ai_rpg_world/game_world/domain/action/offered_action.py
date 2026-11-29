@@ -18,6 +18,8 @@ class OfferedValue:
     max_length: int | None = None
     listed: bool = False
     fixed_values: tuple[str, ...] = ()
+    optional: bool = False
+    words_of_the_act: bool = False
 
 
 WHISPER = "ささやく"
@@ -39,6 +41,16 @@ SAY_INLINE = OfferedValue(
     "この行動をしながら発する一言 (任意、200 字以内)。書き方は【この世界の決まり】。",
     hidden_as="発言",
     max_length=200,
+    optional=True,
+)
+# 名乗りの一言は、別の話す行為にせず、名乗りの声に入れる (D2384-2)
+INTRODUCTION_WORDS = OfferedValue(
+    SAY_INLINE.name,
+    "名乗りながら言う一言 (任意、200 字以内)。書き方は【この世界の決まり】。",
+    hidden_as="発言",
+    max_length=200,
+    optional=True,
+    words_of_the_act=True,
 )
 
 
@@ -63,6 +75,7 @@ class ActionChoiceKind(Enum):
     INTERACT = ("interact", "操作する", (TARGET, HOW, SAY_INLINE), True)
     WAIT = ("wait", "待つ", (SAY_INLINE,))
     SPEAK = ("speak", "話す", (REACH, LISTENER, CONTENT))
+    INTRODUCE_SELF = ("introduce_self", "名乗る", (INTRODUCTION_WORDS,))
     USE_ITEM = ("use_item", "使う", (ITEM, SAY_INLINE))
     DROP_ITEM = ("drop_item", "置く", (ITEM, SAY_INLINE))
     PICKUP_ITEM = ("pickup_item", "拾う", (ITEM, SAY_INLINE))
@@ -79,11 +92,15 @@ class ActionChoiceKind(Enum):
         self.label = label
         self.outline = outline
         self.takes_details = takes_details
-        self.first_value = next((value for value in outline if value is not SAY_INLINE), None)
+        self.first_value = next((value for value in outline if not value.optional), None)
 
     @property
     def takes_inline_speech(self) -> bool:
         return SAY_INLINE in self.outline
+
+    @property
+    def says_its_own_words(self) -> bool:
+        return any(value.words_of_the_act for value in self.outline)
 
 
 @final

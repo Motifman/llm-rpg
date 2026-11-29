@@ -17,6 +17,7 @@ _WITHOUT_TARGET = (
     ActionKind.HOLD,
     ActionKind.PUT_AWAY,
     ActionKind.CAST_BALLOT,
+    ActionKind.INTRODUCE_SELF,
 )
 
 

@@ -11,16 +11,24 @@ from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
+from ai_rpg_world.game_world.application.stimulus_translator import StimulusTranslator
 from ai_rpg_world.game_world.application.take_chosen_action import (
     TakeChosenAction,
     TakeChosenActionCommand,
     TurnGuidance,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemDropAttempt, SpeechAttempt
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import UnsummarizedAction
+from ai_rpg_world.game_world.domain.action.built_in_attempts import (
+    IntroductionAttempt,
+    ItemDropAttempt,
+    SpeechAttempt,
+)
+from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import SoundStimulus
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     DisplayName,
@@ -104,6 +112,17 @@ class _Office:
 
     def count_of_gen(self, spec: str) -> Count:
         return self.scope.run(lambda session: session.facts().inventory(_GEN).count_of(ItemSpecId(spec)))
+
+    def voices(self) -> list[str]:
+        return self.scope.run(
+            lambda session: [
+                stimulus.clear.template.template
+                for event in self.events
+                if isinstance(event, PersonActedEvent)
+                for stimulus in StimulusTranslator().stimuli_of(event, self.design, session.facts())
+                if isinstance(stimulus, SoundStimulus)
+            ]
+        )
 
     def acted(self) -> list[object]:
         return [event.attempt for event in self.events if isinstance(event, PersonActedEvent)]
@@ -291,6 +310,41 @@ class TestTakeChosenAction:
             _GEN, "「話す」には一言を添えられなかった。", "「話す」で「ふつうの声で話す」を選んだ", WorldTick(0)
         )
         assert office.acted() == []
+
+    def test_introducing_oneself_with_words_is_one_voice_carrying_the_words(self, mine_village: WorldDesign) -> None:
+        """ゲンが一言「よろしく頼む」を添えて名乗ると、名乗りが 1 つだけ確定し (一言は別の話す試みにならない)、声は「{actor}が「よろしく頼む」と名乗った。」、本人の行動の要約は「名乗った: 「よろしく頼む」」になる (#2384)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("introduce_self", say_inline="よろしく頼む")
+
+        assert isinstance(reply, ActionDone)
+        assert office.acted() == [IntroductionAttempt(_GEN, IntroductionWords(SpeechContent("よろしく頼む")))]
+        assert office.voices() == ["{actor}が「よろしく頼む」と名乗った。"]
+        summary = reply.outcome.summary
+        assert not isinstance(summary, UnsummarizedAction)
+        assert summary.template.template == "名乗った: 「よろしく頼む」"
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_words_make_a_plain_introduction(self, mine_village: WorldDesign, blank: str) -> None:
+        """名乗りの一言 (say_inline) に空の文字か空白だけを書くと、一言の無い名乗りとして確定する (#2384)。"""
+        office = _Office(mine_village)
+
+        office.gen_chooses("introduce_self", say_inline=blank)
+
+        assert office.acted() == [IntroductionAttempt(_GEN, NoIntroductionWords())]
+
+    def test_introducing_oneself_without_words_is_a_plain_introduction(self, mine_village: WorldDesign) -> None:
+        """ゲンが一言を添えずに名乗ると、声は「{actor}が名乗った。」になり、本人の行動の要約は「名乗った」になる (#2384)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("introduce_self")
+
+        assert isinstance(reply, ActionDone)
+        assert office.acted() == [IntroductionAttempt(_GEN, NoIntroductionWords())]
+        assert office.voices() == ["{actor}が名乗った。"]
+        summary = reply.outcome.summary
+        assert not isinstance(summary, UnsummarizedAction)
+        assert summary.template.template == "名乗った"
 
     def test_inline_speech_is_not_spoken_when_the_main_action_is_guided(self, mine_village: WorldDesign) -> None:
         """主の行為が案内になったときは、添えた一言も話す試みにならず、世界に何も起きない。"""

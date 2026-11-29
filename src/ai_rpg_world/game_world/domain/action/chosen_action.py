@@ -108,14 +108,17 @@ class ChosenActionReading:
             return _Misfit(f"「{kind.label}」では「{unread[0]}」を選べなかった。")
         values: dict[str, _ChosenValue] = {}
         for offered_input in offered.inputs:
-            value = _chosen_input(offered_input, arguments.get(offered_input.value.name))
+            given = arguments.get(offered_input.value.name)
+            if offered_input.value.optional and _left_blank(given):
+                continue
+            value = _chosen_input(offered_input, given)
             if isinstance(value, _Misfit):
                 return value
             values[offered_input.value.name] = value
         return ChosenActionAttempts(attempt.chosen_with(values), inline_speech)
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
-        if said is None or (isinstance(said, str) and not said.strip()):
+        if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:
             return ()
         if not kind.takes_inline_speech:
             return _Misfit(f"「{kind.label}」には一言を添えられなかった。")

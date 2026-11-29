@@ -98,7 +98,7 @@ class TestOfferActionChoices:
     """OfferActionChoices が、事務所にいるゲンに、D2226 の決まりどおりの行動の選択肢を渡すことを保証する。"""
 
     def test_every_choice_of_the_d2226_table_is_offered_in_a_fixed_order(self, mine_village: WorldDesign) -> None:
-        """選べるものが無い行動も含めて、14 の選択肢がいつも同じ顔ぶれと順で並ぶ。"""
+        """選べるものが無い行動も含めて、15 の選択肢がいつも同じ顔ぶれと順で並ぶ。"""
         choices = _Office(mine_village).choices_of_gen()
 
         assert [choice.name for choice in choices.choices] == [
@@ -108,6 +108,7 @@ class TestOfferActionChoices:
             "interact",
             "wait",
             "speak",
+            "introduce_self",
             "use_item",
             "drop_item",
             "pickup_item",
@@ -154,15 +155,24 @@ class TestOfferActionChoices:
 
         assert _candidate(drop, "カンテラの油").count == 3
 
-    def test_busy_gen_can_only_speak_and_sees_why_the_rest_is_unavailable(self, mine_village: WorldDesign) -> None:
-        """行っているあいだのゲンは、選べる選択肢が「話す」だけで、行き先の井戸は候補から外れ、理由つきの「いまはできない」に並ぶ。"""
+    def test_introducing_oneself_takes_only_optional_words(self, mine_village: WorldDesign) -> None:
+        """「名乗る」は、引数が添える一言 (say_inline) だけで、書かなくても選べる (#2384)。"""
+        introduce = _choice(_Office(mine_village).choices_of_gen(), "introduce_self")
+
+        assert [(argument.name, argument.required) for argument in introduce.outline] == [("say_inline", False)]
+        assert introduce.can_be_chosen()
+
+    def test_busy_gen_can_only_speak_and_introduce_self_and_sees_why_the_rest_is_unavailable(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """行っているあいだのゲンは、選べる選択肢が「話す」と「名乗る」だけで、行き先の井戸は候補から外れ、理由つきの「いまはできない」に並ぶ。"""
         office = _Office(mine_village)
         office.keep_gen_busy()
 
         choices = office.choices_of_gen()
         travel = _choice(choices, "travel_to")
 
-        assert [choice.name for choice in choices.choices if choice.can_be_chosen()] == ["speak"]
+        assert [choice.name for choice in choices.choices if choice.can_be_chosen()] == ["speak", "introduce_self"]
         assert _labels(travel) == []
         assert ("井戸",) in [unavailable.picked for unavailable in travel.unavailable]
 

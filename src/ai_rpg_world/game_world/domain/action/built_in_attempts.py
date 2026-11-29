@@ -25,12 +25,14 @@ from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import Act
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
 from ai_rpg_world.game_world.domain.action.declared_section_access import DeclaredSectionAccess
+from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
 from ai_rpg_world.game_world.domain.action.offered_action import (
     BALLOT,
     CONTENT,
     DECISION,
     DESTINATION,
+    INTRODUCTION_WORDS,
     ITEM,
     RECIPIENT,
     SECTION_MOVE,
@@ -71,7 +73,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search import SearchFindings, SearchNotSettled, SpotSearch
-from ai_rpg_world.game_world.domain.perception import Noise, NoTarget
+from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, NotWhispered, Voice
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
@@ -374,6 +376,52 @@ class SpeechAttempt(_BuiltInAttempt):
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
         return OfferedAction(self._CHOICE, self.reach.offered_steps(wording), (OfferedFreeText(CONTENT),))
+
+
+@final
+@dataclass(frozen=True)
+class IntroductionAttempt(_BuiltInAttempt):
+    _KIND = ActionKind.INTRODUCE_SELF
+    _CHOICE = ActionChoiceKind.INTRODUCE_SELF
+
+    def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
+        return entrances.introduce_self(self)
+
+    actor: PersonId
+    words: IntroductionWords | NoIntroductionWords = field(default_factory=NoIntroductionWords)
+
+    def exertion(self) -> Exertion:
+        return DoesNotUseBody()
+
+    def take_effect(self) -> Ticks:
+        return Ticks(0)
+
+    def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
+        return WitnessedAct(
+            perception=self.words.perceived_through(design.built_in_action_perceptions),
+            names=self._names(design, situation),
+            target=NoTarget(),
+            manner=Openly(),
+            source=Voice(NotWhispered()),
+        )
+
+    def _text_key(self) -> ActionTextKey:
+        return self.words.text_key()
+
+    def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
+        return self.words.names()
+
+    def can_start_while_busy(self) -> bool:
+        return True
+
+    def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self:
+        written = values.get(INTRODUCTION_WORDS.name)
+        if not isinstance(written, TextArgumentValue):
+            return self
+        return replace(self, words=IntroductionWords(SpeechContent(written.text)))
+
+    def offered_as(self, wording: ChoiceWording) -> OfferedAction:
+        return OfferedAction(self._CHOICE, (), (OfferedFreeText(INTRODUCTION_WORDS),))
 
 
 @final
