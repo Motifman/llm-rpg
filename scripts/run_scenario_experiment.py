@@ -1932,7 +1932,7 @@ def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
         f"- last_tick: {summary['last_tick']}",
         f"- finished turns: {summary['finished_turns']}",
         f"- LLM calls written to prompt_dataset: {summary['llm_calls_recorded']} (not written: {summary['llm_calls_not_recorded']})",
-        f"- end state: world.sqlite, beings.sqlite, {len(summary['being_memory_files'])} being memory files (not written: {summary['being_memory_files_not_written']})",
+        "- end state: world.sqlite, beings.sqlite (how to read them: docs/environment_model/design/persistence.md)",
         f"- elapsed: {_format_duration(summary['elapsed_sec'])}",
         f"- discarded choices: {summary['discarded_choices']}",
         f"- memory writing failures: {failures if failures else 'none'}",

@@ -312,23 +312,19 @@ class TestGameWorldEndStateThroughTheRun:
     """run の入口が、終わりの世界と Being の記憶を OUT の下に残し、残した場所を run_end に書くことを保証する。"""
 
     def test_end_state_files_are_named_in_run_end(self, tmp_path: Path) -> None:
-        """smoke を回すと、OUT/world.sqlite と OUT/beings の 4 人ぶんのファイルができ、run_end にその場所が載る。"""
+        """smoke を回すと、OUT/world.sqlite と OUT/beings.sqlite ができて run_end にその場所が載り、記憶の写しの beings/ は書かない。"""
         out = tmp_path / "run"
 
         main(["--profile", "smoke_stub_game_world", "--out", str(out)])
 
         end = _run_end(out)
-        assert (out / "world.sqlite").exists()
-        assert sorted(Path(p).name for p in end["being_memory_files"]) == [
-            "gen.json",
-            "haru.json",
-            "mio.json",
-            "sayo.json",
-        ]  # type: ignore[union-attr]
-        assert end["being_memory_files_not_written"] == 0
+        assert (end["world_sqlite"], end["beings_sqlite"]) == (str(out / "world.sqlite"), str(out / "beings.sqlite"))
+        assert (out / "world.sqlite").exists() and (out / "beings.sqlite").exists()
+        assert not (out / "beings").exists()
+        assert "being_memory_files" not in end
 
     def test_beings_file_reopened_after_the_run_holds_each_persons_memory(self, tmp_path: Path) -> None:
-        """smoke で 3 tick 回したあと OUT/beings.sqlite を開き直すと、4 人とも離れたあとの記憶のターン 4 と、書き起こしたエピソード 1 件が読め、終わりの json と同じエピソードを指す。"""
+        """smoke で 3 tick 回したあと OUT/beings.sqlite を開き直すと、4 人とも離れたあとの記憶のターン 4 と、書き起こしたエピソード 1 件が読める。"""
         out = tmp_path / "run"
 
         main(["--profile", "smoke_stub_game_world", "--out", str(out)])
@@ -347,10 +343,9 @@ class TestGameWorldEndStateThroughTheRun:
             stored = BeingScope(store, lambda events: None).run(memory_of_everyone)
         finally:
             store.close()
-        for name, (turn, episode_ids) in stored.items():
-            written = json.loads((out / "beings" / f"{name}.json").read_text())["memory"]
-            assert (turn, len(episode_ids)) == (4, 1)
-            assert episode_ids == [episode["episode_id"] for episode in written["being_episodes"]]
+        assert {name: (turn, len(episode_ids)) for name, (turn, episode_ids) in stored.items()} == {
+            name: (4, 1) for name in ("gen", "haru", "mio", "sayo")
+        }
 
     def test_world_file_reopened_after_the_run_holds_the_cast_and_the_closed_rounds(self, tmp_path: Path) -> None:
         """smoke で 3 tick 回したあと OUT/world.sqlite を開き直すと、世界の行と並んで、4 人の配役と、閉じた巡り 3 の巡りが読める。"""

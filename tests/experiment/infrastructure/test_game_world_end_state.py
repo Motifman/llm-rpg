@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -35,8 +36,17 @@ def _play(out: Path, choosing: Any, *, round_limit: int) -> GameWorldPlay:
         ),
         round_limit=round_limit,
         world_path=out / "world.sqlite",
-        beings_directory=out / "beings",
+        beings_path=out / "beings.sqlite",
     )
+
+
+def _stored_beings(out: Path, kind: str) -> dict[str, list[dict[str, Any]]]:
+    with sqlite3.connect(out / "beings.sqlite") as connection:
+        rows = connection.execute("SELECT being_id, state FROM being_state WHERE kind = ?", (kind,)).fetchall()
+    stored: dict[str, list[dict[str, Any]]] = {}
+    for being_id, state in rows:
+        stored.setdefault(being_id, []).append(json.loads(state))
+    return stored
 
 
 def _reopened_tick(out: Path) -> int:
@@ -53,7 +63,7 @@ def _reopened_tick(out: Path) -> int:
 
 
 class TestEndStateOfTheGameWorld:
-    """GameWorldPlay が、run の終わりの世界を SQLite のファイルに、各 Being の人柄と記憶を 1 人 1 ファイルに残すことを保証する。"""
+    """GameWorldPlay が、run の終わりの世界を world.sqlite に、各 Being の人柄と記憶を beings.sqlite に残し、ほかに記憶の写しを書かないことを保証する。"""
 
     def test_world_file_can_be_reopened_at_the_last_tick(self, tmp_path: Path) -> None:
         """3 巡り回したあと、OUT/world.sqlite を開き直すと、世界の時刻は 3 で、ゲンの居場所が読める。"""
@@ -77,20 +87,23 @@ class TestEndStateOfTheGameWorld:
         assert now == 3
         assert where is not None
 
-    def test_each_being_leaves_a_file_with_its_persona_and_memory(self, tmp_path: Path) -> None:
-        """25 巡り回したあと、4 人それぞれのファイルが残り、ゲンのファイルから人柄の名前、短期記憶、エピソードと目次が読める。"""
-        result = _play(tmp_path, MurmuringActionChoosing(), round_limit=25).play()
+    def test_beings_file_holds_each_persona_and_memory_and_no_copy_is_written(self, tmp_path: Path) -> None:
+        """25 巡り回したあと、beings.sqlite から 4 人の人柄と、ゲンの短期記憶、目次のあるエピソードが読め、OUT に beings/ のディレクトリはできない。"""
+        _play(tmp_path, MurmuringActionChoosing(), round_limit=25).play()
 
-        assert sorted(p.name for p in result.being_memory_files) == ["gen.json", "haru.json", "mio.json", "sayo.json"]
-        gen = json.loads((tmp_path / "beings" / "gen.json").read_text(encoding="utf-8"))
-        assert gen["person"] == {"person_id": "gen", "name": "ゲン"}
-        assert gen["being"]["persona"]["name"] == "ゲン"
-        assert gen["memory"]["being_short_term_memory"]
-        [first, *_] = gen["memory"]["being_episodes"]
-        assert first["index"]["summary"]
+        beings = _stored_beings(tmp_path, "being")
+        assert {being_id: states[0]["persona"]["name"] for being_id, states in beings.items()} == {
+            "gen": "ゲン",
+            "haru": "ハル",
+            "mio": "ミオ",
+            "sayo": "サヨ",
+        }
+        assert _stored_beings(tmp_path, "short_term_memory")["gen"][0]["experiences"]
+        assert all(episode["index"]["summary"] for episode in _stored_beings(tmp_path, "episode")["gen"])
+        assert not (tmp_path / "beings").exists()
 
     def test_play_that_raised_still_leaves_both_files(self, tmp_path: Path) -> None:
-        """5 巡り回したあと、Being を世界から離すところで例外が出て遊びが止まっても、5 tick の世界の world.sqlite と 4 人の記憶のファイルが残る。"""
+        """5 巡り回したあと、Being を世界から離すところで例外が出て遊びが止まっても、5 tick の世界の world.sqlite と、4 人の短期記憶の入った beings.sqlite が残る。"""
         play = _play(tmp_path, MurmuringActionChoosing(), round_limit=5)
 
         def leaving_fails(command: object) -> None:
@@ -102,15 +115,10 @@ class TestEndStateOfTheGameWorld:
             play.play()
 
         assert _reopened_tick(tmp_path) == 5
-        assert sorted(p.name for p in (tmp_path / "beings").iterdir()) == [
-            "gen.json",
-            "haru.json",
-            "mio.json",
-            "sayo.json",
-        ]
+        assert sorted(_stored_beings(tmp_path, "short_term_memory")) == ["gen", "haru", "mio", "sayo"]
 
     def test_memory_is_written_even_when_stopping_the_writers_fails(self, tmp_path: Path) -> None:
-        """裏の書き起こしを止めるところで例外が出ても、4 人の記憶のファイルは残り、例外はそのまま上に出る。"""
+        """裏の書き起こしを止めるところで例外が出ても、4 人の短期記憶は beings.sqlite に残り、例外はそのまま上に出る。"""
         play = _play(tmp_path, MurmuringActionChoosing(), round_limit=2)
         original_shutdown = play.memory_writing.shutdown
 
@@ -123,9 +131,4 @@ class TestEndStateOfTheGameWorld:
         with pytest.raises(RuntimeError, match="writers did not stop"):
             play.play()
 
-        assert sorted(p.name for p in (tmp_path / "beings").iterdir()) == [
-            "gen.json",
-            "haru.json",
-            "mio.json",
-            "sayo.json",
-        ]
+        assert sorted(_stored_beings(tmp_path, "short_term_memory")) == ["gen", "haru", "mio", "sayo"]

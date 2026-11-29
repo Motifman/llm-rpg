@@ -191,7 +191,7 @@ Being の記憶の 1 つの範囲は、1 つのユースケースの呼び出し
 | 5 | 返ってきた人から順に、巡りに「選び終わった」と書く | 遊びの進行 (`finish_choosing`) | 【世界】 |
 | 6 | メモを書き、短期記憶に 1 手を書き、記憶のターンを進め、訪れた場所を覚える | Being (`ChooseAction.settle`) | 【Being 1】途中で例外なら全部巻き戻す |
 | 7 | 金庫を開ける。金庫の中身が出てくる | 世界 (`TakeChosenAction`) | 【世界】世界が断れば巻き戻す |
-| 8 | ゲンが知ったこと (金庫が開いた、中に手紙がある) を短期記憶に書く | Being (`ReceiveActionTaken`) | 【Being 2】 |
+| 8 | ゲンの行動の結果と、そのとき届いた観測 (金庫が開いた、中に手紙がある) を短期記憶に書く | Being (`ReceiveActionTaken`) | 【Being 2】 |
 | 9 | ゲンのターンを終える。短期記憶の範囲が埋まれば、裏の書き起こしを頼むイベントが出る | Being (`EndBeingTurn`) | 【Being 3】確定したあとに、イベントを裏のスレッドに渡す |
 | 10 | 巡りに「ゲンのターンが終わった」と書く | 遊びの進行 (`finish_turn`) | 【世界】 |
 | 11 | 全員のターンが終われば、巡りを閉じて世界の時間を進め、落ち着かせる | 遊びの進行 (`close_round`) と世界 (`AcceptWorldTimePassage`) | 【世界】1 つの範囲にする |
@@ -252,10 +252,171 @@ Being の記憶の 1 つの範囲は、1 つのユースケースの呼び出し
 - `BeingStore` の実装が守る約束 (範囲の中で書き換えたものがすぐ読める、断られたら何も残らない、`commit` がイベントを出た順に返す) は、実装に依らない共通のテストにまとめる
 - 世界と同じく、メモリだけの実装は持たず、テストは SQLite のメモリ上の DB (`:memory:`) で回す。古い世界が使うメモリの実装は、古い世界を消す #2236 まで残す
 
-### 置き換わるもの
+### 記憶の読み方
 
-- run の終わりに書く `OUT/beings/<person_id>.json` (#2322)。`beings.sqlite` を開けば記憶を読める
-- 新しい世界が借りている `BeingMemorySnapshotService` の使い道。古い世界の Snapshot そのものは #2236 で消す
+run の分析は、コーディングエージェントが `sqlite3` で 2 つのファイルを読んで行う。書き出す入口は持たない。同じ中身の写しを持つと、保守するものが増えるため (#2321、#2322 と同じ判断)。
+
+各集約の行の `state` の列は、memento を JSON にしたもの (codec の形) なので、`json_extract` と `json_each` で読める。下の例は `haru` を読む。別の人を読むときは `haru` を置き換える。
+
+- 下の SQL は、テスト (`tests/docs/test_reading_memory_in_persistence_doc.py`) がこの節から読み出して、スタブの run の `OUT` に流す。SQL を直すときは、この節を直せばテストも追う
+- 各ブロックの 1 行目のコメントに、読むファイルを書く。2 行目に `-- 空のこともある` と書いたブロックは、行が無くてもよい (スタブはメモを書かない)
+- `json_extract` は、キーの名前を間違えても誤りにならず null を返す。テストは、どの列もまるごと null にならないことを見る。値が null になりうる欄は `json_type` で読む (無ければ null、JSON の null なら `'null'`)
+- 空のこともあるブロック (メモ帳) は、スタブの run では行が無いので、キーの名前の間違いをテストで見つけられない。直すときは codec (`memo_book_codec.py`) のキーと突き合わせる
+
+人と Being の対応 (配役) は `world.sqlite` にある。記憶は Being ごとなので、人の名前から読むときはここで Being の ID を引く。
+
+**記憶のターン**は、Being が 1 手を選ぶたびに 1 進む数。環境を離れるとき、最後の 1 手のあとに観測が届いていれば、さらに 1 進む (#2296)。世界の tick や時刻とは別の数で、プロンプトには出ない。エピソードの `written_turn` や、短期記憶の各出来事の `turn` は、この数で書いてある。プロンプトの【直近の出来事】の「Day 1 深夜 0:30」に当たるのは、観測の時刻 (`observation.time.display`) のほう。
+
+例の出力は `sqlite3 -header` (または `.headers on`) で列名を出したもの。スタブで 3 tick 回し、終わりで止めた run を読んだ。長い値は 40 文字で切って「…」を付け、改行は `\n` と書いた。
+
+```sql
+-- world.sqlite
+select json_extract(m.value, '$.person') as person,
+       json_extract(m.value, '$.being_id') as being_id,
+       json_extract(m.value, '$.being_name') as being_name
+from play_state, json_each(json_extract(state, '$.members')) as m
+where kind = 'cast';
+```
+
+```
+person|being_id|being_name
+haru|haru|ハル
+mio|mio|ミオ
+gen|gen|ゲン
+sayo|sayo|サヨ
+```
+
+ある Being の記憶の種類と件数:
+
+```sql
+-- beings.sqlite
+select kind as memory_kind, count(*) as rows
+from being_state where being_id = 'haru' group by kind order by kind;
+```
+
+```
+memory_kind|rows
+acquaintance_roster|1
+being|1
+episode|1
+memory_turn|1
+short_term_memory|1
+visited_places|1
+```
+
+人柄と居場所 (環境にいなければ居場所の型は `'null'`、いれば `'object'` で、中身は `json_extract(state, '$.attachment')` で読む):
+
+```sql
+-- beings.sqlite
+select json_extract(state, '$.persona.name') as name,
+       json_extract(state, '$.persona.background') as background,
+       json_type(state, '$.attachment') as attachment_type
+from being_state where kind = 'being' and being_id = 'haru';
+```
+
+```
+name|background|attachment_type
+ハル|山の測量を請け負ってきた測量士。|null
+```
+
+記憶のターンと、短期記憶のうちエピソードに書き終えた所 (どちらも記憶のターンの数):
+
+```sql
+-- beings.sqlite
+select json_extract(turn.state, '$.turn') as memory_turn,
+       json_extract(short.state, '$.written_in_episodes_until') as written_in_episodes_until
+from being_state as turn join being_state as short on short.being_id = turn.being_id
+where turn.kind = 'memory_turn' and short.kind = 'short_term_memory' and turn.being_id = 'haru';
+```
+
+```
+memory_turn|written_in_episodes_until
+4|4
+```
+
+エピソード (書いた記憶のターン、目次、本文):
+
+```sql
+-- beings.sqlite
+select json_extract(state, '$.written_turn') as written_at_memory_turn,
+       json_extract(state, '$.index.summary') as summary,
+       json_extract(state, '$.body') as body
+from being_state where kind = 'episode' and being_id = 'haru'
+order by json_extract(state, '$.written_turn');
+```
+
+```
+written_at_memory_turn|summary|body
+3|ハルの記憶 1|- [Day 1 深夜 0:00] [行動] あなたは言った: 「ふむ」\n  …
+```
+
+短期記憶の観測 (外から届いたもの):
+
+短期記憶の出来事には、自分の行動 (`attempt`)、観測 (`perception`、外から届いたもの。自分の行動の行ではない)、1 手を出せなかったこと (`lapse`) の 3 種類が入る。下の SQL は観測だけを取り出す。自分の行動は `$.attempt.call_text` (選んだ呼び出し) と `$.attempt.turn` で読む。
+
+```sql
+-- beings.sqlite
+select json_extract(e.value, '$.perception.turn') as memory_turn,
+       json_extract(e.value, '$.perception.observation.time.display') as observed_at,
+       json_extract(e.value, '$.perception.observation.body') as body
+from being_state, json_each(json_extract(state, '$.experiences')) as e
+where kind = 'short_term_memory' and being_id = 'haru' and json_extract(e.value, '$.perception') is not null;
+```
+
+```
+memory_turn|observed_at|body
+2|Day 1 深夜 0:00|ミオが「ふむ」と言った。
+3|Day 1 深夜 0:30|ミオが「ふむ」と言った。
+4|Day 1 深夜 1:00|ミオが「ふむ」と言った。
+```
+
+知り合いと、訪れた場所:
+
+```sql
+-- beings.sqlite
+select json_extract(a.value, '$.name') as name,
+       json_extract(a.value, '$.how_known') as how_known,
+       json_extract(a.value, '$.met_count') as met_count
+from being_state, json_each(json_extract(state, '$.acquaintances')) as a
+where kind = 'acquaintance_roster' and being_id = 'haru';
+```
+
+```
+name|how_known|met_count
+ミオ|INTRODUCED|0
+```
+
+```sql
+-- beings.sqlite
+select json_extract(p.value, '$.environment_name') as environment_name,
+       json_extract(p.value, '$.place') as place
+from being_state, json_each(json_extract(state, '$.places')) as p
+where kind = 'visited_places' and being_id = 'haru';
+```
+
+```
+environment_name|place
+廃坑の山村|北の竪坑口
+```
+
+メモ帳:
+
+```sql
+-- beings.sqlite
+-- 空のこともある
+select json_extract(m.value, '$.kind') as memo_kind,
+       json_extract(m.value, '$.text') as text,
+       json_extract(m.value, '$.written_turn') as written_at_memory_turn
+from being_state, json_each(json_extract(state, '$.memos')) as m
+where kind = 'memo_book' and being_id = 'haru';
+```
+
+スタブはメモを書かないので、例の出力は無い。
+
+### 置き換わったもの
+
+- run の終わりに書いていた `OUT/beings/<person_id>.json` (#2322) は、#2346 で消した。記憶は `beings.sqlite` を上の読み方で読む
+- 新しい世界は `BeingMemorySnapshotService` を使わなくなった。古い世界の Snapshot そのものは #2236 で消す
 
 ### run_end に残すもの
 
