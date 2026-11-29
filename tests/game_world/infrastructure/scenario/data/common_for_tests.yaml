@@ -150,8 +150,7 @@ world_words:
   weather: { clear: 晴れ, cloudy: 曇り, rain: 雨, heavy_rain: 大雨, snow: 雪, blizzard: 吹雪, fog: 霧, storm: 嵐 }
 
 belongings_texts:
-  received: "{item}を入手しました。"
-  given_up: "{item}を捨てました。"
+  received: "{item}を手に入れた。"
 
 clock:
   day: "Day {day}"
@@ -159,7 +158,7 @@ clock:
   late_night_before_hour: 6
 
 working_memory_texts:
-  recent_events_preamble: 観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。
+  recent_events_preamble: 観測（世界から届いた事象）と、あなた自身の行動が時系列に並ぶ。
   closing: 行動を 1 つ選んでください。
 
 choice_descriptions:

@@ -58,7 +58,7 @@ def offered_value_name_problems(name: str) -> tuple[str, ...]:
 
 class ActionChoiceKind(Enum):
     TRAVEL_TO = ("travel_to", "行く", (DESTINATION, SAY_INLINE))
-    SET_SUB_LOCATION = ("set_sub_location", "区画に出入りする", (SECTION_MOVE,))
+    SET_SUB_LOCATION = ("set_sub_location", "区画に出入りする", (SECTION_MOVE, SAY_INLINE))
     EXPLORE = ("explore", "探す", (SAY_INLINE,))
     INTERACT = ("interact", "操作する", (TARGET, HOW, SAY_INLINE), True)
     WAIT = ("wait", "待つ", (SAY_INLINE,))
@@ -68,9 +68,9 @@ class ActionChoiceKind(Enum):
     PICKUP_ITEM = ("pickup_item", "拾う", (ITEM, SAY_INLINE))
     GIVE_ITEM = ("give_item", "渡す", (RECIPIENT, ITEM, SAY_INLINE))
     TEND_TO_PLAYER = ("tend_to_player", "介抱する", (TARGET, SAY_INLINE))
-    VOTE = ("vote", "投票する", (DECISION, BALLOT))
-    HOLD_ITEM = ("hold_item", "手に持つ", (ITEM,))
-    PUT_AWAY_ITEM = ("put_away_item", "しまう", (ITEM,))
+    VOTE = ("vote", "投票する", (DECISION, BALLOT, SAY_INLINE))
+    HOLD_ITEM = ("hold_item", "手に持つ", (ITEM, SAY_INLINE))
+    PUT_AWAY_ITEM = ("put_away_item", "しまう", (ITEM, SAY_INLINE))
 
     def __init__(
         self, choice_name: str, label: str, outline: tuple[OfferedValue, ...], takes_details: bool = False

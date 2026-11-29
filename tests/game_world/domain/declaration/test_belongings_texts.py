@@ -22,7 +22,7 @@ _GEN = PersonId("gen")
 
 
 class TestBelongingsTexts:
-    """BelongingsTexts が、持ち物の出入りを本人にだけ届く品物の名前つきの知らせにし、書けない言い回しを断ることを保証する。"""
+    """BelongingsTexts が、手に入れた品物を本人にだけ届く名前つきの知らせにし、書けない言い回しを断ることを保証する。"""
 
     def test_received_item_is_told_only_to_the_person_by_name(self) -> None:
         """ゲンがカンテラの灯を受け取ると、ゲンだけに「カンテラの灯を入手した。」が届く知らせになる。"""
@@ -34,16 +34,6 @@ class TestBelongingsTexts:
             WorldTick(3),
         )
 
-    def test_given_up_item_is_told_only_to_the_person_by_name(self) -> None:
-        """ゲンがカンテラの油を手放すと、ゲンだけに「カンテラの油を手放した。」が届く知らせになる。"""
-        [told] = belongings_texts().given_up_by(_GEN, DisplayName("カンテラの油"), WorldTick(3), ran_out=False)
-
-        assert (told.audience, told.text.template.template) == (frozenset({_GEN}), "カンテラの油を手放した。")
-
-    def test_item_that_ran_out_is_not_told_as_given_up(self) -> None:
-        """使い切って消えた品物 (燃え尽きた灯) は「手放した」と知らせない。尽きたことは品物の知らせが伝えるため。"""
-        assert belongings_texts().given_up_by(_GEN, DisplayName("カンテラの灯"), WorldTick(16), ran_out=True) == ()
-
     def test_telling_does_not_push_aside_what_was_seen_or_heard(self) -> None:
         """持ち物の出入りの知らせは、同じときに見聞きした知らせを押しのけない (1 人に 1 つの数に入れない)。"""
         told = belongings_texts().received_by(_GEN, DisplayName("縄"), WorldTick(0))
@@ -54,14 +44,14 @@ class TestBelongingsTexts:
     def test_wording_without_exactly_the_item_is_refused(self, text: str) -> None:
         """品物の名前を書かない言い回しや、品物の名前のほかに埋められない名前を書く言い回しは、UnfillableSceneTextException で断る。"""
         with pytest.raises(UnfillableSceneTextException):
-            BelongingsTexts(received=TextWithUnassignedPeople(text), given_up=TextWithUnassignedPeople("{item}"))
+            BelongingsTexts(received=TextWithUnassignedPeople(text))
 
 
 class TestTranslatingBelongings:
-    """StimulusTranslator が、持ち物のイベントを品物の名前と時刻つきの本人への知らせにし、使い切りは知らせないことを保証する。"""
+    """StimulusTranslator が、手に入れたことを品物の名前と時刻つきの本人への知らせにし、手放したことは知らせないことを保証する (#2377)。"""
 
     def test_received_event_becomes_a_notice_with_the_name_and_time(self, mine_village: WorldDesign) -> None:
-        """ゲンがカンテラの灯を 3 tick 目に受け取ると、ゲンだけに 3 tick 目の「カンテラの灯を入手しました。」が届く知らせになる。"""
+        """ゲンがカンテラの灯を 3 tick 目に受け取ると、ゲンだけに 3 tick 目の「カンテラの灯を手に入れた。」が届く知らせになる。"""
         event = ItemReceivedEvent(
             **new_event_stamp(),
             person=_GEN,
@@ -75,15 +65,13 @@ class TestTranslatingBelongings:
         assert isinstance(told, AnnouncementStimulus)
         assert (told.audience, told.text.template.template, told.at) == (
             frozenset({_GEN}),
-            "カンテラの灯を入手しました。",
+            "カンテラの灯を手に入れた。",
             WorldTick(3),
         )
 
-    @pytest.mark.parametrize(("ran_out", "told"), [(False, ("カンテラの灯を捨てました。",)), (True, ())])
-    def test_given_up_event_is_told_unless_it_ran_out(
-        self, mine_village: WorldDesign, ran_out: bool, told: tuple[str, ...]
-    ) -> None:
-        """手放したカンテラの灯は「捨てました」と知らせ、燃え尽きて消えたときは何も知らせない。"""
+    @pytest.mark.parametrize("ran_out", [False, True])
+    def test_given_up_event_is_not_told(self, mine_village: WorldDesign, ran_out: bool) -> None:
+        """カンテラの灯を手放しても、燃え尽きて消えても、本人には何も知らせない。手放すのは本人の行動の結果で、行動の行と作者の文が伝えるため。"""
         event = ItemGivenUpEvent(
             **new_event_stamp(),
             person=_GEN,
@@ -94,10 +82,7 @@ class TestTranslatingBelongings:
             at=WorldTick(16),
         )
 
-        stimuli = StimulusTranslator().stimuli_of(event, mine_village, FACTS_NOT_READ)
-
-        assert tuple(s.text.template.template for s in stimuli if isinstance(s, AnnouncementStimulus)) == told
-        assert len(stimuli) == len(told)
+        assert StimulusTranslator().stimuli_of(event, mine_village, FACTS_NOT_READ) == ()
 
 
 @pytest.fixture(scope="module")

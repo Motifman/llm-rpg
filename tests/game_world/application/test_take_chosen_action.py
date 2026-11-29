@@ -223,6 +223,28 @@ class TestTakeChosenAction:
         assert [type(attempt).__name__ for attempt in office.acted()] == ["WaitAttempt", "SpeechAttempt"]
         assert office.acted()[1] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("少し休もう"))
 
+    def test_holding_an_item_with_inline_speech_takes_effect_and_speaks(self, mine_village: WorldDesign) -> None:
+        """カンテラを手に持つ行動に一言を添えると、手に持つことが確定し、そのあとに一言がふつうの声の話す試みとして確定する (#2377)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("hold_item", item="カンテラ", say_inline="これで足もとを照らす")
+
+        assert isinstance(reply, ActionDone)
+        assert [type(attempt).__name__ for attempt in office.acted()] == ["HoldItemAttempt", "SpeechAttempt"]
+        assert office.acted()[1] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("これで足もとを照らす"))
+
+    def test_putting_an_item_away_with_inline_speech_takes_effect_and_speaks(self, mine_village: WorldDesign) -> None:
+        """手に持ったカンテラをしまう行動に一言を添えると、しまうことが確定し、そのあとに一言が話す試みとして確定する (#2377)。"""
+        office = _Office(mine_village)
+        assert isinstance(office.gen_chooses("hold_item", item="カンテラ"), ActionDone)
+        office.let_gen_finish_acting()
+        office.events.clear()
+
+        reply = office.gen_chooses("put_away_item", item="カンテラ", say_inline="しまっておく")
+
+        assert isinstance(reply, ActionDone)
+        assert [type(attempt).__name__ for attempt in office.acted()] == ["PutAwayItemAttempt", "SpeechAttempt"]
+
     def test_choosing_to_wait_replies_done_that_was_waiting(self, mine_village: WorldDesign) -> None:
         """待つを選ぶと、確定した返事 ActionDone は待つことだったと答える。"""
         office = _Office(mine_village)

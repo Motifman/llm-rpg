@@ -87,21 +87,14 @@ class TestOffersOfOneTurn:
         assert (empty.outline, empty.takes_details) == (at_the_safe.outline, at_the_safe.takes_details)
         assert [o.name for o in at_the_safe.outline] == ["target", "how", "say_inline"] and at_the_safe.takes_details
 
-    def test_say_inline_is_outlined_on_the_tools_that_took_it_in_the_old_run(self) -> None:
-        """行動しながらの一言 (say_inline) は、古い run で付けていた 9 つの選択肢の見取り図だけに載る。"""
+    def test_say_inline_is_outlined_on_every_choice_but_speak(self) -> None:
+        """行動しながらの一言 (say_inline) は、話すを除くすべての選択肢の見取り図に載る。話すはそれ自体が発言なので載らない (#2377)。"""
         choices = _choices()
 
-        assert [c.name for c in choices.choices if "say_inline" in {o.name for o in c.outline}] == [
-            "travel_to",
-            "explore",
-            "interact",
-            "wait",
-            "use_item",
-            "drop_item",
-            "pickup_item",
-            "give_item",
-            "tend_to_player",
-        ]
+        without = [c.name for c in choices.choices if "say_inline" not in {o.name for o in c.outline}]
+
+        assert without == ["speak"]
+        assert len(choices.choices) > 1
 
     def test_say_inline_is_outlined_like_the_old_run(self) -> None:
         """say_inline の見取り図は、古い run と同じ説明・200 字の上限・【直近の出来事】で伏せる言葉「発言」を持つ。"""
