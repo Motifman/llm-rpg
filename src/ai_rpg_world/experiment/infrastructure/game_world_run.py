@@ -92,6 +92,8 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "discarded_choices": discarded,
         "memory_writing_failures": dict(sorted(result.writing_failures.items())),
         "llm_calls_recorded": result.llm_calls_recorded,
+        "choices_resent_without_thinking": result.choices_resent_without_thinking,
+        "resent_choices_still_without_a_move": result.resent_choices_still_without_a_move,
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
         "stopped_as": result.stopped_as.value,
         "closed_rounds_at_start": result.closed_rounds_at_start,

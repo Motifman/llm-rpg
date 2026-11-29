@@ -91,6 +91,11 @@ class TestGameWorldSmokeRun:
         assert (end["outcome"], end["last_tick"], end["finished_turns"]) == ("ROUND_LIMIT_REACHED", 3, 12)
         assert end["memory_writing_failures"] == {}
         assert (end["llm_calls_recorded"], end["llm_calls_not_recorded"]) == (12, 0)
+        assert (end["choices_resent_without_thinking"], end["resent_choices_still_without_a_move"]) == (0, 0)
+        assert (
+            "choices resent without thinking after being cut off while thinking: 0 (still without a move: 0)"
+            in (out / "report.md").read_text()
+        )
         assert len((out / "prompt_dataset" / "calls.jsonl").read_text().splitlines()) == 12
         assert (out / "report.md").exists()
 

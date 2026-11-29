@@ -137,6 +137,8 @@ class GameWorldPlayResult:
     failed_choices: tuple[str, ...]
     writing_failures: dict[str, int]
     llm_calls_recorded: int = 0
+    choices_resent_without_thinking: int = 0
+    resent_choices_still_without_a_move: int = 0
     llm_calls_not_recorded: int = 0
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
@@ -189,6 +191,7 @@ class GameWorldPlay:
         design = scenario.design
         self._writers = writers
         self._capture = capture or LlmCallCapture()
+        self._choosing = CapturedActionChoosing(writers.action_choosing, self._capture)
         # 書き起こしは裏のスレッドで LLM を呼び、世界の保存先に触れないので、本線で覚えた tick と人を使う
         self._last_tick: int | None = None
         self._people_by_name: dict[str, tuple[PersonId, BeingId, int]] = {}
@@ -304,7 +307,7 @@ class GameWorldPlay:
             choose_action=LabeledChooseAction(
                 ChooseAction(
                     scope=being_scope,
-                    completion=CapturedActionChoosing(writers.action_choosing, self._capture),
+                    completion=self._choosing,
                     episode_index_limit=settings.episode_index_limit,
                     recall_limit=settings.episode_recall_max_handles,
                     writing_in_background=self.memory_writing,
@@ -385,6 +388,7 @@ class GameWorldPlay:
                     self._world_file.close()
                 finally:
                     self._beings_store.close()
+        resent = self._choosing.resent_choices()
         return GameWorldPlayResult(
             stopped=stopped,
             last_tick=last_tick,
@@ -392,6 +396,8 @@ class GameWorldPlay:
             failed_choices=tuple(self._failed_choices),
             writing_failures=self.memory_writing.failures(),
             llm_calls_recorded=0 if self._capture.sink is None else self._capture.sink.recorded,
+            choices_resent_without_thinking=resent.resent,
+            resent_choices_still_without_a_move=resent.still_without_a_move,
             llm_calls_not_recorded=0 if self._capture.sink is None else self._capture.sink.failed,
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),

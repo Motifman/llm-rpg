@@ -1932,6 +1932,7 @@ def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
         f"- last_tick: {summary['last_tick']}",
         f"- finished turns: {summary['finished_turns']}",
         f"- LLM calls written to prompt_dataset: {summary['llm_calls_recorded']} (not written: {summary['llm_calls_not_recorded']})",
+        f"- choices resent without thinking after being cut off while thinking: {summary['choices_resent_without_thinking']} (still without a move: {summary['resent_choices_still_without_a_move']})",
         "- end state: world.sqlite, beings.sqlite (how to read them: docs/environment_model/design/persistence.md)",
         f"- elapsed: {_format_duration(summary['elapsed_sec'])}",
         f"- discarded choices: {summary['discarded_choices']}",

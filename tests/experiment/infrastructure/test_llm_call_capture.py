@@ -302,3 +302,41 @@ class TestLabelsOfThinkingOnThreads:
             thread.join(timeout=5)
 
         assert {b: c.context.character_name for b, c in inner.captured.items() if c is not None} == names
+
+
+class _CutOffWhileThinking(MurmuringActionChoosing):
+    """考えを入れた最初の呼び出しでは、ゲンとハルが考えの途中で打ち切られる。考えを止めた送り直しでは、ゲンは
+    つぶやき、ハルはまた行動を返さない。40 tick の run の 4 件と同じく、本文もツールも無い返事にする。"""
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        name = _NAMED.search(messages[0]["content"]).group(1)  # type: ignore[union-attr]
+        if name in ("ゲン", "ハル") and not reasoning_off:
+            return ActionChoosingReply(tool_call=None, cut_off_while_reasoning=True)
+        if name == "ハル":
+            return ActionChoosingReply(tool_call=None)
+        return super().choose_action(messages, tools, reasoning_off=reasoning_off)
+
+
+class TestResentChoicesAreCounted:
+    """新しい世界の run が、考えの途中で打ち切られて考えを止めて送り直した数と、送り直しでも選べなかった数を残すことを保証する (#2382)。"""
+
+    def test_resent_choices_and_the_ones_still_without_a_move_are_counted(self, tmp_path: Path) -> None:
+        """1 巡り回して、ゲンとハルが考えの途中で打ち切られ、送り直しでゲンだけが選べると、送り直しは 2 回、送り直しでも選べなかったのは 1 回と数え、4 人ともターンを終える。"""
+        capture = LlmCallCapture()
+
+        result = _play(_stub_writers(_CutOffWhileThinking()), capture, round_limit=1).play(
+            prompts=_sink(tmp_path), run_id="t"
+        )
+
+        assert (result.choices_resent_without_thinking, result.resent_choices_still_without_a_move) == (2, 1)
+        assert result.finished_turns == 4
+
+    def test_run_without_cut_offs_counts_no_resends(self, tmp_path: Path) -> None:
+        """打ち切られる呼び出しの無い run では、送り直しも選べなかった送り直しも 0 と数える。"""
+        result = _play(_stub_writers(MurmuringActionChoosing()), LlmCallCapture(), round_limit=1).play(
+            prompts=_sink(tmp_path), run_id="t"
+        )
+
+        assert (result.choices_resent_without_thinking, result.resent_choices_still_without_a_move) == (0, 0)

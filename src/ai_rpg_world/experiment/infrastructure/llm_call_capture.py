@@ -139,12 +139,38 @@ class LlmCallCapture:
 
 
 @final
+@dataclass(frozen=True)
+class ResentChoices:
+    resent: int
+    still_without_a_move: int
+
+
+@final
 class CapturedActionChoosing(ActionChoosingCompletion):
     def __init__(self, inner: ActionChoosingCompletion, capture: LlmCallCapture) -> None:
         self._inner = inner
         self._capture = capture
+        self._lock = threading.Lock()
+        self._resent = 0
+        self._still_without_a_move = 0
+
+    def resent_choices(self) -> ResentChoices:
+        with self._lock:
+            return ResentChoices(self._resent, self._still_without_a_move)
 
     def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        reply = self._captured(messages, tools, reasoning_off=reasoning_off)
+        # 考えを止めて呼ぶのは、考えの途中で打ち切られて送り直すときだけ。送り直しは prompt_dataset の別々の行にしか
+        # 出ないので、数を残さないと、送り直して選べたターンまで失ったターンと読み違える
+        if reasoning_off:
+            with self._lock:
+                self._resent += 1
+                self._still_without_a_move += reply.tool_call is None
+        return reply
+
+    def _captured(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
         if isinstance(self._inner, LiteLLMClient):
