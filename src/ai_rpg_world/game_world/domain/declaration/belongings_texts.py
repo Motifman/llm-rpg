@@ -13,9 +13,6 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, W
 @final
 @dataclass(frozen=True)
 class BelongingsTexts:
-    """手に入れたことだけを本人に知らせる。手放すのは本人の行動 (使う・置く・渡す・油を足す) の結果で、
-    行動の行と作者の文が伝え、残りの数は所持品に出るので、重ねて知らせない (#2377)。"""
-
     received: TextWithUnassignedPeople
 
     def __post_init__(self) -> None:
