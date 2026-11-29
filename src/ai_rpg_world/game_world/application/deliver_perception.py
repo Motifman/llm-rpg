@@ -80,5 +80,8 @@ class _PerceptionsHandedOver:
     def not_perceived(self, perceiver: PersonId, reason: NotPerceivedReason) -> None:
         pass
 
+    def learned_name(self, knower: PersonId, known: PersonId) -> None:
+        self._aggregates.names_known_by(knower).learn(known)
+
     def perceived_so_far(self) -> tuple[Perceived, ...]:
         return tuple(self._perceived)

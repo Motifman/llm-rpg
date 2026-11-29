@@ -74,6 +74,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search import SearchFindings, SearchNotSettled, SpotSearch
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, NotWhispered, Voice
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
@@ -402,7 +403,7 @@ class IntroductionAttempt(_BuiltInAttempt):
             names=self._names(design, situation),
             target=NoTarget(),
             manner=Openly(),
-            source=Voice(NotWhispered()),
+            source=Voice(NotWhispered(), Introduction(self.actor, design.name_learning_texts.learned)),
         )
 
     def _text_key(self) -> ActionTextKey:

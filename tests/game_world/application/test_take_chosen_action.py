@@ -28,7 +28,7 @@ from ai_rpg_world.game_world.domain.action.introduction_words import Introductio
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.perception.sound_stimulus import SoundStimulus
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction, SoundStimulus, Voice
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     DisplayName,
@@ -121,6 +121,19 @@ class _Office:
                 if isinstance(event, PersonActedEvent)
                 for stimulus in StimulusTranslator().stimuli_of(event, self.design, session.facts())
                 if isinstance(stimulus, SoundStimulus)
+            ]
+        )
+
+    def introducers(self) -> list[PersonId]:
+        return self.scope.run(
+            lambda session: [
+                stimulus.source.introduction.speaker
+                for event in self.events
+                if isinstance(event, PersonActedEvent)
+                for stimulus in StimulusTranslator().stimuli_of(event, self.design, session.facts())
+                if isinstance(stimulus, SoundStimulus)
+                and isinstance(stimulus.source, Voice)
+                and isinstance(stimulus.source.introduction, Introduction)
             ]
         )
 
@@ -323,6 +336,14 @@ class TestTakeChosenAction:
         summary = reply.outcome.summary
         assert not isinstance(summary, UnsummarizedAction)
         assert summary.template.template == "名乗った: 「よろしく頼む」"
+
+    def test_introducing_oneself_is_heard_as_gens_introduction(self, mine_village: WorldDesign) -> None:
+        """ゲンが名乗ると、その声は、ゲンの名乗りとして聞き手に届く (聞き手が名前を知る手がかりになる、#2384)。"""
+        office = _Office(mine_village)
+
+        office.gen_chooses("introduce_self")
+
+        assert office.introducers() == [_GEN]
 
     @pytest.mark.parametrize("blank", ["", "   "])
     def test_blank_words_make_a_plain_introduction(self, mine_village: WorldDesign, blank: str) -> None:

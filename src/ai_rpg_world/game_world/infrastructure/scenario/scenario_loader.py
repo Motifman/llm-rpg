@@ -53,6 +53,7 @@ _TOP_FIELDS = (
     "clock",
     "belongings_texts",
     "search_texts",
+    "name_learning_texts",
     "world_map",
     "choice_descriptions",
     "working_memory_texts",
@@ -163,6 +164,9 @@ class _ScenarioLoading:
             lambda: world_reader.belongings_texts(self._fields.required("belongings_texts"))
         )
         search_texts = collector.attempt(lambda: world_reader.search_texts(self._fields.required("search_texts")))
+        name_learning_texts = collector.attempt(
+            lambda: world_reader.name_learning_texts(self._fields.required("name_learning_texts"))
+        )
         world_map_wording = collector.attempt(
             lambda: world_reader.world_map_wording(self._fields.required("world_map"))
         )
@@ -204,6 +208,7 @@ class _ScenarioLoading:
             or clock_wording is None
             or belongings_texts is None
             or search_texts is None
+            or name_learning_texts is None
             or world_map_wording is None
             or choice_descriptions is None
             or working_memory_texts is None
@@ -241,6 +246,7 @@ class _ScenarioLoading:
                 clock_wording=clock_wording,
                 belongings_texts=belongings_texts,
                 search_texts=search_texts,
+                name_learning_texts=name_learning_texts,
                 world_map_wording=world_map_wording,
                 choice_descriptions=choice_descriptions,
                 working_memory_texts=working_memory_texts,

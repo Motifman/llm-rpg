@@ -36,6 +36,9 @@ class _ViewFromOnePerson(PeopleAsSeen):
     def ref_of(self, person: PersonId) -> PersonRef:
         return self._refs[person]
 
+    def knowing(self, person: PersonId) -> _ViewFromOnePerson:
+        return self
+
 
 class TestAbout:
     """TextWithUnassignedPeople.about が、プレースホルダーに誰のことかだけを当てた文を作ることを保証する。"""

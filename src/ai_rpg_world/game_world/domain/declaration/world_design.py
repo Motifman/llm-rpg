@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.briefing_headings import Briefin
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 from ai_rpg_world.game_world.domain.declaration.initial_world import InitialWorld
+from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
@@ -131,6 +132,7 @@ class WorldDesign:
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
         search_texts: SearchTexts,
+        name_learning_texts: NameLearningTexts,
         world_map_wording: WorldMapWording,
         choice_descriptions: ChoiceDescriptions,
         working_memory_texts: WorkingMemoryTexts,
@@ -171,6 +173,7 @@ class WorldDesign:
         self._clock_wording = clock_wording
         self._belongings_texts = belongings_texts
         self._search_texts = search_texts
+        self._name_learning_texts = name_learning_texts
         self._world_map_wording = world_map_wording
         self._choice_descriptions = choice_descriptions
         self._working_memory_texts = working_memory_texts
@@ -208,6 +211,7 @@ class WorldDesign:
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
         search_texts: SearchTexts,
+        name_learning_texts: NameLearningTexts,
         world_map_wording: WorldMapWording,
         choice_descriptions: ChoiceDescriptions,
         working_memory_texts: WorkingMemoryTexts,
@@ -463,6 +467,7 @@ class WorldDesign:
             clock_wording=clock_wording,
             belongings_texts=belongings_texts,
             search_texts=search_texts,
+            name_learning_texts=name_learning_texts,
             world_map_wording=world_map_wording,
             choice_descriptions=choice_descriptions,
             working_memory_texts=working_memory_texts,
@@ -553,6 +558,10 @@ class WorldDesign:
     @property
     def search_texts(self) -> SearchTexts:
         return self._search_texts
+
+    @property
+    def name_learning_texts(self) -> NameLearningTexts:
+        return self._name_learning_texts
 
     @property
     def world_words(self) -> WorldWords:

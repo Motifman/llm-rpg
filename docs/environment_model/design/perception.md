@@ -149,6 +149,7 @@ class SoundStimulus:
 @dataclass(frozen=True)
 class Voice:                              # 話す声。はっきり聞こえたときだけ、clear の文に見る人から見た呼び方を当てる
     whispered_to: PersonId | NotWhispered
+    introduction: Introduction | NotIntroducing   # 名乗りの声。はっきり聞こえて話し手が見えている人が名前を知る (D2384)
 
 @final
 @dataclass(frozen=True)

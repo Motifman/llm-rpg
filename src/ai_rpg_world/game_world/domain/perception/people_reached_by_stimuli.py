@@ -12,7 +12,7 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
     PerceptionDeliveryReport,
     StimulusDeliveryResult,
 )
-from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived, PerceptionRecipient
+from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived, PerceptionDeliveredTo
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
 from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
@@ -26,7 +26,7 @@ _NO_CHANCE_OF_REACHING: Final = frozenset(
 
 @final
 class PeopleReachedByStimuli:
-    def __init__(self, recipient: PerceptionRecipient) -> None:
+    def __init__(self, recipient: PerceptionDeliveredTo) -> None:
         self._recipient = recipient
         self._results: list[StimulusDeliveryResult] = []
 
@@ -59,7 +59,7 @@ class _Chosen:
 class _HandingOver:
     # 差し替えを同じ位置に入れるのは、受け取る人の観測の順が、差し替えの有無で変わらないようにするため
 
-    def __init__(self, recipient: PerceptionRecipient) -> None:
+    def __init__(self, recipient: PerceptionDeliveredTo) -> None:
         self._recipient = recipient
         self._handed: list[Perceived | tuple[PersonId, MissedNotice]] = []
         self._chosen: dict[PersonId, _Chosen] = {}
@@ -126,6 +126,7 @@ class _HandingOver:
         for handed in self._handed:
             if isinstance(handed, Perceived):
                 self._recipient.perceived(handed)
+                handed.name_learned.follow(handed.perceiver, self._recipient)
             else:
                 self._recipient.noticed_later(*handed)
         self._handed.clear()

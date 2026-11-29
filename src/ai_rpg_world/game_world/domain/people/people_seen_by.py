@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.people.person_ref import NoVisibleName, PersonRef
@@ -35,7 +35,20 @@ class PeopleSeenBy:
             visible_name=self._visible_name_of(person),
         )
 
+    def knowing(self, person: PersonId) -> PeopleSeenBy:
+        return replace(self, names_known=_AlsoKnowing(self.names_known, person))
+
     def _visible_name_of(self, person: PersonId) -> DisplayName | NoVisibleName:
         if self.name_tags or self.names_known.knows(person):
             return self.register.name_of(person)
         return NoVisibleName()
+
+
+@final
+@dataclass(frozen=True)
+class _AlsoKnowing:
+    names_known: NamesKnownReading
+    person: PersonId
+
+    def knows(self, person: PersonId) -> bool:
+        return person == self.person or self.names_known.knows(person)
