@@ -132,7 +132,7 @@ class NamesKnownByPerson:                         # 人ごと。その人が名�
     def knows(self, person: PersonId) -> bool: ...
         # 自分の名前はいつも知っている
     def learn(self, person: PersonId) -> None: ...
-        # 知らなかった名前を知ったら PersonNameLearnedEvent。知っている名前と自分の名前は、状態が変わらないので何もしない
+        # 知らなかった名前を知ったら PersonLearnedNameEvent。知っている名前と自分の名前は、状態が変わらないので何もしない
         # 名前は、PeopleRegister (世界に 1 つの本名) とは別に持つ。誰が誰の名前を知っているかは、知っている本人のものだから
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ai_rpg_world.game_world.domain.people.names_known_by_person import (
     NamesKnownByPerson,
-    PersonNameLearnedEvent,
+    PersonLearnedNameEvent,
 )
 from ai_rpg_world.game_world.domain.value_object import PersonId
 
@@ -12,7 +12,7 @@ _CAROL = PersonId("carol")
 
 
 def _learned(names: NamesKnownByPerson) -> list[tuple[PersonId, PersonId]]:
-    return [(event.knower, event.known) for event in names.get_events() if isinstance(event, PersonNameLearnedEvent)]
+    return [(event.knower, event.known) for event in names.get_events() if isinstance(event, PersonLearnedNameEvent)]
 
 
 class TestNamesKnownAtStart:
@@ -35,7 +35,7 @@ class TestLearningAName:
     """NamesKnownByPerson.learn が、知らなかった名前を知ったときだけ中身を変え、ドメインイベントを出すことを保証する。"""
 
     def test_learning_an_unknown_name_makes_it_known_and_records_the_event(self) -> None:
-        """carol の名前を知らない alice が learn(carol) すると、carol を知り、PersonNameLearnedEvent(alice, carol) が 1 つたまる。"""
+        """carol の名前を知らない alice が learn(carol) すると、carol を知り、PersonLearnedNameEvent(alice, carol) が 1 つたまる。"""
         names = NamesKnownByPerson.start(_ALICE, frozenset())
 
         names.learn(_CAROL)

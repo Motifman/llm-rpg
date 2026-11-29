@@ -9,7 +9,7 @@ from ai_rpg_world.game_world.domain.value_object import PersonId
 
 @final
 @dataclass(frozen=True, kw_only=True)
-class PersonNameLearnedEvent(DomainEvent):
+class PersonLearnedNameEvent(DomainEvent):
     knower: PersonId
     known: PersonId
 
@@ -21,7 +21,7 @@ class NamesKnownByPersonMemento:
     known: frozenset[PersonId]
 
 
-class NamesKnownByPerson(AggregateRoot[PersonNameLearnedEvent]):
+class NamesKnownByPerson(AggregateRoot[PersonLearnedNameEvent]):
     def __init__(self, person: PersonId, known: frozenset[PersonId]) -> None:
         super().__init__()
         self._person = person
@@ -49,4 +49,4 @@ class NamesKnownByPerson(AggregateRoot[PersonNameLearnedEvent]):
         if self.knows(person):
             return
         self._known.add(person)
-        self.add_event(PersonNameLearnedEvent(**new_event_stamp(), knower=self._person, known=person))
+        self.add_event(PersonLearnedNameEvent(**new_event_stamp(), knower=self._person, known=person))
