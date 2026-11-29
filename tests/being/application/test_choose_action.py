@@ -49,7 +49,14 @@ from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeRepository
-from ai_rpg_world.being.domain.memo_book import MemoBook, MemoBookRepository, MemoKind
+from ai_rpg_world.being.domain.memo_book import (
+    MemoBook,
+    MemoBookRepository,
+    MemoCertainty,
+    MemoKind,
+    MemoProvenance,
+    MemoSource,
+)
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import (
     Attempt,
@@ -498,6 +505,26 @@ class TestWritingMemoWithTheMove:
         [memo] = memo_books.get(GEN).memos
         assert (memo.kind, memo.text, memo.environment_name) == (MemoKind.TODO, "事務所で鍵を取る", "廃坑の山村")
         assert isinstance(outcome, ActionChosen) and "memo" not in outcome.move.arguments
+
+    def test_known_fact_written_with_the_move_goes_into_the_memo_book_when_offered(self) -> None:
+        """メモの出どころに「前から知っていた」を出す宣言があると、行動に添えた known の分かったことが、from 無しでメモ帳に入る (#2377)。"""
+        memo_books = InMemoryMemoBookRepository(handoff=discard_events)
+        fact = {
+            "do": "add",
+            "kind": "fact",
+            "text": "水門が開くと近道は水に浸かる",
+            "source": "known",
+            "certainty": "sure",
+        }
+
+        _choose(
+            _reply("speak", {"reach": "ささやく", "to": "サヨ", "content": "水門に気をつけて", "memo": [fact]}),
+            being_tools=dataclasses.replace(WITH_MEMORY, memo_known_source_offered=True),
+            memo_books=memo_books,
+        )
+
+        [memo] = memo_books.get(GEN).memos
+        assert memo.provenance == MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.SURE)
 
     def test_memo_is_left_alone_when_the_memo_argument_is_not_offered(self) -> None:
         """メモの引数を出していなければ、memo と書かれていてもメモ帳には書かない。"""
