@@ -19,6 +19,8 @@ def _provenance_text(provenance: MemoProvenance) -> str:
     guess = provenance.certainty is MemoCertainty.GUESS
     if provenance.source is MemoSource.SELF:
         return "自分の推測" if guess else "自分で確かめた"
+    if provenance.source is MemoSource.KNOWN:
+        return "前から知っていた・推測" if guess else "前から知っていた"
     if provenance.source is MemoSource.HEARD:
         where = f"{provenance.source_from}から聞いた"
     else:

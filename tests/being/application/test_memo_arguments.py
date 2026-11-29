@@ -6,6 +6,7 @@ import pytest
 
 from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_FROM_NOT_NEEDED,
+    REJECTED_KNOWN_FROM_NOT_NEEDED,
     REJECTED_LIMIT_REACHED,
     REJECTED_MISSING_EPISODE_FROM,
     REJECTED_MISSING_FROM,
@@ -36,8 +37,8 @@ from ai_rpg_world.being.domain.memo_book import (
 HEARD_GUESS = MemoProvenance(source=MemoSource.HEARD, certainty=MemoCertainty.GUESS, source_from="門番")
 
 
-def _read(*items: Any, episode: bool = False) -> ReadMemoOperations:
-    return read_memo_operations({"memo": list(items)}, episode_source_offered=episode)
+def _read(*items: Any, episode: bool = False, known: bool = False) -> ReadMemoOperations:
+    return read_memo_operations({"memo": list(items)}, episode_source_offered=episode, known_source_offered=known)
 
 
 class TestReadingMemoOperations:
@@ -226,6 +227,43 @@ class TestReadingMemoOperations:
 
         assert [r.reason for r in read.rejected] == [REJECTED_UNKNOWN_EPISODE]
         assert rejection_text(REJECTED_UNKNOWN_EPISODE) == "そのエピソードはありません。"
+
+    def test_known_source_is_read_when_offered(self) -> None:
+        """出どころに「前から知っていた」を出す設定では、from の無い known を出どころとして読む (#2377)。"""
+        read = _read(
+            {
+                "do": "add",
+                "kind": "fact",
+                "text": "水門が開くと近道は水に浸かる",
+                "source": "known",
+                "certainty": "sure",
+            },
+            known=True,
+        )
+
+        assert [r.operation for r in read.operations] == [
+            MemoAddition(
+                MemoKind.FACT,
+                "水門が開くと近道は水に浸かる",
+                MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.SURE),
+            )
+        ]
+
+    def test_known_source_is_rejected_when_not_offered(self) -> None:
+        """出どころに「前から知っていた」を出さない設定 (古い世界) では、known を選ぶと出どころの書き方の誤りとして外す。"""
+        read = _read({"do": "add", "kind": "fact", "text": "番号は 1907", "source": "known", "certainty": "sure"})
+
+        assert [r.reason for r in read.rejected] == [REJECTED_MISSING_PROVENANCE]
+
+    def test_known_source_with_a_from_is_rejected_as_known(self) -> None:
+        """known に from を書くと、自分で確かめたこととは別の、前から知っていたことには from を書かないという理由で外す。"""
+        read = _read(
+            {"do": "add", "kind": "fact", "text": "番号は 1907", "source": "known", "certainty": "sure", "from": "父"},
+            known=True,
+        )
+
+        assert [r.reason for r in read.rejected] == [REJECTED_KNOWN_FROM_NOT_NEEDED]
+        assert "前から知っていたこと (known) には from を書きません" in rejection_text(REJECTED_KNOWN_FROM_NOT_NEEDED)
 
 
 class TestFeedback:

@@ -94,6 +94,17 @@ class TestMemoProvenance:
         with pytest.raises(MemoSourceFromNotNeededException):
             MemoProvenance(source=MemoSource.SELF, certainty=MemoCertainty.SURE, source_from="ミオ")
 
+    def test_known_needs_no_source(self) -> None:
+        """出どころが「前から知っていた」なら、誰からを書かずに持てる (#2377)。"""
+        provenance = MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.SURE)
+
+        assert (provenance.source, provenance.source_from) == (MemoSource.KNOWN, None)
+
+    def test_known_must_not_name_a_source(self) -> None:
+        """出どころが「前から知っていた」なのに誰からを持たせると MemoSourceFromNotNeededException を投げる。"""
+        with pytest.raises(MemoSourceFromNotNeededException):
+            MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.SURE, source_from="日誌")
+
 
 class TestAddingAMemo:
     """MemoBook.add が、分類ごとの必須の組み合わせと文の長さを守ってメモを作ることを保証する。"""

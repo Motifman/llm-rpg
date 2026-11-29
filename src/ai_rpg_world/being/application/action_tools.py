@@ -324,7 +324,10 @@ class ActionTools:
             }
             required.append(inner_thought)
         if memo is not None:
-            properties[memo] = memo_field_property(episode_source_offered=self._being_tools.episode_index_shown)
+            properties[memo] = memo_field_property(
+                episode_source_offered=self._being_tools.episode_index_shown,
+                known_source_offered=self._being_tools.memo_known_source_offered,
+            )
         return _function(
             choice.name,
             choice.description

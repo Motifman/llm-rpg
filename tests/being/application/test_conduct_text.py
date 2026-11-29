@@ -54,6 +54,13 @@ class TestConductFollowsTheOfferedTools:
             OfferedBeingTools(memo="note")
         )
 
+    def test_known_source_is_named_in_the_memo_section_only_when_offered(self) -> None:
+        """メモの出どころに「前から知っていた」を出す宣言があるときだけ、【メモの書き方】の分かったことの行がそれに触れる (#2377)。"""
+        assert "前から知っていたのか" not in conduct_text(OfferedBeingTools(memo="note"))
+        assert "人から聞いたのか前から知っていたのか、" in conduct_text(
+            OfferedBeingTools(memo="note", memo_known_source_offered=True)
+        )
+
     def test_episode_index_line_only_when_shown(self) -> None:
         """目次を出さないと思い出す道具があっても目次の行を書かず、出すと目次の読み方を書く。"""
         hidden = conduct_text(OfferedBeingTools(episode_recall="episode_recall"))

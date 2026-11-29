@@ -15,7 +15,7 @@ from ai_rpg_world.being.domain.working_memory import EPISODE_INDEX_HEADING, MEMO
 def conduct_text(tools: OfferedBeingTools) -> str:
     """【渡される文面の読み方】【行動のしかた】【心がけ】【メモの書き方】を空行で区切って並べる。"""
     return "\n\n".join(
-        section for section in (_reading(tools), _acting(tools), _MINDFULNESS, _memo_writing(tools.memo)) if section
+        section for section in (_reading(tools), _acting(tools), _MINDFULNESS, _memo_writing(tools)) if section
     )
 
 
@@ -72,17 +72,23 @@ _MINDFULNESS = "\n".join(
 )
 
 
-def _memo_writing(memo: str | None) -> str:
+def _memo_writing(tools: OfferedBeingTools) -> str:
     """メモ帳の分類の意味と書き方 (#1628)。件数の上限と引数の形は tool の説明に書く。"""
+    memo = tools.memo
     if memo is None:
         return ""
+    sources = (
+        "自分で確かめたのか人から聞いたのか前から知っていたのか、"
+        if tools.memo_known_source_offered
+        else "自分で確かめたのか人から聞いたのか、"
+    )
     return "\n".join(
         (
             "【メモの書き方】",
             f"- 行動の tool の `{memo}` に、あとで使いたいことを書ける。書いてもターンは使わない。"
             f"書いたメモは毎ターン【{MEMO_HEADING}】に全部出る。",
             "- やること (todo): これからすること。済んだら消す。",
-            "- 分かったこと (fact): この世界について分かったこと。自分で確かめたのか人から聞いたのか、"
+            f"- 分かったこと (fact): この世界について分かったこと。{sources}"
             "確かなのか推測なのかを添える。人から聞いたなら誰から聞いたかも書く。",
             "- 人について (person): 人の得意なこと・頼めること・約束など。誰のことかは文の中に書く。",
             "- 古くなったメモや違っていたメモは、書き換えるか消す。",
