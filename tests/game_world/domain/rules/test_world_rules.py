@@ -37,6 +37,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 
 _KINDS_WITHOUT_DEFAULT_DURATION = (
     ActionKind.SPEAK,
+    ActionKind.INTRODUCE_SELF,
     ActionKind.WAIT,
     ActionKind.TRAVEL,
     ActionKind.ATTACK_MONSTER,

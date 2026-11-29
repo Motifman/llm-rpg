@@ -39,6 +39,7 @@ _BUILT_IN_ACTIONS = frozenset(
         ActionKind.HOLD,
         ActionKind.PUT_AWAY,
         ActionKind.CAST_BALLOT,
+        ActionKind.INTRODUCE_SELF,
     }
 )
 
@@ -172,7 +173,7 @@ class TestBuiltInActionPerceptions:
     """ja_default.yaml の組み込みの行為の知覚の文が、世界で行える組み込みの行為をすべて持つことを保証する。"""
 
     def test_every_built_in_action_has_its_perception(self, tmp_path: Path) -> None:
-        """by_kind に、移動・耳を澄ます・待つ・介抱・渡す・拾う・置く・探す・品物を使う・持ち替え・投票の知覚の文がある。話すことは声の大きさごとの欄に書くので by_kind に無い。"""
+        """by_kind に、移動・耳を澄ます・待つ・介抱・渡す・拾う・置く・探す・品物を使う・持ち替え・投票・一言の無い名乗りの知覚の文がある。話すことは声の大きさごとの欄に書くので by_kind に無い。"""
         perceptions = _load_smallest_scenario(tmp_path).design.built_in_action_perceptions
 
         assert set(perceptions.by_kind) == _BUILT_IN_ACTIONS

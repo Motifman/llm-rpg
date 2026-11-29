@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
     HoldItemAttempt,
+    IntroductionAttempt,
     ItemDropAttempt,
     ItemHandOverAttempt,
     ItemUseAttempt,
@@ -84,6 +85,9 @@ class ActionCandidates:
             SpeechAttempt(self._actor, Shout(), words),
             *(SpeechAttempt(self._actor, Whisper(person), words) for person in self._in_view.awake),
         )
+
+    def introductions(self) -> tuple[IntroductionAttempt, ...]:
+        return (IntroductionAttempt(self._actor),)
 
     def travels(self) -> tuple[TravelAttempt, ...]:
         return tuple(TravelAttempt(self._actor, destination) for destination in self._in_view.destinations)

@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.application.action.interact_with_person import (
     InteractWithPerson,
     InteractWithPersonCommand,
 )
+from ai_rpg_world.game_world.application.action.introduce_self import IntroduceSelf, IntroduceSelfCommand
 from ai_rpg_world.game_world.application.action.leave_section import LeaveSection, LeaveSectionCommand
 from ai_rpg_world.game_world.application.action.listen import Listen, ListenCommand
 from ai_rpg_world.game_world.application.action.pick_up_ground_item import PickUpGroundItem, PickUpGroundItemCommand
@@ -46,6 +47,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
     HoldItemAttempt,
+    IntroductionAttempt,
     ItemDropAttempt,
     ItemHandOverAttempt,
     ItemUseAttempt,
@@ -144,6 +146,7 @@ class _ActionEntrancesOf:
         self._now = now
         self._start_travel = StartTravel(carry_out, design)
         self._speak = Speak(carry_out)
+        self._introduce_self = IntroduceSelf(carry_out)
         self._listen = Listen(carry_out)
         self._wait = Wait(carry_out)
         self._tend_fallen_person = TendFallenPerson(carry_out)
@@ -174,6 +177,9 @@ class _ActionEntrancesOf:
 
     def speak(self, attempt: SpeechAttempt) -> ActionReply | TurnGuidance:
         return self._settled(self._speak(SpeakCommand(attempt)))
+
+    def introduce_self(self, attempt: IntroductionAttempt) -> ActionReply | TurnGuidance:
+        return self._settled(self._introduce_self(IntroduceSelfCommand(attempt)))
 
     def listen(self, attempt: ListeningAttempt) -> ActionReply | TurnGuidance:
         return self._settled(self._listen(ListenCommand(attempt)))

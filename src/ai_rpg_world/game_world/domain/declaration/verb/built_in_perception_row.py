@@ -45,6 +45,10 @@ class BuiltInPerceptionRow:
     def arrival(cls) -> BuiltInPerceptionRow:
         return _ARRIVAL
 
+    @classmethod
+    def introduction_with_words(cls) -> BuiltInPerceptionRow:
+        return _INTRODUCTION_WITH_WORDS
+
     @property
     def nameable(self) -> frozenset[str]:
         people = {_ACTOR, _TARGET} if self.has_target else {_ACTOR}
@@ -71,8 +75,12 @@ _ROW_OF_KIND: Mapping[ActionKind, BuiltInPerceptionRow] = {
         (ActionKind.WAIT, False, set()),
         (ActionKind.SEARCH, False, set()),
         (ActionKind.CAST_BALLOT, False, set()),
+        (ActionKind.INTRODUCE_SELF, False, set()),
     )
 }
+_INTRODUCTION_WITH_WORDS = BuiltInPerceptionRow(
+    name="introduce_self_with_words", target_is_down=False, has_target=False, names_of_things=frozenset({"speech"})
+)
 _WHISPER = BuiltInPerceptionRow(
     name="whisper", target_is_down=False, has_target=True, names_of_things=frozenset({"speech"})
 )

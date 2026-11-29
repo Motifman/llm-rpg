@@ -111,3 +111,9 @@ class SpeechContent:
 
     def chosen_by(self, speaker: PersonId) -> SpeechContent:
         return self
+
+
+@final
+@dataclass(frozen=True)
+class NoIntroductionWords:
+    pass

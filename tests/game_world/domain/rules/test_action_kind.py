@@ -7,10 +7,11 @@ class TestActionKind:
     """ActionKind が action.md に並ぶ、どの世界にもある行為の種類だけを持つことを保証する。"""
 
     def test_members_match_the_kinds_listed_in_the_design(self) -> None:
-        """種類は action.md の一覧と同じ 19 個で、手に持つ (HOLD) と荷にしまう (PUT_AWAY) を含む。"""
+        """種類は action.md の一覧と同じ 20 個で、手に持つ (HOLD) と荷にしまう (PUT_AWAY)、名乗る (INTRODUCE_SELF) を含む。"""
         expected = {
             "TRAVEL",
             "SPEAK",
+            "INTRODUCE_SELF",
             "LISTEN",
             "WAIT",
             "TEND",

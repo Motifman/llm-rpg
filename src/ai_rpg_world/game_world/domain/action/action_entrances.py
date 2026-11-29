@@ -8,6 +8,7 @@ if TYPE_CHECKING:
         GroundItemPickupAttempt,
         GroupDecisionBallotAttempt,
         HoldItemAttempt,
+        IntroductionAttempt,
         ItemDropAttempt,
         ItemHandOverAttempt,
         ItemUseAttempt,
@@ -33,6 +34,8 @@ class ActionEntrances(Protocol[_Reply]):
     def travel(self, attempt: TravelAttempt) -> _Reply: ...
 
     def speak(self, attempt: SpeechAttempt) -> _Reply: ...
+
+    def introduce_self(self, attempt: IntroductionAttempt) -> _Reply: ...
 
     def listen(self, attempt: ListeningAttempt) -> _Reply: ...
 

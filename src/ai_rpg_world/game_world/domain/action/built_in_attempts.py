@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     CONTENT,
     DECISION,
     DESTINATION,
+    INTRODUCTION_WORDS,
     ITEM,
     RECIPIENT,
     SECTION_MOVE,
@@ -41,6 +42,7 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedStep,
 )
 from ai_rpg_world.game_world.domain.action.speech import (
+    NoIntroductionWords,
     OrdinaryVoice,
     Shout,
     SpeechContent,
@@ -71,7 +73,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search import SearchFindings, SearchNotSettled, SpotSearch
-from ai_rpg_world.game_world.domain.perception import Noise, NoTarget
+from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, NotWhispered, Voice
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
@@ -374,6 +376,52 @@ class SpeechAttempt(_BuiltInAttempt):
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
         return OfferedAction(self._CHOICE, self.reach.offered_steps(wording), (OfferedFreeText(CONTENT),))
+
+
+@final
+@dataclass(frozen=True)
+class IntroductionAttempt(_BuiltInAttempt):
+    _KIND = ActionKind.INTRODUCE_SELF
+    _CHOICE = ActionChoiceKind.INTRODUCE_SELF
+
+    def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
+        return entrances.introduce_self(self)
+
+    actor: PersonId
+    words: SpeechContent | NoIntroductionWords = field(default_factory=NoIntroductionWords)
+
+    def exertion(self) -> Exertion:
+        return DoesNotUseBody()
+
+    def take_effect(self) -> Ticks:
+        return Ticks(0)
+
+    def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
+        return WitnessedAct(
+            perception=design.built_in_action_perceptions.introduction(self.words),
+            names=self._names(design, situation),
+            target=NoTarget(),
+            manner=Openly(),
+            source=Voice(NotWhispered()),
+        )
+
+    def _text_key(self) -> ActionTextKey:
+        if isinstance(self.words, SpeechContent):
+            return ActionTextKey.INTRODUCE_SELF_WITH_WORDS
+        return ActionTextKey.INTRODUCE_SELF
+
+    def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
+        return {"speech": self.words} if isinstance(self.words, SpeechContent) else {}
+
+    def can_start_while_busy(self) -> bool:
+        return True
+
+    def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self:
+        written = values.get(INTRODUCTION_WORDS.name)
+        return replace(self, words=SpeechContent(written.text)) if isinstance(written, TextArgumentValue) else self
+
+    def offered_as(self, wording: ChoiceWording) -> OfferedAction:
+        return OfferedAction(self._CHOICE, (), (OfferedFreeText(INTRODUCTION_WORDS),))
 
 
 @final

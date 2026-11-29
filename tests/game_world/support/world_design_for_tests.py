@@ -289,6 +289,7 @@ def built_in_action_perceptions(without: Iterable[ActionKind] = ()) -> BuiltInAc
         ordinary_voice=lever_pulled_quietly(),
         shout=lever_pulled_quietly(),
         arrival=lever_pulled_quietly(),
+        introduction_with_words=lever_pulled_quietly(),
         arrival_known_to_arriver=TextWithUnassignedPeople("「{destination}」に着いた。"),
         item_joiner=ItemNameJoiner("と"),
     )

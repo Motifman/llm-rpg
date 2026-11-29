@@ -90,6 +90,7 @@ Exertion = UsesBody | DoesNotUseBody
 class ActionKind(Enum):                     # どの世界にもある行為の種類。作者の操作は InteractionId で指す
     TRAVEL = "TRAVEL"
     SPEAK = "SPEAK"
+    INTRODUCE_SELF = "INTRODUCE_SELF"           # 名乗る (#2384)。一言は別の話す行為にせず、名乗りの声に入れる (D2384-2)
     LISTEN = "LISTEN"
     WAIT = "WAIT"
     TEND = "TEND"
@@ -127,6 +128,7 @@ Manner = Openly | Stealthily
 |---|---|---|---|---|---|
 | 移動 (TRAVEL) | ○ | × | — | ○ | × |
 | 話す (SPEAK) | × | ○ | ささやきだけ相手 | × | × |
+| 名乗る (INTRODUCE_SELF) | × | ○ | — | × | × |
 | 耳を澄ます (LISTEN) | × | × | — | ○ | × |
 | 待つ (WAIT) | × | × | — | ○ | × |
 | 介抱 (TEND) | ○ | × | 相手 | × | × |

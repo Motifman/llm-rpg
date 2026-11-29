@@ -8,7 +8,14 @@ from typing import TYPE_CHECKING, final
 from typing_extensions import assert_never
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
-from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechReach, Whisper
+from ai_rpg_world.game_world.domain.action.speech import (
+    NoIntroductionWords,
+    OrdinaryVoice,
+    Shout,
+    SpeechContent,
+    SpeechReach,
+    Whisper,
+)
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
@@ -45,6 +52,7 @@ class BuiltInActionPerceptions:
     ordinary_voice: PerceptionDeclaration
     shout: PerceptionDeclaration
     arrival: PerceptionDeclaration
+    introduction_with_words: PerceptionDeclaration
     arrival_known_to_arriver: TextWithUnassignedPeople
     item_joiner: ItemNameJoiner
 
@@ -90,6 +98,7 @@ class BuiltInActionPerceptions:
             (BuiltInPerceptionRow.speak(), self.ordinary_voice),
             (BuiltInPerceptionRow.shout(), self.shout),
             (BuiltInPerceptionRow.arrival(), self.arrival),
+            (BuiltInPerceptionRow.introduction_with_words(), self.introduction_with_words),
         )
 
     def speech(self, reach: SpeechReach) -> PerceptionDeclaration:
@@ -100,6 +109,11 @@ class BuiltInActionPerceptions:
         if isinstance(reach, Shout):
             return self.shout
         assert_never(reach)
+
+    def introduction(self, words: SpeechContent | NoIntroductionWords) -> PerceptionDeclaration:
+        if isinstance(words, SpeechContent):
+            return self.introduction_with_words
+        return self.of_kind(ActionKind.INTRODUCE_SELF)
 
     def arrival_seen_at(
         self, where: SpotId, arriving: Occupant, origin: CameThrough | Teleported, nouns: DeclaredNouns, at: WorldTick

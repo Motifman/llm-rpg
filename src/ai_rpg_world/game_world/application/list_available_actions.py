@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.application.action.hold_item import HoldItem
 from ai_rpg_world.game_world.application.action.interact_with_carried_item import InteractWithCarriedItem
 from ai_rpg_world.game_world.application.action.interact_with_object import InteractWithObject
 from ai_rpg_world.game_world.application.action.interact_with_person import InteractWithPerson
+from ai_rpg_world.game_world.application.action.introduce_self import IntroduceSelf
 from ai_rpg_world.game_world.application.action.leave_section import LeaveSection
 from ai_rpg_world.game_world.application.action.pick_up_ground_item import PickUpGroundItem
 from ai_rpg_world.game_world.application.action.put_away_item import PutAwayItem
@@ -53,6 +54,7 @@ class ListAvailableActions:
         carry_out = CarryOutAction(scope, design)
         self._search_spot = SearchSpot(carry_out, design)
         self._speak = Speak(carry_out)
+        self._introduce_self = IntroduceSelf(carry_out)
         self._start_travel = StartTravel(carry_out, design)
         self._pick_up = PickUpGroundItem(carry_out)
         self._drop = DropItem(carry_out)
@@ -80,6 +82,7 @@ class ListAvailableActions:
                 *judge(candidates.spot_searches(), self._search_spot),
                 *judge(candidates.waiting(), CommonRulesOnly()),
                 *judge(candidates.speeches(), self._speak),
+                *judge(candidates.introductions(), self._introduce_self),
                 *judge(candidates.travels(), self._start_travel),
                 *judge(candidates.pickups(), self._pick_up),
                 *judge(candidates.drops(), self._drop),

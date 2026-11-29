@@ -71,6 +71,12 @@ action_texts:
   shout:
     summary: "あなたは叫んだ: 「{speech}」"
     ongoing: 叫んでいる
+  introduce_self:
+    summary: 名乗った
+    ongoing: 名乗っている
+  introduce_self_with_words:
+    summary: "名乗った: 「{speech}」"
+    ongoing: 名乗っている
   listen:
     summary: 耳を澄ました
     ongoing: 耳を澄ましている
@@ -132,6 +138,8 @@ built_in_action_perceptions:
   whisper: *quiet
   speak: *quiet
   shout: *quiet
+  introduce_self: *quiet
+  introduce_self_with_words: *quiet
   arrival: { actor: "「{destination}」に着いた。", witness: { clear: "{actor}が動いた。" }, sound: null }
   listen: *quiet
   wait: *quiet
@@ -176,6 +184,7 @@ choice_descriptions:
     - ふつうの声で話す: 同じ場所の人に中身が届く。隣の場所には、話し声がしたことだけが届く
     - 叫ぶ: 2 つ先の場所まで中身が届く
     このツールは発話だけに 1 回の行動を使う。同じ場所より遠くへ届かせたい (叫ぶ) / 1 人にだけ内密に伝えたい (ささやく) / 行動に添えるには長すぎる話をしたいときに使う。ふだんの報告・段取り・呼びかけは、何かの行動の say_inline に添える方が同じ時間で行動も進むため、そちらを優先する。
+  introduce_self: 'その場の人たちに、自分の本当の名前を名乗る。声はふつうの声で話したときと同じように届く。名乗りながら言いたい一言は say_inline に書ける。'
   use_item: '持ち物を使う（使い方が決まっている品物だけ）。例: 食べ物を食べて空腹を回復する、薬を飲んで HP を回復する。これは自分が使う行為で、相手には渡らない。同じ場所の相手に渡すには give_item を使う。使いながら同じ場所の人へ短く声をかけたい場合は say_inline に一言を書ける。'
   drop_item: '持ち物を今いる場所の地面に置く。同じ場所の人が pickup_item で拾える。協力のために素材を渡したい時、または持ち物を整理したい時に使う。地面に置いた品物は、その場所を離れても誰かが拾うまで残る (燃え尽きる品物は地面でも燃え尽きる)。置くところは同じ場所の人に見られる。置きながら同じ場所の人へ短く声をかけたい場合は say_inline に一言を書ける。'
   pickup_item: '今いる場所の地面に落ちている品物を拾い、荷に入れる。人が置いた素材を受け取ったり、初めから置いてある品物を手に入れたりする。荷がいっぱいだと拾えない。拾うところは同じ場所の人に見られる。拾いながら同じ場所の人へ短く声をかけたい場合は say_inline に一言を書ける。'

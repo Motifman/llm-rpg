@@ -22,9 +22,9 @@ from ai_rpg_world.game_world.domain.value_object import Capacity, HitPoints, Tic
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.verb.default_duration import DefaultDuration
 
-# 移動は通る通路の時間で決まり、話すことと待つことは行っているあいだを作らない
+# 移動は通る通路の時間で決まり、話すこと・名乗ることと待つことは行っているあいだを作らない
 _KINDS_WITHOUT_DEFAULT_DURATION = frozenset(
-    {ActionKind.SPEAK, ActionKind.WAIT, ActionKind.TRAVEL, ActionKind.ATTACK_MONSTER}
+    {ActionKind.SPEAK, ActionKind.INTRODUCE_SELF, ActionKind.WAIT, ActionKind.TRAVEL, ActionKind.ATTACK_MONSTER}
 )
 _KINDS_WITH_DEFAULT_DURATION = frozenset(ActionKind) - _KINDS_WITHOUT_DEFAULT_DURATION
 
