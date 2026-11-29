@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, replace
 from enum import Enum
+from typing import final
 
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.domain.being.exception.being_exceptions import (
@@ -188,6 +189,13 @@ def _checked(acquaintances: object) -> tuple[Acquaintance, ...]:
     return acquaintances
 
 
+@final
+@dataclass(frozen=True)
+class AcquaintanceRosterMemento:
+    being_id: BeingId
+    acquaintances: tuple[Acquaintance, ...]
+
+
 class AcquaintanceRoster(AggregateRoot[AcquaintanceRosterEvent]):
     """Being ごとに 1 つある、知っている相手の名簿。並びは知った順。
 
@@ -205,6 +213,13 @@ class AcquaintanceRoster(AggregateRoot[AcquaintanceRosterEvent]):
     @classmethod
     def empty(cls, being_id: BeingId) -> AcquaintanceRoster:
         return cls(being_id)
+
+    @classmethod
+    def from_memento(cls, memento: AcquaintanceRosterMemento) -> AcquaintanceRoster:
+        return cls(memento.being_id, acquaintances=memento.acquaintances)
+
+    def memento(self) -> AcquaintanceRosterMemento:
+        return AcquaintanceRosterMemento(being_id=self._being_id, acquaintances=self._acquaintances)
 
     @property
     def being_id(self) -> BeingId:
@@ -284,6 +299,7 @@ __all__ = [
     "AcquaintanceNameLearnedEvent",
     "AcquaintanceRepository",
     "AcquaintanceRoster",
+    "AcquaintanceRosterMemento",
     "AcquaintanceRosterEvent",
     "HowKnown",
 ]

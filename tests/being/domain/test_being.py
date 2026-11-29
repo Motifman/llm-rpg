@@ -262,3 +262,22 @@ class TestWhereTheBeingIs:
             being.current_environment_name()
         with pytest.raises(BeingNotAttachedException):
             being.known_facts_here()
+
+
+class TestBeingMemento:
+    """Being の memento が、人柄と居場所をそのまま作り直せることを保証する (#2346)。"""
+
+    @pytest.mark.parametrize("attached", [True, False])
+    def test_memento_round_trips_whether_attached_or_not(self, attached: bool) -> None:
+        """環境に入っている Being も入っていない Being も、memento から作り直すと memento が元と同じ。"""
+        being = Being(BeingId("ada"), _persona(), _attachment() if attached else None)
+
+        restored = Being.from_memento(being.memento())
+
+        assert restored.memento() == being.memento()
+        assert (restored.being_id, restored.persona, restored.attachment) == (
+            being.being_id,
+            being.persona,
+            being.attachment,
+        )
+        assert restored.get_events() == []

@@ -10,7 +10,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Final, Protocol, TypeVar, final
 
 from ai_rpg_world.being.contract import (
     ActionTaken,
@@ -340,6 +340,18 @@ class ShortTermMemoryBackstoryAddedEvent(ShortTermMemoryEvent):
     truncated: Mapping[str, int] = field(default_factory=dict)
 
 
+@final
+@dataclass(frozen=True, kw_only=True)
+class ShortTermMemoryMemento:
+    being_id: BeingId
+    experiences: tuple[Experience, ...]
+    backstories: tuple[Backstory, ...]
+    recent_from: int
+    awaiting: Attempt | None
+    awaited_backstory: AwaitedBackstory | None
+    written_in_episodes_until: int | None
+
+
 class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
     """Being ごとに 1 つある、直近の出来事といきさつを持つ集約 (design_decisions D1824-9)。
 
@@ -373,6 +385,29 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
     @classmethod
     def empty(cls, being_id: BeingId) -> ShortTermMemory:
         return cls(being_id)
+
+    @classmethod
+    def from_memento(cls, memento: ShortTermMemoryMemento) -> ShortTermMemory:
+        return cls(
+            memento.being_id,
+            experiences=memento.experiences,
+            backstories=memento.backstories,
+            recent_from=memento.recent_from,
+            awaiting=memento.awaiting,
+            awaited_backstory=memento.awaited_backstory,
+            written_in_episodes_until=memento.written_in_episodes_until,
+        )
+
+    def memento(self) -> ShortTermMemoryMemento:
+        return ShortTermMemoryMemento(
+            being_id=self._being_id,
+            experiences=self._experiences,
+            backstories=self._backstories,
+            recent_from=self._recent_from,
+            awaiting=self._awaiting,
+            awaited_backstory=self._awaited,
+            written_in_episodes_until=self._written_in_episodes_until,
+        )
 
     @property
     def being_id(self) -> BeingId:
@@ -694,6 +729,7 @@ __all__ = [
     "ShortTermMemoryBackstoryAddedEvent",
     "ShortTermMemoryBackstoryOverdueEvent",
     "ShortTermMemoryEvent",
+    "ShortTermMemoryMemento",
     "ShortTermMemoryOldestTurnsDroppedEvent",
     "ShortTermMemoryRangeFilledEvent",
     "ShortTermMemoryRepository",

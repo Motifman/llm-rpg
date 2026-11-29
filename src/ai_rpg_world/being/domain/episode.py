@@ -8,6 +8,7 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import MappingProxyType
+from typing import final
 
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.domain.being.exception.being_exceptions import (
@@ -171,6 +172,21 @@ def _require_history(index: object, index_history: object, written_turn: int) ->
         floor = revision.revised_turn
 
 
+@final
+@dataclass(frozen=True, kw_only=True)
+class EpisodeMemento:
+    being_id: BeingId
+    episode_id: str
+    handle: str
+    environment_name: str
+    written_turn: int
+    index: EpisodeIndex
+    body: str
+    recall_count: int
+    last_recalled_turn: int | None
+    index_history: tuple[IndexRevision, ...]
+
+
 class Episode(AggregateRoot[EpisodeEvent]):
     """1 件ずつ ID を持つ、目次つきのエピソードの集約。書いた Being の ID と、目次も持つ (design_decisions D1621)。
 
@@ -264,6 +280,35 @@ class Episode(AggregateRoot[EpisodeEvent]):
             )
         )
         return episode
+
+    @classmethod
+    def from_memento(cls, memento: EpisodeMemento) -> Episode:
+        return cls(
+            being_id=memento.being_id,
+            episode_id=memento.episode_id,
+            handle=memento.handle,
+            environment_name=memento.environment_name,
+            written_turn=memento.written_turn,
+            index=memento.index,
+            body=memento.body,
+            recall_count=memento.recall_count,
+            last_recalled_turn=memento.last_recalled_turn,
+            index_history=memento.index_history,
+        )
+
+    def memento(self) -> EpisodeMemento:
+        return EpisodeMemento(
+            being_id=self._being_id,
+            episode_id=self._episode_id,
+            handle=self._handle,
+            environment_name=self._environment_name,
+            written_turn=self._written_turn,
+            index=self._index,
+            body=self._body,
+            recall_count=self._recall_count,
+            last_recalled_turn=self._last_recalled_turn,
+            index_history=self._index_history,
+        )
 
     @property
     def being_id(self) -> BeingId:
@@ -401,6 +446,7 @@ __all__ = [
     "Episode",
     "EpisodeEvent",
     "EpisodeIndex",
+    "EpisodeMemento",
     "FittedEpisodeIndex",
     "EpisodeIndexRevisedEvent",
     "EpisodeRecalledEvent",

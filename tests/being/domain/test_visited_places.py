@@ -49,3 +49,19 @@ class TestVisitedPlaces:
         with pytest.raises(VisitedPlacesValidationException):
             places.visit(environment_name=environment_name, place=place)
         assert places.places == ()
+
+
+class TestVisitedPlacesMemento:
+    """VisitedPlaces の memento が、訪れた順をそのまま作り直せることを保証する (#2346)。"""
+
+    def test_memento_round_trips_in_the_order_visited(self) -> None:
+        """南の坑道、事務所の順に訪れた記録を memento から作り直すと、memento が元と同じで、並びも変わらない。"""
+        places = VisitedPlaces.empty(GEN)
+        places.visit(environment_name="廃坑の山村", place="南の坑道")
+        places.visit(environment_name="廃坑の山村", place="事務所")
+
+        restored = VisitedPlaces.from_memento(places.memento())
+
+        assert restored.memento() == places.memento()
+        assert restored.being_id == GEN
+        assert [p.place for p in restored.places] == ["南の坑道", "事務所"]

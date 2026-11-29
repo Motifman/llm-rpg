@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum
 from types import MappingProxyType
+from typing import final
 
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.domain.being.exception.being_exceptions import (
@@ -272,6 +273,13 @@ def _checked(memos: object) -> tuple[Memo, ...]:
     return memos
 
 
+@final
+@dataclass(frozen=True)
+class MemoBookMemento:
+    being_id: BeingId
+    memos: tuple[Memo, ...]
+
+
 class MemoBook(AggregateRoot[MemoBookEvent]):
     """Being ごとに 1 つある、メモを持つ集約。分類ごとの件数の上限は、複数のメモにまたがる決まりなのでここで守る。
 
@@ -289,6 +297,13 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
     @classmethod
     def empty(cls, being_id: BeingId) -> MemoBook:
         return cls(being_id)
+
+    @classmethod
+    def from_memento(cls, memento: MemoBookMemento) -> MemoBook:
+        return cls(memento.being_id, memos=memento.memos)
+
+    def memento(self) -> MemoBookMemento:
+        return MemoBookMemento(being_id=self._being_id, memos=self._memos)
 
     @property
     def being_id(self) -> BeingId:
@@ -428,6 +443,7 @@ __all__ = [
     "MemoAddition",
     "MemoBook",
     "MemoBookEvent",
+    "MemoBookMemento",
     "MemoBookRepository",
     "MemoCertainty",
     "MemoEditedEvent",

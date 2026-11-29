@@ -433,3 +433,30 @@ class TestFollows:
     def test_the_same_episode_of_another_being_does_not_follow(self) -> None:
         """ID も中身も同じでも、持ち主が違うエピソードは後の版ではない。"""
         assert _write(being_id=BeingId("being_kai")).follows(_write()) is False
+
+
+class TestEpisodeMemento:
+    """Episode の memento が、呼び出しと目次の直しのあとの状態をそのまま作り直せることを保証する (#2346)。"""
+
+    def test_memento_round_trips_after_recall_and_revision(self) -> None:
+        """ターン 7 に思い出し、ターン 8 に目次を直したエピソードを memento から作り直すと、memento が元と同じで、イベントはたまらない。"""
+        episode = _write()
+        episode.recall(turn=7)
+        episode.revise_index(EpisodeIndex(summary="金庫の番号の半分", recall_when="番号の話が出たとき"), turn=8)
+
+        restored = Episode.from_memento(episode.memento())
+
+        assert restored.memento() == episode.memento()
+        assert (restored.episode_id, restored.handle, restored.environment_name, restored.written_turn) == (
+            episode.episode_id,
+            episode.handle,
+            episode.environment_name,
+            episode.written_turn,
+        )
+        assert (restored.being_id, restored.index, restored.body) == (episode.being_id, episode.index, episode.body)
+        assert (restored.recall_count, restored.last_recalled_turn, restored.index_history) == (
+            1,
+            7,
+            episode.index_history,
+        )
+        assert restored.get_events() == []
