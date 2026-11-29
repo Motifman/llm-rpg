@@ -54,7 +54,6 @@ _WORLD_ENTRANCES = tuple(
         "take_chosen_action",
         "tell_current_time",
         "describe_action_taken",
-        "tell_names_learned",
     )
 )
 # 締めの一文 (Closing) は ChooseAction のコマンドの一部なので、入口と一緒に許す
