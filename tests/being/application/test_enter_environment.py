@@ -17,6 +17,7 @@ from ai_rpg_world.domain.being.exception.being_exceptions import (
     BeingNotFoundException,
 )
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")
 MINE = "廃坑の山村"
@@ -27,7 +28,9 @@ class _Parts:
         self.beings = InMemoryBeingRepository()
         self.acquaintances = InMemoryAcquaintanceRepository(handoff=discard_events)
         self.clock = InMemoryMemoryTurnClock()
-        self.enter = EnterEnvironment(self.beings, self.acquaintances, self.clock)
+        self.enter = EnterEnvironment(
+            in_memory_being_scope(beings=self.beings, acquaintances=self.acquaintances, memory_turns=self.clock)
+        )
 
     def prepare_gen(self) -> None:
         self.beings.save(Being(GEN, Persona(name="ゲン")))
@@ -114,9 +117,13 @@ class TestEnterEnvironment:
         )
 
         with pytest.raises(RuntimeError):
-            EnterEnvironment(parts.beings, failing, parts.clock).execute(command)
+            EnterEnvironment(
+                in_memory_being_scope(beings=parts.beings, acquaintances=failing, memory_turns=parts.clock)
+            ).execute(command)
         left = parts.beings.get(GEN)
-        EnterEnvironment(parts.beings, failing, parts.clock).execute(command)
+        EnterEnvironment(
+            in_memory_being_scope(beings=parts.beings, acquaintances=failing, memory_turns=parts.clock)
+        ).execute(command)
 
         assert left.attachment is None
         entered = parts.beings.get(GEN)

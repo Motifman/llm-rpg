@@ -80,9 +80,7 @@ class _Gen:
         self.writing.write_with(
             backstory_writer=self.backstory_writer,
             episode_writer=episode_writer,
-            short_term_memories=self.memories,
-            episodes=self.episodes,
-            circumstances=CircumstancesOfBeings(beings),
+            scope=in_memory_being_scope(beings=beings, short_term_memories=self.memories, episodes=self.episodes),
         )
         memory = self.memories.get(GEN)
         for turn in range(20):

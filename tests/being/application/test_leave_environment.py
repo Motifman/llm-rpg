@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import pytest
 
+from ai_rpg_world.being.application.being_store import BeingScope
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
 from ai_rpg_world.being.application.leave_environment import EnvironmentLeft, LeaveEnvironment, LeaveEnvironmentCommand
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingInBackground
@@ -22,9 +23,11 @@ from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemo
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
     InMemoryShortTermMemoryRepository,
 )
+from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
 from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")
 
@@ -96,11 +99,12 @@ def _leave(*, finished: bool) -> _Leaving:
     writer = _RecordingWriter(steps)
     episodes = InMemoryEpisodeRepository(handoff=discard_events)
     left = LeaveEnvironment(
+        scope=in_memory_being_scope(beings=beings, short_term_memories=memories, episodes=episodes, memory_turns=clock),
         writing_in_background=_Background(steps, finished=finished),
-        write_episodes=WriteEpisodesOnLeaving(memories, writer, AddEpisodesToMemory(episodes, memories)),
-        circumstances=CircumstancesOfBeings(beings),
-        turn_clock=clock,
-        beings=beings,
+        write_episodes=WriteEpisodesOnLeaving(
+            in_memory_being_scope(beings=beings, short_term_memories=memories, episodes=episodes, memory_turns=clock),
+            writer,
+        ),
     ).execute(LeaveEnvironmentCommand(GEN))
     return _Leaving(steps, writer, episodes, left, beings, memories)
 
@@ -164,16 +168,11 @@ class TestLeavingDetachesTheBeing:
         memory = ShortTermMemory.empty(GEN)
         memory.perceive(_seen("鐘が鳴った"), current_turn=2)
         memories.save(memory)
+        scope = in_memory_being_scope(beings=beings, short_term_memories=memories)
         leave = LeaveEnvironment(
+            scope=scope,
             writing_in_background=_Background([], finished=True),
-            write_episodes=WriteEpisodesOnLeaving(
-                memories,
-                _FailingWriter(),
-                AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), memories),
-            ),
-            circumstances=CircumstancesOfBeings(beings),
-            turn_clock=InMemoryMemoryTurnClock(),
-            beings=beings,
+            write_episodes=WriteEpisodesOnLeaving(scope, _FailingWriter()),
         )
 
         with pytest.raises(RuntimeError, match="writer is down"):
@@ -209,14 +208,11 @@ class TestGensFirstMoveAfterLeaving:
         memory.perceive(_seen("鐘が鳴った"), current_turn=5)
         memories.save(memory)
         writer = _RecordingWriter([])
+        scope = in_memory_being_scope(beings=beings, short_term_memories=memories, memory_turns=clock)
         leave = LeaveEnvironment(
+            scope=scope,
             writing_in_background=_Background([], finished=True),
-            write_episodes=WriteEpisodesOnLeaving(
-                memories, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), memories)
-            ),
-            circumstances=CircumstancesOfBeings(beings),
-            turn_clock=clock,
-            beings=beings,
+            write_episodes=WriteEpisodesOnLeaving(scope, writer),
         )
 
         leave.execute(LeaveEnvironmentCommand(GEN))
@@ -233,3 +229,50 @@ class TestGensFirstMoveAfterLeaving:
         first, second = (events_text for _, events_text in writer.written)
         assert "鐘が鳴った" in first and "浜に流木があった" not in first
         assert "浜に流木があった" in second and "鐘が鳴った" not in second
+
+
+class _WriterWatchingTheStore(ScriptedEpisodeWriter):
+    """書くときに、Being の保存先の範囲が開いているかを覚える。"""
+
+    def __init__(self, store: SqliteBeingStore) -> None:
+        super().__init__()
+        self._store = store
+        self.in_range: list[bool] = []
+
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        self.in_range.append(self._store._connection.in_transaction)
+        return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
+
+
+class TestLeavingWithTheStore:
+    """離れるとき、書き手を待つあいだ範囲を開かず、書いたあとに印と外れることが保存先に残ることを保証する (#2346)。"""
+
+    def test_writer_is_called_outside_the_range_and_the_leaving_is_stored(self) -> None:
+        """廃坑の山村で鐘を聞いたゲンが離れると、書き手は範囲の外で呼ばれ、次の範囲ではゲンは環境から外れ、エピソードが 1 件あり、印が付いている。"""
+        store = SqliteBeingStore.create(":memory:")
+        store.add_being(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        scope = BeingScope(store, discard_events)
+        scope.run(lambda s: s.short_term_memories().get(GEN).perceive(_seen("鐘が鳴った"), current_turn=2))
+        writer = _WriterWatchingTheStore(store)
+
+        LeaveEnvironment(
+            scope=scope,
+            writing_in_background=_Background([], finished=True),
+            write_episodes=WriteEpisodesOnLeaving(scope, writer),
+        ).execute(LeaveEnvironmentCommand(GEN))
+
+        attachment, episodes, mark = scope.run(
+            lambda s: (
+                s.beings().get(GEN).attachment,
+                len(s.episodes().list_by_being(GEN)),
+                s.short_term_memories().get(GEN).written_in_episodes_until,
+            )
+        )
+        assert writer.in_range == [False]
+        assert (attachment, episodes, mark) == (None, 1, 3)

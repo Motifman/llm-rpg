@@ -24,6 +24,7 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
     InMemoryShortTermMemoryRepository,
 )
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 ADA = BeingId("being_p1")
 CONTENTS = EpisodeContents(
@@ -88,7 +89,9 @@ class TestWriteEpisodesOnLeaving:
         writer = _Writer()
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
 
-        outcome = WriteEpisodesOnLeaving(store, writer, AddEpisodesToMemory(episodes, store)).execute(_command())
+        outcome = WriteEpisodesOnLeaving(
+            in_memory_being_scope(short_term_memories=store, episodes=episodes), writer
+        ).execute(_command())
 
         (events_text,) = writer.events_texts
         assert events_text.splitlines() == [f"- [1日目 朝] ターン {turn} の出来事" for turn in range(11, 22)]
@@ -106,7 +109,10 @@ class TestWriteEpisodesOnLeaving:
         writer = _Writer()
 
         outcome = WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            writer,
         ).execute(_command())
 
         assert writer.events_texts == []
@@ -117,7 +123,10 @@ class TestWriteEpisodesOnLeaving:
         store = _remembered_turns(3)
 
         outcome = WriteEpisodesOnLeaving(
-            store, _Writer(), AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            _Writer(),
         ).execute(_command())
 
         assert outcome.awaited_until_turn is None
@@ -128,7 +137,10 @@ class TestWriteEpisodesOnLeaving:
         before = store.get(ADA).experiences
 
         WriteEpisodesOnLeaving(
-            store, _Writer(), AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            _Writer(),
         ).execute(_command())
 
         assert store.get(ADA).experiences == before
@@ -151,7 +163,10 @@ class TestWriteEpisodesOnLeaving:
         writer = _Writer()
 
         WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            writer,
         ).execute(_command())
 
         assert writer.events_texts == ["- [1日目 朝] [行動] その場で待機した\n- [1日目 朝] しばらく様子を見た。"]
@@ -165,7 +180,10 @@ class TestLeavingTwice:
         store = _remembered_turns(3)
         writer = _Writer()
         leave = WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            writer,
         )
         leave.execute(_command())
         memory = store.get(ADA)
@@ -183,7 +201,10 @@ class TestLeavingTwice:
         store = _remembered_turns(3)
         writer = _Writer()
         leave = WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            writer,
         )
         leave.execute(_command())
 
@@ -204,7 +225,10 @@ class TestMarkWhenNothingIsWritten:
         store.save(memory)
         writer = _Writer()
         leave = WriteEpisodesOnLeaving(
-            store, writer, AddEpisodesToMemory(InMemoryEpisodeRepository(handoff=discard_events), store)
+            in_memory_being_scope(
+                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
+            ),
+            writer,
         )
 
         first = leave.execute(_command())
@@ -231,7 +255,9 @@ class TestLeavingBeforeTheBackgroundFinishes:
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
         add = AddEpisodesToMemory(episodes, store)
 
-        outcome = WriteEpisodesOnLeaving(store, writer, add).execute(_command())
+        outcome = WriteEpisodesOnLeaving(
+            in_memory_being_scope(short_term_memories=store, episodes=episodes), writer
+        ).execute(_command())
         late = add.add(
             AddEpisodesToMemoryCommand(
                 being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10

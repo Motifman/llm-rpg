@@ -8,6 +8,7 @@ from ai_rpg_world.being.application.add_backstory_to_short_term_memory import (
     AddBackstoryToShortTermMemory,
     AddBackstoryToShortTermMemoryCommand,
 )
+from ai_rpg_world.being.application.being_store import BeingScope
 from ai_rpg_world.being.application.write_backstory import WriteBackstory, WriteBackstoryCommand
 from ai_rpg_world.being.domain.backstory_writer import BackstoryWriter
 from ai_rpg_world.being.domain.being_id import BeingId
@@ -15,7 +16,6 @@ from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import (
     ShortTermMemoryBackstoryOverdueEvent,
     ShortTermMemoryRangeFilledEvent,
-    ShortTermMemoryRepository,
 )
 from ai_rpg_world.eventing import AsyncEventHandler
 
@@ -35,12 +35,12 @@ class WriteBackstoryHandler(
         self,
         *,
         writer: BackstoryWriter,
-        store: ShortTermMemoryRepository,
+        scope: BeingScope,
         persona_of: Callable[[BeingId], Persona],
         persona_text_of: Callable[[BeingId], str],
     ) -> None:
         self._write = WriteBackstory(writer)
-        self._add = AddBackstoryToShortTermMemory(store)
+        self._add = AddBackstoryToShortTermMemory(scope)
         self._persona_of = persona_of
         self._persona_text_of = persona_text_of
 

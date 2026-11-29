@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 from ai_rpg_world.application.being.player_episode_writing import (
     TRIGGER_LEAVING,
@@ -85,19 +86,22 @@ def _make(
     *,
     being: BeingId | None = ADA_BEING,
     remembered: tuple[str, ...] = ("金庫が開いた。",),
+    turn_ended_at: int | None = None,
 ):
-    """Being の短期記憶に、``remembered`` の出来事をターン 1 から 1 つずつ見たことにしておく。"""
+    """Being の短期記憶に、``remembered`` の出来事をターン 1 から 1 つずつ見たことにしておく。``turn_ended_at`` があれば、そのターンを終えておく。"""
     repository = InMemoryEpisodeRepository(handoff=discard_events)
     store = InMemoryShortTermMemoryRepository(handoff=discard_events)
     memory = ShortTermMemory.empty(ADA_BEING)
     for turn, body in enumerate(remembered):
         memory.perceive(_seen(body), current_turn=turn)
+    if turn_ended_at is not None:
+        memory.end_turn(turn=turn_ended_at)
     store.save(memory)
     turns = InMemoryMemoryTurnClock()
     recorder = _Recorder()
     writing = PlayerEpisodeWriting(
         write_episodes=WriteEpisodesOnLeaving(
-            store, LlmEpisodeWriter(completion), AddEpisodesToMemory(repository, store)
+            in_memory_being_scope(short_term_memories=store, episodes=repository), LlmEpisodeWriter(completion)
         ),
         being_id_of=lambda pid: being,
         turn_reader=turns,
@@ -220,11 +224,9 @@ class TestPlayerEpisodeWritingTrace:
     def test_awaited_range_is_traced(self) -> None:
         """いきさつを待っている範囲があれば、その終わりのターンを awaited_until_turn に残す。範囲のエピソードを裏で書き終えていなければ、その範囲も離れるときに書くので、出来事は 20 件になる。"""
         completion = _Completion({"episodes": []})
-        writing, *_, recorder = _make(completion, remembered=tuple(f"ターン {n}" for n in range(1, 21)))
-        store = writing._write_episodes._store
-        memory = store.get(ADA_BEING)
-        memory.end_turn(turn=20)
-        store.save(memory)
+        writing, *_, recorder = _make(
+            completion, remembered=tuple(f"ターン {n}" for n in range(1, 21)), turn_ended_at=20
+        )
 
         writing.write(ADA, trigger=TRIGGER_LEAVING)
 

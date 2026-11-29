@@ -19,6 +19,7 @@ from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMem
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import InMemoryShortTermMemoryRepository
 from ai_rpg_world.eventing import AsyncEventHandler
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 ADA = BeingId("being_p1")
 CONTENTS = EpisodeContents(
@@ -78,7 +79,8 @@ class _World:
         ids = _ids()
         self.handler = WriteEpisodesHandler(
             writer=self.writer,
-            add_episodes=AddEpisodesToMemory(self.episodes, self.memories, new_episode_id=lambda: next(ids)),
+            scope=in_memory_being_scope(episodes=self.episodes, short_term_memories=self.memories),
+            new_episode_id=lambda: next(ids),
             persona_of=lambda being_id: (
                 self.persona_looked_up.append(being_id),
                 Persona(name="エイダ", first_person="わたし"),
