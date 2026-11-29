@@ -56,39 +56,67 @@ class Introduction:
     def name_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
     ) -> NameLearned | NoNameLearned:
-        seen_as = view.ref_of(self.speaker)
-        # 話し手が見えていないと、聞こえた名前を誰に結び付けるか分からない。名前をもう知っていれば知ることは無い
-        if seen_as.is_named() or not (perceiver.is_at(origin) and isinstance(sight(), SeesClearly)):
+        if not _learns_name_of(self.speaker, perceiver, origin, sight, view):
             return NoNameLearned()
-        named = view.knowing(self.speaker).ref_of(self.speaker)
-        return NameLearned(
-            known=self.speaker,
-            notice=Perceived(
-                perceiver=perceiver.person,
-                text=self.learned.assign({"person": seen_as, "name": named}),
-                quality=Told(),
-                happened_at=at,
-                calls_attention=False,
-                addressed_to_perceiver=False,
-                conveys=WhatPerceivedConveys.WHAT_HAPPENED,
-            ),
-        )
+        return _name_learned(self.speaker, self.learned, perceiver, view, at)
 
 
 @final
 @dataclass(frozen=True)
-class NotIntroducing:
+class CallingByName:
+    target: PersonId
+    words: str
+    learned: TextWithUnassignedPeople
+
+    def name_learned_by(
+        self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
+    ) -> NameLearned | NoNameLearned:
+        if not _learns_name_of(self.target, perceiver, origin, sight, view):
+            return NoNameLearned()
+        # 相手を決めて話しても、本当の名前を言わなければ伝わらない
+        if not view.knowing(self.target).ref_of(self.target).is_called_in(self.words):
+            return NoNameLearned()
+        return _name_learned(self.target, self.learned, perceiver, view, at)
+
+
+@final
+@dataclass(frozen=True)
+class NoNameRevealed:
     def name_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
     ) -> NameLearned | NoNameLearned:
         return NoNameLearned()
 
 
+def _learns_name_of(
+    person: PersonId, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen
+) -> bool:
+    # 名前を言う人も言われる人も見えていないと、聞こえた名前を誰に結び付けるか分からない。名前をもう知っていれば知ることは無い
+    return not view.ref_of(person).is_named() and perceiver.is_at(origin) and isinstance(sight(), SeesClearly)
+
+
+def _name_learned(
+    person: PersonId, learned: TextWithUnassignedPeople, perceiver: Perceiver, view: PeopleAsSeen, at: WorldTick
+) -> NameLearned:
+    return NameLearned(
+        known=person,
+        notice=Perceived(
+            perceiver=perceiver.person,
+            text=learned.assign({"person": view.ref_of(person), "name": view.knowing(person).ref_of(person)}),
+            quality=Told(),
+            happened_at=at,
+            calls_attention=False,
+            addressed_to_perceiver=False,
+            conveys=WhatPerceivedConveys.WHAT_HAPPENED,
+        ),
+    )
+
+
 @final
 @dataclass(frozen=True)
 class Voice:
     whispered_to: PersonId | NotWhispered
-    introduction: Introduction | NotIntroducing = field(default_factory=NotIntroducing)
+    reveals_name: Introduction | CallingByName | NoNameRevealed = field(default_factory=NoNameRevealed)
 
     def heard_by(
         self, perceiver: Perceiver, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues
@@ -115,7 +143,7 @@ class Voice:
     def name_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
     ) -> NameLearned | NoNameLearned:
-        return self.introduction.name_learned_by(perceiver, origin, sight, view, at)
+        return self.reveals_name.name_learned_by(perceiver, origin, sight, view, at)
 
 
 @final

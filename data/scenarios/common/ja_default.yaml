@@ -118,6 +118,12 @@ action_texts:
   shout:
     summary: "あなたは叫んだ: 「{speech}」"
     ongoing: 叫んでいる
+  speak_to:
+    summary: "あなたは「{target}」に向かって言った: 「{speech}」"
+    ongoing: 「{target}」に向かって話している
+  shout_to:
+    summary: "あなたは「{target}」に向かって叫んだ: 「{speech}」"
+    ongoing: 「{target}」に向かって叫んでいる
   introduce_self:
     summary: 名乗った
     ongoing: 名乗っている
@@ -205,6 +211,16 @@ built_in_action_perceptions:
     witness: { clear: "{actor}が叫んでいる。" }
     sound: { loudness: very_loud, clear: "{actor}が「{speech}」と叫んだ。", muffled: 遠くで誰かの叫び声がした。 }
     salience: notable
+  speak_to:
+    witness: { clear: "{actor}が{target}に向かって何か話している。" }
+    target: { clear: "{actor}があなたに向かって話しかけた。" }
+    sound: { loudness: normal, clear: "{actor}が{target}に向かって「{speech}」と言った。", muffled: 誰かの話し声がした。 }
+    salience: background
+  shout_to:
+    witness: { clear: "{actor}が{target}に向かって叫んでいる。" }
+    target: { clear: "{actor}があなたに向かって叫んだ。" }
+    sound: { loudness: very_loud, clear: "{actor}が{target}に向かって「{speech}」と叫んだ。", muffled: 遠くで誰かの叫び声がした。 }
+    salience: notable
   introduce_self:
     witness: { clear: "{actor}が何か話している。" }
     sound: { loudness: normal, clear: "{actor}が名乗った。", muffled: 誰かの話し声がした。 }
@@ -288,6 +304,7 @@ choice_descriptions:
     - ささやく: 同じ場所の 1 人 (to) にだけ中身が届く。同じ場所のほかの人には、ささやいたことだけが分かる
     - ふつうの声で話す: 同じ場所の人に中身が届く。隣の場所には、話し声がしたことだけが届く
     - 叫ぶ: 2 つ先の場所まで中身が届く
+    ふつうの声と叫ぶでは、to に誰に向かって言うかを書ける (書かなくてもよい)。to を書いても、届く範囲は変わらない。to の相手の本当の名前を中身に入れて呼びかけると、あなたと相手の姿が見えている人は、相手の名前を知る。
     このツールは発話だけに 1 回の行動を使う。同じ場所より遠くへ届かせたい (叫ぶ) / 1 人にだけ内密に伝えたい (ささやく) / 行動に添えるには長すぎる話をしたいときに使う。ふだんの報告・段取り・呼びかけは、何かの行動の say_inline に添える方が同じ時間で行動も進むため、そちらを優先する。
   introduce_self: 'その場の人たちに、自分の本当の名前を名乗る。声はふつうの声で話したときと同じように届き、名乗りがはっきり聞こえて、あなたの姿が見えている人は、あなたの名前を知る。名前は一言に書かなくても伝わる。名乗りながら言いたい一言は say_inline に書ける。'
   use_item: '持ち物を使う（使い方が決まっている品物だけ）。例: 食べ物を食べて空腹を回復する、薬を飲んで HP を回復する。これは自分が使う行為で、相手には渡らない。同じ場所の相手に渡すには give_item を使う。使いながら同じ場所の人へ短く声をかけたい場合は say_inline に一言を書ける。'

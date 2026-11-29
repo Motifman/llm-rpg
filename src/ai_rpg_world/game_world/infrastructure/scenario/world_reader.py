@@ -178,6 +178,8 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
         BuiltInPerceptionRow.shout(),
         BuiltInPerceptionRow.arrival(),
         BuiltInPerceptionRow.introduction_with_words(),
+        BuiltInPerceptionRow.speak_to(),
+        BuiltInPerceptionRow.shout_to(),
     )
     entries = node.entries()
     rows = node.fields(*(name for name, _ in entries), _ITEM_JOINER)
@@ -204,13 +206,15 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
         for name, written in entries
         if name not in {row.name for row in speech_and_arrival} | {_ITEM_JOINER}
     }
-    whisper, ordinary_voice, shout, arrival, introduction_with_words = speech_and_arrival
+    whisper, ordinary_voice, shout, arrival, introduction_with_words, speak_to, shout_to = speech_and_arrival
     return node.build(
         lambda: BuiltInActionPerceptions(
             by_kind={kind: read(written, BuiltInPerceptionRow.of_kind(kind)) for kind, written in by_kind.items()},
             whisper=read_row(whisper),
             ordinary_voice=read_row(ordinary_voice),
             shout=read_row(shout),
+            ordinary_voice_toward=read_row(speak_to),
+            shout_toward=read_row(shout_to),
             arrival=read(arrival_seen, arrival),
             introduction_with_words=read_row(introduction_with_words),
             arrival_known_to_arriver=people_text(known_to_arriver),

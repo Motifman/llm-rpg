@@ -39,7 +39,7 @@ from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.perception.perception_outcome import PerceptionOutcome
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
-from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction, NotWhispered
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import CallingByName, Introduction, NotWhispered
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.sound import Loudness
 from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, WorldId, WorldTick
@@ -521,7 +521,7 @@ def _introduction(speaker: PersonId, where: SpotDeclaration = _SQUARE) -> SoundS
         clear=_about("{actor}が名乗った。", actor=speaker),
         muffled=_about("誰かの話し声がした。"),
         noticed_later=NotNoticedLater(),
-        source=Voice(whispered_to=NotWhispered(), introduction=Introduction(speaker=speaker, learned=_LEARNED)),
+        source=Voice(whispered_to=NotWhispered(), reveals_name=Introduction(speaker=speaker, learned=_LEARNED)),
         involved=(),
         salience=Background(),
         at=_AT,
@@ -601,3 +601,95 @@ class TestNameLearnedFromAnIntroduction:
         voice, _, next_voice = world.received.by_person[_BOB]
         assert _visible_names(voice) == {"actor": None}
         assert _visible_names(next_voice) == {"actor": "アリス"}
+
+
+def _calling(speaker: PersonId, target: PersonId, words: str, where: SpotDeclaration = _SQUARE) -> SoundStimulus:
+    return SoundStimulus(
+        origin=where.spot_id,
+        loudness=Loudness.NORMAL,
+        clear=_about(f"{{actor}}が{{target}}に向かって「{words}」と言った。", actor=speaker, target=target),
+        muffled=_about("誰かの話し声がした。"),
+        noticed_later=NotNoticedLater(),
+        source=Voice(
+            whispered_to=NotWhispered(),
+            reveals_name=CallingByName(target=target, words=words, learned=_LEARNED),
+        ),
+        involved=(),
+        salience=Background(),
+        at=_AT,
+        withheld_from=frozenset({speaker}),
+    )
+
+
+class TestNameLearnedFromACall:
+    """話し手が相手を決めて、その相手の本当の名前を言葉に入れて話したとき、話し手と相手が見えていてはっきり聞こえた人だけが、相手の名前を知ることを保証する (#2384)。"""
+
+    def test_listener_learns_the_name_of_the_one_called_by_name(self) -> None:
+        """明るい広場で alice が carol (ハル) に向かって「ハル、こっちだ」と言うと、bob には声のすぐ後に知ったことの観測が届き、bob は carol の名前を知る。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ"),))
+
+        assert world.received.templates_of(_BOB) == [
+            "{actor}が{target}に向かって「ハル、こっちだ」と言った。",
+            "{person}は、{name}というらしい。",
+        ]
+        assert _visible_names(world.received.by_person[_BOB][1]) == {"person": None, "name": "ハル"}
+        assert world.knows_name(_BOB, _CAROL)
+
+    @pytest.mark.parametrize("words", ["ハルさん、こっちだ", "ハルは来たか"])
+    def test_name_followed_by_hiragana_is_still_a_call(self, words: str) -> None:
+        """「ハルさん」「ハルは」のように名前の後ろにひらがなが続いても、bob は carol の名前「ハル」を知る。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, words),))
+
+        assert world.knows_name(_BOB, _CAROL)
+
+    def test_name_inside_a_longer_name_tells_nothing(self) -> None:
+        """alice が carol (ハル) に向かって「ハルカ、こっちだ」と言っても、「ハル」は「ハルカ」の一部なので、bob は carol の名前を知らない。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハルカ、こっちだ"),))
+
+        assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「ハルカ、こっちだ」と言った。"]
+        assert not world.knows_name(_BOB, _CAROL)
+
+    def test_words_without_the_name_tell_nothing(self) -> None:
+        """alice が carol に向かって言っても、言葉に carol の名前「ハル」が無ければ、bob は carol の名前を知らない。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "おい、こっちだ"),))
+
+        assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「おい、こっちだ」と言った。"]
+        assert not world.knows_name(_BOB, _CAROL)
+
+    def test_the_one_called_learns_nothing_new(self) -> None:
+        """alice が carol に「ハル、こっちだ」と言っても、自分の名前を知っている carol には、名前を知ったことの観測は届かない。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ"),))
+
+        assert world.received.templates_of(_CAROL) == ["{actor}が{target}に向かって「ハル、こっちだ」と言った。"]
+
+    def test_listener_in_the_dark_learns_nothing_from_a_call(self) -> None:
+        """暗い部屋で alice が carol に「ハル、こっちだ」と言っても、同じ部屋の bob には話し手も相手も見えないので、carol の名前を知らない。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        for person in (_ALICE, _BOB, _CAROL):
+            world.teleports(person, _DARK_ROOM)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ", _DARK_ROOM),))
+
+        assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「ハル、こっちだ」と言った。"]
+        assert not world.knows_name(_BOB, _CAROL)

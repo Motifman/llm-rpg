@@ -27,7 +27,7 @@ from tests.game_world.support.perception_reports import PerceptionReportsReceive
 
 _MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _WORLD = WorldId("world")
-_GEN, _HARU = PersonId("gen"), PersonId("haru")
+_GEN, _HARU, _SAYO = PersonId("gen"), PersonId("haru"), PersonId("sayo")
 
 
 @pytest.fixture(scope="module")
@@ -36,7 +36,7 @@ def mine_village() -> WorldDesign:
 
 
 class _GenAndHaruInTheOffice:
-    """廃坑の山村 v2 を開き、互いの名前を知らないゲンとハルを、明るい鉱山会社の事務所に置く。"""
+    """廃坑の山村 v2 を開き、互いの名前を知らないゲンとハルと、ゲンを知っているサヨを、明るい鉱山会社の事務所に置く。"""
 
     def __init__(self, design: WorldDesign) -> None:
         store = SqliteWorldStore.create(
@@ -68,11 +68,17 @@ class _GenAndHaruInTheOffice:
         office = self._design.nouns.spot_of(SpotId("company_office"))
         for person, name in ((_GEN, "ゲン"), (_HARU, "ハル"), (PersonId("mio"), "ミオ"), (PersonId("sayo"), "サヨ")):
             session.people_register().name(person, DisplayName(name))
-        for person in (_GEN, _HARU):
+        for person in (_GEN, _HARU, _SAYO):
             session.aggregates().whereabouts().teleport(PersonBody(person), office, WorldTick(0))
 
     def gen_chooses(self, tool_name: str, **arguments: JsonValue) -> None:
-        self._take(TakeChosenActionCommand(_GEN, AgentMove(call_id="call", tool_name=tool_name, arguments=arguments)))
+        self.chooses(_GEN, tool_name, **arguments)
+
+    def chooses(self, person: PersonId, tool_name: str, **arguments: JsonValue) -> None:
+        self._take(TakeChosenActionCommand(person, AgentMove(call_id="call", tool_name=tool_name, arguments=arguments)))
+
+    def handle_of(self, person: PersonId) -> int:
+        return self._scope.run(lambda session: session.facts().people_register().handle_of(person).value)
 
     def what_haru_reads(self) -> list[str]:
         return [
@@ -97,3 +103,35 @@ class TestIntroductionHeardInMineVillage:
             "煤けた坑夫の上着を着た初老の男は、ゲンというらしい。",
             "ゲンが「金庫はこっちだ」と言った。",
         ]
+
+    def test_haru_learns_gens_name_when_sayo_calls_him_by_it(self, mine_village: WorldDesign) -> None:
+        """サヨがゲンに向かって「ゲン、こっちです」と言うと、ハルは「…に向かって」の発言のすぐ後に「…は、ゲンというらしい。」を読む。"""
+        office = _GenAndHaruInTheOffice(mine_village)
+
+        office.chooses(
+            _SAYO,
+            "speak",
+            reach="ふつうの声で話す",
+            to={"person": office.handle_of(_GEN)},
+            content="ゲン、こっちです",
+        )
+
+        assert office.what_haru_reads() == [
+            "綿入れを着込んだ若い娘が煤けた坑夫の上着を着た初老の男に向かって「ゲン、こっちです」と言った。",
+            "煤けた坑夫の上着を着た初老の男は、ゲンというらしい。",
+        ]
+
+    def test_name_whispered_to_gen_tells_haru_nothing(self, mine_village: WorldDesign) -> None:
+        """サヨがゲンに「ゲン、こっちです」とささやいても、ハルにはささやいたことしか分からず、ゲンの名前を知ったことの観測は無い。"""
+        office = _GenAndHaruInTheOffice(mine_village)
+
+        office.chooses(
+            _SAYO,
+            "speak",
+            reach="ささやく",
+            to={"person": office.handle_of(_GEN)},
+            content="ゲン、こっちです",
+        )
+
+        assert not any("というらしい" in line for line in office.what_haru_reads())
+        assert office.what_haru_reads() != []

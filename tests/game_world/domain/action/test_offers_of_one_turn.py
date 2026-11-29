@@ -286,3 +286,29 @@ class TestOffersOfOneTurn:
         [pick] = travel.values
         assert isinstance(pick, PickOne)
         assert [c.label for c in pick.candidates] == ["井戸", "鍛冶場", "南の横坑口"]
+
+
+_ALOUD = OfferedStep(REACH, DisplayName("ふつうの声で話す"))
+_SPEAK_TO_NO_ONE = OfferedAction(
+    ActionChoiceKind.SPEAK, (_ALOUD,), (OfferedFreeText(CONTENT),), ends_early_as=DisplayName("誰にも向けない")
+)
+_SPEAK_TO_SAYO = OfferedAction(
+    ActionChoiceKind.SPEAK, (_ALOUD, OfferedStep(LISTENER, _SAYO_AS_SEEN)), (OfferedFreeText(CONTENT),)
+)
+
+
+class TestValueSharedByAShortAndALongPath:
+    """途中で止める道筋と、その先まで進む道筋が同じ自由入力を書くとき、OffersOfOneTurn が浅い方に 1 つだけ置くことを保証する (#2384)。"""
+
+    def test_content_sits_once_under_the_voice_whichever_path_comes_first(self) -> None:
+        """相手を決めない話すと、サヨに向かって話すを、どちらの順で渡しても、中身 (content) は「ふつうの声で話す」の下に 1 つだけ置かれ、同じ選択肢になる。"""
+        short_first = _choice(
+            _choices((_SPEAK_TO_NO_ONE, Doable()), (_SPEAK_TO_SAYO, Doable())), ActionChoiceKind.SPEAK
+        )
+        long_first = _choice(_choices((_SPEAK_TO_SAYO, Doable()), (_SPEAK_TO_NO_ONE, Doable())), ActionChoiceKind.SPEAK)
+
+        [reach] = short_first.values
+        assert isinstance(reach, PickOne)
+        [aloud] = reach.candidates
+        assert [value.name for value in aloud.values] == ["to", "content"]
+        assert short_first == long_first

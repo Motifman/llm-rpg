@@ -142,6 +142,7 @@ class _Node:
         if any(isinstance(value, PickOne) and not value.candidates for value in leaf_values):
             return
         node = self
+        path = [self]
         for step in steps:
             node.values[step.value.name] = step.value
             child = node.children.setdefault(step.value.name, {}).setdefault(
@@ -150,10 +151,23 @@ class _Node:
             child.items.update(() if not isinstance(step.item, ItemInstanceId) else (step.item,))
             node.is_reached = True
             node = child.node
+            path.append(node)
         node.is_reached = True
-        node.inputs.update((value.name, value) for value in leaf_values)
+        # 途中で止める道筋と、その先まで進む道筋が同じ値を書くときは、浅い方に 1 つだけ置く。
+        # 道筋に沿って同じ値が重なると、引数を平らに並べたときに衝突する
+        for value in leaf_values:
+            if any(value.name in ancestor.inputs for ancestor in path):
+                continue
+            node.drop_input_below(value.name)
+            node.inputs[value.name] = value
         if ends_early_as is not None:
             node.ends_early_as = ends_early_as
+
+    def drop_input_below(self, name: str) -> None:
+        for children in self.children.values():
+            for child in children.values():
+                child.node.inputs.pop(name, None)
+                child.node.drop_input_below(name)
 
     def reaches(self, keys: tuple[object, ...]) -> bool:
         node = self

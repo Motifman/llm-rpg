@@ -44,6 +44,8 @@ class BuiltInActionPerceptions:
     whisper: PerceptionDeclaration
     ordinary_voice: PerceptionDeclaration
     shout: PerceptionDeclaration
+    ordinary_voice_toward: PerceptionDeclaration
+    shout_toward: PerceptionDeclaration
     arrival: PerceptionDeclaration
     introduction_with_words: PerceptionDeclaration
     arrival_known_to_arriver: TextWithUnassignedPeople
@@ -90,6 +92,8 @@ class BuiltInActionPerceptions:
             (BuiltInPerceptionRow.whisper(), self.whisper),
             (BuiltInPerceptionRow.speak(), self.ordinary_voice),
             (BuiltInPerceptionRow.shout(), self.shout),
+            (BuiltInPerceptionRow.speak_to(), self.ordinary_voice_toward),
+            (BuiltInPerceptionRow.shout_to(), self.shout_toward),
             (BuiltInPerceptionRow.arrival(), self.arrival),
             (BuiltInPerceptionRow.introduction_with_words(), self.introduction_with_words),
         )
@@ -98,9 +102,9 @@ class BuiltInActionPerceptions:
         if isinstance(reach, Whisper):
             return self.whisper
         if isinstance(reach, OrdinaryVoice):
-            return self.ordinary_voice
+            return self.ordinary_voice if isinstance(reach.to, NoTarget) else self.ordinary_voice_toward
         if isinstance(reach, Shout):
-            return self.shout
+            return self.shout if isinstance(reach.to, NoTarget) else self.shout_toward
         assert_never(reach)
 
     def arrival_seen_at(
