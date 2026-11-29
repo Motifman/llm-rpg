@@ -18,7 +18,7 @@ MEMO_FIELD_NAME = "memo"
 _LIMITS_TEXT = "・".join(f"{name} {KIND_LIMITS[kind]} 件" for kind, name in MEMO_KIND_NAMES.items())
 
 
-def memo_field_property(*, episode_source_offered: bool) -> dict[str, Any]:
+def memo_field_property(*, episode_source_offered: bool, known_source_offered: bool = False) -> dict[str, Any]:
     """``episode_source_offered`` が False なら、出どころの選択肢に ``episode`` を出さない。
 
     本人がエピソードの呼び名を目次で見られない設定で選ばせると、知らない呼び名を書いて
@@ -28,11 +28,16 @@ def memo_field_property(*, episode_source_offered: bool) -> dict[str, Any]:
     source_text = "self = 自分で確かめた、heard = 人から聞いた"
     from_text = "heard なら誰から聞いたか"
     episode_note = ""
+    if known_source_offered:
+        sources.append(MemoSource.KNOWN.value)
+        source_text += "、known = 前から知っていた (この世界に入る前から知っていること。from は書かない)"
     if episode_source_offered:
         sources.append(MemoSource.EPISODE.value)
         source_text += "、episode = 思い出したエピソードから"
         from_text += "、episode ならそのエピソードの呼び名 (ep_ で始まる)"
         episode_note = "エピソードの呼び名は【思い出せる出来事】にある呼び名だけ書ける。無ければ episode は選ばない。"
+        if known_source_offered:
+            episode_note += "前から知っていたことは episode ではなく known にする。"
     return {
         "type": "array",
         "description": (

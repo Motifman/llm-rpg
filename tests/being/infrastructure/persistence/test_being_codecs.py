@@ -78,6 +78,14 @@ def _memo_book() -> MemoBook:
         turn=4,
         environment_name="廃坑の山村",
     )
+    book.add(
+        memo_id="a5d0de00-1d2e-4f00-8a00-000000000003",
+        kind=MemoKind.FACT,
+        text="水門が開くと近道は水に浸かる",
+        provenance=MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.SURE),
+        turn=5,
+        environment_name="廃坑の山村",
+    )
     book.edit(book.memos[0].handle, text="事務所で鍵を二本取る", turn=6)
     return book
 

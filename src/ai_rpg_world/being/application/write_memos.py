@@ -32,6 +32,7 @@ class WriteMemosCommand:
     episode_source_offered: bool
     turn: int
     environment_name: str
+    known_source_offered: bool = False
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,9 @@ class WriteMemos:
 
     def execute(self, command: WriteMemosCommand) -> WrittenMemos:
         read = read_memo_operations(
-            {MEMO_FIELD_NAME: command.memo}, episode_source_offered=command.episode_source_offered
+            {MEMO_FIELD_NAME: command.memo},
+            episode_source_offered=command.episode_source_offered,
+            known_source_offered=command.known_source_offered,
         )
         known_episode_handles = (
             frozenset(e.handle for e in self._episodes.list_by_being(command.being_id))

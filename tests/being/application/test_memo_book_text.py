@@ -77,6 +77,28 @@ class TestFormatMemoBook:
             "  [m_000005] 事実5 (ep_a07c33 の記憶から・推測)",
         ]
 
+    def test_known_facts_show_that_they_were_known_before(self) -> None:
+        """前から知っていたことには「(前から知っていた)」、推測なら「(前から知っていた・推測)」を添える (#2377)。"""
+        book = MemoBook.empty(ADA)
+        book = _add(
+            book,
+            1,
+            MemoKind.FACT,
+            "日誌の水門",
+            provenance=MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.SURE),
+        )
+        book = _add(
+            book,
+            2,
+            MemoKind.FACT,
+            "父の番号",
+            provenance=MemoProvenance(source=MemoSource.KNOWN, certainty=MemoCertainty.GUESS),
+        )
+
+        lines = format_memo_book(book, current_environment_name=HERE).split("\n")[3:5]
+
+        assert lines == ["  [m_000001] 日誌の水門 (前から知っていた)", "  [m_000002] 父の番号 (前から知っていた・推測)"]
+
     def test_memos_from_another_environment_are_grouped_under_its_name(self) -> None:
         """今と違う環境で書いたメモは、分類の中で今の環境のメモの後ろに、環境ごとの見出しでまとめて出す。"""
         sure = MemoProvenance(source=MemoSource.SELF, certainty=MemoCertainty.SURE)

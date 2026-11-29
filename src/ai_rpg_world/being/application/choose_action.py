@@ -398,6 +398,7 @@ class ChooseAction:
                 being_id=turn.being_id,
                 memo=turn.call.arguments[memo],
                 episode_source_offered=turn.command.being_tools.episode_index_shown,
+                known_source_offered=turn.command.being_tools.memo_known_source_offered,
                 turn=turn.number,
                 environment_name=turn.parts.session.beings().get(turn.being_id).current_environment_name(),
             )

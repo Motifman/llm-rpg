@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_FROM_NOT_NEEDED,
     REJECTED_INVALID,
+    REJECTED_KNOWN_FROM_NOT_NEEDED,
     REJECTED_LIMIT_REACHED,
     REJECTED_MISSING_EPISODE_FROM,
     REJECTED_MISSING_FROM,
@@ -46,6 +47,7 @@ _SHORT_REASONS = {
     REJECTED_MISSING_FROM: "人から聞いたことには from に誰から聞いたかが要る",
     REJECTED_MISSING_EPISODE_FROM: "エピソードから分かったことには from にエピソードの呼び名が要る",
     REJECTED_FROM_NOT_NEEDED: "自分で確かめたことには from を書かない",
+    REJECTED_KNOWN_FROM_NOT_NEEDED: "前から知っていたことには from を書かない",
     REJECTED_PROVENANCE_OUTSIDE_FACT: "source と certainty は分かったことにだけ書ける",
     REJECTED_NO_SUCH_MEMO: "そのメモはない",
     REJECTED_UNKNOWN_EPISODE: "そのエピソードはない",

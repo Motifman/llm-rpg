@@ -308,6 +308,24 @@ class TestGameWorldRunResult:
         assert (end["outcome"], end["stop_reasons"], end["discarded_choices"]) == expected
 
 
+class TestMemoSourcesInTheGameWorld:
+    """新しい世界の行動のツールで、メモの出どころに「前から知っていた」(known) が出ることを保証する (#2377)。"""
+
+    def test_memo_source_offers_known_in_every_action_tool(self, tmp_path: Path) -> None:
+        """smoke を回すと、prompt_dataset のツールの定義のうちメモの欄を持つものすべてで、出どころの選択肢に known が入る。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        toolset = json.loads((out / "prompt_dataset" / "toolsets.jsonl").read_text().splitlines()[0])
+        sources = [
+            tool["function"]["parameters"]["properties"]["memo"]["items"]["properties"]["source"]["enum"]
+            for tool in toolset["tools"]
+            if "memo" in tool["function"]["parameters"]["properties"]
+        ]
+        assert sources and all("known" in enum for enum in sources)
+
+
 class TestGameWorldEndStateThroughTheRun:
     """run の入口が、終わりの世界と Being の記憶を OUT の下に残し、残した場所を run_end に書くことを保証する。"""
 

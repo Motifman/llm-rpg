@@ -293,6 +293,7 @@ class GameWorldPlay:
                 episode_recall=_EPISODE_RECALL if index_shown else None,
                 episode_index_revision=_EPISODE_INDEX_REVISION if index_shown else None,
                 episode_index_shown=index_shown,
+                memo_known_source_offered=True,
             ),
             closing=Closing(instruction=design.working_memory_texts.closing),
             recent_events_preamble=design.working_memory_texts.recent_events_preamble,

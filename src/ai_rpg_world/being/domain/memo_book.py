@@ -43,6 +43,7 @@ class MemoSource(Enum):
     SELF = "self"
     HEARD = "heard"
     EPISODE = "episode"
+    KNOWN = "known"
 
 
 class MemoCertainty(Enum):
@@ -94,6 +95,7 @@ class MemoProvenance:
 
     2 つを分けるのは、人から聞いた推測と自分の推測を区別するため。
     ``source_from`` は、人から聞いたなら誰から、エピソードからならその呼び名。
+    前から知っていたこと (この世界に入る前から知っていること) は、自分で確かめたことと同じく書かない。
     """
 
     source: MemoSource
@@ -105,9 +107,9 @@ class MemoProvenance:
             raise MemoValidationException("source must be MemoSource")
         if not isinstance(self.certainty, MemoCertainty):
             raise MemoValidationException("certainty must be MemoCertainty")
-        if self.source is MemoSource.SELF:
+        if self.source in (MemoSource.SELF, MemoSource.KNOWN):
             if self.source_from is not None:
-                raise MemoSourceFromNotNeededException("source_from must be None when source is self")
+                raise MemoSourceFromNotNeededException(f"source_from must be None when source is {self.source.value}")
             return
         if not isinstance(self.source_from, str) or not self.source_from.strip():
             if self.source is MemoSource.EPISODE:

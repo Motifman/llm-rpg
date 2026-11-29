@@ -52,6 +52,7 @@ REJECTED_MISSING_PROVENANCE = "missing_provenance"
 REJECTED_MISSING_FROM = "missing_from"
 REJECTED_MISSING_EPISODE_FROM = "missing_episode_from"
 REJECTED_FROM_NOT_NEEDED = "from_not_needed"
+REJECTED_KNOWN_FROM_NOT_NEEDED = "known_from_not_needed"
 REJECTED_LIMIT_REACHED = "limit_reached"
 REJECTED_NO_SUCH_MEMO = "no_such_memo"
 REJECTED_PROVENANCE_OUTSIDE_FACT = "provenance_outside_fact"
@@ -106,7 +107,9 @@ class ReadMemoOperations:
     present: bool = False
 
 
-def read_memo_operations(arguments: Mapping[str, Any], *, episode_source_offered: bool) -> ReadMemoOperations:
+def read_memo_operations(
+    arguments: Mapping[str, Any], *, episode_source_offered: bool, known_source_offered: bool = False
+) -> ReadMemoOperations:
     if MEMO_FIELD_NAME not in arguments:
         return ReadMemoOperations()
     raw = arguments[MEMO_FIELD_NAME]
@@ -117,7 +120,9 @@ def read_memo_operations(arguments: Mapping[str, Any], *, episode_source_offered
     operations: list[ReadMemoOperation] = []
     rejected: list[RejectedMemoArgument] = []
     for index, item in enumerate(raw):
-        read = _read_item(item, episode_source_offered=episode_source_offered)
+        read = _read_item(
+            item, episode_source_offered=episode_source_offered, known_source_offered=known_source_offered
+        )
         if isinstance(read, str):
             rejected.append(RejectedMemoArgument(index, read, item))
         else:
@@ -147,7 +152,9 @@ def _read_handle(item: Mapping[str, Any]) -> str | None:
     return handle.strip()
 
 
-def _read_provenance(item: Mapping[str, Any], *, episode_source_offered: bool) -> MemoProvenance | str | None:
+def _read_provenance(
+    item: Mapping[str, Any], *, episode_source_offered: bool, known_source_offered: bool
+) -> MemoProvenance | str | None:
     """どれも書かれていなければ None。書かれていて形が崩れているか、出どころの決まりに反していれば理由を返す。"""
     source_raw, certainty_raw, source_from = (
         item.get("source"),
@@ -159,6 +166,8 @@ def _read_provenance(item: Mapping[str, Any], *, episode_source_offered: bool) -
     offered = {MemoSource.SELF.value, MemoSource.HEARD.value}
     if episode_source_offered:
         offered.add(MemoSource.EPISODE.value)
+    if known_source_offered:
+        offered.add(MemoSource.KNOWN.value)
     if (
         not isinstance(source_raw, str)
         or not isinstance(certainty_raw, str)
@@ -166,6 +175,9 @@ def _read_provenance(item: Mapping[str, Any], *, episode_source_offered: bool) -
         or certainty_raw not in {c.value for c in MemoCertainty}
     ):
         return REJECTED_MISSING_PROVENANCE
+    # 自分で確かめたことと同じ断りの文だと、選んでいない self のことを言われて、何を直すかが分からない
+    if source_raw == MemoSource.KNOWN.value and _given(source_from):
+        return REJECTED_KNOWN_FROM_NOT_NEEDED
     try:
         return MemoProvenance(
             source=MemoSource(source_raw),
@@ -176,7 +188,7 @@ def _read_provenance(item: Mapping[str, Any], *, episode_source_offered: bool) -
         return refusal_reason(refusal)
 
 
-def _read_item(item: Any, *, episode_source_offered: bool) -> MemoOperation | str:
+def _read_item(item: Any, *, episode_source_offered: bool, known_source_offered: bool) -> MemoOperation | str:
     if not isinstance(item, Mapping):
         return REJECTED_NOT_AN_OBJECT
     do = item.get("do")
@@ -188,7 +200,9 @@ def _read_item(item: Any, *, episode_source_offered: bool) -> MemoOperation | st
     text = _read_text(item)
     if text is None:
         return REJECTED_MISSING_TEXT
-    provenance = _read_provenance(item, episode_source_offered=episode_source_offered)
+    provenance = _read_provenance(
+        item, episode_source_offered=episode_source_offered, known_source_offered=known_source_offered
+    )
     if isinstance(provenance, str):
         return provenance
     if do == "edit":
@@ -217,6 +231,7 @@ _REASON_TEXTS = {
         "エピソードから分かったこと (episode) には、from にエピソードの呼び名 (ep_ で始まる) を書いてください。"
     ),
     REJECTED_FROM_NOT_NEEDED: "自分で確かめたこと (self) には from を書きません。",
+    REJECTED_KNOWN_FROM_NOT_NEEDED: "前から知っていたこと (known) には from を書きません。",
     REJECTED_PROVENANCE_OUTSIDE_FACT: "source と certainty は分かったこと (fact) にだけ書けます。",
     REJECTED_INVALID: "書けませんでした。",
 }
@@ -243,6 +258,7 @@ def feedback_text(rejections: Iterable[tuple[int | None, str]]) -> str:
 
 __all__ = [
     "REJECTED_FROM_NOT_NEEDED",
+    "REJECTED_KNOWN_FROM_NOT_NEEDED",
     "REJECTED_INVALID",
     "REJECTED_LIMIT_REACHED",
     "REJECTED_MISSING_EPISODE_FROM",
