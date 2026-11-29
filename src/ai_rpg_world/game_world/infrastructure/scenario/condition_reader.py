@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.condition.connectives import (
     ForSomeoneCondition,
     NotCondition,
 )
+from ai_rpg_world.game_world.domain.condition.failure_texts import failure_text_of
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition, FlagsRaisedAtLeastCondition
 from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     HappeningHasFiredCondition,
@@ -74,7 +75,6 @@ from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import KindedNo
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     action,
     count,
-    people_text,
     state_value,
     subject,
     this_item,
@@ -137,7 +137,7 @@ class ConditionReader:
 
     def read(self, node: YamlNode) -> Condition:
         kinded = split_kind(node, self._kinds, explains_failure=True)
-        failure_text: _Text = NoText() if kinded.failure_text is None else people_text(kinded.failure_text)
+        failure_text: _Text = NoText() if kinded.failure_text is None else _failure_text(kinded.failure_text)
         return kinded.body.build(lambda: self._kinds[kinded.kind](kinded, failure_text))
 
     def people(self, node: YamlNode) -> PeopleSelection:
@@ -386,3 +386,7 @@ class ConditionReader:
 
     def _subject(self, node: YamlNode) -> Subject:
         return subject(node, self._names)
+
+
+def _failure_text(node: YamlNode) -> TextWithUnassignedPeople:
+    return node.build(lambda: failure_text_of(node.text()))

@@ -79,9 +79,9 @@ spots:
                 - not: { flag_is_raised: lift_departed }
                   failure_text: 籠はもう上がってしまった。
                 - has_item: { who: actor, item_spec: lift_key, count: 1 }
-                  failure_text: 鍵穴に合う鍵を持っていない。
+                  failure_text: 鍵穴に合う鍵を持っていなかった。
                 - flag_is_raised: generator_running
-              failure_text: 昇降機は動かない。
+              failure_text: 昇降機は動かなかった。
             effect:
               raise_flag: lift_departed
             success_text: 籠が大きく揺れ、ゆっくりと縦穴を上がりはじめた。
@@ -549,6 +549,30 @@ class TestBriefingHeadings:
         assert [flaw.location.field.split(".")[0] for flaw in flaws] == ["briefing_headings"]
 
 
+class TestFailureTextsArePastEvents:
+    """作者の断りの文 (failure_text) が、本人が見て分かった過去の出来事の形 (「た。」で終わる) でなければ読み込みで止まることを保証する。"""
+
+    def test_present_tense_failure_text_is_a_flaw_at_that_text(self, tmp_path: Path) -> None:
+        """操作盤の前提の根の文を現在形の「昇降機は動かない。」にすると、その failure_text の場所の DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace("failure_text: 昇降機は動かなかった。", "failure_text: 昇降機は動かない。", 1)
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location.field for flaw in flaws] == ["interactions.start_lift.precondition.failure_text"]
+
+    def test_failure_text_in_a_happening_is_also_checked(self, tmp_path: Path) -> None:
+        """理由が誰にも届かない出来事の条件の failure_text も、現在形なら DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace(
+            "    condition: { flag_is_raised: lift_departed }\n",
+            "    condition: { flag_is_raised: lift_departed, failure_text: 籠はまだ下にある。 }\n",
+            1,
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location.field for flaw in flaws] == ["condition.failure_text"]
+
+
 class TestBuiltInTargetTexts:
     """built_in_action_perceptions の相手が見る文 (target) を、相手のいる行為にだけ書けることを保証する。"""
 
@@ -961,7 +985,7 @@ class TestFilesAcrossSeveralIncludes:
             "      lift_panel:\n"
             "        interactions:\n"
             "          start_lift:\n"
-            "            precondition: { happening_has_fired: ghost, failure_text: 動かない。 }\n"
+            "            precondition: { happening_has_fired: ghost, failure_text: 動かなかった。 }\n"
         )
         text = _LIFT_LANDING.replace("includes: [common.yaml]", "includes: [common.yaml, parts.yaml]").replace(
             "            precondition:\n"
@@ -969,9 +993,9 @@ class TestFilesAcrossSeveralIncludes:
             "                - not: { flag_is_raised: lift_departed }\n"
             "                  failure_text: 籠はもう上がってしまった。\n"
             "                - has_item: { who: actor, item_spec: lift_key, count: 1 }\n"
-            "                  failure_text: 鍵穴に合う鍵を持っていない。\n"
+            "                  failure_text: 鍵穴に合う鍵を持っていなかった。\n"
             "                - flag_is_raised: generator_running\n"
-            "              failure_text: 昇降機は動かない。\n",
+            "              failure_text: 昇降機は動かなかった。\n",
             "",
         )
         path = _scenario(tmp_path, text)
@@ -1022,7 +1046,7 @@ class TestFormatDocumentExamples:
                 "        - people_count_at_least:\n"
                 "            people: { where: { is_at_spot: { who: each_person, spot: north_tunnel } } }\n"
                 "            count: 1\n"
-                "      failure_text: 北の坑道は静かだ。\n"
+                "      failure_text: 北の坑道は静かだった。\n"
                 "    once: false\n"
                 "    effect:\n"
                 "      for_everyone:\n"

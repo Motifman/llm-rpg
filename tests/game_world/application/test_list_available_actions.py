@@ -1105,13 +1105,15 @@ class TestListAvailableBallots:
         assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
 
     def test_vote_for_a_choice_not_offered_is_refused_as_that_choice_not_as_abstaining(self) -> None:
-        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、書いた値は文に戻さない。"""
+        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、断りの文は「選んだ人」と言い、書いた文字は [行動] の要約にだけ出す。"""
         village = _Village()
         village.open(_STAY_IN_MINE)
 
         chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="棄権する")
 
-        assert chosen == MisfitChosenAction("「投票する」の「選び先」に選んだものは、いま選べない。")
+        assert chosen == MisfitChosenAction(
+            "「選び先」に選んだ人は選べなかった。", f"「投票する」で「{_STAY_IN_MINE.name.text}」「棄権する」を選んだ"
+        )
 
     @pytest.mark.parametrize("left_out", [None, "", " "])
     def test_vote_with_a_blank_choice_is_read_as_abstaining(self, left_out: JsonValue) -> None:

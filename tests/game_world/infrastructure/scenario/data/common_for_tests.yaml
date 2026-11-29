@@ -289,7 +289,7 @@ defaults:
   section_access:
     exertion: does_not_use_body
     duration: default
-    entry_condition: { all_of: [], failure_text: 入れない。 }
+    entry_condition: { all_of: [], failure_text: 入れなかった。 }
   object: { state_keys: {} }
   appearance: { seen_in_dark: false, hidden_until_revealed: false }
   interaction:

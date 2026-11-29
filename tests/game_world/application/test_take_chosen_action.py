@@ -133,7 +133,7 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionRefused)
         [failed] = office.failed()
         assert failed.refusal == reply.refusal
-        assert "扉はびくともしない" in str(reply.refusal.text)
+        assert "扉はびくともしなかった" in str(reply.refusal.text)
         assert office.count_of_gen("lift_key") == Count(0)
 
     def test_an_unknown_tool_name_is_not_taken_and_guidance_is_returned(self, mine_village: WorldDesign) -> None:
@@ -142,7 +142,7 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("fly_to", destination="井戸")
 
-        assert reply == TurnGuidance(_GEN, "「fly_to」という行動は無い。", WorldTick(0))
+        assert reply == TurnGuidance(_GEN, "「fly_to」という行動は無かった。", "「fly_to」を選んだ", WorldTick(0))
         assert office.acted() == [] and office.failed() == []
 
     def test_a_destination_not_in_the_scene_is_not_taken_and_guidance_is_returned(
@@ -153,7 +153,9 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("travel_to", destination="北の坑道")
 
-        assert reply == TurnGuidance(_GEN, "「行く」の「行き先」に「北の坑道」は選べない。", WorldTick(0))
+        assert reply == TurnGuidance(
+            _GEN, "「北の坑道」は選べなかった。", "「行く」で「北の坑道」を選んだ", WorldTick(0)
+        )
         assert office.acted() == []
 
     def test_a_person_not_in_the_scene_is_guided_without_showing_the_handle(self, mine_village: WorldDesign) -> None:
@@ -162,7 +164,9 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("speak", reach="ささやく", to=_person(999), content="聞こえるか")
 
-        assert reply == TurnGuidance(_GEN, "「話す」の「相手」に選んだものは、いま選べない。", WorldTick(0))
+        assert reply == TurnGuidance(
+            _GEN, "「相手」に選んだ人は選べなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
+        )
 
     def test_whispering_to_sayo_by_her_handle_takes_effect(self, mine_village: WorldDesign) -> None:
         """サヨを人の印で選んでささやくと、書いた中身のささやきとして確定する。"""
@@ -181,7 +185,9 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="  ")
 
-        assert reply == TurnGuidance(_GEN, "「code」に書く文字が無い。", WorldTick(0))
+        assert reply == TurnGuidance(
+            _GEN, "「code」に書く文字が無かった。", f"「操作する」で「金庫」「{_OPEN_SAFE}」を選んだ", WorldTick(0)
+        )
 
     def test_an_item_with_the_same_name_as_others_is_taken_from_the_first_listed(
         self, mine_village: WorldDesign
@@ -249,7 +255,9 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="おい")
 
-        assert reply == TurnGuidance(_GEN, "「話す」には一言を添えられない。", WorldTick(0))
+        assert reply == TurnGuidance(
+            _GEN, "「話す」には一言を添えられなかった。", "「話す」で「ふつうの声で話す」を選んだ", WorldTick(0)
+        )
         assert office.acted() == []
 
     def test_inline_speech_is_not_spoken_when_the_main_action_is_guided(self, mine_village: WorldDesign) -> None:
@@ -276,7 +284,7 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("wait", say_inline=3)
 
-        assert reply == TurnGuidance(_GEN, "添える一言は文字で書く。", WorldTick(0))
+        assert reply == TurnGuidance(_GEN, "添える一言が文字になっていなかった。", "「待つ」を選んだ", WorldTick(0))
 
     def test_an_argument_the_choice_does_not_read_is_guided(self, mine_village: WorldDesign) -> None:
         """待つ行動に選択肢に無い引数 (reason) を添えると、黙って捨てずに確定させず、その名前を挙げた案内が返る。"""
@@ -284,7 +292,7 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("wait", reason="疲れた")
 
-        assert reply == TurnGuidance(_GEN, "「待つ」では「reason」を選べない。", WorldTick(0))
+        assert reply == TurnGuidance(_GEN, "「待つ」では「reason」を選べなかった。", "「待つ」を選んだ", WorldTick(0))
         assert office.acted() == []
 
     def test_a_choice_with_nothing_to_pick_is_guided(self, mine_village: WorldDesign) -> None:
@@ -293,10 +301,10 @@ class TestTakeChosenAction:
 
         reply = office.gen_chooses("pickup_item", item="ランプ")
 
-        assert reply == TurnGuidance(_GEN, "いまは「拾う」で選べるものが無い。", WorldTick(0))
+        assert reply == TurnGuidance(_GEN, "「拾う」で選べるものは無かった。", "「拾う」を選んだ", WorldTick(0))
 
     def test_opening_the_safe_again_is_refused_because_it_is_already_open(self, mine_village: WorldDesign) -> None:
-        """開いた金庫を番号でもう一度開けようとすると、いまはできない試みとして確定に回り、扉がもう開いている理由で断られる。"""
+        """開いた金庫を番号でもう一度開けようとすると、いまはできない試みとして確定に回り、扉がもう開いていた理由で断られる。"""
         office = _Office(mine_village)
         office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="1907")
         office.let_gen_finish_acting()
@@ -304,4 +312,4 @@ class TestTakeChosenAction:
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="1907")
 
         assert isinstance(reply, ActionRefused)
-        assert "金庫の扉はもう開いている" in str(reply.refusal.text)
+        assert "金庫の扉はもう開いていた。中は空だった。" in str(reply.refusal.text)

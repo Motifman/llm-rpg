@@ -7,7 +7,10 @@ from ai_rpg_world.game_world.domain.condition.condition import FailureReason, Hi
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
-from ai_rpg_world.game_world.domain.exception.condition_exception import UnknownPersonPlaceholderException
+from ai_rpg_world.game_world.domain.exception.condition_exception import (
+    FailureTextNotPastEventException,
+    UnknownPersonPlaceholderException,
+)
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 
 if TYPE_CHECKING:
@@ -27,6 +30,16 @@ def _subject_of(placeholder: str, template: str) -> SubjectKind:
             f"{{{placeholder}}} in {template!r} is none of {sorted(_SUBJECT_OF_PLACEHOLDER)}"
         )
     return _SUBJECT_OF_PLACEHOLDER[placeholder]
+
+
+_PAST_EVENT_ENDING = "た。"
+
+
+def failure_text_of(text: str) -> TextWithUnassignedPeople:
+    # 断られたことは、行動のすぐ後に本人が見て分かった出来事として届くので、ほかの観測と同じ過去形にそろえる (D2351)
+    if not text.strip().endswith(_PAST_EVENT_ENDING):
+        raise FailureTextNotPastEventException(f"failure_text must end with {_PAST_EVENT_ENDING!r}, got {text!r}")
+    return TextWithUnassignedPeople(text)
 
 
 def text_about_people(failure_text: TextWithUnassignedPeople | NoText, trigger: Trigger) -> TextAboutPeople | NoText:

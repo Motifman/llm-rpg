@@ -118,7 +118,7 @@ spots:
             display_label: 水を汲む
             precondition:
               object_stock_at_least: { key: well_bucket.water, amount: 1 }
-              failure_text: 釣瓶は空のまま上がってきた。底の水が溜まるのを待つしかない。
+              failure_text: 釣瓶は空のまま上がってきた。底にはまだ水が溜まっていなかった。
             effect:
               sequence:
                 steps:
@@ -144,7 +144,7 @@ spots:
             display_label: 油を汲む
             precondition:
               object_stock_at_least: { key: oil_barrel.oil, amount: 1 }
-              failure_text: 栓をひねっても、いまは油が垂れてこない。
+              failure_text: 栓をひねっても、油は垂れてこなかった。
             effect:
               sequence:
                 steps:
@@ -162,7 +162,7 @@ spots:
             display_label: 木箱を探る
             precondition:
               not: { flag_is_raised: small_fuel_taken }
-              failure_text: 木箱にはもう何も残っていない。
+              failure_text: 木箱にはもう何も残っていなかった。
             effect:
               sequence:
                 steps:
@@ -182,7 +182,7 @@ spots:
             display_label: 保存食を取る
             precondition:
               object_stock_at_least: { key: food_box.food, amount: 1 }
-              failure_text: 箱はいま空だ。
+              failure_text: 箱は空だった。
             effect:
               sequence:
                 steps:
@@ -208,13 +208,13 @@ spots:
             display_label: 布切れと油の瓶を使う
             precondition:
               object_stock_at_least: { key: smithy_rags.rags, amount: 1 }
-              failure_text: 使えそうな布切れはもう残っていない。
+              failure_text: 使えそうな布切れはもう残っていなかった。
             effect:
               sequence:
                 steps:
                   - take_from_object_stock: { key: smithy_rags.rags, amount: 1 }
                   - give_item: { who: actor, item_spec: torch, count: 1 }
-            success_text: 布切れを古い柄に巻きつけて油を染ませ、火打ち石で火を付けた。手に持てば辺りを照らせそうだ。
+            success_text: 布切れを古い柄に巻きつけて油を染ませ、火打ち石で火を付けた。手に持てば辺りを照らせそうだった。
             perceived_as:
               witness: { clear: "{actor}が鍛冶場の隅で布切れを柄に巻いている。" }
               sound: { loudness: whisper, clear: 火打ち石を打つ音がした。, muffled: かすかな物音がした。 }
@@ -237,15 +237,15 @@ spots:
             precondition:
               all_of:
                 - not: { flag_is_raised: safe_opened }
-                  failure_text: 金庫の扉はもう開いている。中は空だ。
+                  failure_text: 金庫の扉はもう開いていた。中は空だった。
                 - argument_equals: { argument: code, expected: "1907" }
-              failure_text: ダイヤルを合わせて把手を引いたが、扉はびくともしない。
+              failure_text: ダイヤルを合わせて把手を引いたが、扉はびくともしなかった。
             effect:
               sequence:
                 steps:
                   - raise_flag: safe_opened
                   - give_item: { who: actor, item_spec: lift_key, count: 1 }
-            success_text: ダイヤルが噛み合う音がして、金庫の扉が開いた。中に鉄でできた太い鍵が 1 本入っていた。昇降機の起動鍵だ。
+            success_text: ダイヤルが噛み合う音がして、金庫の扉が開いた。中に鉄でできた太い鍵が 1 本入っていた。昇降機の起動鍵だった。
             perceived_as:
               witness: { clear: "{actor}が金庫のダイヤルを回している。" }
               sound: { loudness: whisper, clear: ダイヤルの回る小さな音がした。, muffled: かすかな物音がした。 }
@@ -255,7 +255,7 @@ spots:
         interactions:
           search_desk_drawer:
             display_label: 引き出しを探る
-            precondition: { all_of: [], failure_text: 引き出しは開かない。 }
+            precondition: { all_of: [], failure_text: 引き出しは開かなかった。 }
             success_text: 引き出しの奥に、黄ばんだ紙切れが挟まっていた。「金庫 1907」と鉛筆で走り書きがある。
             perceived_as:
               witness: { clear: "{actor}が事務机の引き出しを探っている。" }
@@ -290,7 +290,7 @@ spots:
             display_label: 水門を開ける
             precondition:
               not: { flag_is_raised: gate_a_open }
-              failure_text: 水門はもう開いている。
+              failure_text: 水門はもう開いていた。
             effect:
               sequence:
                 steps:
@@ -298,7 +298,7 @@ spots:
                   - raise_flag: gate_a_open
                   - raise_flag: flooded_south_entry
                   - set_object_value: { key: gate_a.ticks_since_closed, value: 0 }
-            success_text: 重い把手を回しきると、水門の向こうで水がどっと流れ出す音がした。水はどこかへ落ちていく。
+            success_text: 重い把手を回しきると、水門の向こうで水がどっと流れ出す音がした。水はどこかへ落ちていった。
             perceived_as:
               witness: { clear: "{actor}が水門の把手を回している。" }
               sound: { loudness: loud, clear: 水がどっと流れ出す音がした。, muffled: 遠くで水の流れる音がした。 }
@@ -307,7 +307,7 @@ spots:
             display_label: 水門を閉じる
             precondition:
               flag_is_raised: gate_a_open
-              failure_text: 水門は閉じている。
+              failure_text: 水門はもう閉じていた。
             effect:
               sequence:
                 steps:
@@ -326,10 +326,10 @@ spots:
             display_label: 閂を掛ける
             precondition:
               not: { flag_is_raised: fire_door_barred_north }
-              failure_text: 閂はもう掛かっている。
+              failure_text: 閂はもう掛かっていた。
             effect:
               raise_flag: fire_door_barred_north
-            success_text: 閂を渡した。この扉はもう開かない。
+            success_text: 閂を渡した。これで扉は開かなくなった。
             perceived_as:
               witness: { clear: "{actor}が防火扉に閂を掛けた。" }
               sound: { loudness: loud, clear: 鉄の閂が扉に掛かる重い音がした。, muffled: 鉄のぶつかる鈍い音がした。 }
@@ -338,7 +338,7 @@ spots:
             display_label: 閂を外す
             precondition:
               flag_is_raised: fire_door_barred_north
-              failure_text: この閂は掛かっていない。
+              failure_text: この閂は掛かっていなかった。
             effect:
               lower_flag: fire_door_barred_north
             success_text: 閂を外した。
@@ -371,7 +371,7 @@ spots:
             display_label: 水門を開ける
             precondition:
               not: { flag_is_raised: gate_b_open }
-              failure_text: 水門はもう開いている。
+              failure_text: 水門はもう開いていた。
             effect:
               sequence:
                 steps:
@@ -379,7 +379,7 @@ spots:
                   - raise_flag: gate_b_open
                   - raise_flag: flooded_north_entry
                   - set_object_value: { key: gate_b.ticks_since_closed, value: 0 }
-            success_text: 重い把手を回しきると、水門の向こうで水がどっと流れ出す音がした。水はどこかへ落ちていく。
+            success_text: 重い把手を回しきると、水門の向こうで水がどっと流れ出す音がした。水はどこかへ落ちていった。
             perceived_as:
               witness: { clear: "{actor}が水門の把手を回している。" }
               sound: { loudness: loud, clear: 水がどっと流れ出す音がした。, muffled: 遠くで水の流れる音がした。 }
@@ -388,7 +388,7 @@ spots:
             display_label: 水門を閉じる
             precondition:
               flag_is_raised: gate_b_open
-              failure_text: 水門は閉じている。
+              failure_text: 水門はもう閉じていた。
             effect:
               sequence:
                 steps:
@@ -407,10 +407,10 @@ spots:
             display_label: 閂を掛ける
             precondition:
               not: { flag_is_raised: fire_door_barred_south }
-              failure_text: 閂はもう掛かっている。
+              failure_text: 閂はもう掛かっていた。
             effect:
               raise_flag: fire_door_barred_south
-            success_text: 閂を渡した。この扉はもう開かない。
+            success_text: 閂を渡した。これで扉は開かなくなった。
             perceived_as:
               witness: { clear: "{actor}が防火扉に閂を掛けた。" }
               sound: { loudness: loud, clear: 鉄の閂が扉に掛かる重い音がした。, muffled: 鉄のぶつかる鈍い音がした。 }
@@ -419,7 +419,7 @@ spots:
             display_label: 閂を外す
             precondition:
               flag_is_raised: fire_door_barred_south
-              failure_text: この閂は掛かっていない。
+              failure_text: この閂は掛かっていなかった。
             effect:
               lower_flag: fire_door_barred_south
             success_text: 閂を外した。
@@ -451,7 +451,7 @@ spots:
             display_label: 鳥籠を下ろす
             precondition:
               not: { flag_is_raised: canary_taken }
-              failure_text: 鉤にはもう何も吊るされていない。
+              failure_text: 鉤にはもう何も吊るされていなかった。
             effect:
               sequence:
                 steps:
@@ -486,7 +486,7 @@ spots:
             display_label: 水門を開ける
             precondition:
               not: { flag_is_raised: gate_c_open }
-              failure_text: 水門はもう開いている。
+              failure_text: 水門はもう開いていた。
             effect:
               sequence:
                 steps:
@@ -494,7 +494,7 @@ spots:
                   - raise_flag: gate_c_open
                   - raise_flag: flooded_shortcut
                   - set_object_value: { key: gate_c.ticks_since_closed, value: 0 }
-            success_text: 重い把手を回しきると、水門の向こうで水がどっと流れ出す音がした。水はどこかへ落ちていく。
+            success_text: 重い把手を回しきると、水門の向こうで水がどっと流れ出す音がした。水はどこかへ落ちていった。
             perceived_as:
               witness: { clear: "{actor}が水門の把手を回している。" }
               sound: { loudness: loud, clear: 水がどっと流れ出す音がした。, muffled: 遠くで水の流れる音がした。 }
@@ -503,7 +503,7 @@ spots:
             display_label: 水門を閉じる
             precondition:
               flag_is_raised: gate_c_open
-              failure_text: 水門は閉じている。
+              failure_text: 水門はもう閉じていた。
             effect:
               sequence:
                 steps:
@@ -531,8 +531,8 @@ spots:
         interactions:
           read_fuel_ledger:
             display_label: 帳面をめくる
-            precondition: { all_of: [], failure_text: 帳面はめくれない。 }
-            success_text: 給油の帳面だ。最後の頁に走り書きがある。「予備の缶は掘り場の木箱に一つ。使いかけの缶が地上の倉庫の奥に一つ」
+            precondition: { all_of: [], failure_text: 帳面はめくれなかった。 }
+            success_text: 給油の帳面だった。最後の頁に走り書きがあった。「予備の缶は掘り場の木箱に一つ。使いかけの缶が地上の倉庫の奥に一つ」
             exertion: does_not_use_body
             perceived_as:
               witness: { clear: "{actor}が壁の帳面をめくっている。" }
@@ -557,13 +557,13 @@ spots:
             display_label: 燃料の缶を注ぐ
             precondition:
               has_item: { who: actor, item_spec: fuel_can, count: 1 }
-              failure_text: 注げる燃料を持っていない。
+              failure_text: 注げる燃料を持っていなかった。
             effect:
               sequence:
                 steps:
                   - take_item: { who: actor, item_spec: fuel_can, count: 1 }
                   - add_to_object_count: { key: generator.fuel, amount: 3 }
-            success_text: 缶の燃料を残らず給油口に注いだ。空になった缶は置いていく。
+            success_text: 缶の燃料を残らず給油口に注いだ。空になった缶はその場に置いた。
             perceived_as:
               witness: { clear: "{actor}が発電機に燃料を注いでいる。" }
               sound: { loudness: whisper, clear: 液体を注ぐ音がした。, muffled: かすかな物音がした。 }
@@ -571,7 +571,7 @@ spots:
             display_label: 燃料が少し残った缶を注ぐ
             precondition:
               has_item: { who: actor, item_spec: small_fuel_can, count: 1 }
-              failure_text: 注げる燃料を持っていない。
+              failure_text: 注げる燃料を持っていなかった。
             effect:
               sequence:
                 steps:
@@ -586,10 +586,10 @@ spots:
             precondition:
               all_of:
                 - not: { flag_is_raised: generator_running }
-                  failure_text: 発電機はもう回っている。
+                  failure_text: 発電機はもう回っていた。
                 - object_count_at_least: { key: generator.fuel, count: 1 }
-                  failure_text: 把手を引いても、発電機は咳き込むだけで回らない。
-              failure_text: 発電機は回らない。
+                  failure_text: 把手を引いても、発電機は咳き込むだけで回らなかった。
+              failure_text: 発電機は回らなかった。
             effect:
               sequence:
                 steps:
@@ -608,12 +608,12 @@ spots:
             precondition:
               all_of:
                 - flag_is_raised: generator_running
-                  failure_text: スイッチを入れても、ポンプはぴくりとも動かない。
+                  failure_text: スイッチを入れても、ポンプはぴくりとも動かなかった。
                 - not: { flag_is_raised: pump_pulse }
-                  failure_text: ポンプはいま唸りを上げて動いている最中だ。
+                  failure_text: ポンプはもう唸りを上げて動いていた。
                 - object_count_at_least: { key: generator.fuel, count: 1 }
                   failure_text: スイッチを入れると、ポンプは一瞬唸って、すぐに黙った。
-              failure_text: ポンプは動かない。
+              failure_text: ポンプは動かなかった。
             effect:
               sequence:
                 steps:
@@ -636,7 +636,7 @@ spots:
         interactions:
           turn_valve_to_one:
             display_label: 弁を一の目盛りに合わせる
-            precondition: { all_of: [], failure_text: ハンドルが回らない。 }
+            precondition: { all_of: [], failure_text: ハンドルが回らなかった。 }
             effect:
               set_object_value: { key: valve.mark, value: one }
             success_text: ハンドルを回し、弁を一の目盛りに合わせた。
@@ -645,7 +645,7 @@ spots:
               sound: { loudness: whisper, clear: 弁のハンドルが軋む音がした。, muffled: かすかな物音がした。 }
           turn_valve_to_two:
             display_label: 弁を二の目盛りに合わせる
-            precondition: { all_of: [], failure_text: ハンドルが回らない。 }
+            precondition: { all_of: [], failure_text: ハンドルが回らなかった。 }
             effect:
               set_object_value: { key: valve.mark, value: two }
             success_text: ハンドルを回し、弁を二の目盛りに合わせた。
@@ -654,7 +654,7 @@ spots:
               sound: { loudness: whisper, clear: 弁のハンドルが軋む音がした。, muffled: かすかな物音がした。 }
           turn_valve_to_three:
             display_label: 弁を三の目盛りに合わせる
-            precondition: { all_of: [], failure_text: ハンドルが回らない。 }
+            precondition: { all_of: [], failure_text: ハンドルが回らなかった。 }
             effect:
               set_object_value: { key: valve.mark, value: three }
             success_text: ハンドルを回し、弁を三の目盛りに合わせた。
@@ -676,9 +676,9 @@ spots:
             precondition:
               all_of:
                 - not: { flag_is_raised: gas_present }
-                  failure_text: 息が苦しい。木箱に手を伸ばす前に、引き返すしかなかった。
+                  failure_text: 息が苦しかった。木箱に手を伸ばす前に、引き返すしかなかった。
                 - not: { flag_is_raised: spare_fuel_taken }
-                  failure_text: 木箱はもう空だ。
+                  failure_text: 木箱はもう空だった。
               failure_text: 木箱から何も取り出せなかった。
             effect:
               sequence:
@@ -711,7 +711,7 @@ spots:
             display_label: 支柱を倒す
             precondition:
               not: { flag_is_raised: timber_felled }
-              failure_text: 支柱はもう倒れている。
+              failure_text: 支柱はもう倒れていた。
             effect:
               sequence:
                 steps:
@@ -760,16 +760,16 @@ spots:
             precondition:
               all_of:
                 - not: { flag_is_raised: lift_departed }
-                  failure_text: 籠はもう上がってしまった。昇降機は二度と動かない。
+                  failure_text: 籠はもう上がってしまった。昇降機はもう動かなかった。
                 - has_item: { who: actor, item_spec: lift_key, count: 1 }
-                  failure_text: 鍵穴に合う鍵を持っていない。
+                  failure_text: 鍵穴に合う鍵を持っていなかった。
                 - flag_is_raised: generator_running
-                  failure_text: 把手を引いても、籠はぴくりとも動かない。
+                  failure_text: 把手を引いても、籠はぴくりとも動かなかった。
                 - flag_is_raised: generator_warm
-                  failure_text: 把手に手応えはあるが、籠は持ち上がらない。奥で機械の唸りがまだ荒く波打っている。
+                  failure_text: 把手に手応えはあったが、籠は持ち上がらなかった。奥で機械の唸りがまだ荒く波打っていた。
                 - object_count_at_least: { key: generator.fuel, count: 2 }
                   failure_text: 籠がわずかに浮きかけて、すぐに力が抜けた。
-              failure_text: 昇降機は動かない。
+              failure_text: 昇降機は動かなかった。
             effect:
               raise_flag: lift_departed
             success_text: 籠が大きく揺れ、ゆっくりと縦穴を上がりはじめた。
@@ -861,13 +861,13 @@ item_specs:
         display_label: 油を足して灯す
         precondition:
           has_item: { who: actor, item_spec: lamp_oil, count: 1 }
-          failure_text: カンテラに足す油が無い。
+          failure_text: カンテラに足す油が無かった。
         effect:
           sequence:
             steps:
               - take_item: { who: actor, item_spec: lamp_oil, count: 1 }
               - give_item: { who: actor, item_spec: lamp_flame, count: 1 }
-        success_text: カンテラに油を足して火を入れた。灯を手に持てば足もとが明るくなる。
+        success_text: カンテラに油を足して火を入れた。灯を手に持てば足もとが明るくなりそうだった。
         perceived_as:
           witness: { clear: "{actor}がカンテラに火を入れた。" }
           sound: null
@@ -904,7 +904,7 @@ item_specs:
     interactions:
       watch_canary:
         display_label: カナリアの様子を見る
-        precondition: { all_of: [], failure_text: 籠の中がよく見えない。 }
+        precondition: { all_of: [], failure_text: 籠の中がよく見えなかった。 }
         effect:
           raise_flag: canary_watched
         success_text: 籠の中のカナリアに目を凝らした。
@@ -1016,10 +1016,10 @@ person_interactions:
     precondition:
       all_of:
         - not: { is_down: target }
-          failure_text: 相手はもう倒れている。
+          failure_text: 相手はもう倒れていた。
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike }, ticks: 3, since: start }
-          failure_text: まだ息が整わず、続けて殴りかかれない。
-      failure_text: 殴りかかれない。
+          failure_text: まだ息が整わず、続けて殴りかかれなかった。
+      failure_text: 殴りかかれなかった。
     effect:
       sequence:
         steps:
@@ -1065,12 +1065,12 @@ person_interactions:
     precondition:
       all_of:
         - not: { is_down: target }
-          failure_text: 相手は倒れている。
+          failure_text: 相手は倒れていた。
         - not: { is_in_section: { who: target, section: cage } }
-          failure_text: 籠の中の相手には手が届かない。
+          failure_text: 籠の中の相手には手が届かなかった。
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: pickpocket }, ticks: 3, since: start }
-          failure_text: 続けて手を伸ばせば気づかれる。
-      failure_text: 荷に手が届かない。
+          failure_text: 続けて手を伸ばせば気づかれそうだった。
+      failure_text: 荷に手が届かなかった。
     effect:
       move_item: { from_who: target, to_who: actor, item: random_item_of }
     success_text: 相手の荷から何かを抜き取った。
@@ -1089,12 +1089,12 @@ person_interactions:
     precondition:
       all_of:
         - is_down: target
-          failure_text: 相手は動いている。
+          failure_text: 相手は動いていた。
         - not: { is_in_section: { who: target, section: cage } }
-          failure_text: 籠の中の相手には手が届かない。
+          failure_text: 籠の中の相手には手が届かなかった。
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: loot_from_downed }, ticks: 3, since: start }
-          failure_text: まだ手が離せない。
-      failure_text: 持ち物を奪えない。
+          failure_text: まだ手が離せなかった。
+      failure_text: 持ち物を奪えなかった。
     effect:
       move_item: { from_who: target, to_who: actor, item: { argument: item, place: anywhere } }
     success_text: 倒れている相手から持ち物を奪った。

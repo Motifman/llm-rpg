@@ -367,6 +367,50 @@ class TestBeingsTakingTurnsOneByOne:
         assert _answered_attempts(session, _GEN) == []
 
 
+def _gen_in_the_office(session: WorldSession) -> None:
+    facts = session.facts()
+    session.aggregates().whereabouts().teleport(
+        PersonBody(_GEN), facts.nouns().spot_of(SpotId("company_office")), facts.now()
+    )
+
+
+def _gens_recent_lines(session: MineVillageSession) -> list[str]:
+    return [
+        re.sub(r"^- \[[^]]*\] ", "", line)
+        for line in recent_events_text(session.short_term_memories.get(BeingId("gen"))).split("\n")
+    ]
+
+
+class TestRefusalsReadAsPastEvents:
+    """断られたことと選べなかったことが、自分の行動の行のすぐ後に、本人が見て分かった過去の出来事として出ることを保証する。"""
+
+    def test_opening_the_open_safe_again_is_followed_by_the_past_tense_refusal(self) -> None:
+        """事務所のゲンが金庫を 1907 で開け、もう一度開けようとすると、2 つ目の行動の行のすぐ後に「金庫の扉はもう開いていた。中は空だった。」が出る。"""
+        session = MineVillageSession(delivers_world_events=True, round_limit=6).started()
+        session.scope.run(_gen_in_the_office)
+        open_safe = {"target": "金庫", "how": "番号を合わせて金庫を開ける", "code": "1907"}
+        answers = _AnswersByPerson(
+            session, {_GEN: [_reply("interact", "first", **open_safe), _reply("interact", "again", **open_safe)]}
+        )
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        lines = _gens_recent_lines(session)
+        second = [i for i, line in enumerate(lines) if line == "[行動] 「金庫」で番号を合わせて金庫を開ける"][1]
+        assert lines[second + 1] == "金庫の扉はもう開いていた。中は空だった。"
+
+    def test_choosing_a_destination_not_offered_shows_the_choice_and_the_past_tense_guidance(self) -> None:
+        """ゲンが行き先の候補に無い「北の坑道」を選ぶと、行動の行は「「行く」で「北の坑道」を選んだ」になり、呼び出しの行を挟まずにすぐ後に「「北の坑道」は選べなかった。」が出る。"""
+        session = MineVillageSession(round_limit=1).started()
+        answers = _AnswersByPerson(session, {_GEN: [_reply("travel_to", "go_north", destination="北の坑道")]})
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        lines = _gens_recent_lines(session)
+        own = lines.index("[行動] 「行く」で「北の坑道」を選んだ")
+        assert lines[own + 1] == "「北の坑道」は選べなかった。"
+
+
 class TestArrivalComesBackAsOwnAction:
     """移動して着いたことが、着いた本人には目撃の文ではなく、自分の行為について知った観測として届くことを保証する。"""
 
@@ -818,7 +862,7 @@ class TestBeingsTakingTurnsAtOnce:
         own = lines.index("- [Day 1 深夜 0:00] [行動] 「カンテラ」で油を足して灯す")
         assert lines[own + 1 : own + 3] == [
             '  呼び出し: interact(target="カンテラ", how="油を足して灯す")',
-            "- [Day 1 深夜 0:00] カンテラに油を足して火を入れた。灯を手に持てば足もとが明るくなる。",
+            "- [Day 1 深夜 0:00] カンテラに油を足して火を入れた。灯を手に持てば足もとが明るくなりそうだった。",
         ]
         assert lines.index("- [Day 1 深夜 0:00] サヨが「灯りを点けよう」と言った。") > own + 2
 

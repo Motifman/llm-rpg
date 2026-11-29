@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedAction,
     OfferedFreeText,
     OfferedInput,
+    OfferedItemPick,
     OfferedStep,
 )
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent
@@ -46,9 +47,16 @@ class ChosenActionAttempts:
 @dataclass(frozen=True)
 class MisfitChosenAction:
     text: str
+    summary: str
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
-        return entrances.misfit(self.text)
+        return entrances.misfit(self.text, self.summary)
+
+
+@final
+@dataclass(frozen=True)
+class _Misfit:
+    text: str
 
 
 @final
@@ -64,19 +72,29 @@ class ChosenActionReading:
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
         kind = next((kind for kind in ActionChoiceKind if kind.choice_name == move.tool_name), None)
         if kind is None:
-            return MisfitChosenAction(f"「{move.tool_name}」という行動は無い。")
-        arguments = move.arguments
-        inline_speech = self._inline_speech(kind, arguments.get(SAY_INLINE.name))
-        if isinstance(inline_speech, MisfitChosenAction):
-            return inline_speech
+            return MisfitChosenAction(f"「{move.tool_name}」という行動は無かった。", f"「{move.tool_name}」を選んだ")
         offers = [(attempt, offered) for attempt, offered in self._offers if offered.kind is kind]
+        read = self._read(kind, offers, move.arguments)
+        if isinstance(read, _Misfit):
+            return MisfitChosenAction(read.text, _misfit_summary(kind, offers, move.arguments))
+        return read
+
+    def _read(
+        self,
+        kind: ActionChoiceKind,
+        offers: list[tuple[ActionAttempt, OfferedAction]],
+        arguments: Mapping[str, JsonValue],
+    ) -> ChosenActionAttempts | _Misfit:
+        inline_speech = self._inline_speech(kind, arguments.get(SAY_INLINE.name))
+        if isinstance(inline_speech, _Misfit):
+            return inline_speech
         if not offers:
-            return MisfitChosenAction(f"いまは「{kind.label}」で選べるものが無い。")
+            return _Misfit(f"「{kind.label}」で選べるものは無かった。")
         # 同じ名前の品物は 1 つの候補なので、世界が並べた順で先のもの (古いもの) を使う (D2226)。
         # 途中で止める道筋 (棄権) は、その先まで書いた道筋 (人への票) にも当たるので、長い道筋を先に当てる。
         picked = [(attempt, offered) for attempt, offered in offers if _picks_every_step(offered.steps, arguments)]
         if not picked:
-            return MisfitChosenAction(_unpicked(kind, offers, arguments))
+            return _Misfit(_unpicked(kind, offers, arguments))
         chosen = max(picked, key=lambda offer: len(offer[1].steps))
         attempt, offered = chosen
         # 読まない引数を黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない。
@@ -85,25 +103,40 @@ class ChosenActionReading:
         # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
         longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
         if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
-            return MisfitChosenAction(_unpicked(kind, longer, arguments))
+            return _Misfit(_unpicked(kind, longer, arguments))
         if unread:
-            return MisfitChosenAction(f"「{kind.label}」では「{unread[0]}」を選べない。")
+            return _Misfit(f"「{kind.label}」では「{unread[0]}」を選べなかった。")
         values: dict[str, _ChosenValue] = {}
         for offered_input in offered.inputs:
             value = _chosen_input(offered_input, arguments.get(offered_input.value.name))
-            if isinstance(value, MisfitChosenAction):
+            if isinstance(value, _Misfit):
                 return value
             values[offered_input.value.name] = value
         return ChosenActionAttempts(attempt.chosen_with(values), inline_speech)
 
-    def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | MisfitChosenAction:
+    def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
         if said is None or (isinstance(said, str) and not said.strip()):
             return ()
         if not kind.takes_inline_speech:
-            return MisfitChosenAction(f"「{kind.label}」には一言を添えられない。")
+            return _Misfit(f"「{kind.label}」には一言を添えられなかった。")
         if not isinstance(said, str):
-            return MisfitChosenAction("添える一言は文字で書く。")
+            return _Misfit("添える一言が文字になっていなかった。")
         return (SpeechAttempt(self._actor, OrdinaryVoice(), SpeechContent(said)),)
+
+
+def _misfit_summary(
+    kind: ActionChoiceKind, offers: list[tuple[ActionAttempt, OfferedAction]], arguments: Mapping[str, JsonValue]
+) -> str:
+    # 人の印は内部の番号で、自由に書いた文は選んだものではないので、選ぶ段と品物の名前だけを要約に戻す
+    chosen_names = {step.value.name for _, offered in offers for step in offered.steps} | {
+        pick.value.name for _, offered in offers for pick in offered.inputs if isinstance(pick, OfferedItemPick)
+    }
+    values = [
+        value for name, value in arguments.items() if name in chosen_names and isinstance(value, str) and value.strip()
+    ]
+    if not values:
+        return f"「{kind.label}」を選んだ"
+    return f"「{kind.label}」で" + "".join(f"「{value}」" for value in values) + "を選んだ"
 
 
 def _left_blank(value: JsonValue) -> bool:
@@ -136,23 +169,25 @@ def _unpicked(
     step = nearest.steps[_picked_steps(nearest.steps, arguments)]
     given = arguments.get(step.value.name)
     if given is None:
-        return f"「{kind.label}」の「{step.value.label}」を選んでいない。"
+        return f"「{kind.label}」の「{step.value.label}」を選んでいなかった。"
     # 人の印は内部の番号なので、選び間違えた値を文に戻さない。
-    if isinstance(given, str) and not isinstance(step.candidate, PersonRef):
-        return f"「{kind.label}」の「{step.value.label}」に「{given}」は選べない。"
-    return f"「{kind.label}」の「{step.value.label}」に選んだものは、いま選べない。"
+    if isinstance(step.candidate, PersonRef):
+        return f"「{step.value.label}」に選んだ人は選べなかった。"
+    if isinstance(given, str):
+        return f"「{given}」は選べなかった。"
+    return f"「{step.value.label}」に選んだものは選べなかった。"
 
 
-def _chosen_input(offered: OfferedInput, given: JsonValue) -> _ChosenValue | MisfitChosenAction:
+def _chosen_input(offered: OfferedInput, given: JsonValue) -> _ChosenValue | _Misfit:
     if isinstance(offered, OfferedFreeText):
         if not isinstance(given, str) or not given.strip():
-            return MisfitChosenAction(f"「{offered.value.label}」に書く文字が無い。")
+            return _Misfit(f"「{offered.value.label}」に書く文字が無かった。")
         return TextArgumentValue(given)
     item = next(
         (step.item for step in offered.items if _picks(step, given) and isinstance(step.item, ItemInstanceId)), None
     )
     if item is None:
         if isinstance(given, str):
-            return MisfitChosenAction(f"「{offered.value.label}」に「{given}」は選べない。")
-        return MisfitChosenAction(f"「{offered.value.label}」の品物を名前で選んでいない。")
+            return _Misfit(f"「{given}」は選べなかった。")
+        return _Misfit(f"「{offered.value.label}」の品物を名前で選んでいなかった。")
     return item
