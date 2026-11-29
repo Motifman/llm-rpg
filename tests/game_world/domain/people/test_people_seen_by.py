@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.people import (
     PersonRef,
     TextWithUnassignedPeople,
 )
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, PersonId, SpotId, WorldId
 
 _ALICE = PersonId("alice")
@@ -46,8 +47,10 @@ def _register() -> PeopleRegister:
     return register
 
 
-def _seen_by_alice(*, name_tags: bool, knows_at_start: frozenset[PersonId] = frozenset()) -> PeopleSeenBy:
-    return PeopleSeenBy(viewer=_ALICE, register=_register(), name_tags=name_tags, knows_at_start=knows_at_start)
+def _seen_by_alice(*, name_tags: bool, knows: frozenset[PersonId] = frozenset()) -> PeopleSeenBy:
+    return PeopleSeenBy(
+        viewer=_ALICE, register=_register(), name_tags=name_tags, names_known=NamesKnownByPerson.start(_ALICE, knows)
+    )
 
 
 class TestWorldWithNameTags:
@@ -65,14 +68,14 @@ class TestWorldWithNameTags:
 class TestWorldWithoutNameTags:
     """名札の無い世界で、PeopleSeenBy.ref_of が見る人の知っている相手と見る人自身にだけ名前を出すことを保証する。"""
 
-    def test_a_person_known_at_start_is_seen_with_their_name(self) -> None:
-        """alice の knows_at_start に bob がいれば、bob は名前つきの PersonRef になる。"""
-        ref = _seen_by_alice(name_tags=False, knows_at_start=frozenset({_BOB})).ref_of(_BOB)
+    def test_a_person_whose_name_is_known_is_seen_with_their_name(self) -> None:
+        """alice が bob の名前を知っていれば、bob は名前つきの PersonRef になる。"""
+        ref = _seen_by_alice(name_tags=False, knows=frozenset({_BOB})).ref_of(_BOB)
 
         assert ref.visible_name == DisplayName("トオル")
 
     def test_the_viewer_sees_their_own_name(self) -> None:
-        """knows_at_start に自分が入っていなくても、alice から見た alice は名前つきの PersonRef になる。"""
+        """誰の名前も知らなくても、alice から見た alice は名前つきの PersonRef になる。"""
         ref = _seen_by_alice(name_tags=False).ref_of(_ALICE)
 
         assert ref == PersonRef(
@@ -80,12 +83,25 @@ class TestWorldWithoutNameTags:
         )
 
     def test_a_stranger_is_seen_by_appearance_only(self) -> None:
-        """knows_at_start に無い carol は、番号と見た目だけを持ち、名前が NoVisibleName の PersonRef になる。"""
-        ref = _seen_by_alice(name_tags=False, knows_at_start=frozenset({_BOB})).ref_of(_CAROL)
+        """alice が名前を知らない carol は、番号と見た目だけを持ち、名前が NoVisibleName の PersonRef になる。"""
+        ref = _seen_by_alice(name_tags=False, knows=frozenset({_BOB})).ref_of(_CAROL)
 
         assert ref == PersonRef(
             handle=PersonHandle(2), appearance=DescriptionText("杖をついた人"), visible_name=NoVisibleName()
         )
+
+
+class TestNameLearnedAfterStart:
+    """名前をあとから知った相手を、PeopleSeenBy.ref_of が名前で出すことを保証する (#2384)。"""
+
+    def test_a_name_learned_later_is_shown(self) -> None:
+        """誰も知らずに始まった alice が carol の名前を知ると、carol は名前「ハル」つきの PersonRef になる。"""
+        names_known = NamesKnownByPerson.start(_ALICE, frozenset())
+        names_known.learn(_CAROL)
+
+        ref = PeopleSeenBy(viewer=_ALICE, register=_register(), name_tags=False, names_known=names_known).ref_of(_CAROL)
+
+        assert ref.visible_name == DisplayName("ハル")
 
 
 class TestPersonNotYetNamed:
@@ -98,7 +114,12 @@ class TestPersonNotYetNamed:
             WorldId("island"), (_character(_ALICE, "背の高い人"), _character(dave, "髭の人"))
         )
         register_with_dave.name(_ALICE, DisplayName("ミナ"))
-        view = PeopleSeenBy(viewer=_ALICE, register=register_with_dave, name_tags=True, knows_at_start=frozenset())
+        view = PeopleSeenBy(
+            viewer=_ALICE,
+            register=register_with_dave,
+            name_tags=True,
+            names_known=NamesKnownByPerson.start(_ALICE, frozenset()),
+        )
 
         with pytest.raises(PersonNotNamedException):
             view.ref_of(dave)
@@ -109,7 +130,9 @@ class TestPersonNotYetNamed:
         register = PeopleRegister.from_characters(
             WorldId("island"), (_character(_ALICE, "背の高い人"), _character(dave, "髭の人"))
         )
-        view = PeopleSeenBy(viewer=_ALICE, register=register, name_tags=False, knows_at_start=frozenset())
+        view = PeopleSeenBy(
+            viewer=_ALICE, register=register, name_tags=False, names_known=NamesKnownByPerson.start(_ALICE, frozenset())
+        )
 
         assert view.ref_of(dave) == PersonRef(
             handle=PersonHandle(1), appearance=DescriptionText("髭の人"), visible_name=NoVisibleName()
@@ -121,7 +144,7 @@ class TestAsPeopleAsSeen:
 
     def test_text_about_people_seen_by_assigns_refs_from_the_viewers_side(self) -> None:
         """「{actor}が{target}に手を振った」を alice から見ると、知っている bob は名前つき、知らない carol は見た目だけで当たる。"""
-        view: PeopleAsSeen = _seen_by_alice(name_tags=False, knows_at_start=frozenset({_BOB}))
+        view: PeopleAsSeen = _seen_by_alice(name_tags=False, knows=frozenset({_BOB}))
         text = TextWithUnassignedPeople("{actor}が{target}に手を振った").about({"actor": _BOB, "target": _CAROL})
 
         assigned = text.seen_by(view)

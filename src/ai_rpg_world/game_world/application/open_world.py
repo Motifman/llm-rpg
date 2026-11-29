@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
     SpotSearchProgress,
 )
 from ai_rpg_world.game_world.domain.people import PeopleRegister
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.person import GroupMembership, PersonOutcomes, PersonVitals
 from ai_rpg_world.game_world.domain.value_object import WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, PersonBody, SpotAtmospheres, Whereabouts
@@ -49,7 +50,14 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
     for person in initial.people:
         whereabouts.place(PersonBody(person.person), person.spawn_spot)
         inventory, items = _inventory_at_start(person, serial_counter, now)
-        people += [PersonVitals.start(person.person, person.hp), inventory, *items, MissedNotices.start(person.person)]
+        known_at_start = frozenset(nouns.character_of(person.person).knows_at_start)
+        people += [
+            PersonVitals.start(person.person, person.hp),
+            inventory,
+            *items,
+            MissedNotices.start(person.person),
+            NamesKnownByPerson.start(person.person, known_at_start),
+        ]
     spots = nouns.all_spots()
     return (
         clock,

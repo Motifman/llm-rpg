@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.declaration.character import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson, NamesKnownByPersonMemento
 from ai_rpg_world.game_world.domain.people.people_register import PeopleRegister, PeopleRegisterMemento, PersonName
 from ai_rpg_world.game_world.domain.person import Busy
 from ai_rpg_world.game_world.domain.person.group_membership import (
@@ -127,11 +128,18 @@ def _register() -> PeopleRegisterMemento:
     return register.memento()
 
 
+def _names_known() -> NamesKnownByPersonMemento:
+    names = NamesKnownByPerson.start(_ALICE, frozenset({_BOB}))
+    names.learn(PersonId("carol"))
+    return names.memento()
+
+
 _MEMENTOS = {
     "person_vitals": _vitals(),
     "person_outcomes": _outcomes(),
     "group_membership": _membership(),
     "people_register": _register(),
+    "names_known_by_person": _names_known(),
 }
 
 

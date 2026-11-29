@@ -99,6 +99,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
     SpotSearchProgress,
 )
 from ai_rpg_world.game_world.domain.people import PeopleRegister, TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.person import (
     Dead,
@@ -536,6 +537,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _vitals(), lambda v: v.start_acting(UsesBody(), busy_until(WorldTick(3)), _fatigue_rule())
     ),
     "PeopleRegister.name": lambda: _with(_people_register(), lambda r: r.name(_ALICE, DisplayName("ミナ"))),
+    "NamesKnownByPerson.learn": lambda: _with(NamesKnownByPerson.start(_ALICE, frozenset()), lambda n: n.learn(_BOB)),
     "PersonOutcomes.decide": lambda: _with(
         PersonOutcomes.start(_WORLD, (_ALICE,)), lambda o: o.decide(_ALICE, Died(), WorldTick(0))
     ),

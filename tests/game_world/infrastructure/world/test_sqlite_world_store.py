@@ -9,7 +9,8 @@ from ai_rpg_world.game_world.application.world_store import AggregateWithMemento
 from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items import ItemSerialCounter
-from ai_rpg_world.game_world.domain.value_object import WorldTick
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
+from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import WorldEnding, WorldEndingMemento
 from ai_rpg_world.game_world.domain.world_records import WorldFlags
 from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
@@ -236,6 +237,26 @@ class TestSqliteWorldStoreItemIdsAcrossReopening:
         later = reopened.session().aggregates().bring_item_into_world(ROPE, WorldTick(2))
 
         assert later != earlier
+
+
+class TestNamesKnownAfterReopening:
+    """SqliteWorldStore が、人が知った名前を確定したあと、開き直しても読めることを保証する (#2384)。"""
+
+    def test_name_learned_and_committed_is_known_after_reopening(self, tmp_path: Path) -> None:
+        """誰も知らずに始まった alice が bob の名前を知って確定し、DB を開き直すと、alice は bob の名前を知っている。"""
+        alice, bob = PersonId("alice"), PersonId("bob")
+        path = tmp_path / "world.sqlite"
+        store = _created(path, design_with_bell(), NamesKnownByPerson.start(alice, frozenset()))
+        session = store.session()
+        session.aggregates().names_known_by(alice).learn(bob)
+        session.commit()
+        store.close()
+
+        reopened = SqliteWorldStore.open(
+            path, scenario_hash=_HASH, design=design_with_bell(), random=SeedableRandomSource(1)
+        )
+
+        assert reopened.session().facts().names_known_by(alice).knows(bob)
 
 
 class TestKeptRandomState:

@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
     SpotSearchProgress,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.person import GroupMembership, PersonOutcomes, PersonVitals
 from ai_rpg_world.game_world.domain.value_object import ObjectId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, SpotAtmospheres, Whereabouts
@@ -46,6 +47,8 @@ class WorldAggregates(Protocol):
     def search_progress(self, spot: SpotId) -> SpotSearchProgress: ...
 
     def missed_notices(self, person: PersonId) -> MissedNotices: ...
+
+    def names_known_by(self, person: PersonId) -> NamesKnownByPerson: ...
 
     def world_stage(self) -> WorldStage: ...
 

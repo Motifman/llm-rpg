@@ -36,7 +36,7 @@ class PersonHandle:                       # 環境の中で 1 人をずっと指
 class PersonRef:
     handle: PersonHandle
     appearance: DescriptionText           # CharacterDeclaration.appearance
-    visible_name: DisplayName | NoVisibleName   # 名札の世界 (WorldRules.name_tags) か、見る人が最初から知っている相手 (knows_at_start) だけ
+    visible_name: DisplayName | NoVisibleName   # 名札の世界 (WorldRules.name_tags) か、見る人が名前を知っている相手 (NamesKnownByPerson) だけ
 
 @final
 @dataclass(frozen=True)
@@ -75,10 +75,10 @@ class PeopleSeenBy:                       # PeopleAsSeen の実装
     viewer: PersonId
     register: PeopleRegisterReading       # 番号、名前、見た目 (world_state.md の PeopleRegister)
     name_tags: bool                       # WorldRules.name_tags
-    knows_at_start: frozenset[PersonId]   # 見る人の CharacterDeclaration.knows_at_start
+    names_known: NamesKnownReading        # 見る人が名前を知っている相手 (NamesKnownByPerson。始まりは CharacterDeclaration.knows_at_start、#2384)
 
     def ref_of(self, person: PersonId) -> PersonRef: ...
-        # 名前を出すのは、名札の世界か、knows_at_start の相手か、見る人自身
+        # 名前を出すのは、名札の世界か、名前を知っている相手か、見る人自身
         # 名前を出す相手の名前が名簿に記録されていなければ、見た目だけに落とさず断る (PeopleRegister.name_of)
 ```
 

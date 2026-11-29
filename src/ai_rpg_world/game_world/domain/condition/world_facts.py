@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     ItemReading,
     LatestActionsReading,
     MissedNoticesReading,
+    NamesKnownReading,
     ObjectStateReading,
     PassageStatesReading,
     PeopleRegisterReading,
@@ -91,5 +92,7 @@ class WorldFacts(Protocol):
     def search_progress(self, spot: SpotId) -> SpotSearchProgressReading: ...
 
     def missed_notices(self, person: PersonId) -> MissedNoticesReading: ...
+
+    def names_known_by(self, person: PersonId) -> NamesKnownReading: ...
 
     def group_decision(self, decision: GroupDecisionDeclaration) -> GroupDecisionReading: ...

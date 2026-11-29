@@ -146,6 +146,14 @@ class TestOpenMineVillage:
             }
             assert len(inventory.items()) == sum(declared.values())
 
+    def test_each_person_knows_the_names_declared_at_start(self, tmp_path: Path, mine_village: WorldDesign) -> None:
+        """開くと、ゲンはサヨの名前を知っていて、ハルの名前は知らない (宣言の knows_at_start のとおり、#2384)。"""
+        session = _opened(tmp_path / "world.db", mine_village).session()
+
+        names = session.facts().names_known_by(PersonId("gen"))
+
+        assert (names.knows(PersonId("sayo")), names.knows(PersonId("haru"))) == (True, False)
+
     def test_flags_and_object_states_are_as_declared(self, tmp_path: Path, mine_village: WorldDesign) -> None:
         """開くと、どの旗も宣言の initially_raised のままで、どの物の状態も宣言の initial の値になっている。"""
         session = _opened(tmp_path / "world.db", mine_village).session()
