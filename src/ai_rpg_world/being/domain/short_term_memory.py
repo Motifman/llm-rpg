@@ -95,6 +95,9 @@ class Experience(ABC):
     @abstractmethod
     def show_to(self, reader: ExperienceReader[_T_co]) -> _T_co: ...
 
+    def is_repeated_by(self, perception: Perception) -> bool:
+        return False
+
 
 @dataclass(frozen=True, kw_only=True)
 class Perception(Experience):
@@ -115,6 +118,15 @@ class Perception(Experience):
 
     def show_to(self, reader: ExperienceReader[_T_co]) -> _T_co:
         return reader.perceived(self)
+
+    def is_repeated_by(self, perception: Perception) -> bool:
+        # 時刻は分までしか持たないので、同じ分に同じ文が 2 度本当に起きても 1 つに数える
+        return (
+            perception.turn == self.turn
+            and perception.observation.time == self.observation.time
+            and perception.observation.order == self.observation.order
+            and perception.observation.body == self.observation.body
+        )
 
 
 class AttemptResponse(ABC):
@@ -456,8 +468,10 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         """
         current = _require_turn(current_turn, "current_turn")
         own = isinstance(observation.route, OwnAction) and current >= self._recent_from
-        experiences = self._with(Perception(turn=current if own else current + 1, observation=observation))
-        self._become(experiences, self._backstories, self._recent_from, self._awaiting, self._awaited)
+        perception = Perception(turn=current if own else current + 1, observation=observation)
+        if any(experience.is_repeated_by(perception) for experience in self._experiences):
+            return
+        self._become(self._with(perception), self._backstories, self._recent_from, self._awaiting, self._awaited)
 
     def act(
         self,
