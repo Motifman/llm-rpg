@@ -219,7 +219,7 @@ class TestOperationsNotPossibleNow:
 
         unavailable = _choice(well.choices_of_gen(), "interact").unavailable
 
-        assert (("井戸の釣瓶", "水を汲む"), "釣瓶は空のまま上がってきた。底の水が溜まるのを待つしかない。") in [
+        assert (("井戸の釣瓶", "水を汲む"), "釣瓶は空のまま上がってきた。底にはまだ水が溜まっていなかった。") in [
             (tuple(u.picked), u.reason) for u in unavailable
         ]
 

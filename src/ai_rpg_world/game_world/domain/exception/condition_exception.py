@@ -11,3 +11,7 @@ class NotDeclaredInThisWorldException(GameWorldDomainException):
 
 class TickModuloOutOfRangeException(GameWorldDomainException):
     error_code = "GAME_WORLD.TICK_MODULO_OUT_OF_RANGE"
+
+
+class FailureTextNotPastEventException(GameWorldDomainException):
+    error_code = "GAME_WORLD.FAILURE_TEXT_NOT_PAST_EVENT"

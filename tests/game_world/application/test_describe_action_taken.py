@@ -154,22 +154,22 @@ class TestDescribeActionTaken:
         assert result.noticed is None
 
     def test_refused_action_becomes_a_failed_result_with_the_reason(self, mine_village: WorldDesign) -> None:
-        """ゲンが金庫を「0000」で開けようとすると、返事は断られたで、本人が知った観測は作者の書いた断りの理由 (扉はびくともしない) になる。"""
+        """ゲンが金庫を「0000」で開けようとすると、返事は断られたで、本人が知った観測は作者の書いた断りの理由 (扉はびくともしなかった) になる。"""
         gen = _GenInTheOffice(mine_village)
 
         result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="0000")
 
         assert _succeeded_and_summary(result) == (False, f"「金庫」で{_OPEN_SAFE}")
-        assert "扉はびくともしない" in _noticed(result)
+        assert "扉はびくともしなかった" in _noticed(result)
 
     def test_guidance_becomes_a_failed_result_with_the_guidance_text(self, mine_village: WorldDesign) -> None:
-        """ゲンが無いツール名を選ぶと、返事は断られたで、要約は無く (行為にならなかったため)、本人が知った観測は世界の案内の文になる。"""
+        """ゲンが無いツール名 fly を選ぶと、返事は断られたで、要約は選んだ名前 (「fly」を選んだ) になり、本人が知った観測は過去形の案内の文になる。"""
         gen = _GenInTheOffice(mine_village)
 
         result = gen.result_of("fly")
 
-        assert _succeeded_and_summary(result) == (False, None)
-        assert "fly" in _noticed(result)
+        assert _succeeded_and_summary(result) == (False, "「fly」を選んだ")
+        assert _noticed(result) == "「fly」という行動は無かった。"
 
     def test_taken_and_noticed_carry_the_current_time_and_tick(self, mine_village: WorldDesign) -> None:
         """1 日 48 tick で 0 時に始まる山村で 3 tick 経ってからゲンが金庫を開けると、返事と観測の時刻は「Day 1 深夜 1:30」、起きた順は tick 3 で、観測は本人に向けた本人についてのものになる。"""

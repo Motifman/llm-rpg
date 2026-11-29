@@ -64,7 +64,7 @@ class TestConditionNode:
             "    failure_text: 籠はもう上がってしまった。\n"
             "  - has_item: { who: actor, item_spec: lift_key, count: 1 }\n"
             "  - flag_is_raised: generator_running\n"
-            "failure_text: 昇降機は動かない。\n"
+            "failure_text: 昇降機は動かなかった。\n"
         )
 
         assert condition == AllOfCondition(
@@ -76,7 +76,7 @@ class TestConditionNode:
                 HasItemCondition(Actor(), NOUNS.item_spec("lift_key", AT.location()), Count(1), NoText()),
                 FlagIsRaisedCondition(GENERATOR, NoText()),
             ),
-            failure_text=TextWithUnassignedPeople("昇降機は動かない。"),
+            failure_text=TextWithUnassignedPeople("昇降機は動かなかった。"),
         )
 
     def test_single_field_may_be_written_directly_or_by_name(self) -> None:
@@ -100,7 +100,7 @@ class TestConditionNode:
         "text",
         [
             "flag_is_raised: lift_departed\nhas_item: { who: actor, item_spec: lift_key, count: 1 }\n",
-            "failure_text: 動かない。\n",
+            "failure_text: 動かなかった。\n",
         ],
     )
     def test_node_without_exactly_one_kind_is_unreadable_at_the_node(self, text: str) -> None:

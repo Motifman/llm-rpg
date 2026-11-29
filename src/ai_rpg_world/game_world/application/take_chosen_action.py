@@ -81,6 +81,7 @@ from ai_rpg_world.game_world.domain.value_object.world_tick import WorldTick
 class TurnGuidance:
     person: PersonId
     text: str
+    summary: str
     at: WorldTick
 
     def was_waiting(self) -> bool:
@@ -95,8 +96,8 @@ class TurnGuidance:
     def noticed_for_actor(self, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder) -> Observation | None:
         return own_action_observation(self.text, time, order)
 
-    def summary_for_actor(self, view: PeopleAsSeen) -> None:
-        return None
+    def summary_for_actor(self, view: PeopleAsSeen) -> str:
+        return self.summary
 
 
 @final
@@ -165,8 +166,8 @@ class _ActionEntrancesOf:
         self._settle(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))
         return reply
 
-    def misfit(self, text: str) -> ActionReply | TurnGuidance:
-        return TurnGuidance(self._person, text, self._now)
+    def misfit(self, text: str, summary: str) -> ActionReply | TurnGuidance:
+        return TurnGuidance(self._person, text, summary, self._now)
 
     def travel(self, attempt: TravelAttempt) -> ActionReply | TurnGuidance:
         return self._settled(self._start_travel(StartTravelCommand(attempt)))

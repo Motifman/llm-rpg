@@ -61,10 +61,12 @@ precondition:
   all_of:
     - flag_is_raised: generator_running        # 欄が 1 つなら直接
     - has_item: { who: actor, item_spec: lift_key, count: 1 }
-  failure_text: 操作盤の鍵穴に合う鍵を持っていないか、機械が動いていない。
+  failure_text: 操作盤の鍵穴に合う鍵を持っていなかったか、機械が動いていなかった。
 ```
 
 - `failure_text` は、その節の欄と並べて書く。条件を置いた場所の根には必ず書く (#2029 の B1)
+- `failure_text` は、断られた本人が自分の行動のすぐ後に見て分かった過去の出来事として書く (例「水門はもう開いていた。」「把手を引いても、籠はぴくりとも動かなかった。」)。今の様子を伝えたい文も過去形にする (「中は空だった。」)。読み込みで「た。」で終わるかを確かめ、外れたら `DesignFlaw` (D2351)
+- `success_text` は見張らないが、同じく過去の出来事として書く (例「閂を外した。」)
 - 主語は `actor` `target` `chosen_by_group` `each_person` と、名指しの人 (`{ named: haru }`)
 
 ## 宣言ごとの欄
@@ -207,12 +209,12 @@ spots:
             precondition:
               all_of:
                 - not: { flag_is_raised: lift_departed }
-                  failure_text: 籠はもう上がってしまった。昇降機は二度と動かない。
+                  failure_text: 籠はもう上がってしまった。昇降機はもう動かなかった。
                 - has_item: { who: actor, item_spec: lift_key, count: 1 }
-                  failure_text: 鍵穴に合う鍵を持っていない。
+                  failure_text: 鍵穴に合う鍵を持っていなかった。
                 - flag_is_raised: generator_running
-                  failure_text: 把手を引いても、籠はぴくりとも動かない。
-              failure_text: 昇降機は動かない。
+                  failure_text: 把手を引いても、籠はぴくりとも動かなかった。
+              failure_text: 昇降機は動かなかった。
             effect:
               raise_flag: lift_departed
             success_text: 籠が大きく揺れ、ゆっくりと縦穴を上がりはじめた。
@@ -226,7 +228,7 @@ outcomes:
 
 happenings:
   lift_leaves:                                    # 籠が上がったとき、籠の中の人は救出、ほかは取り残される
-    condition: { flag_is_raised: lift_departed, failure_text: 籠はまだ上がっていない。 }
+    condition: { flag_is_raised: lift_departed, failure_text: 籠はまだ上がっていなかった。 }
     once: true
     effect:
       sequence:
@@ -276,7 +278,7 @@ happenings:
         - people_count_at_least:
             people: { where: { is_at_spot: { who: each_person, spot: north_tunnel } } }
             count: 1
-      failure_text: 北の坑道は静かだ。
+      failure_text: 北の坑道は静かだった。
     once: false
     effect:
       for_everyone:
