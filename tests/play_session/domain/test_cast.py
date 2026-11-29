@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ai_rpg_world.being.contract import Description, EnvironmentEntry, Introduction, Orientation
@@ -12,6 +14,7 @@ from ai_rpg_world.play_session.domain.play_session_exception import (
     PersonNotBriefedException,
     PersonNotCastException,
 )
+from tests.play_session.play_state_examples import ORIENTATION, briefed_cast
 
 _WORLD = WorldId("mine#1")
 _GEN, _SAYO, _HARU = PersonId("gen"), PersonId("sayo"), PersonId("haru")
@@ -153,3 +156,41 @@ class TestCasting:
         """Being の名前が空白だけの組は CastValidationException で断る。紹介に使う名前が無いため。"""
         with pytest.raises(CastValidationException):
             CastMember(_GEN, BeingId("being_gen"), " ")
+
+
+class TestCastMemento:
+    """Cast の memento が、配役の順と渡した取り決めを作り直すことを保証する (#2346)。"""
+
+    def test_restored_cast_keeps_the_order_and_the_briefing(self) -> None:
+        """ゲンにだけ取り決めを渡した配役を memento から作り直すと、memento が元と同じで、ゲンの取り決めが読め、イベントは出ない。"""
+        cast = briefed_cast()
+
+        restored = Cast.from_memento(cast.memento())
+
+        assert restored.memento() == cast.memento()
+        assert restored.people() == (_GEN, _SAYO)
+        assert (restored.entry_of(_GEN), restored.orientation_of(_GEN)) == (cast.entry_of(_GEN), ORIENTATION)
+        assert restored.get_events() == []
+
+    def test_restored_cast_still_refuses_briefing_gen_twice(self) -> None:
+        """作り直した配役でも、取り決めを渡し済みのゲンにもう一度渡すと断り、まだのサヨには渡せる。"""
+        restored = Cast.from_memento(briefed_cast().memento())
+
+        with pytest.raises(PersonAlreadyBriefedException):
+            restored.brief(_GEN, orientation=ORIENTATION, imposed_goal=None, known_people=())
+        restored.brief(_SAYO, orientation=ORIENTATION, imposed_goal=None, known_people=())
+
+    def test_briefing_for_someone_not_cast_is_refused(self) -> None:
+        """配役にいないハルの取り決めが入った memento は、PersonNotCastException で断る。"""
+        memento = briefed_cast().memento()
+        stray = replace(memento.briefings[0], person=_HARU)
+
+        with pytest.raises(PersonNotCastException):
+            Cast.from_memento(replace(memento, briefings=(stray,)))
+
+    def test_two_briefings_for_one_person_are_refused(self) -> None:
+        """ゲンの取り決めが 2 つ入った memento は、CastValidationException で断る。"""
+        memento = briefed_cast().memento()
+
+        with pytest.raises(CastValidationException):
+            Cast.from_memento(replace(memento, briefings=memento.briefings * 2))

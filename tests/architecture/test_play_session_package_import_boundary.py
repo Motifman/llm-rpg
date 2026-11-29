@@ -4,6 +4,8 @@
 - application はさらに: play_session の application と、Being と世界の入口のモジュール。入口でない application の部品
   (世界の作業単位など) には触らない
 - infrastructure はさらに: play_session の infrastructure、シナリオの読み込み。シナリオのファイルを読むのは infrastructure の仕事なので
+- infrastructure はさらに: 保存の変換の共通の部品、Being の契約の JSON、読み戻した値を世界と Being の型が断るときの例外の基底。
+  断られた行を読めない行として止めるため (#2346)
 """
 
 from __future__ import annotations
@@ -66,6 +68,10 @@ _INFRASTRUCTURE = (
     *_APPLICATION,
     f"{_PLAY_SESSION_PACKAGE}.infrastructure",
     "ai_rpg_world.game_world.infrastructure.scenario",
+    "ai_rpg_world.persistence",
+    "ai_rpg_world.being.contract_json",
+    "ai_rpg_world.game_world.domain.exception.game_world_exception.GameWorldDomainException",
+    "ai_rpg_world.domain.being.exception.being_exceptions.BeingDomainException",
 )
 _ALLOWED_BY_LAYER = {"domain": _EVERY_LAYER, "application": _APPLICATION, "infrastructure": _INFRASTRUCTURE}
 
