@@ -216,12 +216,8 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
 
 
 def belongings_texts(node: YamlNode) -> BelongingsTexts:
-    fields = node.fields("received", "given_up")
-    return node.build(
-        lambda: BelongingsTexts(
-            received=people_text(fields.required("received")), given_up=people_text(fields.required("given_up"))
-        )
-    )
+    fields = node.fields("received")
+    return node.build(lambda: BelongingsTexts(received=people_text(fields.required("received"))))
 
 
 def clock_wording(node: YamlNode) -> ClockWording:

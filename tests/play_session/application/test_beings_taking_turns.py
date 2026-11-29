@@ -188,7 +188,7 @@ class TestChoosingOneByOne:
         assert kinds == ["own", "扉が壊れた"]
 
     def test_what_gen_perceives_from_his_own_action_reaches_him_before_his_turn_ends(self) -> None:
-        """1 人ずつ回すとき、ゲンがカンテラを灯すと、自分の行為で届いた「カンテラの灯を入手しました。」は預からず、ゲンのターンを終えるより前に渡る。"""
+        """1 人ずつ回すとき、ゲンがカンテラを灯すと、自分の行為で届いた「カンテラの灯を手に入れた。」は預からず、ゲンのターンを終えるより前に渡る。"""
         session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
         session.scope.run(_ready_to_start_the_lift)
         answers = _AnswersByPerson(
@@ -202,7 +202,7 @@ class TestChoosingOneByOne:
             for e in session.turn_round_events
             if getattr(e, "person", None) == _GEN and isinstance(e, (TurnFinishedEvent, ObservationPassedOnEvent))
         ]
-        assert gens.index("カンテラの灯を入手しました。") < gens.index("finished")
+        assert gens.index("カンテラの灯を手に入れた。") < gens.index("finished")
 
     def test_what_gen_perceived_while_his_call_failed_reaches_him_after_the_failed_turn(self) -> None:
         """1 人ずつ回すとき、ゲンが選んでいるあいだに扉が壊れ、そのあとゲンの呼び出しが落ちても、「扉が壊れた」は失敗したターンを終えたあとにゲンへ渡る。"""
@@ -577,8 +577,8 @@ class TestChoicesWhileInTheMiddleOfAnAction:
 class TestBelongingsComingAndGoing:
     """持ち物が増えたり減ったりしたことが、本人にだけ品物の名前つきで届くことを保証する。"""
 
-    def test_lighting_the_lamp_tells_gen_the_oil_went_and_the_flame_came(self) -> None:
-        """ゲンがカンテラに油を足して灯すと、古い run と同じく「カンテラの油を捨てました。」「カンテラの灯を入手しました。」が、効果の順でゲンの【直近の出来事】に並び、サヨには届かない。"""
+    def test_lighting_the_lamp_tells_gen_only_the_flame_came(self) -> None:
+        """ゲンがカンテラに油を足して灯すと、ゲンの【直近の出来事】には「カンテラの灯を手に入れた。」だけが出て、油を手放した行は出ず、サヨには届かない (#2377)。"""
         session = MineVillageSession(delivers_world_events=True, round_limit=4).started()
         answers = _AnswersByPerson(session, {_GEN: [_reply("interact", "l1", target="カンテラ", how="油を足して灯す")]})
 
@@ -587,11 +587,12 @@ class TestBelongingsComingAndGoing:
         gen = [prompt for person, prompt in answers.prompts if person == _GEN][-1]
         sayo = [prompt for person, prompt in answers.prompts if person == PersonId("sayo")][-1]
         recent = gen[gen.index("【直近の出来事】") : gen.index("【思い出せる出来事】")]
-        assert recent.index("カンテラの油を捨てました。") < recent.index("カンテラの灯を入手しました。")
-        assert "を入手しました。" not in sayo and "を捨てました。" not in sayo
+        assert "カンテラの灯を手に入れた。" in recent
+        assert "捨てました" not in recent and "手放した" not in recent and "カンテラの油を" not in recent
+        assert "を手に入れた。" not in sayo
 
     def test_handing_the_oil_to_sayo_tells_each_side_at_the_time_it_happened(self) -> None:
-        """2 巡り目 (0:30) にゲンがサヨへカンテラの油を渡すと、ゲンには「[Day 1 深夜 0:30] カンテラの油を捨てました。」、サヨには「[Day 1 深夜 0:30] カンテラの油を入手しました。」が届く。"""
+        """2 巡り目 (0:30) にゲンがサヨへカンテラの油を渡すと、サヨには「[Day 1 深夜 0:30] カンテラの油を手に入れた。」が届き、ゲンには油を手放した行が出ない (#2377)。"""
         session = MineVillageSession(delivers_world_events=True, round_limit=4).started()
         answers = _AnswersByPerson(
             session,
@@ -602,9 +603,8 @@ class TestBelongingsComingAndGoing:
 
         gen = [prompt for person, prompt in answers.prompts if person == _GEN][-1]
         sayo = [prompt for person, prompt in answers.prompts if person == PersonId("sayo")][-1]
-        assert "- [Day 1 深夜 0:30] カンテラの油を捨てました。" in gen
-        assert "- [Day 1 深夜 0:30] カンテラの油を入手しました。" in sayo
-        assert "入手しました" not in gen and "捨てました" not in sayo
+        assert "- [Day 1 深夜 0:30] カンテラの油を手に入れた。" in sayo
+        assert "カンテラの油を手に入れた" not in gen and "捨てました" not in gen and "手放した" not in gen
 
 
 class TestBodyChangeSinceTheLastScene:
@@ -896,7 +896,7 @@ class TestBeingsTakingTurnsAtOnce:
         assert len(outcomes) == 3 and _answered_attempts(session, _GEN) == []
 
     def test_what_gen_perceives_from_his_own_action_reaches_him_before_his_turn_ends(self) -> None:
-        """ゲンがカンテラを灯すと、自分の行為で届いた「カンテラの灯を入手しました。」は預からず、ゲンのターンを終えるより前に渡る。"""
+        """ゲンがカンテラを灯すと、自分の行為で届いた「カンテラの灯を手に入れた。」は預からず、ゲンのターンを終えるより前に渡る。"""
         session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
         session.scope.run(_ready_to_start_the_lift)
         completion = _ThinkingAtOnce(
@@ -911,7 +911,7 @@ class TestBeingsTakingTurnsAtOnce:
             for e in session.turn_round_events
             if getattr(e, "person", None) == _GEN and isinstance(e, (TurnFinishedEvent, ObservationPassedOnEvent))
         ]
-        assert gens.index("カンテラの灯を入手しました。") < gens.index("finished")
+        assert gens.index("カンテラの灯を手に入れた。") < gens.index("finished")
 
     def _world_ending_while_mio_thinks(self) -> tuple[MineVillageSession, object]:
         session = MineVillageSession(delivers_world_events=True).started()
@@ -1088,12 +1088,12 @@ class TestClosingComesFromTheWorld:
         )
 
     def test_recent_events_begin_with_the_new_worlds_preamble(self) -> None:
-        """廃坑の山村 v2 でゲンに渡るプロンプトの【直近の出来事】は「観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。」で始まり、「行動の結果」とは書かない。"""
+        """廃坑の山村 v2 でゲンに渡るプロンプトの【直近の出来事】は「観測（世界から届いた事象）と、あなた自身の行動が時系列に並ぶ。」で始まり、「行動の結果」とは書かない。"""
         session = MineVillageSession(round_limit=1).started()
         completion = ScriptedActionChoosing(_murmuring(4))
 
         session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
 
         content = completion.calls[0].messages[-1]["content"]
-        assert "【直近の出来事】\n観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。\n" in content
+        assert "【直近の出来事】\n観測（世界から届いた事象）と、あなた自身の行動が時系列に並ぶ。\n" in content
         assert "行動の結果" not in content

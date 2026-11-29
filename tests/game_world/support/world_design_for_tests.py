@@ -314,7 +314,7 @@ def world_words() -> WorldWords:
 
 def belongings_texts() -> BelongingsTexts:
     return BelongingsTexts(
-        received=TextWithUnassignedPeople("{item}を入手した。"), given_up=TextWithUnassignedPeople("{item}を手放した。")
+        received=TextWithUnassignedPeople("{item}を入手した。")
     )
 
 
