@@ -33,6 +33,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, Ro
 
 GAME_WORLD = "game_world"
 WORLD_SQLITE = "world.sqlite"
+BEINGS_SQLITE = "beings.sqlite"
 BEINGS_DIRECTORY = "beings"
 
 
@@ -54,6 +55,7 @@ def prepare_game_world_play(
         round_limit=round_limit,
         capture=capture,
         world_path=None if out_dir is None else out_dir / WORLD_SQLITE,
+        beings_path=None if out_dir is None else out_dir / BEINGS_SQLITE,
         beings_directory=None if out_dir is None else out_dir / BEINGS_DIRECTORY,
     )
 
