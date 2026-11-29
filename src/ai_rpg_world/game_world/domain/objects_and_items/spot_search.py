@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import reduce
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.trigger import SpotSearchInProgress
+from ai_rpg_world.game_world.domain.condition.failure_texts import people_in_text
 from ai_rpg_world.game_world.domain.exception.action_exception import SpotSearchNotSettledException
 from ai_rpg_world.game_world.domain.value_object import Count, PersonId, SpotId
 
@@ -28,14 +29,17 @@ class SearchFindings:
     def found_nothing(self) -> bool:
         return not self.found
 
-    def noticed_with(self, texts: SearchTexts) -> TextAboutPeople | NothingNoticed:
-        return texts.nothing_found_noticed() if self.found_nothing() else NothingNoticed()
+    def noticed_with(self, texts: SearchTexts, trigger: Trigger) -> TextAboutPeople:
+        if self.found_nothing():
+            return texts.nothing_found_noticed()
+        first, *rest = (people_in_text(discoverable.found_text, trigger) for discoverable in self.found)
+        return reduce(lambda joined, text: joined.followed_by(text), rest, first)
 
 
 @final
 @dataclass(frozen=True)
 class SearchNotSettled:
-    def noticed_with(self, texts: SearchTexts) -> TextAboutPeople | NothingNoticed:
+    def noticed_with(self, texts: SearchTexts, trigger: Trigger) -> TextAboutPeople:
         raise SpotSearchNotSettledException("what the searcher noticed is asked before what is found is settled")
 
 

@@ -4,7 +4,10 @@ from collections.abc import Mapping
 
 import pytest
 
-from ai_rpg_world.game_world.domain.exception.people_exception import PlaceholdersAndPeopleMismatchException
+from ai_rpg_world.game_world.domain.exception.people_exception import (
+    PlaceholderNamesTwoPeopleException,
+    PlaceholdersAndPeopleMismatchException,
+)
 from ai_rpg_world.game_world.domain.people import (
     NoVisibleName,
     PeopleAsSeen,
@@ -95,3 +98,27 @@ class TestTextAboutPeople:
         assert about.unidentified() == TextWithAssignedPeople(
             template="{actor}が{target}を起こした。", people={"actor": Unidentified(), "target": Unidentified()}
         )
+
+
+class TestFollowedBy:
+    """TextAboutPeople.followed_by が、2 つの文を区切りを入れずにつなぎ、同じ穴が別の人を指すつなぎ方を断ることを保証する (#2387)。"""
+
+    def test_texts_are_joined_without_a_separator_and_people_are_merged(self) -> None:
+        """「{actor}はメモを見つけた。」(alice) のあとに「硬貨も転がっていた。」をつなぐと、1 つの文になり、{actor} は alice のまま。"""
+        first = TextWithUnassignedPeople("{actor}はメモを見つけた。").about({"actor": _ALICE})
+        second = TextWithUnassignedPeople("硬貨も転がっていた。").about({})
+
+        joined = first.followed_by(second)
+
+        assert (joined.template.template, dict(joined.people)) == (
+            "{actor}はメモを見つけた。硬貨も転がっていた。",
+            {"actor": _ALICE},
+        )
+
+    def test_same_placeholder_for_two_people_is_refused(self) -> None:
+        """{actor} が alice の文に、{actor} が bob の文をつなぐと、つないだ文の {actor} が誰か決まらないので PlaceholderNamesTwoPeopleException を投げる。"""
+        first = TextWithUnassignedPeople("{actor}はメモを見つけた。").about({"actor": _ALICE})
+        second = TextWithUnassignedPeople("{actor}は硬貨を見つけた。").about({"actor": _BOB})
+
+        with pytest.raises(PlaceholderNamesTwoPeopleException):
+            first.followed_by(second)

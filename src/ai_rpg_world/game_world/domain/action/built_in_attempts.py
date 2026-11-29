@@ -576,7 +576,7 @@ class SpotSearchAttempt(_BuiltInAttempt):
         return replace(self, findings=search.findings_for(self.actor, facts, self))
 
     def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
-        return self.findings.noticed_with(design.search_texts)
+        return self.findings.noticed_with(design.search_texts, self)
 
     def search(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
         if not isinstance(self.findings, SearchFindings):

@@ -391,7 +391,7 @@ class ArgumentDeclaration:
 class DiscoverableDeclaration:
     discoverable_id: DiscoverableId
     spot_id: SpotId
-    found_text: TextWithUnassignedPeople   # 見つけた本人の体の刺激になる
+    found_text: TextWithUnassignedPeople   # 見つけた本人が知ったことになる (行為の結末、D2387)。書ける名前は {actor} だけ
     condition: Condition
     when_found: Effect
     finding: Finding                         # ONCE_IN_WORLD: 誰かが見つけたら終わり / ONCE_PER_PERSON: 人ごとに 1 回
