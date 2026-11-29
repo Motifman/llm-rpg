@@ -115,6 +115,7 @@ class TestCommonJaDefaultReads:
             "action_texts",
             "world_map",
             "choice_descriptions",
+            "working_memory_texts",
             "world_words",
             "surroundings_texts",
             "clock",

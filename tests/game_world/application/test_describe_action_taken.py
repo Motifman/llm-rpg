@@ -110,43 +110,41 @@ class TestDescribeActionTaken:
         assert _succeeded_and_summary(result) == (True, "「カンテラ」で油を足して灯す")
         assert _noticed(result).startswith("カンテラに油を足して火を入れた。")
 
-    def test_done_built_in_action_becomes_a_successful_result_with_the_text_of_the_kind(
-        self, mine_village: WorldDesign
-    ) -> None:
-        """組み込みの行為 (待つ) では、要約と本文は、共通の部品に行為ごとに書いた「その場で待機した」と成功の文になる。"""
+    def test_built_in_action_has_its_summary_and_tells_nothing(self, mine_village: WorldDesign) -> None:
+        """組み込みの行為 (待つ) では、要約は共通の部品に書いた「その場で待機した」で、行為の言い直しは本人に渡さない (観測が無い)。"""
         gen = _GenInTheOffice(mine_village)
 
         result = gen.result_of("wait")
 
         assert _succeeded_and_summary(result) == (True, "その場で待機した")
-        assert _noticed(result) == "しばらく行動を控えて、様子を見た"
+        assert result.noticed is None
 
     def test_names_of_things_are_filled_into_the_summary_and_the_text(self, mine_village: WorldDesign) -> None:
-        """ゲンが事務所から井戸へ移動を始めると、要約は古い run と同じ「「鉱山会社の事務所」から「井戸」へ向かって出発した」になり、本文の行き先に「井戸」が入る。"""
+        """ゲンが事務所から井戸へ移動を始めると、要約は古い run と同じ「「鉱山会社の事務所」から「井戸」へ向かって出発した」になり、「移動中」の言い直しは渡さない。"""
         gen = _GenInTheOffice(mine_village)
 
         result = gen.result_of("travel_to", destination="井戸")
 
         assert _succeeded_and_summary(result) == (True, "「鉱山会社の事務所」から「井戸」へ向かって出発した")
-        assert _noticed(result) == "「井戸」へ移動中。到着までは他の行動はできない。"
+        assert result.noticed is None
 
     def test_spoken_words_are_filled_into_the_summary_and_the_text(self, mine_village: WorldDesign) -> None:
-        """ゲンがふつうの声で「誰かいるか」と話すと、要約は「あなたは言った: 「誰かいるか」」、本文は「「誰かいるか」と言った。」になる。"""
+        """ゲンがふつうの声で「誰かいるか」と話すと、要約は「あなたは言った: 「誰かいるか」」になり、「「誰かいるか」と言った。」の言い直しは渡さない。"""
         gen = _GenInTheOffice(mine_village)
 
         result = gen.result_of("speak", reach="ふつうの声で話す", content="誰かいるか")
 
         assert _succeeded_and_summary(result) == (True, "あなたは言った: 「誰かいるか」")
-        assert _noticed(result) == "「誰かいるか」と言った。"
+        assert result.noticed is None
 
     def test_shouting_uses_the_text_for_shouting(self, mine_village: WorldDesign) -> None:
-        """ゲンが「助けて」と叫ぶと、要約は「あなたは叫んだ: 「助けて」」、本文は「「助けて」と叫んだ。」になり、話すときの文と分かれる。"""
+        """ゲンが「助けて」と叫ぶと、要約は「あなたは叫んだ: 「助けて」」になり、話すときの要約と分かれる。"""
         gen = _GenInTheOffice(mine_village)
 
         result = gen.result_of("speak", reach="叫ぶ", content="助けて")
 
         assert _succeeded_and_summary(result) == (True, "あなたは叫んだ: 「助けて」")
-        assert _noticed(result) == "「助けて」と叫んだ。"
+        assert result.noticed is None
 
     def test_refused_action_becomes_a_failed_result_with_the_reason(self, mine_village: WorldDesign) -> None:
         """ゲンが金庫を「0000」で開けようとすると、返事は断られたで、本人が知った観測は作者の書いた断りの理由 (扉はびくともしない) になる。"""
@@ -167,11 +165,11 @@ class TestDescribeActionTaken:
         assert "fly" in _noticed(result)
 
     def test_taken_and_noticed_carry_the_current_time_and_tick(self, mine_village: WorldDesign) -> None:
-        """1 日 48 tick で 0 時に始まる山村で 3 tick 経ってからゲンが待つと、返事と観測の時刻は「Day 1 深夜 1:30」、起きた順は tick 3 で、観測は本人に向けた本人についてのものになる。"""
+        """1 日 48 tick で 0 時に始まる山村で 3 tick 経ってからゲンが金庫を開けると、返事と観測の時刻は「Day 1 深夜 1:30」、起きた順は tick 3 で、観測は本人に向けた本人についてのものになる。"""
         gen = _GenInTheOffice(mine_village)
         gen.pass_ticks(3)
 
-        result = gen.result_of("wait")
+        result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="1907")
 
         noticed = result.noticed
         assert noticed is not None

@@ -6,11 +6,10 @@
 
 from __future__ import annotations
 
-from ai_rpg_world.application.llm.services.prompt_builder import DefaultPromptBuilder
+from ai_rpg_world.application.llm.services.prompt_builder import RECENT_EVENTS_PREAMBLE, DefaultPromptBuilder
 from ai_rpg_world.application.trace import NullTraceRecorder, TraceEventKind
 from ai_rpg_world.being.contract import Description, Orientation, Scene
 from ai_rpg_world.being.domain.working_memory import (
-    RECENT_EVENTS_PREAMBLE,
     Closing,
     MemoryTexts,
     WorkingMemory,
@@ -48,6 +47,7 @@ def _memory(memory: MemoryTexts, *, goal: str | None = "目的目的目的") -> 
         memory=memory,
         scene=Scene([Description(heading="現在地と周囲", text="現在地表示")]),
         closing=Closing(instruction="指示文"),
+        recent_events_preamble=RECENT_EVENTS_PREAMBLE,
     )
 
 

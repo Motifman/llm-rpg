@@ -232,6 +232,10 @@ clock:
   late_night: "深夜 "
   late_night_before_hour: 6
 
+working_memory_texts:
+  recent_events_preamble: 観測（世界から届いた事象）と、あなた自身の行動が時系列に並びます。
+  closing: 利用可能なツールから、次に取るべき 1 つの行動だけを選んでください。
+
 choice_descriptions:
   travel_to: '指定した接続先へ移動を始める（経路は最短・通行条件を満たす必要がある）。移動しながら仲間へ報告・呼びかけをしたい場合は say_inline に一言を書ける。'
   set_sub_location: '今いる場所の中の区画 (籠など) に出入りする。'
@@ -256,7 +260,6 @@ choice_descriptions:
   duration_hours: "{hours} 時間ほど"
   duration_minutes: "{minutes} 分ほど"
   duration_turns: "{turns} ターンぶんほど"
-  closing: 利用可能なツールから、次に取るべき 1 つの行動だけを選んでください。
   listing_note: '※ 行き先・人・品物・物は、【現在地と周囲】の "" の中の文字をそのまま引数に書く。'
 
 world_map:

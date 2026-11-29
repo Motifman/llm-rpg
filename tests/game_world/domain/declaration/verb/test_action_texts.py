@@ -14,37 +14,21 @@ from tests.game_world.support.world_design_for_tests import action_texts
 def _with(
     *,
     summaries: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
-    done: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
     without_summary: ActionTextKey | None = None,
-    without_done: ActionTextKey | None = None,
 ) -> ActionTexts:
-    base = action_texts()
-    all_summaries = {**base.summaries, **(summaries or {})}
-    all_done = {**base.done, **(done or {})}
+    all_summaries = {**action_texts().summaries, **(summaries or {})}
     if without_summary is not None:
         del all_summaries[without_summary]
-    if without_done is not None:
-        del all_done[without_done]
-    return ActionTexts(summaries=all_summaries, done=all_done)
+    return ActionTexts(summaries=all_summaries)
 
 
 class TestActionTexts:
-    """ActionTexts が、行為の行ごとに要約と成功の文がそろい、書ける名前だけを書いていることを、作るときに確かめることを保証する。"""
+    """ActionTexts が、行為の行ごとに要約がそろい、書ける名前だけを書いていることを、作るときに確かめることを保証する。"""
 
     def test_every_row_needs_a_summary(self) -> None:
         """耳を澄ます行の要約が無いと、作るときに ActionTextMissingException を投げる。"""
         with pytest.raises(ActionTextMissingException):
             _with(without_summary=ActionTextKey.LISTEN)
-
-    def test_built_in_rows_need_a_done_text(self) -> None:
-        """移動の行の成功の文が無いと、作るときに ActionTextMissingException を投げる。"""
-        with pytest.raises(ActionTextMissingException):
-            _with(without_done=ActionTextKey.TRAVEL)
-
-    def test_done_text_of_a_row_the_author_writes_is_refused(self) -> None:
-        """物の操作の行に成功の文を書くと、作者が操作ごとに書く文と重なるので、ActionTextMissingException を投げる。"""
-        with pytest.raises(ActionTextMissingException):
-            _with(done={ActionTextKey.INTERACT_WITH_OBJECT: TextWithUnassignedPeople("操作できた。")})
 
     def test_name_the_row_cannot_fill_is_refused(self) -> None:
         """移動の行の要約に、移動では埋められない {item} を書くと UnfilledNameInActionTextException を投げる。"""
@@ -66,7 +50,6 @@ class TestRefusedSummary:
         base = action_texts()
         texts = ActionTexts(
             summaries=base.summaries,
-            done=base.done,
             refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{destination}」へ向かおうとした")},
         )
 
@@ -82,7 +65,6 @@ class TestRefusedSummary:
         with pytest.raises(UnfilledNameInActionTextException):
             ActionTexts(
                 summaries=base.summaries,
-                done=base.done,
                 refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{item}」へ向かおうとした")},
             )
 
@@ -93,6 +75,5 @@ class TestRefusedSummary:
         with pytest.raises(UnfilledNameInActionTextException):
             ActionTexts(
                 summaries=base.summaries,
-                done=base.done,
                 refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{origin}」を出ようとした")},
             )

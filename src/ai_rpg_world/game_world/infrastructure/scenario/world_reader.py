@@ -46,6 +46,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
 from ai_rpg_world.game_world.domain.declaration.world_map import WorldMapWording
 from ai_rpg_world.game_world.domain.declaration.world_words import WorldWords
@@ -233,7 +234,6 @@ _DESCRIPTION_EXTRAS = (
     "duration_hours",
     "duration_minutes",
     "duration_turns",
-    "closing",
     "listing_note",
 )
 
@@ -248,8 +248,17 @@ def choice_descriptions(node: YamlNode) -> ChoiceDescriptions:
             duration_hours=fields.required("duration_hours").text(),
             duration_minutes=fields.required("duration_minutes").text(),
             duration_turns=fields.required("duration_turns").text(),
-            closing=fields.required("closing").text(),
             listing_note=fields.required("listing_note").text(),
+        )
+    )
+
+
+def working_memory_texts(node: YamlNode) -> WorkingMemoryTexts:
+    fields = node.fields("recent_events_preamble", "closing")
+    return node.build(
+        lambda: WorkingMemoryTexts(
+            recent_events_preamble=fields.required("recent_events_preamble").text(),
+            closing=fields.required("closing").text(),
         )
     )
 

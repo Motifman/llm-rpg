@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.being.contract import TextWithPeople
+from ai_rpg_world.being.contract import Observation, ObservedTime, OccurrenceOrder, TextWithPeople
 from ai_rpg_world.game_world.application.observation_exit import action_summary_of, noticed_by_actor
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor
@@ -27,8 +27,8 @@ class ActionDone:
     def actor(self) -> PersonId:
         return self.attempt.actor
 
-    def noticed_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople | None:
-        return noticed_by_actor(self.outcome.noticed, view)
+    def noticed_for_actor(self, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder) -> Observation | None:
+        return noticed_by_actor(self.outcome.noticed, view, time, order)
 
     def summary_for_actor(self, view: PeopleAsSeen) -> TextWithPeople | None:
         return action_summary_of(self.outcome.summary, view)
@@ -49,8 +49,8 @@ class ActionRefused:
     def actor(self) -> PersonId:
         return self.refusal.attempt.actor
 
-    def noticed_for_actor(self, view: PeopleAsSeen) -> str | TextWithPeople | None:
-        return noticed_by_actor(self.outcome.noticed, view)
+    def noticed_for_actor(self, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder) -> Observation | None:
+        return noticed_by_actor(self.outcome.noticed, view, time, order)
 
     def summary_for_actor(self, view: PeopleAsSeen) -> TextWithPeople | None:
         return action_summary_of(self.outcome.summary, view)

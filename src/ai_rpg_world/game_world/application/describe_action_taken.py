@@ -50,34 +50,19 @@ class DescribeActionTaken:
 
     def __call__(self, command: DescribeActionTakenCommand) -> ActionTakenForActor:
         # 本文と要約の呼び名と時刻を、同じ時点の世界から作る
-        body, summary, time, order = self._scope.run(lambda session: self._read(session, command.reply))
-        taken = ActionTaken(
-            call_id=command.call_id,
-            action_summary=summary,
-            accepted=command.reply.succeeded(),
-            time=time,
-            order=order,
-        )
-        if body is None:
-            return ActionTakenForActor(taken=taken, noticed=None)
-        noticed = Observation(
-            body=body,
-            route=OwnAction(),
-            time=time,
-            subject_is_self=True,
-            subject_name=UNKNOWN,
-            source=UNKNOWN,
-            place=UNKNOWN,
-            addressed_to_self=True,
-            order=order,
-        )
-        return ActionTakenForActor(taken=taken, noticed=noticed)
+        return self._scope.run(lambda session: self._read(session, command))
 
-    def _read(
-        self, session: WorldSession, reply: ActionReply | TurnGuidance
-    ) -> tuple[str | TextWithPeople | None, TextWithPeople | None, ObservedTime, OccurrenceOrder]:
+    def _read(self, session: WorldSession, command: DescribeActionTakenCommand) -> ActionTakenForActor:
+        reply = command.reply
         view = WorldPerceptionSenses(session.facts()).view_for(reply.actor())
         now = session.clock().now()
         time = self._clock.observed_time_at(now, self._day_night)
         order = OccurrenceOrder(environment=self._world.value, value=now.value)
-        return reply.noticed_for_actor(view), reply.summary_for_actor(view), time, order
+        taken = ActionTaken(
+            call_id=command.call_id,
+            action_summary=reply.summary_for_actor(view),
+            accepted=reply.succeeded(),
+            time=time,
+            order=order,
+        )
+        return ActionTakenForActor(taken=taken, noticed=reply.noticed_for_actor(view, time, order))

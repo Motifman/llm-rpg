@@ -44,14 +44,14 @@ class TestOutcomeForActorOfRefusal:
         outcome = _REFUSAL.outcome_for_actor(_DESIGN, situation)
 
         assert outcome == ActionOutcomeForActor(
-            result=_REFUSAL.text, summary=TextWithUnassignedPeople("dropした lamp").about({})
+            noticed=_REFUSAL.text, summary=TextWithUnassignedPeople("dropした lamp").about({})
         )
 
     def test_refusal_with_an_item_gone_has_no_summary(self) -> None:
         """断った時点でランプがもう世界に無く種類を引けないとき、結末は断りの文と UnsummarizedAction を持つ。"""
         outcome = _REFUSAL.outcome_for_actor(_DESIGN, _situation({}))
 
-        assert outcome == ActionOutcomeForActor(result=_REFUSAL.text, summary=UnsummarizedAction())
+        assert outcome == ActionOutcomeForActor(noticed=_REFUSAL.text, summary=UnsummarizedAction())
 
 
 _MINE_VILLAGE = Path(__file__).parents[4] / "data" / "scenarios" / "mine_village_v2.yaml"

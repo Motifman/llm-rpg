@@ -7,7 +7,9 @@ from typing_extensions import assert_never
 from ai_rpg_world.being.contract import (
     UNKNOWN,
     Observation,
+    ObservedTime,
     OccurrenceOrder,
+    OwnAction,
     PersonInText,
     PersonPlaceholderValue,
     TextWithPeople,
@@ -63,12 +65,28 @@ def text_with_people(text: TextWithAssignedPeople) -> TextWithPeople:
     )
 
 
-def noticed_by_actor(noticed: TextAboutPeople | NothingNoticed, view: PeopleAsSeen) -> TextWithPeople | None:
+def noticed_by_actor(
+    noticed: TextAboutPeople | NothingNoticed, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder
+) -> Observation | None:
     match noticed:
         case NothingNoticed():
             return None
         case _:
-            return text_with_people(noticed.seen_by(view))
+            return own_action_noticed(text_with_people(noticed.seen_by(view)), time, order)
+
+
+def own_action_noticed(body: str | TextWithPeople, time: ObservedTime, order: OccurrenceOrder) -> Observation:
+    return Observation(
+        body=body,
+        route=OwnAction(),
+        time=time,
+        subject_is_self=True,
+        subject_name=UNKNOWN,
+        source=UNKNOWN,
+        place=UNKNOWN,
+        addressed_to_self=True,
+        order=order,
+    )
 
 
 def action_summary_of(summary: TextAboutPeople | UnsummarizedAction, view: PeopleAsSeen) -> TextWithPeople | None:

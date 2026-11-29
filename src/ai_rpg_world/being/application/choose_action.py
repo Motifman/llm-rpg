@@ -86,7 +86,7 @@ class LlmExchange:
 
 @dataclass(frozen=True, kw_only=True)
 class ChooseActionCommand:
-    """``now`` は世界の今の時刻。選べなかったことを、自分の行動の結果として覚えるときに使う。"""
+    """``now`` は世界の今の時刻。選べなかったことを覚えるときに使う。``recent_events_preamble`` は【直近の出来事】の頭に置く環境の一文。"""
 
     being_id: BeingId
     orientation: Orientation
@@ -94,6 +94,7 @@ class ChooseActionCommand:
     imposed_goal: str | None
     scene: Scene
     closing: Closing
+    recent_events_preamble: str
     choices: ActionChoices
     now: ObservedTime
 
@@ -207,6 +208,7 @@ class ChooseAction:
             imposed_goal=command.imposed_goal,
             scene=scene,
             closing=command.closing,
+            recent_events_preamble=command.recent_events_preamble,
         )
         messages = [
             {"role": "system", "content": system_prompt_text(memory)},
