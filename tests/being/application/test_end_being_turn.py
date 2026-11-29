@@ -8,6 +8,7 @@ from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemo
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
     InMemoryShortTermMemoryRepository,
 )
+from tests.support.being_scope import in_memory_being_scope
 
 ADA = BeingId("being_p1")
 
@@ -43,7 +44,9 @@ class TestEndBeingTurn:
             memory.perceive(_seen(), current_turn=turn)
         store.save(memory)
 
-        EndBeingTurn(store, _clock_at(20)).execute(EndBeingTurnCommand(being_id=ADA))
+        EndBeingTurn(in_memory_being_scope(short_term_memories=store, memory_turns=_clock_at(20))).execute(
+            EndBeingTurnCommand(being_id=ADA)
+        )
 
         assert store.get(ADA).awaited_backstory == AwaitedBackstory(until_turn=10, since_turn=20)
         assert [type(e) for e in handed] == [ShortTermMemoryRangeFilledEvent]
@@ -53,6 +56,8 @@ class TestEndBeingTurn:
         handed: list[object] = []
         store = InMemoryShortTermMemoryRepository(handoff=handed.extend)
 
-        EndBeingTurn(store, _clock_at(3)).execute(EndBeingTurnCommand(being_id=ADA))
+        EndBeingTurn(in_memory_being_scope(short_term_memories=store, memory_turns=_clock_at(3))).execute(
+            EndBeingTurnCommand(being_id=ADA)
+        )
 
         assert (store.get(ADA).is_empty(), handed) == (True, [])

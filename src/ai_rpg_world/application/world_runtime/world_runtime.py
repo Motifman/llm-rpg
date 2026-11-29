@@ -1736,6 +1736,27 @@ class WorldRuntime:
             episode_index_limit=cfg.being_episode_index_limit,
         )
 
+    def _old_world_being_scope(self) -> Any:
+        from ai_rpg_world.being.application.being_store import BeingScope
+        from ai_rpg_world.being.domain.being_repository import BeingRepository
+        from ai_rpg_world.being.infrastructure.old_world.old_world_being_store import (
+            OldWorldBeingRepositories,
+            OldWorldBeingStore,
+        )
+
+        repositories = OldWorldBeingRepositories(
+            # 古い世界の Being の保存先は add_if_absent を持たないが、古い世界の範囲から Being を足すことは無い
+            beings=cast(BeingRepository, self._aux_being_repository),
+            short_term_memories=self._being_short_term_memory_store,
+            episodes=self._being_episode_store,
+            memo_books=self._being_memo_store,
+            acquaintances=self._acquaintance_store,
+            visited_places=self._being_visited_places_store,
+            memory_turns=self._memory_turn_clock,
+        )
+        # インメモリのリポジトリが save のたびに配り手に渡すので、範囲の確定で渡すものは無い
+        return BeingScope(OldWorldBeingStore(repositories), lambda events: None)
+
     def _record_episode_index_shown(self, player_id: PlayerId, being_id: BeingId) -> None:
         """【思い出せる出来事】に出した呼び名を trace に残す (#1623)。目次の文と同じ選び方で引く。"""
         cfg = self._runtime_config
@@ -1949,9 +1970,7 @@ class WorldRuntime:
         acting = self._acting_being_for(player_id)
         if acting is None:
             return
-        EndBeingTurn(self._being_short_term_memory_store, self._memory_turn_clock).execute(
-            EndBeingTurnCommand(being_id=acting.being_id)
-        )
+        EndBeingTurn(self._old_world_being_scope()).execute(EndBeingTurnCommand(being_id=acting.being_id))
 
     def being_persona(self, being_id: BeingId) -> Persona:
         """Being の保存先から人柄を引く。いきさつとエピソードの書き手に名前と一人称を渡す (design_decisions D1469-2)。"""

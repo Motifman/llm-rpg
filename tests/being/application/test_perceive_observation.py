@@ -10,6 +10,7 @@ from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemo
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
     InMemoryShortTermMemoryRepository,
 )
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")
 DOOR_BROKE = Observation(
@@ -34,7 +35,9 @@ class TestPerceiveObservation:
         clock.advance_turn(GEN)
         clock.advance_turn(GEN)
 
-        PerceiveObservation(memories, clock).execute(PerceiveObservationCommand(being_id=GEN, observation=DOOR_BROKE))
+        PerceiveObservation(in_memory_being_scope(short_term_memories=memories, memory_turns=clock)).execute(
+            PerceiveObservationCommand(being_id=GEN, observation=DOOR_BROKE)
+        )
 
         [experience] = memories.get(GEN).experiences
         assert isinstance(experience, Perception)
@@ -43,7 +46,7 @@ class TestPerceiveObservation:
     def test_people_in_the_body_are_named_as_seen_when_received(self) -> None:
         """「{actor}が扉を開けた」の actor が名前の見えるサヨと、名前の見えない背の高い男のとき、短期記憶にはそれぞれ「サヨが扉を開けた」「背の高い男が扉を開けた」で入る。"""
         memories = InMemoryShortTermMemoryRepository()
-        perceive = PerceiveObservation(memories, InMemoryMemoryTurnClock())
+        perceive = PerceiveObservation(in_memory_being_scope(short_term_memories=memories))
 
         for person in (
             PersonInText(handle=1, appearance="髪を結った娘", visible_name="サヨ"),

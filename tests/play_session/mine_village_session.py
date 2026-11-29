@@ -88,6 +88,7 @@ from ai_rpg_world.play_session.infrastructure.in_memory_turn_rounds_repository i
 from ai_rpg_world.play_session.infrastructure.roles_from_scenario import casting_by_person_name, roles_from_scenario
 from tests.event_handoff_helpers import discard_events
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.support.being_scope import in_memory_being_scope
 
 _MINE_VILLAGE = Path(__file__).parents[2] / "data" / "scenarios" / "mine_village_v2.yaml"
 WORLD = WorldId("mine_village_v2#1")
@@ -164,11 +165,23 @@ class MineVillageSession:
 
         self.memory_writing = MemoryWritingOnThreads(wait_limit_seconds=2.0)
         self.short_term_memories = InMemoryShortTermMemoryRepository(handoff=self.memory_writing.handoff)
+        self.episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        self.memo_books = InMemoryMemoBookRepository(handoff=discard_events)
+        self.visited_places = InMemoryVisitedPlacesRepository()
+        self.being_scope = in_memory_being_scope(
+            beings=self.beings,
+            short_term_memories=self.short_term_memories,
+            episodes=self.episodes,
+            memo_books=self.memo_books,
+            acquaintances=self.acquaintances,
+            visited_places=self.visited_places,
+            memory_turns=self.clock,
+        )
         day_night = scenario.design.day_night_declaration()
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_ignore_failure)
         self._turn_round_dispatcher.register_after_commit(
             ObservationPassedOnEvent,
-            PassObservationToBeingHandler(self.casts, PerceiveObservation(self.short_term_memories, self.clock)).handle,
+            PassObservationToBeingHandler(self.casts, PerceiveObservation(self.being_scope)).handle,
             channel=DeliveryChannel.OBSERVATION,
             guarantee=DeliveryGuarantee.DURABLE_RETRY,
         )
@@ -182,9 +195,6 @@ class MineVillageSession:
             distributor.register_receiver(
                 DeliverPerceptionOfCommittedEvents(scope, scenario.design, self.deliver_perception)
             )
-        self.episodes = InMemoryEpisodeRepository(handoff=discard_events)
-        self.memo_books = InMemoryMemoBookRepository(handoff=discard_events)
-        self.visited_places = InMemoryVisitedPlacesRepository()
         self.episode_writer = ScriptedEpisodeWriter()
         self.circumstances = CircumstancesOfBeings(self.beings)
         self.memory_writing.write_with(
@@ -236,29 +246,16 @@ class MineVillageSession:
             offer_choices=OfferActionChoices(self.scope, design),
             tell_time=TellCurrentTime(self.scope, day_night, _scenario().design.clock_wording),
             choose_action=ChooseAction(
-                beings=self.beings,
-                working_memory=CurrentWorkingMemory(
-                    beings=self.beings,
-                    short_term_memories=self.short_term_memories,
-                    acquaintances=self.acquaintances,
-                    episodes=self.episodes,
-                    memo_books=self.memo_books,
-                    visited_places=self.visited_places,
-                    episode_index_limit=5,
-                ),
+                scope=self.being_scope,
                 completion=completion,
-                short_term_memories=self.short_term_memories,
-                turn_clock=self.clock,
-                memo_books=self.memo_books,
-                episodes=self.episodes,
-                visited_places=self.visited_places,
+                episode_index_limit=5,
                 recall_limit=3,
                 writing_in_background=self.memory_writing,
             ),
             take_chosen_action=TakeChosenAction(self.scope, design, settle),
             describe_taken=DescribeActionTaken(WORLD, self.scope, design, day_night),
-            receive_taken=ReceiveActionTaken(self.short_term_memories, self.clock),
-            end_being_turn=EndBeingTurn(self.short_term_memories, self.clock),
+            receive_taken=ReceiveActionTaken(self.being_scope),
+            end_being_turn=EndBeingTurn(self.being_scope),
             turn_rounds=self.turn_rounds,
         )
 
