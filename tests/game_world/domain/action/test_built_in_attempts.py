@@ -267,6 +267,13 @@ class TestWhisperNeedsTheListenerNearby:
 
         assert attempt.copresence_requirements() == (WithPerson(BOB),)
 
+    @pytest.mark.parametrize("reach", [OrdinaryVoice(BOB), Shout(BOB)], ids=["ordinary_voice", "shout"])
+    def test_speaking_aloud_toward_someone_requires_being_with_them(self, reach: OrdinaryVoice | Shout) -> None:
+        """ふつうの声でも叫ぶでも、相手 (to) を決めて話すときは、その相手と同じ場所にいる必要 (WithPerson) を答える (#2384)。"""
+        attempt = SpeechAttempt(ALICE, reach, SpeechContent("ボブ、こっちだ"))
+
+        assert attempt.copresence_requirements() == (WithPerson(BOB),)
+
     def test_shout_requires_no_one_nearby(self) -> None:
         """叫ぶ (Shout) は誰の近くにいる必要も答えない。"""
         attempt = SpeechAttempt(ALICE, Shout(), SpeechContent("助けて"))

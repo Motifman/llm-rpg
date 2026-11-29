@@ -25,7 +25,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     SpeechAttempt,
 )
 from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
-from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
+from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction, SoundStimulus, Voice
@@ -127,13 +127,13 @@ class _Office:
     def introducers(self) -> list[PersonId]:
         return self.scope.run(
             lambda session: [
-                stimulus.source.introduction.speaker
+                stimulus.source.reveals_name.speaker
                 for event in self.events
                 if isinstance(event, PersonActedEvent)
                 for stimulus in StimulusTranslator().stimuli_of(event, self.design, session.facts())
                 if isinstance(stimulus, SoundStimulus)
                 and isinstance(stimulus.source, Voice)
-                and isinstance(stimulus.source.introduction, Introduction)
+                and isinstance(stimulus.source.reveals_name, Introduction)
             ]
         )
 
@@ -209,6 +209,39 @@ class TestTakeChosenAction:
         assert reply == TurnGuidance(
             _GEN, "「相手」に選んだ人は選べなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
         )
+
+    @pytest.mark.parametrize(
+        ("reach", "voice", "heard", "summary_text"),
+        [
+            (
+                "ふつうの声で話す",
+                OrdinaryVoice(_SAYO),
+                "{actor}が{target}に向かって「サヨ、こっちだ」と言った。",
+                "あなたは「{target}」に向かって言った: 「サヨ、こっちだ」",
+            ),
+            (
+                "叫ぶ",
+                Shout(_SAYO),
+                "{actor}が{target}に向かって「サヨ、こっちだ」と叫んだ。",
+                "あなたは「{target}」に向かって叫んだ: 「サヨ、こっちだ」",
+            ),
+        ],
+        ids=["ordinary_voice", "shout"],
+    )
+    def test_speaking_toward_sayo_names_her_as_the_one_spoken_to(
+        self, mine_village: WorldDesign, reach: str, voice: OrdinaryVoice | Shout, heard: str, summary_text: str
+    ) -> None:
+        """ふつうの声でも叫ぶでも、サヨを to に選んで話すと、サヨに向かって言った声として確定し、聞き手には「…に向かって」の文で、本人の要約にも相手と中身が残る (#2384)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach=reach, to=_person(office.handle_of_sayo()), content="サヨ、こっちだ")
+
+        assert isinstance(reply, ActionDone)
+        assert office.acted() == [SpeechAttempt(_GEN, voice, SpeechContent("サヨ、こっちだ"))]
+        assert office.voices() == [heard]
+        summary = reply.outcome.summary
+        assert not isinstance(summary, UnsummarizedAction)
+        assert summary.template.template == summary_text
 
     def test_whispering_to_sayo_by_her_handle_takes_effect(self, mine_village: WorldDesign) -> None:
         """サヨを人の印で選んでささやくと、書いた中身のささやきとして確定する。"""

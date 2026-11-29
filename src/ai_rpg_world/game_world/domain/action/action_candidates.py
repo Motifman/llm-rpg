@@ -84,6 +84,8 @@ class ActionCandidates:
             SpeechAttempt(self._actor, OrdinaryVoice(), words),
             SpeechAttempt(self._actor, Shout(), words),
             *(SpeechAttempt(self._actor, Whisper(person), words) for person in self._in_view.awake),
+            *(SpeechAttempt(self._actor, OrdinaryVoice(person), words) for person in self._in_view.awake),
+            *(SpeechAttempt(self._actor, Shout(person), words) for person in self._in_view.awake),
         )
 
     def introductions(self) -> tuple[IntroductionAttempt, ...]:
