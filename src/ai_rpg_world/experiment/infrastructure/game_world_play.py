@@ -334,8 +334,9 @@ class GameWorldPlay:
                 left_environment: tuple[PersonLeftEnvironment, ...] = ()
             else:
                 left_environment = self._end_play(EndPlaySessionCommand(self.world))
-            self._play_scope.run(lambda session: session.turn_rounds().get(self.world).stop(stopped_as))
+            # 止め方は続きから回せることを示す最後の印なので、続きに要る乱数の状態を先に残す
             self._store.keep_random_state(self._random.state())
+            self._play_scope.run(lambda session: session.turn_rounds().get(self.world).stop(stopped_as))
             last_tick = self._scope.run(lambda session: session.facts().now())
         finally:
             try:
