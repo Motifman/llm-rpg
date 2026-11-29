@@ -35,6 +35,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
+from ai_rpg_world.game_world.domain.declaration.search_texts import SearchTexts
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
@@ -316,6 +317,10 @@ def belongings_texts() -> BelongingsTexts:
     return BelongingsTexts(received=TextWithUnassignedPeople("{item}を入手した。"))
 
 
+def search_texts() -> SearchTexts:
+    return SearchTexts(nothing_found=TextWithUnassignedPeople("辺りを探したが、何も見つからなかった。"))
+
+
 def clock_wording() -> ClockWording:
     return ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6)
 
@@ -528,6 +533,7 @@ def compose_world(
         surroundings_texts=surroundings_texts(),
         clock_wording=clock_wording(),
         belongings_texts=belongings_texts(),
+        search_texts=search_texts(),
         world_map_wording=world_map_wording(),
         choice_descriptions=choice_descriptions(),
         working_memory_texts=working_memory_texts(),

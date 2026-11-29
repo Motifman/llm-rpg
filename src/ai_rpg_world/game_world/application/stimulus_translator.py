@@ -33,6 +33,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.person_inventory import (
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search_progress import (
     DiscoverableFoundEvent,
     SpotSearchedEvent,
+    SpotSearchFoundNothingEvent,
 )
 from ai_rpg_world.game_world.domain.people.people_register import (
     PersonNamedEvent,
@@ -234,6 +235,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ReactionFiredEvent,
         SpotAtmosphereChangedEvent,
         SpotSearchedEvent,
+        SpotSearchFoundNothingEvent,
         StatusEffectAddedEvent,
         StatusEffectExpiredEvent,
         TextWrittenEvent,

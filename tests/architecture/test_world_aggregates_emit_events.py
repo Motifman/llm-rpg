@@ -12,7 +12,7 @@ docs/environment_model/design/world_state.md の決まり:
 - 状態を変える操作は、公開メソッドのうち戻り値の注釈が None のもの (CLAUDE.md の「状態を変える操作は値を返さない」)
 - 操作ごとに、状態が変わる呼び方を下の表に手で書く。見つけた操作が表に無ければ落ちる
 - 状態が変わらない呼び方 (同じ値への set など) は表に書かない。そこでイベントが出ないのは正しい振る舞いのため
-- 状態を変えずにイベントだけを出す操作 (断られた試みの記録) は、表に書いたうえで _EVENT_ONLY_OPERATIONS に挙げる
+- 状態を変えずにイベントだけを出す操作 (断られた試みの記録、何も見つからなかった探索の記録) は、表に書いたうえで _EVENT_ONLY_OPERATIONS に挙げる
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ from ai_rpg_world.game_world.domain.world_records import LatestActions, WorldFla
 _DOMAIN_PACKAGE = "ai_rpg_world.game_world.domain"
 _LEDGER_AGGREGATES = frozenset({"ScenarioProgress", "MissedNotices"})
 # 断られた試みは最後に行った行為を変えないが、本人と周りに断られたことを届けるためにイベントだけを出す
-_EVENT_ONLY_OPERATIONS = frozenset({"LatestActions.note_failed_attempt"})
+_EVENT_ONLY_OPERATIONS = frozenset({"LatestActions.note_failed_attempt", "SpotSearchProgress.record_found_nothing"})
 
 
 def _is_watched(cls: type) -> bool:
@@ -553,6 +553,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "GroundItems.take": lambda: _with(_ground(_LANTERN), lambda g: g.take(_LANTERN)),
     "SpotSearchProgress.record_search": lambda: _with(
         SpotSearchProgress.start(_PLAZA.spot_id), lambda s: s.record_search(_ALICE)
+    ),
+    "SpotSearchProgress.record_found_nothing": lambda: _with(
+        SpotSearchProgress.start(_PLAZA.spot_id), lambda s: s.record_found_nothing(_ALICE)
     ),
     "SpotSearchProgress.mark_found": lambda: _with(
         SpotSearchProgress.start(_PLAZA.spot_id), lambda s: s.mark_found(_FOUNTAIN_COIN, _ALICE)

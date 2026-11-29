@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclar
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
 from ai_rpg_world.game_world.domain.declaration.rule_placement import RulePlacement
+from ai_rpg_world.game_world.domain.declaration.search_texts import SearchTexts
 from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SurroundingsTexts
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     ClockWording,
@@ -129,6 +130,7 @@ class WorldDesign:
         surroundings_texts: SurroundingsTexts,
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
+        search_texts: SearchTexts,
         world_map_wording: WorldMapWording,
         choice_descriptions: ChoiceDescriptions,
         working_memory_texts: WorkingMemoryTexts,
@@ -168,6 +170,7 @@ class WorldDesign:
         self._surroundings_texts = surroundings_texts
         self._clock_wording = clock_wording
         self._belongings_texts = belongings_texts
+        self._search_texts = search_texts
         self._world_map_wording = world_map_wording
         self._choice_descriptions = choice_descriptions
         self._working_memory_texts = working_memory_texts
@@ -204,6 +207,7 @@ class WorldDesign:
         surroundings_texts: SurroundingsTexts,
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
+        search_texts: SearchTexts,
         world_map_wording: WorldMapWording,
         choice_descriptions: ChoiceDescriptions,
         working_memory_texts: WorkingMemoryTexts,
@@ -459,6 +463,7 @@ class WorldDesign:
             surroundings_texts=surroundings_texts,
             clock_wording=clock_wording,
             belongings_texts=belongings_texts,
+            search_texts=search_texts,
             world_map_wording=world_map_wording,
             choice_descriptions=choice_descriptions,
             working_memory_texts=working_memory_texts,
@@ -545,6 +550,10 @@ class WorldDesign:
     @property
     def belongings_texts(self) -> BelongingsTexts:
         return self._belongings_texts
+
+    @property
+    def search_texts(self) -> SearchTexts:
+        return self._search_texts
 
     @property
     def world_words(self) -> WorldWords:

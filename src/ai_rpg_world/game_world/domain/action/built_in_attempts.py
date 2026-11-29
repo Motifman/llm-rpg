@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, ClassVar, TypeVar, final
 
 from typing_extensions import Self
@@ -63,13 +63,14 @@ from ai_rpg_world.game_world.domain.exception.action_exception import (
     HandOverToSelfException,
     NothingToHandOverException,
     SeveralItemsNotOfferedException,
+    SpotSearchNotSettledException,
 )
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     NoRouteToDestinationException,
     OccupantNotAtRouteStartException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.objects_and_items.spot_search import SpotSearch
+from ai_rpg_world.game_world.domain.objects_and_items.spot_search import SearchFindings, SearchNotSettled, SpotSearch
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -201,6 +202,9 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
         return design.built_in_action_perceptions.of_kind(self._KIND)
 
     def aimed_in(self, facts: WorldFacts) -> Self | NoOneFoundInTheDark:
+        return self
+
+    def settled_in(self, design: WorldDesign, facts: WorldFacts) -> Self:
         return self
 
     def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
@@ -559,15 +563,26 @@ class SpotSearchAttempt(_BuiltInAttempt):
         return entrances.search_spot(self)
 
     actor: PersonId
+    findings: SearchFindings | SearchNotSettled = field(default_factory=SearchNotSettled)
 
     def exertion(self) -> Exertion:
         return UsesBody()
 
-    def search(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
+    def settled_in(self, design: WorldDesign, facts: WorldFacts) -> Self:
         location = facts.whereabouts().location_of(PersonBody(self.actor))
         if not isinstance(location, AtSpot):
             raise OccupantNotAtRouteStartException(f"{self.actor.value} is on the way and cannot search")
-        SpotSearch(location.spot, design.discoverables_at(location.spot)).search_by(self.actor, facts, world, self)
+        search = SpotSearch(location.spot, design.discoverables_at(location.spot))
+        return replace(self, findings=search.findings_for(self.actor, facts, self))
+
+    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+        return self.findings.noticed_with(design.search_texts)
+
+    def search(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
+        if not isinstance(self.findings, SearchFindings):
+            raise SpotSearchNotSettledException(f"{self.actor.value} searches before what is found is settled")
+        search = SpotSearch(self.findings.spot, design.discoverables_at(self.findings.spot))
+        search.carry_out(self.findings, facts, world, self)
         return facts.rules().duration_of(self._KIND, DefaultDuration())
 
 

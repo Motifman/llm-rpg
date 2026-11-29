@@ -36,7 +36,14 @@ class DiscoverableFoundEvent(DomainEvent):
     finder: PersonId
 
 
-SpotSearchProgressEvent = SpotSearchedEvent | DiscoverableFoundEvent
+@final
+@dataclass(frozen=True, kw_only=True)
+class SpotSearchFoundNothingEvent(DomainEvent):
+    spot_id: SpotId
+    searcher: PersonId
+
+
+SpotSearchProgressEvent = SpotSearchedEvent | DiscoverableFoundEvent | SpotSearchFoundNothingEvent
 
 
 @final
@@ -137,6 +144,9 @@ class SpotSearchProgress(AggregateRoot[SpotSearchProgressEvent]):
                 count_after=after,
             )
         )
+
+    def record_found_nothing(self, searcher: PersonId) -> None:
+        self.add_event(SpotSearchFoundNothingEvent(**new_event_stamp(), spot_id=self._spot_id, searcher=searcher))
 
     def mark_found(self, discoverable: DiscoverableDeclaration, finder: PersonId) -> None:
         if discoverable.spot_id != self._spot_id:

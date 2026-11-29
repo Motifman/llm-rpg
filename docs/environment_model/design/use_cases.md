@@ -132,7 +132,9 @@ class PutAwayItem:
 
 class SearchSpot:
     def __call__(self, command: SearchSpotCommand) -> ActionReply:
-        # ドメインサービス SpotSearch: SpotSearchProgress.record_search → まだ見つけていない物の条件を確かめる → mark_found → when_found
+        # 結末を決める前に、SpotSearchAttempt.settled_in が SpotSearch.findings_for で何が見つかるか (SearchFindings) を 1 回だけ決める (D2383)
+        # 効果は SpotSearch.carry_out がその値に従って当てる: record_search → 何も無ければ record_found_nothing → mark_found → when_found
+        # 何も無ければ、本人が知ったことは search_texts.nothing_found
         # 道の途中なら、移動と同じ OccupantNotAtRouteStartException (「今は道の途中だ。」) で断る
         ...
 

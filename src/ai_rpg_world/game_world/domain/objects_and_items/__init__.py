@@ -48,6 +48,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.spot_search_progress impor
     DiscoverableFoundEvent,
     PersonSearchCount,
     SpotSearchedEvent,
+    SpotSearchFoundNothingEvent,
     SpotSearchProgress,
     SpotSearchProgressEvent,
     SpotSearchProgressMemento,
@@ -98,6 +99,7 @@ __all__ = [
     "SpotSearchProgressEvent",
     "SpotSearchProgressMemento",
     "SpotSearchedEvent",
+    "SpotSearchFoundNothingEvent",
     "TextWrittenEvent",
     "WhereItemWas",
 ]

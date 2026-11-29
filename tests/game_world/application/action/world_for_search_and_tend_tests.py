@@ -16,8 +16,10 @@ from ai_rpg_world.game_world.application.committed_events_distributor import Com
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import SpotSearchAttempt, TendAttempt, TravelAttempt
+from ai_rpg_world.game_world.domain.condition.chance_condition import ChanceCondition
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.person_conditions import SearchCountAtLeastCondition
+from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.condition.subject import Actor
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import (
@@ -29,7 +31,7 @@ from ai_rpg_world.game_world.domain.effect.item_effects import GiveItemEffect, T
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending, TendRule
-from ai_rpg_world.game_world.domain.value_object import Count, Damage, PersonId, Rate, SpotId, WorldId
+from ai_rpg_world.game_world.domain.value_object import Count, Damage, PersonId, Probability, Rate, SpotId, WorldId
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
@@ -79,9 +81,26 @@ SUNKEN_KEYHOLE = DiscoverableDeclaration(
 )
 CAROL = PersonId("carol")
 
+GROVE = SpotId("grove")
+ACORN = item_spec("acorn")
+LUCKY_ACORN = DiscoverableDeclaration(
+    discoverable_id=DiscoverableId("lucky_acorn"),
+    spot_id=GROVE,
+    found_text=TextWithUnassignedPeople("落ち葉の下にどんぐりがあった。"),
+    condition=ChanceCondition(Probability(0.5), NoText()),
+    when_found=GiveItemEffect(Actor(), ACORN, Count(1)),
+    finding=Finding.ONCE_PER_PERSON,
+)
+DAVE = PersonId("dave")
+
 
 class WorldForSearchAndTend:
-    def __init__(self, *, tending: TendRule | NoTending = TendRule(revive_hp_rate=Rate(0.5))) -> None:
+    def __init__(
+        self,
+        *,
+        tending: TendRule | NoTending = TendRule(revive_hp_rate=Rate(0.5)),
+        random: RandomSource | None = None,
+    ) -> None:
         self.design = _design(tending)
         self.store = SqliteWorldStore.create(
             ":memory:",
@@ -89,7 +108,7 @@ class WorldForSearchAndTend:
             scenario="search_and_tend_world",
             scenario_hash="search_and_tend_world",
             design=self.design,
-            random=SeedableRandomSource(0),
+            random=random if random is not None else SeedableRandomSource(0),
         )
         OpenWorld(self.store)(OpenWorldCommand(world_id=WORLD, design=self.design))
         distributor = CommittedEventsDistributor()
@@ -135,12 +154,17 @@ class WorldForSearchAndTend:
 def _design(tending: TendRule | NoTending) -> WorldDesign:
     return compose_world(
         nouns(
-            spots=[spot("cave"), spot("shore")],
-            passages=[passage("tunnel", ("cave", "shore"))],
-            item_specs=[KEY, PEBBLE],
-            characters=[character("alice", "cave"), character("bob", "cave"), character("carol", "shore")],
+            spots=[spot("cave"), spot("shore"), spot("grove")],
+            passages=[passage("tunnel", ("cave", "shore")), passage("trail", ("shore", "grove"))],
+            item_specs=[KEY, PEBBLE, ACORN],
+            characters=[
+                character("alice", "cave"),
+                character("bob", "cave"),
+                character("carol", "shore"),
+                character("dave", "grove"),
+            ],
         ),
-        discoverables=[OLD_KEY, SHINY_PEBBLE, SUNKEN_KEYHOLE],
+        discoverables=[OLD_KEY, SHINY_PEBBLE, SUNKEN_KEYHOLE, LUCKY_ACORN],
         world_rules=replace(world_rules_for_tests(), tend=tending),
         built_in_action_perceptions_=built_in_action_perceptions(),
     )

@@ -202,6 +202,9 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def aimed_in(self, facts: WorldFacts) -> Self | NoOneFoundInTheDark:
         return self
 
+    def settled_in(self, design: WorldDesign, facts: WorldFacts) -> Self:
+        return self
+
     def unmet_precondition(self, design: WorldDesign, facts: WorldFacts) -> FailureReason | HiddenFailure | None:
         return self.arguments.unmet(self._declared_now(design, facts).precondition, facts, self)
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import cast, final
 
 import pytest
 
@@ -43,11 +44,13 @@ from ai_rpg_world.game_world.domain.declaration.progress import (
     WorldStageDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
+from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     BlankSpeechContentException,
     BlankWaitReasonException,
     HandOverToSelfException,
     NothingToHandOverException,
+    SpotSearchNotSettledException,
 )
 from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     ArgumentNotInTriggerException,
@@ -68,6 +71,8 @@ from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentNa
 from ai_rpg_world.game_world.domain.world_progress.group_decision import Abstain, VoteFor
 from tests.game_world.domain.whereabouts._builders import section, spot
 from tests.game_world.support.declarations_for_tests import SectionAccessForTests
+from tests.game_world.support.facts_not_read import FACTS_NOT_READ
+from tests.game_world.support.world_design_for_tests import compose_world
 
 ALICE = PersonId("alice")
 BOB = PersonId("bob")
@@ -78,6 +83,12 @@ CAGE = section("lift_cage", "lift_landing")
 EXILE = GroupDecisionDeclaration(
     decision_id=GroupDecisionId("exile"), name=DisplayName("追放"), abstain_allowed=True, reveals_ballots=False
 )
+
+
+@final
+class _WorldNotChanged:
+    def __getattr__(self, name: str) -> object:
+        raise AssertionError(f"this must not change the world: {name}")
 
 
 @dataclass(frozen=True)
@@ -288,6 +299,11 @@ class TestSubjectsAndItemsOfBuiltInAttempts:
         """相手のいない行為 (探す) に person_as(TARGET) を尋ねると SubjectNotInTriggerException を投げる。"""
         with pytest.raises(SubjectNotInTriggerException):
             SpotSearchAttempt(ALICE).person_as(SubjectKind.TARGET)
+
+    def test_search_not_settled_cannot_change_the_world(self) -> None:
+        """何が見つかるかを決める前 (settled_in の前) の探索で世界を変えようとすると、SpotSearchNotSettledException を投げる。"""
+        with pytest.raises(SpotSearchNotSettledException):
+            SpotSearchAttempt(ALICE).search(compose_world(), FACTS_NOT_READ, cast(WorldAggregates, _WorldNotChanged()))
 
     def test_hand_over_answers_no_single_item(self) -> None:
         """渡す (ItemHandOverAttempt) は品物を 1 つに決められないので、this_item() は ItemNotInTriggerException を投げる。"""
