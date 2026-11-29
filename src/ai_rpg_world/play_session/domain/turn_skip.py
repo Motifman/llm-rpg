@@ -11,6 +11,7 @@ class TurnSkipReason(Enum):
     WAITING = "waiting"
     WAITING_AFTER_CHOICES_KEPT_FAILING = "waiting_after_choices_kept_failing"
     IN_THE_MIDDLE_OF_ACTION_AND_NOT_ADDRESSED = "in_the_middle_of_action_and_not_addressed"
+    TRAVELLING_BETWEEN_SPOTS = "travelling_between_spots"
     UNABLE_TO_ACT = "unable_to_act"
 
 

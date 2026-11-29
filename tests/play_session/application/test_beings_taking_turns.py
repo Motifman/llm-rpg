@@ -780,6 +780,7 @@ class _ThinkingAtOnce(ActionChoosingCompletion):
         self._late = late
         self._lock = threading.Lock()
         self.asked: list[PersonId] = []
+        self.prompts: list[tuple[PersonId, str]] = []
         self.timed_out: list[PersonId] = []
 
     def choose_action(
@@ -790,6 +791,7 @@ class _ThinkingAtOnce(ActionChoosingCompletion):
         person = _PEOPLE_BY_NAME[found.group(1)]
         with self._lock:
             self.asked.append(person)
+            self.prompts.append((person, messages[-1]["content"]))
             planned = self._answers.get(person, [])
             plan = self._late(person) or (
                 planned.pop(0) if planned else _Planned(_murmur(f"murmur_{person.value}_{len(self.asked)}"))
@@ -958,6 +960,52 @@ class TestBeingsTakingTurnsAtOnce:
         mios = session.short_term_memories.get(BeingId("mio")).unsummarized()
         assert "mio_late" not in [e.move.call_id for e in mios if isinstance(e, Attempt)]
         assert session.memo_books.get(BeingId("mio")).memos == ()
+
+
+class TestNoTurnOnTheWay:
+    """移動の途中の人には、考えているあいだに自分に向けたものが届いていても着くまでターンを回さず、着いてから届いたものを読ませることを保証する。"""
+
+    def _gen_sets_off_while_sayo_whispers(self) -> tuple[MineVillageSession, _ThinkingAtOnce]:
+        session = MineVillageSession(round_limit=4, delivers_world_events=True).started()
+        whisper = _reply("speak", "sayo_whispers", reach="ささやく", to="ゲン", content="倉庫に缶があるはずだ")
+        completion = _ThinkingAtOnce(
+            {
+                _SAYO: [_Planned(whisper)],
+                _GEN: [
+                    _Planned(
+                        _reply("travel_to", "gen_goes", destination="倉庫"), returns_after=_has_finished(session, _SAYO)
+                    )
+                ],
+            }
+        )
+        session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
+        assert completion.timed_out == []
+        return session, completion
+
+    def _skipped_gen(self, session: MineVillageSession) -> dict[int, tuple[SkippedTurn, ...]]:
+        return {
+            e.round: tuple(s for s in e.skipped if s.person == _GEN)
+            for e in session.turn_round_events
+            if isinstance(e, RoundOpenedEvent)
+        }
+
+    def test_gen_whispered_to_while_setting_off_is_skipped_on_the_way_with_its_own_reason(self) -> None:
+        """ゲンが考えているあいだにサヨにささやかれ、気づかずに倉庫 (3 tick 先) へ向かうと、2 巡り目と 3 巡り目の RoundOpenedEvent に「移動の途中」の理由で飛ばされたことが残り、4 巡り目には飛ばされない。"""
+        session, _ = self._gen_sets_off_while_sayo_whispers()
+
+        skipped = self._skipped_gen(session)
+        on_the_way = (SkippedTurn(_GEN, TurnSkipReason.TRAVELLING_BETWEEN_SPOTS),)
+        assert skipped == {1: (), 2: on_the_way, 3: on_the_way, 4: ()}
+
+    def test_gen_reads_the_whisper_in_the_turn_after_arriving(self) -> None:
+        """同じ場面で、ゲンが頼まれるのは出発した 1 巡り目と着いた 4 巡り目の 2 回だけで、4 巡り目のプロンプトの【直近の出来事】に、サヨのささやきと倉庫に着いたことが出る。"""
+        _, completion = self._gen_sets_off_while_sayo_whispers()
+
+        assert completion.asked.count(_GEN) == 2
+        last_prompt = [prompt for person, prompt in completion.prompts if person == _GEN][-1]
+        recent = last_prompt[last_prompt.index("【直近の出来事】") : last_prompt.index("【思い出せる出来事】")]
+        assert "] サヨが「倉庫に缶があるはずだ」とささやいた。\n" in recent
+        assert "] 「倉庫」に着いた。\n" in recent
 
 
 class _CountingThinkers(ActionChoosingCompletion):

@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     FreeToAct,
     InTheMiddleOfAction,
     ReadinessToAct,
+    TravellingBetweenSpots,
     UnableToAct,
 )
 from ai_rpg_world.play_session.domain.addressed_people import AddressedPeople
@@ -238,7 +239,7 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
         self._open = OpenRound(self._current_round, due)
         # 巡りを閉じられるのは全員がターンを終えて預かりを回し切ったあとなので、ここで捨てるものは無い
         self._held = ObservationsHeldWhileChoosing()
-        # 気を失っていたあいだに向けられたもので、気がついたあとの移動中にターンが回らないよう、持ち越さない
+        # 気を失っていたあいだや移動の途中に向けられたもので、そのあとの行為の最中にターンが回らないよう、持ち越さない
         self._addressed = self._addressed.only(due)
         self.add_event(
             RoundOpenedEvent(
@@ -360,6 +361,8 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
                 if person in self._addressed:
                     return None
                 return TurnSkipReason.IN_THE_MIDDLE_OF_ACTION_AND_NOT_ADDRESSED
+            case TravellingBetweenSpots():
+                return TurnSkipReason.TRAVELLING_BETWEEN_SPOTS
             case UnableToAct():
                 return TurnSkipReason.UNABLE_TO_ACT
             case _:
