@@ -312,7 +312,7 @@ class TestTakeChosenAction:
         assert office.acted() == []
 
     def test_introducing_oneself_with_words_is_one_voice_carrying_the_words(self, mine_village: WorldDesign) -> None:
-        """ゲンが一言「よろしく頼む」を添えて名乗ると、名乗りが 1 つだけ確定し (一言は別の話す試みにならない)、声は「{actor}が「よろしく頼む」と名乗った。」になる (#2384)。"""
+        """ゲンが一言「よろしく頼む」を添えて名乗ると、名乗りが 1 つだけ確定し (一言は別の話す試みにならない)、声は「{actor}が「よろしく頼む」と名乗った。」、本人の行動の要約は「名乗った: 「よろしく頼む」」になる (#2384)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("introduce_self", say_inline="よろしく頼む")
@@ -320,6 +320,9 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert office.acted() == [IntroductionAttempt(_GEN, SpeechContent("よろしく頼む"))]
         assert office.voices() == ["{actor}が「よろしく頼む」と名乗った。"]
+        summary = reply.outcome.summary
+        assert not isinstance(summary, UnsummarizedAction)
+        assert summary.template.template == "名乗った: 「よろしく頼む」"
 
     def test_introducing_oneself_without_words_is_a_plain_introduction(self, mine_village: WorldDesign) -> None:
         """ゲンが一言を添えずに名乗ると、声は「{actor}が名乗った。」になり、本人の行動の要約は「名乗った」になる (#2384)。"""
