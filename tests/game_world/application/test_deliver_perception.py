@@ -639,6 +639,28 @@ class TestNameLearnedFromACall:
         assert _visible_names(world.received.by_person[_BOB][1]) == {"person": None, "name": "ハル"}
         assert world.knows_name(_BOB, _CAROL)
 
+    @pytest.mark.parametrize("words", ["ハルさん、こっちだ", "ハルは来たか"])
+    def test_name_followed_by_hiragana_is_still_a_call(self, words: str) -> None:
+        """「ハルさん」「ハルは」のように名前の後ろにひらがなが続いても、bob は carol の名前「ハル」を知る。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, words),))
+
+        assert world.knows_name(_BOB, _CAROL)
+
+    def test_name_inside_a_longer_name_tells_nothing(self) -> None:
+        """alice が carol (ハル) に向かって「ハルカ、こっちだ」と言っても、「ハル」は「ハルカ」の一部なので、bob は carol の名前を知らない。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハルカ、こっちだ"),))
+
+        assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「ハルカ、こっちだ」と言った。"]
+        assert not world.knows_name(_BOB, _CAROL)
+
     def test_words_without_the_name_tell_nothing(self) -> None:
         """alice が carol に向かって言っても、言葉に carol の名前「ハル」が無ければ、bob は carol の名前を知らない。"""
         world = _World()
