@@ -74,7 +74,7 @@ def _discoverable(discoverable_id: str, finding: Finding, *, spot: SpotId = _CAV
     return DiscoverableDeclaration(
         discoverable_id=DiscoverableId(discoverable_id),
         spot_id=spot,
-        found_text=TextWithUnassignedPeople("岩の隙間に何か光る物がある"),
+        found_text=TextWithUnassignedPeople("岩の隙間に何か光る物がある。"),
         condition=TickAtLeastCondition(tick=WorldTick(0), failure_text=NoText()),
         when_found=NoEffect(),
         finding=finding,

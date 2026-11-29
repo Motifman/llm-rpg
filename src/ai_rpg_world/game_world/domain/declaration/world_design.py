@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.being.contract import Description, Orientation
 from ai_rpg_world.game_world.domain.condition.condition import Condition, NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
-from ai_rpg_world.game_world.domain.condition.failure_texts import placeholder_requirements
 from ai_rpg_world.game_world.domain.declaration.belongings_texts import BelongingsTexts
 from ai_rpg_world.game_world.domain.declaration.briefing_headings import BriefingHeadings
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
@@ -291,9 +290,7 @@ class WorldDesign:
             placement = RulePlacement.in_action(
                 design_location("discoverable", discoverable.discoverable_id, field=""), frozenset()
             )
-            review.condition(placement.at_field("condition"), discoverable.condition)
-            review.effect(placement.at_field("when_found"), discoverable.when_found)
-            review.requirements(placement.at_field("found_text"), placeholder_requirements(discoverable.found_text))
+            review.discoverable(placement, discoverable)
         for stage_effects in world_stage_effects:
             placement = RulePlacement.in_world(
                 design_location("world_stage_effects", stage_effects.stage.stage_id, field="")

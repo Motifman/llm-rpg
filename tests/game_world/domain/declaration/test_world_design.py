@@ -347,6 +347,15 @@ class TestFoundTextPeople:
 
         assert [flaw.location for flaw in flaws] == [DesignLocation("discoverable", "old_map", "found_text")]
 
+    def test_found_text_not_ending_with_a_full_stop_is_a_flaw(self) -> None:
+        """found_text が「。」で終わらないと、ほかの物の文とつないだときにくっつくので、found_text を場所とする DesignFlaw になる。"""
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("shaft"),)), discoverables=(_old_map("古い地図を見つけた"),)
+        )
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("discoverable", "old_map", "found_text")]
+        assert "。" in flaws[0].reason
+
     def test_actor_in_the_found_text_is_allowed(self) -> None:
         """found_text に {actor} を書いても、compose は断らない。"""
         compose_world(nouns_=nouns(spots=(spot("shaft"),)), discoverables=(_old_map("{actor}は古い地図を見つけた。"),))
