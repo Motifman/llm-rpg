@@ -23,6 +23,7 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
     InMemoryShortTermMemoryRepository,
 )
 from ai_rpg_world.domain.being.exception.being_exceptions import ShortTermMemoryStaleBackstoryException
+from tests.support.being_scope import in_memory_being_scope
 
 ADA = BeingId("being_p1")
 
@@ -115,7 +116,7 @@ class TestAddBackstoryToShortTermMemory:
         store = InMemoryShortTermMemoryRepository(handoff=handed.extend)
         backstory = Backstory(flow="流れ", mood="", written_turn=20, until_turn=10)
 
-        AddBackstoryToShortTermMemory(store).execute(
+        AddBackstoryToShortTermMemory(in_memory_being_scope(short_term_memories=store)).execute(
             AddBackstoryToShortTermMemoryCommand(being_id=ADA, backstory=backstory)
         )
 
@@ -128,7 +129,7 @@ class TestAddBackstoryToShortTermMemory:
         store = InMemoryShortTermMemoryRepository(handoff=handed.extend)
         backstory = Backstory(flow="流れ", mood="", written_turn=20, until_turn=10)
 
-        AddBackstoryToShortTermMemory(store).execute(
+        AddBackstoryToShortTermMemory(in_memory_being_scope(short_term_memories=store)).execute(
             AddBackstoryToShortTermMemoryCommand(being_id=ADA, backstory=backstory, truncated={"flow": 310})
         )
 
@@ -139,7 +140,7 @@ class TestAddBackstoryToShortTermMemory:
         """いま持っているいきさつと同じ範囲までのいきさつは ShortTermMemoryStaleBackstoryException で断り、保存も配送器への受け渡しもしない。"""
         handed: list[object] = []
         store = InMemoryShortTermMemoryRepository(handoff=handed.extend)
-        use_case = AddBackstoryToShortTermMemory(store)
+        use_case = AddBackstoryToShortTermMemory(in_memory_being_scope(short_term_memories=store))
         first = Backstory(flow="先に届いた", mood="", written_turn=20, until_turn=10)
         use_case.execute(AddBackstoryToShortTermMemoryCommand(being_id=ADA, backstory=first))
         handed.clear()

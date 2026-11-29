@@ -21,6 +21,7 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
 )
 from ai_rpg_world.eventing import AsyncEventHandler
 from tests.event_handoff_helpers import discard_events
+from tests.support.being_scope import in_memory_being_scope
 
 ADA = BeingId("being_p1")
 PREVIOUS = Backstory(flow="前の流れ", mood="", written_turn=0, until_turn=0)
@@ -81,7 +82,7 @@ class _World:
         self.text_looked_up: list[BeingId] = []
         self.handler = WriteBackstoryHandler(
             writer=self.writer,
-            store=self.store,
+            scope=in_memory_being_scope(short_term_memories=self.store),
             persona_of=lambda being_id: (
                 self.looked_up.append(being_id),
                 Persona(name="エイダ", first_person="わたし"),

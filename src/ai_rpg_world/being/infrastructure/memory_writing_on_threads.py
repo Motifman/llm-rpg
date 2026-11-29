@@ -7,19 +7,17 @@ from collections import Counter
 from collections.abc import Sequence
 from threading import Lock
 
-from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
+from ai_rpg_world.being.application.being_store import BeingScope
 from ai_rpg_world.being.application.handlers.write_backstory_handler import WriteBackstoryHandler
 from ai_rpg_world.being.application.handlers.write_episodes_handler import WriteEpisodesHandler
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingInBackground
 from ai_rpg_world.being.application.writing_circumstances import CircumstancesOfBeings
 from ai_rpg_world.being.domain.backstory_writer import BackstoryWriter
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode import EpisodeRepository
 from ai_rpg_world.being.domain.episode_writer import EpisodeWriter
 from ai_rpg_world.being.domain.short_term_memory import (
     ShortTermMemoryBackstoryOverdueEvent,
     ShortTermMemoryRangeFilledEvent,
-    ShortTermMemoryRepository,
 )
 from ai_rpg_world.eventing import AsyncEventExecutor, AsyncFailure, DomainEvent, EventDispatcher
 from ai_rpg_world.eventing.delivery import DeliveryChannel, DeliveryGuarantee
@@ -48,15 +46,15 @@ class MemoryWritingOnThreads(MemoryWritingInBackground):
         *,
         backstory_writer: BackstoryWriter,
         episode_writer: EpisodeWriter,
-        short_term_memories: ShortTermMemoryRepository,
-        episodes: EpisodeRepository,
-        circumstances: CircumstancesOfBeings,
+        scope: BeingScope,
     ) -> None:
         backstory = WriteBackstoryHandler(
             writer=backstory_writer,
-            store=short_term_memories,
-            persona_of=circumstances.persona_of,
-            persona_text_of=circumstances.persona_text_of,
+            scope=scope,
+            persona_of=lambda being_id: scope.run(lambda s: CircumstancesOfBeings(s.beings()).persona_of(being_id)),
+            persona_text_of=lambda being_id: scope.run(
+                lambda s: CircumstancesOfBeings(s.beings()).persona_text_of(being_id)
+            ),
         )
         for event_type in (ShortTermMemoryRangeFilledEvent, ShortTermMemoryBackstoryOverdueEvent):
             self._dispatcher.register_async_after_commit(
@@ -71,9 +69,11 @@ class MemoryWritingOnThreads(MemoryWritingInBackground):
             ShortTermMemoryRangeFilledEvent,
             WriteEpisodesHandler(
                 writer=episode_writer,
-                add_episodes=AddEpisodesToMemory(episodes, short_term_memories),
-                persona_of=circumstances.persona_of,
-                circumstances_of=circumstances.circumstances_of,
+                scope=scope,
+                persona_of=lambda being_id: scope.run(lambda s: CircumstancesOfBeings(s.beings()).persona_of(being_id)),
+                circumstances_of=lambda being_id: scope.run(
+                    lambda s: CircumstancesOfBeings(s.beings()).circumstances_of(being_id)
+                ),
                 on_already_written=self._count_already_written,
             ),
             channel=DeliveryChannel.AUXILIARY,

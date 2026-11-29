@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory, AddEpisodesToMemoryCommand
 from ai_rpg_world.being.application.write_episodes import WriteEpisodes, WriteEpisodesCommand
 from ai_rpg_world.being.domain.being_id import BeingId
@@ -44,14 +46,16 @@ class WriteEpisodesHandler(
         self,
         *,
         writer: EpisodeWriter,
-        add_episodes: AddEpisodesToMemory,
+        scope: BeingScope,
         persona_of: Callable[[BeingId], Persona],
         circumstances_of: Callable[[BeingId], EpisodeWritingCircumstances],
         on_already_written: Callable[[BeingId], None] | None = None,
+        new_episode_id: Callable[[], str] = lambda: str(uuid.uuid4()),
     ) -> None:
         """``on_already_written`` は、書き終える前に同じ範囲を離れるときに書いていたので、入れずに捨てたときに呼ぶ。"""
         self._write = WriteEpisodes(writer)
-        self._add = add_episodes
+        self._scope = scope
+        self._new_episode_id = new_episode_id
         self._persona_of = persona_of
         self._circumstances_of = circumstances_of
         self._on_already_written = on_already_written
@@ -80,8 +84,13 @@ class WriteEpisodesHandler(
             written_until=prepared.until_turn,
         )
 
+    def _add_episodes(self, session: BeingSession) -> AddEpisodesToMemory:
+        return AddEpisodesToMemory(
+            session.episodes(), session.short_term_memories(), new_episode_id=self._new_episode_id
+        )
+
     def apply(self, result: AddEpisodesToMemoryCommand) -> None:
-        added = self._add.add(result)
+        added = self._scope.run(lambda session: self._add_episodes(session).add(result))
         if added.already_written and self._on_already_written is not None:
             self._on_already_written(result.being_id)
 

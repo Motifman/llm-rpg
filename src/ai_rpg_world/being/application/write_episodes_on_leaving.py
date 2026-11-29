@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.episode_writing import (
     AddEpisodesToMemory,
     AddEpisodesToMemoryCommand,
@@ -14,7 +15,7 @@ from ai_rpg_world.being.application.write_episodes import WriteEpisodes, WriteEp
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode_writer import EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.being.domain.short_term_memory import ShortTermMemoryRepository
+from ai_rpg_world.being.domain.short_term_memory import Experience
 
 
 @dataclass(frozen=True)
@@ -46,26 +47,20 @@ class WriteEpisodesOnLeaving:
     書いたら短期記憶の印が進み、出来事は残る。書けなければ印を進めずに例外を投げ、次に離れるときに書き直せるようにする。
     """
 
-    def __init__(
-        self, store: ShortTermMemoryRepository, writer: EpisodeWriter, add_episodes: AddEpisodesToMemory
-    ) -> None:
-        self._store = store
+    def __init__(self, scope: BeingScope, writer: EpisodeWriter) -> None:
+        self._scope = scope
         self._write_episodes = WriteEpisodes(writer)
-        self._add_episodes = add_episodes
 
     def execute(self, command: WriteEpisodesOnLeavingCommand) -> EpisodesOnLeaving:
-        memory = self._store.get(command.being_id)
-        experiences = memory.unsummarized()
-        awaited = memory.awaited_backstory
-        awaited_until_turn = awaited.until_turn if awaited is not None else None
+        # 書き手 (LLM) を待つあいだは範囲を開かない。材料を読む範囲と、書いたものを入れる範囲に分ける
+        experiences, awaited_until_turn = self._scope.run(lambda session: self._material(session, command))
         if experience_lines(experiences) is None:
-            memory.mark_written_in_episodes()
-            self._store.save(memory)
+            written_until = self._scope.run(lambda session: self._mark_without_writing(session, command))
             return EpisodesOnLeaving(
                 experience_count=len(experiences),
                 result=None,
                 awaited_until_turn=awaited_until_turn,
-                written_in_episodes_until=memory.written_in_episodes_until,
+                written_in_episodes_until=written_until,
             )
         contents = self._write_episodes.execute(
             WriteEpisodesCommand(
@@ -77,21 +72,41 @@ class WriteEpisodesOnLeaving:
                 written_turn=command.written_turn,
             )
         )
-        result = self._add_episodes.add(
-            AddEpisodesToMemoryCommand(
-                being_id=command.being_id,
-                contents=contents,
-                environment_name=command.environment_name,
-                written_turn=command.written_turn,
-                written_until=None,
+        result, written_until = self._scope.run(
+            lambda session: self._add(
+                session,
+                AddEpisodesToMemoryCommand(
+                    being_id=command.being_id,
+                    contents=contents,
+                    environment_name=command.environment_name,
+                    written_turn=command.written_turn,
+                    written_until=None,
+                ),
             )
         )
         return EpisodesOnLeaving(
             experience_count=len(experiences),
             result=result,
             awaited_until_turn=awaited_until_turn,
-            written_in_episodes_until=self._store.get(command.being_id).written_in_episodes_until,
+            written_in_episodes_until=written_until,
         )
+
+    def _material(
+        self, session: BeingSession, command: WriteEpisodesOnLeavingCommand
+    ) -> tuple[tuple[Experience, ...], int | None]:
+        memory = session.short_term_memories().get(command.being_id)
+        awaited = memory.awaited_backstory
+        return memory.unsummarized(), (awaited.until_turn if awaited is not None else None)
+
+    def _mark_without_writing(self, session: BeingSession, command: WriteEpisodesOnLeavingCommand) -> int | None:
+        memory = session.short_term_memories().get(command.being_id)
+        memory.mark_written_in_episodes()
+        session.short_term_memories().save(memory)
+        return memory.written_in_episodes_until
+
+    def _add(self, session: BeingSession, add: AddEpisodesToMemoryCommand) -> tuple[EpisodeWritingResult, int | None]:
+        result = AddEpisodesToMemory(session.episodes(), session.short_term_memories()).add(add)
+        return result, session.short_term_memories().get(add.being_id).written_in_episodes_until
 
 
 __all__ = ["EpisodesOnLeaving", "WriteEpisodesOnLeaving", "WriteEpisodesOnLeavingCommand"]

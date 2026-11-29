@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.short_term_memory import Backstory, ShortTermMemoryRepository
+from ai_rpg_world.being.domain.short_term_memory import Backstory
 
 
 @dataclass(frozen=True)
@@ -20,13 +21,16 @@ class AddBackstoryToShortTermMemoryCommand:
 class AddBackstoryToShortTermMemory:
     """同じか前の範囲までのいきさつは、短期記憶が ``ShortTermMemoryStaleBackstoryException`` で断り、何も保存しない。"""
 
-    def __init__(self, store: ShortTermMemoryRepository) -> None:
-        self._store = store
+    def __init__(self, scope: BeingScope) -> None:
+        self._scope = scope
 
     def execute(self, command: AddBackstoryToShortTermMemoryCommand) -> None:
-        memory = self._store.get(command.being_id)
+        self._scope.run(lambda session: self._execute(session, command))
+
+    def _execute(self, session: BeingSession, command: AddBackstoryToShortTermMemoryCommand) -> None:
+        memory = session.short_term_memories().get(command.being_id)
         memory.add_backstory(command.backstory, truncated=command.truncated)
-        self._store.save(memory)
+        session.short_term_memories().save(memory)
 
 
 __all__ = ["AddBackstoryToShortTermMemory", "AddBackstoryToShortTermMemoryCommand"]

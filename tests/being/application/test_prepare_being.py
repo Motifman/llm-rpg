@@ -8,6 +8,7 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
 from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotFoundException, PersonaValidationException
+from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")
 
@@ -19,7 +20,7 @@ class TestPrepareBeing:
         """人柄の欄 (名前「ゲン」、一人称「俺」、性格の一覧) を渡すと、その人柄で、どこにも入っていない Being が保存される。"""
         beings = InMemoryBeingRepository()
 
-        PrepareBeing(beings).execute(
+        PrepareBeing(in_memory_being_scope(beings=beings)).execute(
             PrepareBeingCommand(
                 being_id=GEN,
                 persona_fields={
@@ -41,7 +42,7 @@ class TestPrepareBeing:
         beings = InMemoryBeingRepository()
         beings.save(Being(GEN, Persona(name="ゲン", first_person="わし")))
 
-        PrepareBeing(beings).execute(
+        PrepareBeing(in_memory_being_scope(beings=beings)).execute(
             PrepareBeingCommand(being_id=GEN, persona_fields={"name": "ゲン", "first_person": "俺"})
         )
 
@@ -53,7 +54,7 @@ class TestPrepareBeing:
         beings = InMemoryBeingRepository()
 
         with pytest.raises(PersonaValidationException):
-            PrepareBeing(beings).execute(
+            PrepareBeing(in_memory_being_scope(beings=beings)).execute(
                 PrepareBeingCommand(being_id=GEN, persona_fields={"name": "ゲン", "objective": "外へ出る"})
             )
 
@@ -66,6 +67,6 @@ class TestPrepareBeing:
         beings.save(Being(GEN, Persona(name="ゲン")))
 
         with pytest.raises(PersonaValidationException):
-            PrepareBeing(beings).execute(
+            PrepareBeing(in_memory_being_scope(beings=beings)).execute(
                 PrepareBeingCommand(being_id=GEN, persona_fields={"name": "ゲン", "objective": "外へ出る"})
             )

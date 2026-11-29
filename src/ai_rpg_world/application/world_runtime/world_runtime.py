@@ -1738,6 +1738,8 @@ class WorldRuntime:
 
     def _old_world_being_scope(self) -> Any:
         from ai_rpg_world.being.application.being_store import BeingScope
+
+        self._wire_being_stack()
         from ai_rpg_world.being.domain.being_repository import BeingRepository
         from ai_rpg_world.being.infrastructure.old_world.old_world_being_store import (
             OldWorldBeingRepositories,
@@ -3889,7 +3891,7 @@ def _wire_backstory_writing(
 
     handler = WriteBackstoryHandler(
         writer=LlmBackstoryWriter(complete_json),
-        store=runtime._being_short_term_memory_store,
+        scope=runtime._old_world_being_scope(),
         persona_of=runtime.being_persona,
         persona_text_of=_persona_text_of_being,
     )
@@ -4007,7 +4009,7 @@ def _wire_episode_writing(
         ShortTermMemoryRangeFilledEvent,
         WriteEpisodesHandler(
             writer=LlmEpisodeWriter(_episode_writing_completion(cfg, runtime=runtime)),
-            add_episodes=AddEpisodesToMemory(runtime._being_episode_store, runtime._being_short_term_memory_store),
+            scope=runtime._old_world_being_scope(),
             persona_of=runtime.being_persona,
             circumstances_of=_circumstances_of,
         ),
@@ -4043,11 +4045,7 @@ def _build_player_episode_writing(
         return acting.being_id if acting is not None else None
 
     return PlayerEpisodeWriting(
-        write_episodes=WriteEpisodesOnLeaving(
-            runtime._being_short_term_memory_store,
-            LlmEpisodeWriter(completion),
-            AddEpisodesToMemory(runtime._being_episode_store, runtime._being_short_term_memory_store),
-        ),
+        write_episodes=WriteEpisodesOnLeaving(runtime._old_world_being_scope(), LlmEpisodeWriter(completion)),
         being_id_of=_being_id_of,
         turn_reader=turn_reader,
         environment_name_of=lambda pid: environment_entry_for_player(runtime.scenario, pid).environment_name,

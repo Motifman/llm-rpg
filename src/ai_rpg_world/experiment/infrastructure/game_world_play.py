@@ -249,13 +249,10 @@ class GameWorldPlay:
             )
         )
         self._written_memory = WrittenMemoryFiles((), 0)
-        circumstances = CircumstancesOfBeings(beings)
         self.memory_writing.write_with(
             backstory_writer=LabeledBackstoryWriter(writers.backstory_writer, label_for=self._label_for_persona),
             episode_writer=LabeledEpisodeWriter(writers.episode_writer, label_for=self._label_for_persona),
-            short_term_memories=short_term_memories,
-            episodes=episodes,
-            circumstances=circumstances,
+            scope=being_scope,
         )
 
         self.casts = casts = InMemoryCastRepository(handoff=_discard)
@@ -282,8 +279,8 @@ class GameWorldPlay:
             open_world=OpenWorld(self._store),
             name_person=NamePerson(scope),
             brief=BriefEnteringPerson(design),
-            prepare_being=PrepareBeing(beings),
-            enter_environment=EnterEnvironment(beings, acquaintances, clock),
+            prepare_being=PrepareBeing(being_scope),
+            enter_environment=EnterEnvironment(being_scope),
             casts=casts,
             turn_rounds=turn_rounds,
         )
@@ -342,15 +339,11 @@ class GameWorldPlay:
         self._end_play = EndPlaySession(
             casts=casts,
             leave_environment=LeaveEnvironment(
+                scope=being_scope,
                 writing_in_background=self.memory_writing,
                 write_episodes=WriteEpisodesOnLeaving(
-                    short_term_memories,
-                    LabeledEpisodeWriter(writers.episode_writer, label_for=self._label_for_persona),
-                    AddEpisodesToMemory(episodes, short_term_memories),
+                    being_scope, LabeledEpisodeWriter(writers.episode_writer, label_for=self._label_for_persona)
                 ),
-                circumstances=circumstances,
-                turn_clock=clock,
-                beings=beings,
             ),
         )
 

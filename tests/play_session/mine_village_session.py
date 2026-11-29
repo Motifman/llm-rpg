@@ -135,6 +135,20 @@ class MineVillageSession:
         self.beings = InMemoryBeingRepository()
         self.acquaintances = InMemoryAcquaintanceRepository(handoff=discard_events)
         self.clock = InMemoryMemoryTurnClock()
+        self.memory_writing = MemoryWritingOnThreads(wait_limit_seconds=2.0)
+        self.short_term_memories = InMemoryShortTermMemoryRepository(handoff=self.memory_writing.handoff)
+        self.episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        self.memo_books = InMemoryMemoBookRepository(handoff=discard_events)
+        self.visited_places = InMemoryVisitedPlacesRepository()
+        self.being_scope = in_memory_being_scope(
+            beings=self.beings,
+            short_term_memories=self.short_term_memories,
+            episodes=self.episodes,
+            memo_books=self.memo_books,
+            acquaintances=self.acquaintances,
+            visited_places=self.visited_places,
+            memory_turns=self.clock,
+        )
         self.cast_events: list[BeingCastInWorldEvent] = []
         self.casts = InMemoryCastRepository(handoff=self.cast_events.extend)
         self.turn_round_events: list[TurnRoundsEvent] = []
@@ -145,8 +159,8 @@ class MineVillageSession:
             open_world=cast(OpenWorld, _OpenWorldNoticed(OpenWorld(self.store), on_opening_world)),
             name_person=NamePerson(scope),
             brief=BriefEnteringPerson(scenario.design),
-            prepare_being=PrepareBeing(self.beings),
-            enter_environment=EnterEnvironment(self.beings, self.acquaintances, self.clock),
+            prepare_being=PrepareBeing(self.being_scope),
+            enter_environment=EnterEnvironment(self.being_scope),
             casts=self.casts,
             turn_rounds=self.turn_rounds,
         )
@@ -163,20 +177,6 @@ class MineVillageSession:
             wake_waiting_after=RoundCount(wake_waiting_after),
         )
 
-        self.memory_writing = MemoryWritingOnThreads(wait_limit_seconds=2.0)
-        self.short_term_memories = InMemoryShortTermMemoryRepository(handoff=self.memory_writing.handoff)
-        self.episodes = InMemoryEpisodeRepository(handoff=discard_events)
-        self.memo_books = InMemoryMemoBookRepository(handoff=discard_events)
-        self.visited_places = InMemoryVisitedPlacesRepository()
-        self.being_scope = in_memory_being_scope(
-            beings=self.beings,
-            short_term_memories=self.short_term_memories,
-            episodes=self.episodes,
-            memo_books=self.memo_books,
-            acquaintances=self.acquaintances,
-            visited_places=self.visited_places,
-            memory_turns=self.clock,
-        )
         day_night = scenario.design.day_night_declaration()
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_ignore_failure)
         self._turn_round_dispatcher.register_after_commit(
@@ -196,26 +196,17 @@ class MineVillageSession:
                 DeliverPerceptionOfCommittedEvents(scope, scenario.design, self.deliver_perception)
             )
         self.episode_writer = ScriptedEpisodeWriter()
-        self.circumstances = CircumstancesOfBeings(self.beings)
         self.memory_writing.write_with(
             backstory_writer=ScriptedBackstoryWriter(),
             episode_writer=self.episode_writer,
-            short_term_memories=self.short_term_memories,
-            episodes=self.episodes,
-            circumstances=self.circumstances,
+            scope=self.being_scope,
         )
         self.end_play = EndPlaySession(
             casts=self.casts,
             leave_environment=LeaveEnvironment(
+                scope=self.being_scope,
                 writing_in_background=self.memory_writing,
-                write_episodes=WriteEpisodesOnLeaving(
-                    self.short_term_memories,
-                    self.episode_writer,
-                    AddEpisodesToMemory(self.episodes, self.short_term_memories),
-                ),
-                circumstances=self.circumstances,
-                turn_clock=self.clock,
-                beings=self.beings,
+                write_episodes=WriteEpisodesOnLeaving(self.being_scope, self.episode_writer),
             ),
         )
 
