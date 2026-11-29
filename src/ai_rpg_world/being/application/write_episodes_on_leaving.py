@@ -30,17 +30,21 @@ class WriteEpisodesOnLeavingCommand:
 class EpisodesOnLeaving:
     """``result`` が None なら、まとめていない出来事が行にならず、書き手を呼ばなかった。
 
-    ``awaited_until_turn`` は、まだいきさつを待っている範囲の終わり (待っていなければ None)。その範囲のエピソードは
-    範囲が埋まったときに書いているので、ここでは書かない。終わりまでに記憶に入らなかったかを見分けるために返す。
+    ``awaited_until_turn`` は、まだいきさつを待っている範囲の終わり (待っていなければ None)。その範囲のエピソードを
+    裏で書き終えていなければ、ここで一緒に書く。
     """
 
     experience_count: int
     result: EpisodeWritingResult | None
     awaited_until_turn: int | None = None
+    written_in_episodes_until: int | None = None
 
 
 class WriteEpisodesOnLeaving:
-    """範囲が埋まったときに書いた範囲は、二重に書かない。短期記憶は変えない。書けなければ例外を投げる。"""
+    """まだエピソードに書いていない出来事だけを書く。範囲が埋まって裏で書いている途中の範囲も含める。
+
+    書いたら短期記憶の印が進み、出来事は残る。書けなければ印を進めずに例外を投げ、次に離れるときに書き直せるようにする。
+    """
 
     def __init__(
         self, store: ShortTermMemoryRepository, writer: EpisodeWriter, add_episodes: AddEpisodesToMemory
@@ -55,8 +59,13 @@ class WriteEpisodesOnLeaving:
         awaited = memory.awaited_backstory
         awaited_until_turn = awaited.until_turn if awaited is not None else None
         if experience_lines(experiences) is None:
+            memory.mark_written_in_episodes()
+            self._store.save(memory)
             return EpisodesOnLeaving(
-                experience_count=len(experiences), result=None, awaited_until_turn=awaited_until_turn
+                experience_count=len(experiences),
+                result=None,
+                awaited_until_turn=awaited_until_turn,
+                written_in_episodes_until=memory.written_in_episodes_until,
             )
         contents = self._write_episodes.execute(
             WriteEpisodesCommand(
@@ -74,10 +83,14 @@ class WriteEpisodesOnLeaving:
                 contents=contents,
                 environment_name=command.environment_name,
                 written_turn=command.written_turn,
+                written_until=None,
             )
         )
         return EpisodesOnLeaving(
-            experience_count=len(experiences), result=result, awaited_until_turn=awaited_until_turn
+            experience_count=len(experiences),
+            result=result,
+            awaited_until_turn=awaited_until_turn,
+            written_in_episodes_until=self._store.get(command.being_id).written_in_episodes_until,
         )
 
 

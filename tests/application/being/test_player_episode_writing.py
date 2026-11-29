@@ -96,7 +96,9 @@ def _make(
     turns = InMemoryMemoryTurnClock()
     recorder = _Recorder()
     writing = PlayerEpisodeWriting(
-        write_episodes=WriteEpisodesOnLeaving(store, LlmEpisodeWriter(completion), AddEpisodesToMemory(repository)),
+        write_episodes=WriteEpisodesOnLeaving(
+            store, LlmEpisodeWriter(completion), AddEpisodesToMemory(repository, store)
+        ),
         being_id_of=lambda pid: being,
         turn_reader=turns,
         environment_name_of=lambda pid: "地下の金庫室",
@@ -216,7 +218,7 @@ class TestPlayerEpisodeWritingTrace:
         ]
 
     def test_awaited_range_is_traced(self) -> None:
-        """いきさつを待っている範囲があれば、その終わりのターンを awaited_until_turn に残す。"""
+        """いきさつを待っている範囲があれば、その終わりのターンを awaited_until_turn に残す。範囲のエピソードを裏で書き終えていなければ、その範囲も離れるときに書くので、出来事は 20 件になる。"""
         completion = _Completion({"episodes": []})
         writing, *_, recorder = _make(completion, remembered=tuple(f"ターン {n}" for n in range(1, 21)))
         store = writing._write_episodes._store
@@ -227,7 +229,7 @@ class TestPlayerEpisodeWritingTrace:
         writing.write(ADA, trigger=TRIGGER_LEAVING)
 
         (payload,) = recorder.of(TraceEventKind.EPISODE_WRITING)
-        assert (payload["awaited_until_turn"], payload["event_count"]) == (10, 10)
+        assert (payload["awaited_until_turn"], payload["event_count"]) == (10, 20)
 
     def test_zero_episodes_is_traced_as_written(self) -> None:
         """0 件が返ったときも、呼んだことと 0 件だったことを残す。"""

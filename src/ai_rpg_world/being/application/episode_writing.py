@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeRepository
 from ai_rpg_world.being.domain.episode_writer import EpisodeContents
+from ai_rpg_world.being.domain.short_term_memory import ShortTermMemoryRepository
 
 
 @dataclass(frozen=True)
@@ -28,6 +29,7 @@ class AddEpisodesToMemoryCommand:
     contents: EpisodeContents
     environment_name: str
     written_turn: int
+    written_until: int | None
 
 
 @dataclass(frozen=True)
@@ -35,22 +37,32 @@ class EpisodeWritingResult:
     written: tuple[WrittenEpisode, ...]
     dropped_count: int = 0
     rewritten: bool = False
+    already_written: bool = False
 
 
 class AddEpisodesToMemory:
-    """呼び名を決めるのに Being の保存先を読むので、保存先に書く人と同じスレッドで呼ぶ。"""
+    """呼び名を決めるのに Being の保存先を読むので、保存先に書く人と同じスレッドで呼ぶ。
+
+    エピソードを入れることと、短期記憶の「ここまでエピソードに書いた」印を進めることは、一緒に確定する。
+    片方だけだと、同じ出来事を二度書くか、書いていない出来事を書いたことにしてしまう。
+    """
 
     def __init__(
         self,
         repository: EpisodeRepository,
+        short_term_memories: ShortTermMemoryRepository,
         *,
         new_episode_id: Callable[[], str] = lambda: str(uuid.uuid4()),
     ) -> None:
         self._repository = repository
+        self._short_term_memories = short_term_memories
         self._new_episode_id = new_episode_id
 
     def add(self, command: AddEpisodesToMemoryCommand) -> EpisodeWritingResult:
         being_id, contents = command.being_id, command.contents
+        memory = self._short_term_memories.get(being_id)
+        if command.written_until is not None and memory.has_written_in_episodes(command.written_until):
+            return EpisodeWritingResult(written=(), already_written=True)
         taken = {e.handle for e in self._repository.list_by_being(being_id)}
         written: list[WrittenEpisode] = []
         for content in contents.contents:
@@ -69,6 +81,8 @@ class AddEpisodesToMemory:
             written.append(WrittenEpisode(episode=episode, truncated=content.truncated))
         for w in written:
             self._repository.add(w.episode)
+        memory.mark_written_in_episodes(command.written_until)
+        self._short_term_memories.save(memory)
         return EpisodeWritingResult(
             written=tuple(written), dropped_count=contents.dropped_count, rewritten=contents.rewritten
         )

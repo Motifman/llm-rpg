@@ -6,9 +6,11 @@ from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory, 
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeWrittenEvent
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
+from ai_rpg_world.being.domain.short_term_memory import ShortTermMemory
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import (
     InMemoryEpisodeRepository,
 )
+from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import InMemoryShortTermMemoryRepository
 from tests.event_handoff_helpers import discard_events
 
 ADA = BeingId("being_ada")
@@ -34,7 +36,8 @@ def _add_episodes(
 ) -> tuple[AddEpisodesToMemory, InMemoryEpisodeRepository]:
     repository = repository if repository is not None else InMemoryEpisodeRepository(handoff=discard_events)
     ids = _ids()
-    return AddEpisodesToMemory(repository, new_episode_id=lambda: next(ids)), repository
+    memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+    return AddEpisodesToMemory(repository, memories, new_episode_id=lambda: next(ids)), repository
 
 
 def _add(
@@ -51,6 +54,7 @@ def _add(
             contents=EpisodeContents(contents=contents, dropped_count=dropped_count, rewritten=rewritten),
             environment_name=environment_name,
             written_turn=written_turn,
+            written_until=None,
         )
     )
 
@@ -132,3 +136,43 @@ class TestAddEpisodesToMemory:
         result = _add(add_episodes, _content(truncated={"body": 405}), dropped_count=2)
 
         assert (result.written[0].truncated, result.dropped_count) == ({"body": 405}, 2)
+
+
+class TestMarkingWrittenRanges:
+    """AddEpisodesToMemory が、エピソードを入れるときに短期記憶の印を進め、もう書いた範囲は入れないことを保証する (#2296)。"""
+
+    def _parts(
+        self, mark: int | None = None
+    ) -> tuple[AddEpisodesToMemory, InMemoryEpisodeRepository, InMemoryShortTermMemoryRepository]:
+        episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        memories.save(ShortTermMemory(ADA, written_in_episodes_until=mark))
+        ids = _ids()
+        return AddEpisodesToMemory(episodes, memories, new_episode_id=lambda: next(ids)), episodes, memories
+
+    def _command(self, until: int) -> AddEpisodesToMemoryCommand:
+        return AddEpisodesToMemoryCommand(
+            being_id=ADA,
+            contents=EpisodeContents(contents=(_content(),)),
+            environment_name="地下の金庫室",
+            written_turn=12,
+            written_until=until,
+        )
+
+    def test_adding_a_range_moves_the_mark_to_its_end(self) -> None:
+        """ターン 10 までの範囲のエピソードを入れると、エピソードが 1 件入り、印は 10 になる。"""
+        add, episodes, memories = self._parts()
+
+        result = add.add(self._command(10))
+
+        assert (len(episodes.list_by_being(ADA)), result.already_written) == (1, False)
+        assert memories.get(ADA).written_in_episodes_until == 10
+
+    def test_range_already_written_is_not_added(self) -> None:
+        """印が 15 のとき、ターン 10 までの範囲のエピソードは入れず、already_written を返し、印は 15 のまま。"""
+        add, episodes, memories = self._parts(mark=15)
+
+        result = add.add(self._command(10))
+
+        assert (episodes.list_by_being(ADA), result.already_written) == ((), True)
+        assert memories.get(ADA).written_in_episodes_until == 15

@@ -398,6 +398,7 @@ def being_short_term_memory_to_dict(memory: ShortTermMemory) -> dict[str, Any]:
             {"flow": b.flow, "mood": b.mood, "written_turn": b.written_turn, "until_turn": b.until_turn}
             for b in memory.backstories
         ],
+        "written_in_episodes_until": memory.written_in_episodes_until,
     }
 
 
@@ -421,6 +422,16 @@ def _dict_to_awaited_backstory(data: dict[str, Any]) -> AwaitedBackstory | None:
     return AwaitedBackstory(until_turn=request["until_turn"], since_turn=request["requested_turn"])
 
 
+#: 短期記憶に後から足した欄。足す前の snapshot には無いので、無ければ None (まだ何も書いていない) として読む (design_decisions D2296)。
+ADDED_SHORT_TERM_MEMORY_FIELDS: frozenset[str] = frozenset({"written_in_episodes_until"})
+
+
+def _added_field(data: dict[str, Any], name: str) -> Any:
+    if name not in ADDED_SHORT_TERM_MEMORY_FIELDS:
+        raise KeyError(f"{name} is not registered as an added field")
+    return data.get(name)
+
+
 def dict_to_being_short_term_memory(data: dict[str, Any], *, being_id: BeingId) -> ShortTermMemory:
     try:
         experiences = tuple(_dict_to_experience(experience) for experience in data["experiences"])
@@ -442,6 +453,7 @@ def dict_to_being_short_term_memory(data: dict[str, Any], *, being_id: BeingId) 
             recent_from=data.get("recent_from", 1),
             awaiting=None if awaiting is None else _dict_to_attempt(awaiting),
             awaited_backstory=awaited,
+            written_in_episodes_until=_added_field(data, "written_in_episodes_until"),
         )
     except DomainException as exc:
         raise ValueError(f"invalid being short-term memory payload: {exc}") from exc

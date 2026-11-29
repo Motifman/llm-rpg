@@ -193,10 +193,13 @@ class MineVillageSession:
             leave_environment=LeaveEnvironment(
                 writing_in_background=self.memory_writing,
                 write_episodes=WriteEpisodesOnLeaving(
-                    self.short_term_memories, self.episode_writer, AddEpisodesToMemory(self.episodes)
+                    self.short_term_memories,
+                    self.episode_writer,
+                    AddEpisodesToMemory(self.episodes, self.short_term_memories),
                 ),
                 circumstances=self.circumstances,
-                turn_reader=self.clock,
+                turn_clock=self.clock,
+                beings=self.beings,
             ),
         )
 

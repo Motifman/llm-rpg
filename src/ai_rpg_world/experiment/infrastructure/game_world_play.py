@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
 
@@ -78,7 +78,11 @@ from ai_rpg_world.play_session.application.beings_taking_turns import (
     BeingsTakingTurnsOneByOne,
     BeingTurnSteps,
 )
-from ai_rpg_world.play_session.application.end_play_session import EndPlaySession, EndPlaySessionCommand
+from ai_rpg_world.play_session.application.end_play_session import (
+    EndPlaySession,
+    EndPlaySessionCommand,
+    PersonLeftEnvironment,
+)
 from ai_rpg_world.play_session.application.hand_observation_to_being import HandObservationToBeing
 from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_handler import (
     PassObservationToBeingHandler,
@@ -138,6 +142,8 @@ class GameWorldPlayResult:
     llm_calls_not_recorded: int = 0
     being_memory_files: tuple[Path, ...] = ()
     being_memory_files_not_written: int = 0
+    left_environment: tuple[PersonLeftEnvironment, ...] = ()
+    late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
 
 
 class _PerceptionReportsCounted:
@@ -333,10 +339,11 @@ class GameWorldPlay:
                 write_episodes=WriteEpisodesOnLeaving(
                     short_term_memories,
                     LabeledEpisodeWriter(writers.episode_writer, label_for=self._label_for_persona),
-                    AddEpisodesToMemory(episodes),
+                    AddEpisodesToMemory(episodes, short_term_memories),
                 ),
                 circumstances=circumstances,
-                turn_reader=clock,
+                turn_clock=clock,
+                beings=beings,
             ),
         )
 
@@ -351,7 +358,7 @@ class GameWorldPlay:
                 for number, role in enumerate(self._start_command.roles, start=1)
             }
             stopped = self._play_rounds(PlayRoundsCommand(self.world))
-            self._end_play(EndPlaySessionCommand(self.world))
+            left_environment = self._end_play(EndPlaySessionCommand(self.world))
             last_tick = self._scope.run(lambda session: session.facts().now())
         finally:
             try:
@@ -376,6 +383,8 @@ class GameWorldPlay:
             llm_calls_not_recorded=0 if self._capture.sink is None else self._capture.sink.failed,
             being_memory_files=self._written_memory.paths,
             being_memory_files_not_written=self._written_memory.failures,
+            left_environment=left_environment,
+            late_ranges_dropped=self._late_ranges_dropped(),
         )
 
     def forward_aux_calls(self, forward: Callable[[AuxLlmCall], None]) -> None:
@@ -391,6 +400,12 @@ class GameWorldPlay:
     def _label_for_persona(self, persona: Persona, purpose: str) -> LlmCallLabel:
         person, being_id, number = self._people_by_name[persona.name]
         return LlmCallLabel(person, persona.name, number, being_id, self._last_tick, purpose)
+
+    def _late_ranges_dropped(self) -> dict[PersonId, int]:
+        dropped = self.memory_writing.already_written_ranges()
+        return {
+            person: dropped[being_id] for person, being_id, _ in self._people_by_name.values() if being_id in dropped
+        }
 
     def now(self) -> WorldTick:
         return self._scope.run(lambda session: session.facts().now())

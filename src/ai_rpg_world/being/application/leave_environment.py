@@ -1,4 +1,4 @@
-"""環境を離れるとき、裏の書き起こしを待ち、まだまとめていない出来事もエピソードにする (#2271)。"""
+"""環境を離れるとき、裏の書き起こしを待ち、まだまとめていない出来事もエピソードにしてから、環境から外れる (#2271、#2296)。"""
 
 from __future__ import annotations
 
@@ -12,7 +12,8 @@ from ai_rpg_world.being.application.write_episodes_on_leaving import (
 )
 from ai_rpg_world.being.application.writing_circumstances import CircumstancesOfBeings
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.memory_turn_clock import MemoryTurnReader
+from ai_rpg_world.being.domain.being_repository import BeingRepository
+from ai_rpg_world.being.domain.memory_turn_clock import MemoryTurnClock
 
 
 @dataclass(frozen=True)
@@ -35,12 +36,14 @@ class LeaveEnvironment:
         writing_in_background: MemoryWritingInBackground,
         write_episodes: WriteEpisodesOnLeaving,
         circumstances: CircumstancesOfBeings,
-        turn_reader: MemoryTurnReader,
+        turn_clock: MemoryTurnClock,
+        beings: BeingRepository,
     ) -> None:
+        self._beings = beings
         self._writing_in_background = writing_in_background
         self._write_episodes = write_episodes
         self._circumstances = circumstances
-        self._turn_reader = turn_reader
+        self._turn_clock = turn_clock
 
     def execute(self, command: LeaveEnvironmentCommand) -> EnvironmentLeft:
         being_id = command.being_id
@@ -53,9 +56,15 @@ class LeaveEnvironment:
                 persona=self._circumstances.persona_of(being_id),
                 persona_text=circumstances.persona_text,
                 environment_name=circumstances.environment_name,
-                written_turn=self._turn_reader.current_turn(being_id),
+                written_turn=self._turn_clock.current_turn(being_id),
             )
         )
+        self._turn_clock.separate_turns_on_leaving(
+            being_id, written_in_episodes_until=episodes.written_in_episodes_until
+        )
+        being = self._beings.get(being_id)
+        being.detach()
+        self._beings.save(being)
         return EnvironmentLeft(background_finished=finished, episodes=episodes)
 
 

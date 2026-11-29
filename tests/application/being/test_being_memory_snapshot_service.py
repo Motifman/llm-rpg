@@ -689,7 +689,7 @@ class TestPayloadKeyTables:
 
 
 def _every_field_short_term_memory(being: BeingId = BeingId("ada")) -> ShortTermMemory:
-    """5 つの経路、分かる欄と「不明」の両方、入れ子の引数、起きた順のあるものと無いもの、出来事の 3 つの種類と試みの返事の 3 つの形、範囲の始まり、返事を待つ 1 手、いきさつ 2 世代を含む短期記憶。"""
+    """5 つの経路、分かる欄と「不明」の両方、入れ子の引数、起きた順のあるものと無いもの、出来事の 3 つの種類と試みの返事の 3 つの形、範囲の始まり、返事を待つ 1 手、いきさつ 2 世代、エピソードに書いた印を含む短期記憶。"""
 
     def observation(route: object, **fields: object) -> Observation:
         base: dict[str, object] = {
@@ -809,6 +809,7 @@ def _every_field_short_term_memory(being: BeingId = BeingId("ada")) -> ShortTerm
         recent_from=11,
         awaiting=awaiting,
         awaited_backstory=awaited,
+        written_in_episodes_until=12,
     )
 
 
@@ -820,6 +821,7 @@ def _state(memory: ShortTermMemory) -> tuple[object, ...]:
         memory.recent_from,
         memory.awaiting,
         memory.awaited_backstory,
+        memory.written_in_episodes_until,
     )
 
 
@@ -852,6 +854,21 @@ class TestShortTermMemoryPayload:
 
         assert dst_stores["short_term"].get(being).is_empty()
         assert json.loads(dst_svc.capture(being)) == payload
+
+    def test_snapshot_saved_before_the_mark_was_added_reads_as_never_left(self) -> None:
+        """エピソードに書いた印の欄を足す前に保存した短期記憶は、欄が無くても落ちず、印は None (まだ一度も離れていない) として戻る。"""
+        (src_svc, src_stores) = _make_service()
+        being = BeingId("ada")
+        src_stores["short_term"].save(_every_field_short_term_memory())
+        payload = json.loads(src_svc.capture(being))
+        del payload["being_short_term_memory"][0]["written_in_episodes_until"]
+        (dst_svc, dst_stores) = _make_service()
+
+        dst_svc.restore(being, json.dumps(payload))
+
+        restored = dst_stores["short_term"].get(being)
+        assert restored.written_in_episodes_until is None
+        assert restored.experiences == _every_field_short_term_memory().experiences
 
     def test_every_field_round_trips(self) -> None:
         """5 つの経路、「不明」の欄、入れ子の引数、出来事と試みの返事のすべての形、範囲の始まり、返事を待つ 1 手、いきさつを持つ短期記憶が、保存して戻すと元と等しい。"""
