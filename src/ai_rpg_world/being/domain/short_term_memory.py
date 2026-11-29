@@ -120,10 +120,11 @@ class Perception(Experience):
         return reader.perceived(self)
 
     def is_repeated_by(self, perception: Perception) -> bool:
-        # 離れた所の話し声のように、同じときに同じ文が何度も届く。覚えるのは 1 つでよい (#2383)
+        # 時刻は分までしか持たないので、同じ分に同じ文が 2 度本当に起きても 1 つに数える
         return (
             perception.turn == self.turn
             and perception.observation.time == self.observation.time
+            and perception.observation.order == self.observation.order
             and perception.observation.body == self.observation.body
         )
 

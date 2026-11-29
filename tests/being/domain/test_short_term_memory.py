@@ -259,6 +259,26 @@ class TestSameObservationAtTheSameTime:
 
         assert [e.turn for e in memory.recent()] == [6, 7]
 
+    def test_same_body_in_another_environment_is_kept_again(self) -> None:
+        """同じターン・同じ時刻・同じ本文でも、起きた環境が違えば 2 つ入る。"""
+        memory = _empty()
+
+        memory.perceive(_observation(body="誰かの話し声がした。", order=_at(17.0, "廃坑の山村")), current_turn=5)
+        memory.perceive(_observation(body="誰かの話し声がした。", order=_at(17.0, "水門の町")), current_turn=5)
+
+        assert _bodies(memory) == ["見た:誰かの話し声がした。", "見た:誰かの話し声がした。"]
+
+    def test_same_voice_is_kept_once_after_restoring_from_memento(self) -> None:
+        """memento から読み直した短期記憶に、同じ観測をもう一度知覚しても増えない。"""
+        voice = _observation(body="誰かの話し声がした。", order=_at(17.0))
+        memory = _empty()
+        memory.perceive(voice, current_turn=5)
+        restored = ShortTermMemory.from_memento(memory.memento())
+
+        restored.perceive(voice, current_turn=5)
+
+        assert restored.recent() == (Perception(turn=6, observation=voice),)
+
 
 class TestActAndReceiveResponse:
     """ShortTermMemory.act と receive_response が、選んだ 1 手と、その返事を組にして残すことを保証する。"""
