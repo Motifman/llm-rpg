@@ -264,6 +264,14 @@ class TestSearchCountAtLeast:
 
         assert searching.search_count_of(BOB, _SQUARE.spot_id, a_world.facts()) == Count(1)
 
+    def test_search_in_progress_answers_the_world_count_for_other_spots(self) -> None:
+        """alice が広場を探している途中でも、井戸端を 1 回探した alice の井戸端の回数を問うと、世界の読みの回数 1 を答える。"""
+        a_world = _world()
+        a_world.aggregates().search_progress(_WELL_SIDE.spot_id).record_search(ALICE)
+        searching = SpotSearchInProgress(outer=_BY_ALICE, spot=_SQUARE.spot_id, searcher=ALICE, count=Count(5))
+
+        assert searching.search_count_of(ALICE, _WELL_SIDE.spot_id, a_world.facts()) == Count(1)
+
     def test_travelling_is_false(self) -> None:
         """移動の途中の alice は、0 回以上の条件でも偽。"""
         a_world = _world()
