@@ -45,6 +45,9 @@ class TextWithUnassignedPeople:
         placeholders = named.placeholders()
         return named.about({key: person for key, person in people.items() if key in placeholders})
 
+    def followed_by(self, other: TextWithUnassignedPeople) -> TextWithUnassignedPeople:
+        return TextWithUnassignedPeople(self.template + other.template)
+
     def placeholders(self) -> frozenset[str]:
         return person_placeholders_in(self.template)
 

@@ -93,6 +93,26 @@ LUCKY_ACORN = DiscoverableDeclaration(
 )
 DAVE = PersonId("dave")
 
+HUT = SpotId("hut")
+NOTE = item_spec("note")
+TORN_NOTE = DiscoverableDeclaration(
+    discoverable_id=DiscoverableId("torn_note"),
+    spot_id=HUT,
+    found_text=TextWithUnassignedPeople("{actor}は床板の隙間に破れたメモを見つけた。"),
+    condition=AlwaysHolds(),
+    when_found=GiveItemEffect(Actor(), NOTE, Count(1)),
+    finding=Finding.ONCE_PER_PERSON,
+)
+RUSTY_COIN = DiscoverableDeclaration(
+    discoverable_id=DiscoverableId("rusty_coin"),
+    spot_id=HUT,
+    found_text=TextWithUnassignedPeople("錆びた硬貨も転がっていた。"),
+    condition=AlwaysHolds(),
+    when_found=GiveItemEffect(Actor(), PEBBLE, Count(1)),
+    finding=Finding.ONCE_PER_PERSON,
+)
+ERIN = PersonId("erin")
+
 
 class WorldForSearchAndTend:
     def __init__(
@@ -154,17 +174,22 @@ class WorldForSearchAndTend:
 def _design(tending: TendRule | NoTending) -> WorldDesign:
     return compose_world(
         nouns(
-            spots=[spot("cave"), spot("shore"), spot("grove")],
-            passages=[passage("tunnel", ("cave", "shore")), passage("trail", ("shore", "grove"))],
-            item_specs=[KEY, PEBBLE, ACORN],
+            spots=[spot("cave"), spot("shore"), spot("grove"), spot("hut")],
+            passages=[
+                passage("tunnel", ("cave", "shore")),
+                passage("trail", ("shore", "grove")),
+                passage("path", ("grove", "hut")),
+            ],
+            item_specs=[KEY, PEBBLE, ACORN, NOTE],
             characters=[
                 character("alice", "cave"),
                 character("bob", "cave"),
                 character("carol", "shore"),
                 character("dave", "grove"),
+                character("erin", "hut"),
             ],
         ),
-        discoverables=[OLD_KEY, SHINY_PEBBLE, SUNKEN_KEYHOLE, LUCKY_ACORN],
+        discoverables=[OLD_KEY, SHINY_PEBBLE, SUNKEN_KEYHOLE, LUCKY_ACORN, TORN_NOTE, RUSTY_COIN],
         world_rules=replace(world_rules_for_tests(), tend=tending),
         built_in_action_perceptions_=built_in_action_perceptions(),
     )

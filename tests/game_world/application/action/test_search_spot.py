@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused, ActionReply
+from ai_rpg_world.game_world.application.stimulus_translator import StimulusTranslator
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
@@ -22,6 +23,7 @@ from tests.game_world.application.action.world_for_search_and_tend_tests import 
     CAROL,
     CAVE,
     DAVE,
+    ERIN,
     KEY,
     PEBBLE,
     SHORE,
@@ -163,35 +165,65 @@ class TestSearchTellsTheSearcher:
         assert _noticed(reply) == "辺りを探したが、何も見つからなかった。"
         assert _found_nothing(world) == [(CAVE, ALICE)]
 
-    def test_search_that_finds_something_tells_nothing_more(self) -> None:
-        """1 回目に光る小石を見つけた alice の本人が知ったことは無く、SpotSearchFoundNothingEvent も出ない。"""
+    def test_search_that_finds_something_tells_its_found_text(self) -> None:
+        """1 回目に光る小石を見つけた alice の本人が知ったことは、作者の found_text「光る小石を拾った。」で、SpotSearchFoundNothingEvent は出ない (#2387)。"""
         world = WorldForSearchAndTend()
 
         reply = world.search(ALICE)
 
-        assert _noticed(reply) == NothingNoticed()
+        assert _noticed(reply) == "光る小石を拾った。"
         assert _found_nothing(world) == []
 
+    def test_two_found_at_once_are_told_as_one_text_in_declared_order(self) -> None:
+        """小屋で破れたメモと錆びた硬貨が同時に見つかると、宣言の順に区切りを入れずにつないだ 1 つの文になり、{actor} は探した erin を指す (#2387)。"""
+        world = WorldForSearchAndTend()
+
+        reply = world.search(ERIN)
+
+        assert isinstance(reply, ActionDone)
+        noticed = reply.outcome.noticed
+        assert not isinstance(noticed, NothingNoticed)
+        assert (noticed.template.template, dict(noticed.people)) == (
+            "{actor}は床板の隙間に破れたメモを見つけた。錆びた硬貨も転がっていた。",
+            {"actor": ERIN},
+        )
+
+    def test_found_text_reaches_no_one_else(self) -> None:
+        """alice が光る小石を見つけても、その探索で配られたイベントから作る刺激のどれにも「光る小石を拾った。」は無い。found_text は探した本人の結末にだけ入る (#2387)。"""
+        world = WorldForSearchAndTend()
+
+        world.search(ALICE)
+
+        session = world.read()
+        texts = [
+            stimulus.described().text
+            for event in world.events_received
+            for stimulus in StimulusTranslator().stimuli_of(event, world.design, session.facts())
+        ]
+        session.roll_back()
+        assert texts
+        assert not any("光る小石を拾った。" in text for text in texts)
+
     def test_condition_on_search_count_counts_this_search(self) -> None:
-        """「2 回調べたら」の古い鍵は、2 回目の探索で見つかったことになり、その回の本人が知ったことに「何も見つからなかった」は出ない。"""
+        """「2 回調べたら」の古い鍵は、2 回目の探索で見つかったことになり、その回の本人が知ったことは鍵の found_text になる。"""
         world = WorldForSearchAndTend()
         world.search(ALICE)
         world.pass_ticks(1)
 
         reply = world.search(ALICE)
 
-        assert _noticed(reply) == NothingNoticed()
+        assert _noticed(reply) == "岩の隙間に古い鍵があった。"
         assert world.count_of(ALICE, KEY) == Count(1)
         assert _found_nothing(world) == []
 
     @pytest.mark.parametrize(
         ("fraction", "acorns", "noticed"),
-        [(0.1, Count(1), NothingNoticed()), (0.9, Count(0), "辺りを探したが、何も見つからなかった。")],
+        [(0.1, Count(1), "落ち葉の下にどんぐりがあった。"), (0.9, Count(0), "辺りを探したが、何も見つからなかった。")],
     )
     def test_chance_is_drawn_once_and_the_effect_follows_it(
         self, fraction: float, acorns: Count, noticed: str | NothingNoticed
     ) -> None:
-        """五分五分で見つかるどんぐりを dave が探すと、乱数は 1 回だけ引かれ、当たれば (0.1) どんぐりが荷に入り何も知らされず、外れれば (0.9) どんぐりは入らず「何も見つからなかった」と知る。"""
+        """五分五分で見つかるどんぐりを dave が探すと、乱数は 1 回だけ引かれ、当たれば (0.1) どんぐりが荷に入りその found_text を知り、外れれば (0.9) どんぐりは入らず「何も見つからなかった」と知る。"""
         random = _ScriptedRandom(fraction)
         world = WorldForSearchAndTend(random=random)
 

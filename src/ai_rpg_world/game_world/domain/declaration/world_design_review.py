@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     PerceptionDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
+from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, DesignWarning
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
@@ -148,6 +149,15 @@ class WorldDesignReview:
             self.flaws.append(
                 DesignFlaw(placement.location, f"can name only {sorted(key.nameable)}, but names {unfilled}")
             )
+
+    def discoverable(self, placement: RulePlacement, discoverable: DiscoverableDeclaration) -> None:
+        self.condition(placement.at_field("condition"), discoverable.condition)
+        self.effect(placement.at_field("when_found"), discoverable.when_found)
+        found_text = placement.at_field("found_text")
+        self.requirements(found_text, placeholder_requirements(discoverable.found_text))
+        # 1 回で複数見つかると区切りを入れずにつなぐので、「。」が無いと次の文とくっつく
+        if not discoverable.found_text.template.endswith("。"):
+            self.flaws.append(DesignFlaw(found_text.location, "must end with 。 to be joined with other found texts"))
 
     def interaction(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
         self.flaws += [

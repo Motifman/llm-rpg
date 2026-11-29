@@ -338,6 +338,40 @@ class TestSuccessTextPeople:
         compose_world(object_interactions=(opened,))
 
 
+class TestFoundTextPeople:
+    """見つかる物の found_text に書いた人の穴を、compose が読み込みのときに確かめることを保証する (#2387)。"""
+
+    def test_target_in_the_found_text_is_a_flaw(self) -> None:
+        """相手のいない探索で見つかる古い地図の found_text に {target} を書くと、found_text を場所とする DesignFlaw になる。"""
+        flaws = flaws_of_composing(discoverables=(_old_map("{target}が古い地図を見つけた。"),))
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("discoverable", "old_map", "found_text")]
+
+    def test_found_text_not_ending_with_a_full_stop_is_a_flaw(self) -> None:
+        """found_text が「。」で終わらないと、ほかの物の文とつないだときにくっつくので、found_text を場所とする DesignFlaw になる。"""
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("shaft"),)), discoverables=(_old_map("古い地図を見つけた"),)
+        )
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("discoverable", "old_map", "found_text")]
+        assert "。" in flaws[0].reason
+
+    def test_actor_in_the_found_text_is_allowed(self) -> None:
+        """found_text に {actor} を書いても、compose は断らない。"""
+        compose_world(nouns_=nouns(spots=(spot("shaft"),)), discoverables=(_old_map("{actor}は古い地図を見つけた。"),))
+
+
+def _old_map(found_text: str) -> DiscoverableDeclaration:
+    return DiscoverableDeclaration(
+        discoverable_id=DiscoverableId("old_map"),
+        spot_id=SpotId("shaft"),
+        found_text=TextWithUnassignedPeople(found_text),
+        condition=AlwaysHolds(),
+        when_found=ChangesNothing(),
+        finding=Finding.ONCE_IN_WORLD,
+    )
+
+
 class TestSectionAccessTextNames:
     """区画の出入りの作者の文に書いた名前を、compose が読み込みのときに確かめることを保証する。"""
 

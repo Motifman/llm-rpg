@@ -290,8 +290,7 @@ class WorldDesign:
             placement = RulePlacement.in_action(
                 design_location("discoverable", discoverable.discoverable_id, field=""), frozenset()
             )
-            review.condition(placement.at_field("condition"), discoverable.condition)
-            review.effect(placement.at_field("when_found"), discoverable.when_found)
+            review.discoverable(placement, discoverable)
         for stage_effects in world_stage_effects:
             placement = RulePlacement.in_world(
                 design_location("world_stage_effects", stage_effects.stage.stage_id, field="")

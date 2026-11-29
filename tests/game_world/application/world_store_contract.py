@@ -77,7 +77,7 @@ VOTE = group_decision("vote")
 CARVING = DiscoverableDeclaration(
     discoverable_id=DiscoverableId("wall_carving"),
     spot_id=CAVE,
-    found_text=TextWithUnassignedPeople("壁に彫り物がある"),
+    found_text=TextWithUnassignedPeople("壁に彫り物がある。"),
     condition=TickAtLeastCondition(tick=WorldTick(0), failure_text=NoText()),
     when_found=NoEffect(),
     finding=Finding.ONCE_PER_PERSON,

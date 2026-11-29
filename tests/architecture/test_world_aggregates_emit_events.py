@@ -471,7 +471,7 @@ def _stage(stage_id: str) -> WorldStageDeclaration:
 _FOUNTAIN_COIN = DiscoverableDeclaration(
     discoverable_id=DiscoverableId("fountain_coin"),
     spot_id=_PLAZA.spot_id,
-    found_text=TextWithUnassignedPeople("噴水の底に銅貨が沈んでいる"),
+    found_text=TextWithUnassignedPeople("噴水の底に銅貨が沈んでいる。"),
     condition=TickAtLeastCondition(tick=_NOW, failure_text=NoText()),
     when_found=NoEffect(),
     finding=Finding.ONCE_IN_WORLD,

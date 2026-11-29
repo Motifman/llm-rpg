@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,32 @@ class _GenInTheOffice:
         return [line for line in _template(here.text).split("\n") if "いましていること" in line]
 
 
+_TWO_FINDS_IN_THE_OFFICE = """    discoverables:
+      folded_paper:
+        found_text: 机の引き出しの奥に、折りたたんだ紙片があった。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { no_effect: null }
+        finding: once_per_person
+      key_ring:
+        found_text: 帳簿棚の裏に、古い鍵束が落ちていた。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { no_effect: null }
+        finding: once_per_person
+"""
+
+
+def _mine_village_with_two_finds_in_the_office(tmp_path: Path) -> WorldDesign:
+    shutil.copytree(_MINE_VILLAGE.parent / "common", tmp_path / "common")
+    text = _MINE_VILLAGE.read_text(encoding="utf-8")
+    atmosphere = (
+        "    atmosphere: { lighting: bright, temperature: cold, ambient_sound: 鐘の綱が風に揺れて柱をこする音 }\n"
+    )
+    assert text.count(atmosphere) == 1
+    scenario = tmp_path / _MINE_VILLAGE.name
+    scenario.write_text(text.replace(atmosphere, atmosphere + _TWO_FINDS_IN_THE_OFFICE), encoding="utf-8")
+    return load_scenario(scenario).design
+
+
 def _template(body: str | TextWithPeople) -> str:
     return body.template if isinstance(body, TextWithPeople) else body
 
@@ -134,6 +161,15 @@ class TestDescribeActionTaken:
 
         assert _succeeded_and_summary(result) == (True, "この場所を探索した")
         assert _noticed(result) == "辺りを探したが、何も見つからなかった。"
+
+    def test_two_found_in_the_office_are_told_as_one_observation(self, tmp_path: Path) -> None:
+        """事務所に紙片と鍵束を置いた廃坑の山村 v2 でゲンが探すと、本人が知った観測 (経路 OwnAction) は、2 つの found_text を宣言の順につないだ 1 行になる (#2387)。"""
+        gen = _GenInTheOffice(_mine_village_with_two_finds_in_the_office(tmp_path))
+
+        result = gen.result_of("explore")
+
+        assert _succeeded_and_summary(result) == (True, "この場所を探索した")
+        assert _noticed(result) == "机の引き出しの奥に、折りたたんだ紙片があった。帳簿棚の裏に、古い鍵束が落ちていた。"
 
     def test_names_of_things_are_filled_into_the_summary_and_the_text(self, mine_village: WorldDesign) -> None:
         """ゲンが事務所から井戸へ移動を始めると、要約は古い run と同じ「「鉱山会社の事務所」から「井戸」へ向かって出発した」になり、「移動中」の言い直しは渡さない。"""
