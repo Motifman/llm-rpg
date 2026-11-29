@@ -29,12 +29,14 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import game_world_writers
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
+    CapturedActionChoosing,
     CountedPromptSink,
     LabeledChooseAction,
     LabeledEpisodeWriter,
     LlmCallCapture,
     LlmCallLabel,
     PromptCapture,
+    ResentChoices,
 )
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
 from ai_rpg_world.game_world.domain.value_object import PersonId
@@ -332,6 +334,22 @@ class TestResentChoicesAreCounted:
 
         assert (result.choices_resent_without_thinking, result.resent_choices_still_without_a_move) == (2, 1)
         assert result.finished_turns == 4
+
+    def test_resend_that_raised_is_counted_as_resent_without_a_move(self) -> None:
+        """考えを止めた送り直しが例外で終わっても、送り直し 1 回、送り直しでも選べなかった 1 回と数え、例外はそのまま上に出る。"""
+
+        class _ResendFails(MurmuringActionChoosing):
+            def choose_action(
+                self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+            ) -> ActionChoosingReply:
+                raise TimeoutError("the provider did not answer")
+
+        choosing = CapturedActionChoosing(_ResendFails(), LlmCallCapture())
+
+        with pytest.raises(TimeoutError):
+            choosing.choose_action([{"role": "user", "content": "x"}], [], reasoning_off=True)
+
+        assert choosing.resent_choices() == ResentChoices(resent=1, still_without_a_move=1)
 
     def test_run_without_cut_offs_counts_no_resends(self, tmp_path: Path) -> None:
         """打ち切られる呼び出しの無い run では、送り直しも選べなかった送り直しも 0 と数える。"""

@@ -161,14 +161,21 @@ class CapturedActionChoosing(ActionChoosingCompletion):
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
-        reply = self._captured(messages, tools, reasoning_off=reasoning_off)
-        # 考えを止めて呼ぶのは、考えの途中で打ち切られて送り直すときだけ。送り直しは prompt_dataset の別々の行にしか
-        # 出ないので、数を残さないと、送り直して選べたターンまで失ったターンと読み違える
-        if reasoning_off:
-            with self._lock:
-                self._resent += 1
-                self._still_without_a_move += reply.tool_call is None
+        if not reasoning_off:
+            return self._captured(messages, tools, reasoning_off=False)
+        # 考えを止めて呼ぶのは送り直しのときだけ。数を残さないと、送り直して選べたターンを失ったターンと読み違える
+        try:
+            reply = self._captured(messages, tools, reasoning_off=True)
+        except BaseException:
+            self._count_resent(found_a_move=False)
+            raise
+        self._count_resent(found_a_move=reply.tool_call is not None)
         return reply
+
+    def _count_resent(self, *, found_a_move: bool) -> None:
+        with self._lock:
+            self._resent += 1
+            self._still_without_a_move += not found_a_move
 
     def _captured(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
