@@ -120,3 +120,18 @@ class TestIntroductionHeardInMineVillage:
             "綿入れを着込んだ若い娘が煤けた坑夫の上着を着た初老の男に向かって「ゲン、こっちです」と言った。",
             "煤けた坑夫の上着を着た初老の男は、ゲンというらしい。",
         ]
+
+    def test_name_whispered_to_gen_tells_haru_nothing(self, mine_village: WorldDesign) -> None:
+        """サヨがゲンに「ゲン、こっちです」とささやいても、ハルにはささやいたことしか分からず、ゲンの名前を知ったことの観測は無い。"""
+        office = _GenAndHaruInTheOffice(mine_village)
+
+        office.chooses(
+            _SAYO,
+            "speak",
+            reach="ささやく",
+            to={"person": office.handle_of(_GEN)},
+            content="ゲン、こっちです",
+        )
+
+        assert not any("というらしい" in line for line in office.what_haru_reads())
+        assert office.what_haru_reads() != []

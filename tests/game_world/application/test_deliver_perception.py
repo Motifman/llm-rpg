@@ -650,6 +650,16 @@ class TestNameLearnedFromACall:
         assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「おい、こっちだ」と言った。"]
         assert not world.knows_name(_BOB, _CAROL)
 
+    def test_the_one_called_learns_nothing_new(self) -> None:
+        """alice が carol に「ハル、こっちだ」と言っても、自分の名前を知っている carol には、名前を知ったことの観測は届かない。"""
+        world = _World()
+        world.names(_CAROL, "ハル")
+        world.teleports(_CAROL, _SQUARE)
+
+        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ"),))
+
+        assert world.received.templates_of(_CAROL) == ["{actor}が{target}に向かって「ハル、こっちだ」と言った。"]
+
     def test_listener_in_the_dark_learns_nothing_from_a_call(self) -> None:
         """暗い部屋で alice が carol に「ハル、こっちだ」と言っても、同じ部屋の bob には話し手も相手も見えないので、carol の名前を知らない。"""
         world = _World()

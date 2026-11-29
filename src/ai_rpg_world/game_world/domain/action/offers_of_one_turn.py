@@ -153,7 +153,7 @@ class _Node:
             node = child.node
             path.append(node)
         node.is_reached = True
-        # 途中で止める道筋 (相手を決めずに話す) と、その先まで進む道筋が同じ値 (中身) を書くときは、浅い方に 1 つだけ置く。
+        # 途中で止める道筋と、その先まで進む道筋が同じ値を書くときは、浅い方に 1 つだけ置く。
         # 道筋に沿って同じ値が重なると、引数を平らに並べたときに衝突する
         for value in leaf_values:
             if any(value.name in ancestor.inputs for ancestor in path):
