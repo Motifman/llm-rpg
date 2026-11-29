@@ -2,13 +2,13 @@
 	experiment experiment-publish experiment-survival experiment-survival-coop \
 	check-no-internal-hostnames build-trace-viewer fuzz-scenario
 
-PYTHON ?= $(shell if [ -x venv/bin/python ]; then echo venv/bin/python; else echo python3; fi)
+PYTHON ?= uv run python
 
 # デフォルトターゲット
 help:
 	@echo "利用可能なコマンド:"
-	@echo "  make install      - 依存関係をインストール"
-	@echo "  make dev-install  - 開発用依存関係をインストール"
+	@echo "  make install      - ランタイム依存を .venv に入れる (uv sync)"
+	@echo "  make dev-install  - CI と同じ依存 (dev と export を含む) を .venv に入れる"
 	@echo "  make test         - テストを実行"
 	@echo "  make lint         - ruff で静的検査と書式の確認 (対象ルールは pyproject.toml)"
 	@echo "  make lint-fix     - ruff の自動修正と書式の整形を適用"
@@ -27,38 +27,35 @@ help:
 	@echo "                                - survival_island_v3_coop 専用 (stranded_at_tick=240 / publish 既定)"
 	@echo "  make build-trace-viewer RUN_DIR=...  - viewer 3 種 (main + timeline + prompt) を build"
 
-# 依存関係のインストール
 install:
-	pip install -r requirements.txt
+	uv sync --locked
 
-# 開発用依存関係のインストール
-dev-install: install
-	pip install pytest pytest-cov
+dev-install:
+	uv sync --locked --extra dev --extra export
 
-# 基本的なテスト実行
 test:
-	pytest
+	uv run --locked pytest
 
 # 静的検査。検査対象のルールは pyproject.toml の [tool.ruff.lint] にある。
 lint:
-	uv run --extra dev ruff check src tests scripts
-	uv run --extra dev ruff format --check src tests scripts
+	uv run --locked --extra dev ruff check src tests scripts
+	uv run --locked --extra dev ruff format --check src tests scripts
 
 lint-fix:
-	uv run --extra dev ruff check --fix src tests scripts
-	uv run --extra dev ruff format src tests scripts
+	uv run --locked --extra dev ruff check --fix src tests scripts
+	uv run --locked --extra dev ruff format src tests scripts
 
 # 型検査。検査対象の文脈は pyproject.toml の [tool.mypy] files にある。
 typecheck:
-	uv run --extra dev mypy
+	uv run --locked --extra dev mypy
 
 # カバレッジ付きテスト実行
 test-cov:
-	pytest --cov=src --cov-report=term-missing
+	uv run --locked pytest --cov=src --cov-report=term-missing
 
 # HTMLカバレッジレポート生成
 test-html:
-	pytest --cov=src --cov-report=html --cov-report=term
+	uv run --locked pytest --cov=src --cov-report=html --cov-report=term
 	@echo "HTMLレポートが htmlcov/index.html に生成されました"
 
 # 一時ファイルの削除
