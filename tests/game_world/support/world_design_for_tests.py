@@ -269,13 +269,14 @@ def refusal_texts() -> RefusalTexts:
 
 
 def action_texts() -> ActionTexts:
-    """要約は「{行の書き方}した」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
+    """要約は「{行の書き方}した」、していることの文は「{行の書き方}している」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
 
     def names(key: ActionTextKey) -> str:
         return "".join(f" {{{name}}}" for name in sorted(key.nameable - {"actor"}))
 
     return ActionTexts(
-        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey}
+        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey},
+        ongoing={key: TextWithUnassignedPeople(f"{key.written_as}している{names(key)}") for key in ActionTextKey},
     )
 
 
@@ -418,6 +419,8 @@ def scene_texts() -> SceneTexts:
         fatigue="  疲労: {tier}（{amount}/{limit}）{change}",
         body_change="、前回 {change}",
         fatigue_felt="  → {feel}",
+        doing="  いましていること: {doing}{until}",
+        doing_until=" ({time} ごろまで)",
         need_tiers=NeedTiers(
             tuple(
                 NeedTier(percent, DisplayName(name))

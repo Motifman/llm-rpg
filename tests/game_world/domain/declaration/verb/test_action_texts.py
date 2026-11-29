@@ -15,11 +15,17 @@ def _with(
     *,
     summaries: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
     without_summary: ActionTextKey | None = None,
+    ongoing: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
+    without_ongoing: ActionTextKey | None = None,
 ) -> ActionTexts:
-    all_summaries = {**action_texts().summaries, **(summaries or {})}
+    base = action_texts()
+    all_summaries = {**base.summaries, **(summaries or {})}
+    all_ongoing = {**base.ongoing, **(ongoing or {})}
     if without_summary is not None:
         del all_summaries[without_summary]
-    return ActionTexts(summaries=all_summaries)
+    if without_ongoing is not None:
+        del all_ongoing[without_ongoing]
+    return ActionTexts(summaries=all_summaries, ongoing=all_ongoing)
 
 
 class TestActionTexts:
@@ -41,6 +47,16 @@ class TestActionTexts:
 
         assert texts.summary_of(ActionTextKey.HAND_OVER).template == "「{target}」に「{item}」を渡した"
 
+    def test_every_row_needs_an_ongoing_text(self) -> None:
+        """探す行のしていることの文が無いと、作るときに ActionTextMissingException を投げる。"""
+        with pytest.raises(ActionTextMissingException, match="search.ongoing"):
+            _with(without_ongoing=ActionTextKey.SEARCH)
+
+    def test_name_the_row_cannot_fill_in_an_ongoing_text_is_refused(self) -> None:
+        """探す行のしていることの文に、探すでは埋められない {item} を書くと UnfilledNameInActionTextException を投げる。"""
+        with pytest.raises(UnfilledNameInActionTextException):
+            _with(ongoing={ActionTextKey.SEARCH: TextWithUnassignedPeople("「{item}」を探している")})
+
 
 class TestRefusedSummary:
     """ActionTexts が、断られたときの要約を、書いた行だけ答え、書ける名前だけを書いていることを確かめることを保証する。"""
@@ -50,6 +66,7 @@ class TestRefusedSummary:
         base = action_texts()
         texts = ActionTexts(
             summaries=base.summaries,
+            ongoing=base.ongoing,
             refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{destination}」へ向かおうとした")},
         )
 
@@ -65,6 +82,7 @@ class TestRefusedSummary:
         with pytest.raises(UnfilledNameInActionTextException):
             ActionTexts(
                 summaries=base.summaries,
+                ongoing=base.ongoing,
                 refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{item}」へ向かおうとした")},
             )
 
@@ -75,5 +93,6 @@ class TestRefusedSummary:
         with pytest.raises(UnfilledNameInActionTextException):
             ActionTexts(
                 summaries=base.summaries,
+                ongoing=base.ongoing,
                 refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{origin}」を出ようとした")},
             )

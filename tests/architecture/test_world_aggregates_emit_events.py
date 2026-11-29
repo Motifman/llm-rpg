@@ -18,16 +18,19 @@ docs/environment_model/design/world_state.md の決まり:
 from __future__ import annotations
 
 import copy
+import copyreg
 import importlib
 import inspect
 import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 import pytest
 from tests.game_world.domain.whereabouts._builders import CLOSED, OPEN, atmosphere, door, path, section, spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests, situation_for_tests
+from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
@@ -204,6 +207,10 @@ def _methods_without_return_annotation(cls: type) -> list[str]:
 
 def _discovered_operations() -> set[str]:
     return {f"{cls.__name__}.{name}" for cls in _world_aggregates() for name in _state_changing_operations(cls)}
+
+
+# 値オブジェクトは人の対応などを MappingProxyType で持つ。copy は MappingProxyType を複製できないので、中身の dict ごと複製する
+copyreg.pickle(MappingProxyType, lambda proxy: (MappingProxyType, (dict(proxy),)))
 
 
 def _state_of(aggregate: AggregateRoot[Any]) -> dict[str, Any]:
@@ -524,9 +531,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.exert": lambda: _with(_vitals(), lambda v: v.exert(_fatigue_rule())),
     "PersonVitals.rest": lambda: _with(_tired(), lambda v: v.rest(FatigueAmount(2), _fatigue_rule())),
     "PersonVitals.note_shown": lambda: _with(_vitals(), lambda v: v.note_shown()),
-    "PersonVitals.start_action": lambda: _with(_vitals(), lambda v: v.start_action(WorldTick(3))),
+    "PersonVitals.start_action": lambda: _with(_vitals(), lambda v: v.start_action(busy_until(WorldTick(3)))),
     "PersonVitals.start_acting": lambda: _with(
-        _vitals(), lambda v: v.start_acting(UsesBody(), WorldTick(3), _fatigue_rule())
+        _vitals(), lambda v: v.start_acting(UsesBody(), busy_until(WorldTick(3)), _fatigue_rule())
     ),
     "PeopleRegister.name": lambda: _with(_people_register(), lambda r: r.name(_ALICE, DisplayName("ミナ"))),
     "PersonOutcomes.decide": lambda: _with(

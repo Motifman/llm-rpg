@@ -48,14 +48,16 @@ class ActionTextKey(Enum):
 @dataclass(frozen=True)
 class ActionTexts:
     summaries: Mapping[ActionTextKey, TextWithUnassignedPeople]
+    ongoing: Mapping[ActionTextKey, TextWithUnassignedPeople]
     refused_summaries: Mapping[ActionTextKey, TextWithUnassignedPeople] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         missing = sorted(key.written_as for key in ActionTextKey if key not in self.summaries)
+        missing += sorted(f"{key.written_as}.ongoing" for key in ActionTextKey if key not in self.ongoing)
         if missing:
             raise ActionTextMissingException(f"action texts lack {missing}")
         written = (
-            *((key, text, key.nameable) for key, text in self.summaries.items()),
+            *((key, text, key.nameable) for key, text in (*self.summaries.items(), *self.ongoing.items())),
             *((key, text, key.nameable_when_refused) for key, text in self.refused_summaries.items()),
         )
         for key, text, nameable in written:
@@ -65,10 +67,14 @@ class ActionTexts:
                     f"the {key.written_as} text can name only {sorted(nameable)}, but names {unfilled}"
                 )
         object.__setattr__(self, "summaries", MappingProxyType(dict(self.summaries)))
+        object.__setattr__(self, "ongoing", MappingProxyType(dict(self.ongoing)))
         object.__setattr__(self, "refused_summaries", MappingProxyType(dict(self.refused_summaries)))
 
     def summary_of(self, key: ActionTextKey) -> TextWithUnassignedPeople:
         return self.summaries[key]
+
+    def ongoing_of(self, key: ActionTextKey) -> TextWithUnassignedPeople:
+        return self.ongoing[key]
 
     def refused_summary_of(self, key: ActionTextKey) -> TextWithUnassignedPeople | None:
         """断られたときに、行ったとは読めない要約を作者が書いた行だけ答える。"""

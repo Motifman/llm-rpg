@@ -122,6 +122,9 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._about_this_act(design.action_texts.summary_of(self._text_key()), design, situation)
 
+    def ongoing_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+        return self._about_this_act(design.action_texts.ongoing_of(self._text_key()), design, situation)
+
     def refused_summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         refused = design.action_texts.refused_summary_of(self._text_key())
         return (
@@ -249,6 +252,9 @@ class TravelAttempt(_BuiltInAttempt):
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._from_where(design.action_texts.summary_of(ActionTextKey.TRAVEL), design, situation)
+
+    def ongoing_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
+        return self._from_where(design.action_texts.ongoing_of(ActionTextKey.TRAVEL), design, situation)
 
     def refused_summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         refused = design.action_texts.refused_summary_of(ActionTextKey.TRAVEL)
