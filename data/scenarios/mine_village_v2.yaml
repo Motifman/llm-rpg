@@ -758,7 +758,7 @@ spots:
             sound: { loudness: whisper, clear: 鉄の籠が小さく軋む音がした。, muffled: かすかに鉄の軋む音がした。 }
     objects:
       lift:
-        name: 昇降機
+        name: 昇降機の籠
         description: 地上へ続く縦穴に吊られた鉄の籠。籠の入口の上に「定員三名」と刻んだ鉄の札が打ち付けてある。籠の中の奥の壁に操作盤があり、鍵穴と始動の把手が付いている。乗り込まなければ手が届かない。鍵穴の下に「起動鍵は鉱山会社の事務所で預かる」と書いた古い張り紙が残っている。
         looks:
           - { when: { flag_is_raised: lift_departed }, text: 籠はもう上がってしまった }
