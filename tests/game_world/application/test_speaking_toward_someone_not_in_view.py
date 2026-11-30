@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from ai_rpg_world.being.application.names_for_people import text_naming_people
+from ai_rpg_world.being.contract import AgentMove, JsonValue, Observation, TextWithPeople
+from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused
+from ai_rpg_world.game_world.application.command_scope import CommandScope
+from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
+from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
+    DeliverPerceptionOfCommittedEvents,
+)
+from ai_rpg_world.game_world.application.describe_action_taken import (
+    DescribeActionTaken,
+    DescribeActionTakenCommand,
+)
+from ai_rpg_world.game_world.application.observation_exit import ObservationExit
+from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
+from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
+from ai_rpg_world.game_world.application.take_chosen_action import (
+    TakeChosenAction,
+    TakeChosenActionCommand,
+    TurnGuidance,
+)
+from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
+from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.perception_reports import PerceptionReportsReceived
+
+_MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
+_WORLD = WorldId("world")
+_GEN, _HARU, _MIO, _SAYO = PersonId("gen"), PersonId("haru"), PersonId("mio"), PersonId("sayo")
+_OFFICE = SpotId("company_office")
+_DARK_SHAFT_BOTTOM = SpotId("north_shaft_bottom")
+_REACHES_ALOUD = [("ふつうの声で話す", "言った"), ("叫ぶ", "叫んだ")]
+
+
+@pytest.fixture(scope="module")
+def mine_village() -> WorldDesign:
+    return load_scenario(_MINE_VILLAGE).design
+
+
+class _MineVillage:
+    """廃坑の山村 v2 を開き、名前を付けた 4 人を、指定した場所に置く。ハルとゲンは互いの名前を知らない。"""
+
+    def __init__(self, design: WorldDesign, placed: dict[PersonId, SpotId]) -> None:
+        store = SqliteWorldStore.create(
+            ":memory:",
+            world_id=_WORLD,
+            scenario="mine_village_v2",
+            scenario_hash="mine_village_v2",
+            design=design,
+            random=SeedableRandomSource(0),
+        )
+        OpenWorld(store)(OpenWorldCommand(world_id=_WORLD, design=design))
+        distributor = CommittedEventsDistributor()
+        self._scope = CommandScope(store, distributor)
+        self._design = design
+        self._placed = placed
+        self._observations: list[tuple[PersonId, Observation]] = []
+        deliver = DeliverPerception(
+            self._scope,
+            ObservationExit(_WORLD, design.day_night_declaration(), design.clock_wording, self),
+            PerceptionReportsReceived(),
+        )
+        self._scope.run(self._place)
+        distributor.register_receiver(DeliverPerceptionOfCommittedEvents(self._scope, design, deliver))
+        self._take = TakeChosenAction(self._scope, design, SettleWorldConditions(self._scope, design))
+        self._describe = DescribeActionTaken(_WORLD, self._scope, design, design.day_night_declaration())
+
+    def receive(self, person: PersonId, observation: Observation) -> None:
+        self._observations.append((person, observation))
+
+    def _place(self, session: WorldSession) -> None:
+        for person, name in ((_GEN, "ゲン"), (_HARU, "ハル"), (_MIO, "ミオ"), (_SAYO, "サヨ")):
+            session.people_register().name(person, DisplayName(name))
+        for person, spot in self._placed.items():
+            session.aggregates().whereabouts().teleport(
+                PersonBody(person), self._design.nouns.spot_of(spot), WorldTick(0)
+            )
+
+    def chooses(
+        self, person: PersonId, tool_name: str, **arguments: JsonValue
+    ) -> ActionDone | ActionRefused | TurnGuidance:
+        return self._take(
+            TakeChosenActionCommand(person, AgentMove(call_id="call", tool_name=tool_name, arguments=arguments))
+        )
+
+    def speaks(self, person: PersonId, **arguments: JsonValue) -> str | None:
+        """話して、話し手がその行為について知ったことの観測の文を返す。"""
+        reply = self.chooses(person, "speak", **arguments)
+        noticed = self._describe(DescribeActionTakenCommand(reply, "call")).noticed
+        return None if noticed is None else _read(noticed.body)
+
+    def handle_of(self, person: PersonId) -> int:
+        return self._scope.run(lambda session: session.facts().people_register().handle_of(person).value)
+
+    def what_reads(self, person: PersonId) -> list[str]:
+        return [_read(observation.body) for receiver, observation in self._observations if receiver == person]
+
+
+def _read(body: str | TextWithPeople) -> str:
+    return text_naming_people(body) if isinstance(body, TextWithPeople) else body
+
+
+class TestSpeakingAloudTowardSomeoneWhoLeft:
+    """ふつうの声と叫ぶの to の相手が、同じ時刻に先に去っていたとき、to だけを外して話がその場に届き、話し手に理由が届くことを保証する (#2406)。"""
+
+    @pytest.mark.parametrize(("reach", "said"), _REACHES_ALOUD, ids=["ordinary_voice", "shout"])
+    def test_sayo_is_told_gen_had_left_and_says_it_to_those_present(
+        self, mine_village: WorldDesign, reach: str, said: str
+    ) -> None:
+        """ゲンが事務所から出発した後に、サヨがゲンを to に選んで話すと、サヨには「ゲンはもう去っていたので、その場に向けて…」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _HARU: _OFFICE, _SAYO: _OFFICE})
+        village.chooses(_GEN, "travel_to", destination="南の横坑口")
+
+        noticed = village.speaks(_SAYO, reach=reach, to={"person": village.handle_of(_GEN)}, content="金庫は空だった")
+
+        assert noticed == f"ゲンはもう去っていたので、その場に向けて{said}。"
+
+    @pytest.mark.parametrize(("reach", "said"), _REACHES_ALOUD, ids=["ordinary_voice", "shout"])
+    def test_haru_in_the_office_hears_it_as_said_to_no_one(
+        self, mine_village: WorldDesign, reach: str, said: str
+    ) -> None:
+        """その場にいるハルには、相手を決めずに言った声 (「…が「金庫は空だった」と…」) として届き、「…に向かって」は付かない。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _HARU: _OFFICE, _SAYO: _OFFICE})
+        village.chooses(_GEN, "travel_to", destination="南の横坑口")
+
+        village.speaks(_SAYO, reach=reach, to={"person": village.handle_of(_GEN)}, content="金庫は空だった")
+
+        assert f"綿入れを着込んだ若い娘が「金庫は空だった」と{said}。" in village.what_reads(_HARU)
+
+    def test_gen_who_left_does_not_hear_it(self, mine_village: WorldDesign) -> None:
+        """先に去ったゲンには、サヨのふつうの声は届かない。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _HARU: _OFFICE, _SAYO: _OFFICE})
+        village.chooses(_GEN, "travel_to", destination="南の横坑口")
+
+        village.speaks(
+            _SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="金庫は空だった"
+        )
+
+        assert not any("金庫は空だった" in line for line in village.what_reads(_GEN))
+
+    def test_haru_does_not_learn_gens_name_from_speech_whose_listener_was_left_out(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """to を外した話では、言葉にゲンの名前が入っていても、ハルは「…は、ゲンというらしい。」を読まない。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _HARU: _OFFICE, _SAYO: _OFFICE})
+        village.chooses(_GEN, "travel_to", destination="南の横坑口")
+
+        village.speaks(_SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="ゲン、待って")
+
+        assert not any("というらしい" in line for line in village.what_reads(_HARU))
+
+
+class TestSpeakingAloudTowardSomeoneUnseenInTheDark:
+    """真っ暗な場所で to に名前を書いたとき、相手がいてもいなくても、to を外して話がその場に届き、話し手に見えなかったことが届くことを保証する (#2406)。"""
+
+    @pytest.mark.parametrize(("reach", "said"), _REACHES_ALOUD, ids=["ordinary_voice", "shout"])
+    def test_haru_is_told_mio_could_not_be_seen_when_he_writes_her_name(
+        self, mine_village: WorldDesign, reach: str, said: str
+    ) -> None:
+        """真っ暗な北の竪坑の底で、ハルが to に「ミオ」と文字で書くと、ハルには「暗くてミオの姿は見えなかったので、その場に向けて…」が届く。"""
+        village = _MineVillage(mine_village, {_HARU: _DARK_SHAFT_BOTTOM, _MIO: _DARK_SHAFT_BOTTOM})
+
+        noticed = village.speaks(_HARU, reach=reach, to="ミオ", content="水門を見てくる")
+
+        assert noticed == f"暗くてミオの姿は見えなかったので、その場に向けて{said}。"
+
+    def test_mio_in_the_dark_hears_what_haru_said(self, mine_village: WorldDesign) -> None:
+        """同じ暗がりにいるミオには、ハルの言葉が届く。"""
+        village = _MineVillage(mine_village, {_HARU: _DARK_SHAFT_BOTTOM, _MIO: _DARK_SHAFT_BOTTOM})
+
+        village.speaks(_HARU, reach="ふつうの声で話す", to="ミオ", content="水門を見てくる")
+
+        assert any("「水門を見てくる」" in line for line in village.what_reads(_MIO))
+
+    def test_haru_is_told_he_could_not_see_even_when_mio_is_not_there(self, mine_village: WorldDesign) -> None:
+        """ミオがその場にいなくても、暗がりのハルには去ったかどうかは分からないので、見えなかったことだけが届く。"""
+        village = _MineVillage(mine_village, {_HARU: _DARK_SHAFT_BOTTOM, _MIO: _OFFICE})
+
+        noticed = village.speaks(_HARU, reach="ふつうの声で話す", to="ミオ", content="水門を見てくる")
+
+        assert noticed == "暗くてミオの姿は見えなかったので、その場に向けて言った。"
+
+
+class TestWhisperingToSomeoneNotInView:
+    """ささやきの to の相手が選べないとき、ささやきは断られ、話し手に理由が届くことを保証する (#2406)。"""
+
+    def test_whisper_to_gen_who_left_is_refused_with_the_reason(self, mine_village: WorldDesign) -> None:
+        """ゲンが出発した後に、サヨがゲンにささやこうとすると断られ、「ゲンはもう去っていたので、ささやけなかった。」が届き、ハルには何も聞こえない。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _HARU: _OFFICE, _SAYO: _OFFICE})
+        village.chooses(_GEN, "travel_to", destination="南の横坑口")
+
+        noticed = village.speaks(_SAYO, reach="ささやく", to={"person": village.handle_of(_GEN)}, content="鍵が無い")
+
+        assert noticed == "ゲンはもう去っていたので、ささやけなかった。"
+        assert not any("鍵が無い" in line for line in village.what_reads(_HARU))
+
+
+class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
+    """明るい場所で、to に場面に見えていない人を文字で書いたとき、to を外して話が届き、話し手に見当たらなかったことが届くことを保証する (#2406)。"""
+
+    def test_sayo_is_told_gen_was_not_found_when_she_writes_his_name(self, mine_village: WorldDesign) -> None:
+        """ゲンがいない明るい事務所で、サヨが to に「ゲン」と文字で書くと、去ったとは言わず「ゲンは見当たらなかったので、その場に向けて言った。」が届く。"""
+        village = _MineVillage(mine_village, {_HARU: _OFFICE, _SAYO: _OFFICE})
+
+        noticed = village.speaks(_SAYO, reach="ふつうの声で話す", to="ゲン", content="お父さん")
+
+        assert noticed == "ゲンは見当たらなかったので、その場に向けて言った。"
+
+    def test_a_name_no_one_goes_by_is_not_written_back(self, mine_village: WorldDesign) -> None:
+        """to に誰の名前でもない文字 (「ミノル」) を書くと、その文字は文に戻さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
+        village = _MineVillage(mine_village, {_HARU: _OFFICE, _SAYO: _OFFICE})
+
+        noticed = village.speaks(_SAYO, reach="ふつうの声で話す", to="ミノル", content="誰かいるの")
+
+        assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
+
+    def test_a_name_of_someone_who_can_be_chosen_is_still_refused(self, mine_village: WorldDesign) -> None:
+        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに今までどおり断る。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
+
+        reply = village.chooses(_SAYO, "speak", reach="ふつうの声で話す", to="ゲン", content="お父さん")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「相手」に選んだ人は選べなかった。"

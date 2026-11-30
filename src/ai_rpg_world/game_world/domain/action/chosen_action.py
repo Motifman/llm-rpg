@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TypeVar, final
 
-from ai_rpg_world.being.contract import AgentMove, JsonValue
+from ai_rpg_world.being.contract import AgentMove, JsonValue, TextWithPeople
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_entrances import ActionEntrances
@@ -12,7 +12,10 @@ from ai_rpg_world.game_world.domain.action.available_actions import AvailableAct
 from ai_rpg_world.game_world.domain.action.built_in_attempts import SpeechAttempt
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.offered_action import (
+    LISTENER,
+    REACH,
     SAY_INLINE,
+    WHISPER,
     ActionChoiceKind,
     OfferedAction,
     OfferedFreeText,
@@ -20,9 +23,11 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedItemPick,
     OfferedStep,
 )
-from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent
+from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
+from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PersonRef
+from ai_rpg_world.game_world.domain.people.person_handle import PersonHandle
 from ai_rpg_world.game_world.domain.value_object import PersonId
 
 _Reply = TypeVar("_Reply")
@@ -46,7 +51,7 @@ class ChosenActionAttempts:
 @final
 @dataclass(frozen=True)
 class MisfitChosenAction:
-    text: str
+    text: str | TextWithPeople
     summary: str
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
@@ -56,18 +61,22 @@ class MisfitChosenAction:
 @final
 @dataclass(frozen=True)
 class _Misfit:
-    text: str
+    text: str | TextWithPeople
 
 
 @final
 class ChosenActionReading:
-    def __init__(self, actor: PersonId, offers: tuple[tuple[ActionAttempt, OfferedAction], ...]) -> None:
+    def __init__(
+        self, actor: PersonId, offers: tuple[tuple[ActionAttempt, OfferedAction], ...], wording: ChoiceWording
+    ) -> None:
         self._actor = actor
         self._offers = offers
+        self._wording = wording
 
     @classmethod
     def of(cls, actor: PersonId, available: AvailableActions, wording: ChoiceWording) -> ChosenActionReading:
-        return cls(actor, tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions))
+        offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
+        return cls(actor, offers, wording)
 
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
         kind = next((kind for kind in ActionChoiceKind if kind.choice_name == move.tool_name), None)
@@ -90,32 +99,42 @@ class ChosenActionReading:
             return inline_speech
         if not offers:
             return _Misfit(f"「{kind.label}」で選べるものは無かった。")
-        # 同じ名前の品物は 1 つの候補なので、世界が並べた順で先のもの (古いもの) を使う (D2226)。
-        # 途中で止める道筋 (棄権) は、その先まで書いた道筋 (人への票) にも当たるので、長い道筋を先に当てる。
-        picked = [(attempt, offered) for attempt, offered in offers if _picks_every_step(offered.steps, arguments)]
-        if not picked:
-            return _Misfit(_unpicked(kind, offers, arguments))
-        chosen = max(picked, key=lambda offer: len(offer[1].steps))
-        attempt, offered = chosen
-        # 読まない引数を黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない。
-        read = {SAY_INLINE.name, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
-        unread = sorted(name for name, value in arguments.items() if name not in read and not _left_blank(value))
-        # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
-        longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
-        if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
-            return _Misfit(_unpicked(kind, longer, arguments))
-        if unread:
-            return _Misfit(f"「{kind.label}」では「{unread[0]}」を選べなかった。")
-        values: dict[str, _ChosenValue] = {}
-        for offered_input in offered.inputs:
-            given = arguments.get(offered_input.value.name)
-            if offered_input.value.optional and _left_blank(given):
-                continue
-            value = _chosen_input(offered_input, given)
-            if isinstance(value, _Misfit):
-                return value
-            values[offered_input.value.name] = value
-        return ChosenActionAttempts(attempt.chosen_with(values), inline_speech)
+        unfound = self._unfound_listener(kind, offers, arguments.get(LISTENER.name))
+        if unfound is None:
+            chosen = _chosen(kind, offers, arguments)
+        else:
+            chosen = self._chosen_toward_unfound(kind, offers, arguments, unfound)
+        if isinstance(chosen, _Misfit):
+            return chosen
+        return ChosenActionAttempts(chosen, inline_speech)
+
+    def _unfound_listener(
+        self, kind: ActionChoiceKind, offers: list[tuple[ActionAttempt, OfferedAction]], given: JsonValue
+    ) -> UnfoundListener | None:
+        written = _listener_written_as(given)
+        if LISTENER not in kind.outline or written is None:
+            return None
+        offered = frozenset(
+            step.candidate.handle
+            for _, offered in offers
+            for step in offered.steps
+            if step.value == LISTENER and isinstance(step.candidate, PersonRef)
+        )
+        return self._wording.listener_not_offered(written, offered)
+
+    def _chosen_toward_unfound(
+        self,
+        kind: ActionChoiceKind,
+        offers: list[tuple[ActionAttempt, OfferedAction]],
+        arguments: Mapping[str, JsonValue],
+        unfound: UnfoundListener,
+    ) -> ActionAttempt | _Misfit:
+        chosen = _chosen(kind, offers, {name: value for name, value in arguments.items() if name != LISTENER.name})
+        if not isinstance(chosen, _Misfit):
+            return chosen.toward_unfound_listener(unfound)
+        if arguments.get(REACH.name) == WHISPER:
+            return _Misfit(Whisper.refused_toward(unfound).seen_by(self._wording.people).for_being())
+        return chosen
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
         if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:
@@ -125,6 +144,47 @@ class ChosenActionReading:
         if not isinstance(said, str):
             return _Misfit("添える一言が文字になっていなかった。")
         return (SpeechAttempt(self._actor, OrdinaryVoice(), SpeechContent(said)),)
+
+
+def _chosen(
+    kind: ActionChoiceKind, offers: list[tuple[ActionAttempt, OfferedAction]], arguments: Mapping[str, JsonValue]
+) -> ActionAttempt | _Misfit:
+    # 同じ名前の品物は 1 つの候補なので、世界が並べた順で先のもの (古いもの) を使う (D2226)。
+    # 途中で止める道筋 (棄権) は、その先まで書いた道筋 (人への票) にも当たるので、長い道筋を先に当てる。
+    picked = [(attempt, offered) for attempt, offered in offers if _picks_every_step(offered.steps, arguments)]
+    if not picked:
+        return _Misfit(_unpicked(kind, offers, arguments))
+    chosen = max(picked, key=lambda offer: len(offer[1].steps))
+    attempt, offered = chosen
+    # 読まない引数を黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない。
+    read = {SAY_INLINE.name, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
+    unread = sorted(name for name, value in arguments.items() if name not in read and not _left_blank(value))
+    # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
+    longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
+    if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
+        return _Misfit(_unpicked(kind, longer, arguments))
+    if unread:
+        return _Misfit(f"「{kind.label}」では「{unread[0]}」を選べなかった。")
+    values: dict[str, _ChosenValue] = {}
+    for offered_input in offered.inputs:
+        given = arguments.get(offered_input.value.name)
+        if offered_input.value.optional and _left_blank(given):
+            continue
+        value = _chosen_input(offered_input, given)
+        if isinstance(value, _Misfit):
+            return value
+        values[offered_input.value.name] = value
+    return attempt.chosen_with(values)
+
+
+def _listener_written_as(given: JsonValue) -> PersonHandle | str | None:
+    if isinstance(given, str) and given.strip():
+        return given
+    if isinstance(given, Mapping):
+        handle = given.get("person")
+        if isinstance(handle, int) and not isinstance(handle, bool) and handle >= 0:
+            return PersonHandle(handle)
+    return None
 
 
 def _misfit_summary(

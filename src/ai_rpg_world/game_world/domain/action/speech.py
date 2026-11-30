@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.action_attempt import CopresenceRequirement, WithPerson
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.offered_action import (
     CONTENT,
     LISTENER,
@@ -15,18 +16,20 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     WHISPER,
     OfferedStep,
 )
+from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ArgumentsNotChosenException,
     BlankSpeechContentException,
+    ListenerCannotBeLeftOutException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import NoTarget, NotWhispered, Voice
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import CallingByName
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
-    from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 
 _WHISPER = OfferedStep(REACH, DisplayName(WHISPER))
 _ORDINARY_VOICE = OfferedStep(REACH, DisplayName(ORDINARY_VOICE))
@@ -56,15 +59,30 @@ class Whisper:
     def calls_someone(self) -> bool:
         return True
 
+    def toward_unfound(self, listener: UnfoundListener) -> Whisper:
+        raise ListenerCannotBeLeftOutException(f"a whisper needs {self.to.value} to listen")
+
+    def noticed_by_speaker(self) -> TextAboutPeople | NothingNoticed:
+        return NothingNoticed()
+
+    @staticmethod
+    def refused_toward(listener: UnfoundListener) -> TextAboutPeople:
+        # ささやきは相手にだけ届く話し方なので、相手が選べなければ話せない
+        return listener.reason().followed_by(_literal("ので、ささやけなかった。"))
+
 
 @final
 @dataclass(frozen=True)
 class _AloudToward:
     step: OfferedStep
-    to: PersonId | NoTarget
+    to: PersonId | NoTarget | UnfoundListener
+    spoken_to_those_present: str
 
     def copresence_requirements(self) -> tuple[CopresenceRequirement, ...]:
         return (WithPerson(self.to),) if isinstance(self.to, PersonId) else ()
+
+    def listener(self) -> PersonId | NoTarget:
+        return self.to if isinstance(self.to, PersonId) else NoTarget()
 
     def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
         if isinstance(self.to, PersonId):
@@ -79,17 +97,22 @@ class _AloudToward:
     def ends_early_as(self, wording: ChoiceWording) -> DisplayName | None:
         return None if isinstance(self.to, PersonId) else wording.not_toward_anyone()
 
+    def noticed_by_speaker(self) -> TextAboutPeople | NothingNoticed:
+        if isinstance(self.to, PersonId | NoTarget):
+            return NothingNoticed()
+        return self.to.reason().followed_by(_literal(self.spoken_to_those_present))
+
 
 @final
 @dataclass(frozen=True)
 class OrdinaryVoice:
-    to: PersonId | NoTarget = field(default_factory=NoTarget)
+    to: PersonId | NoTarget | UnfoundListener = field(default_factory=NoTarget)
 
     def copresence_requirements(self) -> tuple[CopresenceRequirement, ...]:
         return self._aloud().copresence_requirements()
 
     def listener(self) -> PersonId | NoTarget:
-        return self.to
+        return self._aloud().listener()
 
     def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
         return self._aloud().voice_saying(content, learned)
@@ -103,20 +126,27 @@ class OrdinaryVoice:
     def calls_someone(self) -> bool:
         return isinstance(self.to, PersonId)
 
+    def toward_unfound(self, listener: UnfoundListener) -> OrdinaryVoice:
+        # 声に出す話は、その場の誰にでも聞こえるので、向けた相手が選べなくても話せる (D2406)
+        return OrdinaryVoice(listener)
+
+    def noticed_by_speaker(self) -> TextAboutPeople | NothingNoticed:
+        return self._aloud().noticed_by_speaker()
+
     def _aloud(self) -> _AloudToward:
-        return _AloudToward(_ORDINARY_VOICE, self.to)
+        return _AloudToward(_ORDINARY_VOICE, self.to, "ので、その場に向けて言った。")
 
 
 @final
 @dataclass(frozen=True)
 class Shout:
-    to: PersonId | NoTarget = field(default_factory=NoTarget)
+    to: PersonId | NoTarget | UnfoundListener = field(default_factory=NoTarget)
 
     def copresence_requirements(self) -> tuple[CopresenceRequirement, ...]:
         return self._aloud().copresence_requirements()
 
     def listener(self) -> PersonId | NoTarget:
-        return self.to
+        return self._aloud().listener()
 
     def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
         return self._aloud().voice_saying(content, learned)
@@ -130,8 +160,18 @@ class Shout:
     def calls_someone(self) -> bool:
         return isinstance(self.to, PersonId)
 
+    def toward_unfound(self, listener: UnfoundListener) -> Shout:
+        return Shout(listener)
+
+    def noticed_by_speaker(self) -> TextAboutPeople | NothingNoticed:
+        return self._aloud().noticed_by_speaker()
+
     def _aloud(self) -> _AloudToward:
-        return _AloudToward(_SHOUT, self.to)
+        return _AloudToward(_SHOUT, self.to, "ので、その場に向けて叫んだ。")
+
+
+def _literal(text: str) -> TextAboutPeople:
+    return TextWithUnassignedPeople.literal(text).about({})
 
 
 SpeechReach = Whisper | OrdinaryVoice | Shout

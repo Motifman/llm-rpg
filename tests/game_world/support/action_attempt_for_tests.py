@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
 from ai_rpg_world.game_world.domain.action.offered_action import OfferedAction
+from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
@@ -155,6 +156,9 @@ class ActionAttemptForTests(ActionAttempt):
 
     def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self:
         raise NotImplementedError(f"{self!r} is not chosen in tests that use it")
+
+    def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
+        raise NotImplementedError(f"{self!r} is not spoken in tests that use it")
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         raise NotImplementedError(f"{self!r} is not entered in tests that use it")

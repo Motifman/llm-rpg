@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
+    from ai_rpg_world.being.contract import TextWithPeople
     from ai_rpg_world.game_world.domain.action.built_in_attempts import (
         EnterSectionAttempt,
         GroundItemPickupAttempt,
@@ -69,4 +70,4 @@ class ActionEntrances(Protocol[_Reply]):
 
     def interact_with_person(self, attempt: PersonInteractionAttempt) -> _Reply: ...
 
-    def misfit(self, text: str, summary: str) -> _Reply: ...
+    def misfit(self, text: str | TextWithPeople, summary: str) -> _Reply: ...

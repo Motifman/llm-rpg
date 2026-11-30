@@ -11,12 +11,21 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedStep,
     OfferedValue,
 )
+from ai_rpg_world.game_world.domain.action.unfound_listener import (
+    ListenerGone,
+    ListenerNotFound,
+    ListenerUnseenInTheDark,
+    UnfoundListener,
+    UnnamedListener,
+)
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PeopleAsSeen, PeopleSeenBy, PersonRef
+from ai_rpg_world.game_world.domain.people.person_handle import PersonHandle
 from ai_rpg_world.game_world.domain.perception.names_in_world import NamesInWorld
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.surroundings import VisibleSurroundings
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
@@ -79,6 +88,38 @@ class ChoiceWording:
 
     def not_toward_anyone(self) -> DisplayName:
         return _NOT_TOWARD_ANYONE
+
+    def listener_not_offered(
+        self, written: PersonHandle | str, offered: frozenset[PersonHandle]
+    ) -> UnfoundListener | None:
+        listener = self._listener_written_as(written)
+        register = self.facts.people_register()
+        if isinstance(listener, PersonId) and register.handle_of(listener) in offered:
+            return None
+        seen = VisibleSurroundings.seen_by_person(self._actor, self.facts, self.design)
+        # 暗がりでは、相手がまだいるのか去ったのかを話し手は知りえないので、見えなかったことだけを伝える
+        if isinstance(seen, VisibleSurroundings) and not seen.identifies_people():
+            return ListenerUnseenInTheDark(listener)
+        # 人の印で書けるのは、話し手が選んだ時点で場面に見えていた人なので、いま一緒にいなければ去ったと言える
+        if isinstance(written, PersonHandle) and isinstance(listener, PersonId) and not self._is_with(listener):
+            return ListenerGone(listener)
+        return ListenerNotFound(listener)
+
+    def _listener_written_as(self, written: PersonHandle | str) -> PersonId | UnnamedListener:
+        if isinstance(written, PersonHandle):
+            register = self.facts.people_register()
+            return next((p for p in self.facts.people() if register.handle_of(p) == written), UnnamedListener())
+        return next(
+            (p for p in self.facts.people() if p != self._actor and self._goes_by(p, written)), UnnamedListener()
+        )
+
+    def _goes_by(self, person: PersonId, written: str) -> bool:
+        name = self.people.ref_of(person).visible_name
+        return isinstance(name, DisplayName) and name.text == written.strip()
+
+    def _is_with(self, person: PersonId) -> bool:
+        actor = self.facts.vitals(self._actor).occupant_in_world(self.facts.rules().departed_persons_act)
+        return self.facts.whereabouts().are_together(actor, PersonBody(person))
 
     def item(self, value: OfferedValue, item: ItemInstanceId) -> OfferedStep:
         return OfferedStep(value, NamesInWorld(self.facts).item_name(item), item)
