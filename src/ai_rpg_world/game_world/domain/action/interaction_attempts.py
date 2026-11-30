@@ -34,6 +34,7 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedStep,
 )
 from ai_rpg_world.game_world.domain.action.trigger_answers_nothing_by_default import TriggerAnswersNothingByDefault
+from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct, item_names
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.condition.failure_texts import people_in_text
@@ -43,6 +44,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclar
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.exception.action_exception import (
+    ListenerCannotBeLeftOutException,
     UnseenTargetNotAllowedException,
 )
 from ai_rpg_world.game_world.domain.exception.perception_exception import PerceivedItemSpecNotGivenException
@@ -105,6 +107,9 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
 
     @abstractmethod
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply: ...
+
+    def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
+        raise ListenerCannotBeLeftOutException(f"interaction {self.interaction.interaction_id.value} has no listener")
 
     def __post_init__(self) -> None:
         self.manner.require_allowed_by(self.interaction)

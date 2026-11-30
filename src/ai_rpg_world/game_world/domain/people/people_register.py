@@ -114,6 +114,9 @@ class PeopleRegister(AggregateRoot[PersonNamedEvent]):
             raise PersonNotNamedException(f"{person.value} has not been named in the world {self._world.value}")
         return self._names[person]
 
+    def has_name(self, person: PersonId) -> bool:
+        return person in self._names
+
     def appearance_of(self, person: PersonId) -> DescriptionText:
         return self._registered(person).appearance
 

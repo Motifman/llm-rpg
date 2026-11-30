@@ -102,9 +102,9 @@ class BuiltInActionPerceptions:
         if isinstance(reach, Whisper):
             return self.whisper
         if isinstance(reach, OrdinaryVoice):
-            return self.ordinary_voice if isinstance(reach.to, NoTarget) else self.ordinary_voice_toward
+            return self.ordinary_voice_toward if reach.calls_someone() else self.ordinary_voice
         if isinstance(reach, Shout):
-            return self.shout if isinstance(reach.to, NoTarget) else self.shout_toward
+            return self.shout_toward if reach.calls_someone() else self.shout
         assert_never(reach)
 
     def arrival_seen_at(

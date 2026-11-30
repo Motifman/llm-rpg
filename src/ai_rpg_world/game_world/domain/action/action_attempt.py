@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
     from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
     from ai_rpg_world.game_world.domain.action.offered_action import OfferedAction
+    from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
     from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct
     from ai_rpg_world.game_world.domain.condition.aggregate_readings import PersonVitalsReading
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
@@ -194,5 +195,7 @@ class ActionAttempt(Protocol):
     def offered_as(self, wording: ChoiceWording) -> OfferedAction: ...
 
     def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self: ...
+
+    def toward_unfound_listener(self, listener: UnfoundListener) -> Self: ...
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply: ...

@@ -990,7 +990,7 @@ class _Village:
         offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
         if abstain_first:
             offers = tuple(sorted(offers, key=lambda offer: len(offer[1].steps)))
-        chosen = ChosenActionReading(_HARU, offers).attempts_for(
+        chosen = ChosenActionReading(_HARU, offers, wording).attempts_for(
             AgentMove(call_id="c1", tool_name="vote", arguments=FrozenJsonObject(given))
         )
         session.roll_back()

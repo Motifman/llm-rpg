@@ -51,6 +51,7 @@ from ai_rpg_world.game_world.domain.action.speech import (
     Whisper,
 )
 from ai_rpg_world.game_world.domain.action.trigger_answers_nothing_by_default import TriggerAnswersNothingByDefault
+from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason, WaitReason
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct, item_names
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
@@ -63,6 +64,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.default_duration import Def
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ActionNotOfferedException,
     HandOverToSelfException,
+    ListenerCannotBeLeftOutException,
     NothingToHandOverException,
     SeveralItemsNotOfferedException,
     SpotSearchNotSettledException,
@@ -119,6 +121,9 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
 
     def chosen_with(self, values: Mapping[str, TextArgumentValue | ItemInstanceId]) -> Self:
         return self
+
+    def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
+        raise ListenerCannotBeLeftOutException(f"{self._KIND.value} has no listener to leave out")
 
     def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
         return NothingNoticed()
@@ -345,6 +350,12 @@ class SpeechAttempt(_BuiltInAttempt):
     def take_effect(self) -> Ticks:
         self._chosen_content()
         return Ticks(0)
+
+    def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
+        return replace(self, reach=self.reach.toward_unfound(listener))
+
+    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+        return self.reach.noticed_by_speaker()
 
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
         content = self._chosen_content()
