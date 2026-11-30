@@ -42,7 +42,7 @@ def _heading(book: MemoBook, kind: MemoKind) -> str:
 def format_memo_book(book: MemoBook, *, current_environment_name: str) -> str:
     """空の分類も見出しを出す。何を書けるかを、毎ターン同じ形で見せるため。
 
-    見出しに件数と上限を出す。上限は tool の説明にしか無く、満杯と知らずに足して断られ続けた (#2403)。
+    見出しに件数と上限を出す。満杯と知らずに足して断られ続けた (#2403)。
 
     前にいた環境のメモは 1 件ずつ添えず、環境ごとの見出しでまとめる。
     """

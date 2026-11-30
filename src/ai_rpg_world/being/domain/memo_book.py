@@ -264,8 +264,11 @@ class MemoEditedEvent(DomainEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class MemoRemovedEvent(DomainEvent):
+    """消す操作は出どころを渡さないので、``provenance_dropped`` はいつも False。"""
+
     being_id: BeingId
     memo: Memo
+    provenance_dropped: bool = False
 
 
 MemoBookEvent = MemoAddedEvent | MemoEditedEvent | MemoRemovedEvent

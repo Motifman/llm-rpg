@@ -14,7 +14,7 @@ from ai_rpg_world.being.application.memo_arguments import (
 )
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeRepository
-from ai_rpg_world.being.domain.memo_book import Memo, MemoBookEvent, MemoBookRepository, MemoKind, MemoRemovedEvent
+from ai_rpg_world.being.domain.memo_book import Memo, MemoBookRepository, MemoKind
 from ai_rpg_world.domain.being.exception.being_exceptions import (
     MemoLimitReachedException,
     MemoNotFoundException,
@@ -46,7 +46,7 @@ class WrittenMemo:
     do: str
     memo: Memo
     raw: Any
-    provenance_dropped: bool = False
+    provenance_dropped: bool
 
 
 @dataclass(frozen=True)
@@ -117,7 +117,7 @@ class WriteMemos:
         self._memo_books.save(book)
         return WrittenMemos(
             written=tuple(
-                WrittenMemo(r.index, r.do, e.memo, r.raw, provenance_dropped=_provenance_dropped(e))
+                WrittenMemo(r.index, r.do, e.memo, r.raw, provenance_dropped=e.provenance_dropped)
                 for r, e in zip(accepted, events, strict=True)
             ),
             unwritten=(
@@ -125,10 +125,6 @@ class WriteMemos:
                 *refused,
             ),
         )
-
-
-def _provenance_dropped(event: MemoBookEvent) -> bool:
-    return not isinstance(event, MemoRemovedEvent) and event.provenance_dropped
 
 
 def _unwritten(

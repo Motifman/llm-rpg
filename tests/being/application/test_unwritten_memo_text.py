@@ -149,7 +149,13 @@ class TestMemoNoticeLines:
             WrittenMemos(
                 written=(
                     WrittenMemo(1, "add", _todo_memo("鍵を取る"), raw, provenance_dropped=True),
-                    WrittenMemo(3, "add", _todo_memo("水門"), {"do": "add", "kind": "todo", "text": "水門"}),
+                    WrittenMemo(
+                        3,
+                        "add",
+                        _todo_memo("水門"),
+                        {"do": "add", "kind": "todo", "text": "水門"},
+                        provenance_dropped=False,
+                    ),
                 ),
                 unwritten=(
                     UnwrittenMemo(0, REJECTED_NO_SUCH_MEMO, {"do": "remove", "id": "m_000000"}),
