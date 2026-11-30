@@ -16,6 +16,10 @@ class BlankSpeechContentException(GameWorldDomainException):
     error_code = "GAME_WORLD.ACTION.BLANK_SPEECH_CONTENT"
 
 
+class ListenerCannotBeLeftOutException(GameWorldDomainException):
+    error_code = "GAME_WORLD.ACTION.LISTENER_CANNOT_BE_LEFT_OUT"
+
+
 class BlankWaitReasonException(GameWorldDomainException):
     error_code = "GAME_WORLD.ACTION.BLANK_WAIT_REASON"
 

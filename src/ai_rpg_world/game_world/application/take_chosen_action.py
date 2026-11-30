@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.being.contract import AgentMove, Observation, ObservedTime, OccurrenceOrder
+from ai_rpg_world.being.contract import AgentMove, Observation, ObservedTime, OccurrenceOrder, TextWithPeople
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.cast_ballot import CastBallot, CastBallotCommand
@@ -82,7 +82,7 @@ from ai_rpg_world.game_world.domain.value_object.world_tick import WorldTick
 @dataclass(frozen=True)
 class TurnGuidance:
     person: PersonId
-    text: str
+    text: str | TextWithPeople
     summary: str
     at: WorldTick
 
@@ -169,7 +169,7 @@ class _ActionEntrancesOf:
         self._settle(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))
         return reply
 
-    def misfit(self, text: str, summary: str) -> ActionReply | TurnGuidance:
+    def misfit(self, text: str | TextWithPeople, summary: str) -> ActionReply | TurnGuidance:
         return TurnGuidance(self._person, text, summary, self._now)
 
     def travel(self, attempt: TravelAttempt) -> ActionReply | TurnGuidance:

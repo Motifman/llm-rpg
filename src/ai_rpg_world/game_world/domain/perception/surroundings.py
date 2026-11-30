@@ -346,6 +346,9 @@ class VisibleSurroundings:
             ),
         )
 
+    def identifies_people(self) -> bool:
+        return _RULES[self.sight].identifies_people
+
     def destinations(self) -> tuple[SpotId, ...]:
         here = self.spot.spot_id
         return tuple(

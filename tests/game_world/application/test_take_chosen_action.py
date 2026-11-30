@@ -191,23 +191,23 @@ class TestTakeChosenAction:
         assert office.acted() == []
 
     def test_a_person_not_in_the_scene_is_guided_without_showing_the_handle(self, mine_village: WorldDesign) -> None:
-        """場面にいない人の印を選ぶと確定せず、案内の文には印の番号を出さない。"""
+        """世界にいない人の印にささやこうとすると確定せず、案内の文は相手が見当たらなかったことだけを伝え、印の番号を出さない (#2406)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("speak", reach="ささやく", to=_person(999), content="聞こえるか")
 
         assert reply == TurnGuidance(
-            _GEN, "「相手」に選んだ人は選べなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
+            _GEN, "相手は見当たらなかったので、ささやけなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
         )
 
     def test_a_person_written_as_text_is_left_out_of_the_summary(self, mine_village: WorldDesign) -> None:
-        """人の段に印ではなく文字 ("3") を書くと確定せず、[行動] の要約にも案内の文にもその文字を出さない。"""
+        """人の段に誰の名前でもない文字 ("3") を書いてささやこうとすると確定せず、[行動] の要約にも案内の文にもその文字を出さない (#2406)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("speak", reach="ささやく", to="3", content="聞こえるか")
 
         assert reply == TurnGuidance(
-            _GEN, "「相手」に選んだ人は選べなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
+            _GEN, "相手は見当たらなかったので、ささやけなかった。", "「話す」で「ささやく」を選んだ", WorldTick(0)
         )
 
     @pytest.mark.parametrize(
