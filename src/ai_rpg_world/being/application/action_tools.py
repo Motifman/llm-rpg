@@ -382,7 +382,9 @@ def _asks_text(values: Sequence[ChoiceValue], outlined: frozenset[str]) -> str:
 
 
 def _quoted_row(labels: Mapping[str, str]) -> str:
-    return ", ".join(f"{_quoted(label)}{asked}" for label, asked in labels.items())
+    # 注記が行の最後に来ると、行の全部の操作に掛かって読める (#2402)
+    ordered = sorted(labels.items(), key=lambda item: not item[1])
+    return ", ".join(f"{_quoted(label)}{asked}" for label, asked in ordered)
 
 
 def _function(name: str, description: str, parameters: dict[str, Any]) -> dict[str, Any]:
