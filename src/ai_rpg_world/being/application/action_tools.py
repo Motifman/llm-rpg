@@ -382,7 +382,7 @@ def _asks_text(values: Sequence[ChoiceValue], outlined: frozenset[str]) -> str:
 
 
 def _quoted_row(labels: Mapping[str, str]) -> str:
-    # 注記が行の最後に来ると、行の全部の操作に掛かって読める (#2402)。注記つきを前に寄せ、後ろに注記の無い操作を続ける。
+    # 注記が行の最後に来ると、行の全部の操作に掛かって読める (#2402)
     ordered = sorted(labels.items(), key=lambda item: not item[1])
     return ", ".join(f"{_quoted(label)}{asked}" for label, asked in ordered)
 

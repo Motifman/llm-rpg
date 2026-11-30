@@ -340,7 +340,10 @@ class TestCandidateTable:
 
         row = _table(_interact(mio))[0]
 
-        assert row == '"ミオ": "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く), "殴りかかる", "荷から何かを抜き取る"'
+        assert (
+            row
+            == '"ミオ": "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く), "殴りかかる", "荷から何かを抜き取る"'
+        )
 
     def test_items_an_operation_takes_are_not_listed_only_what_to_write(self) -> None:
         """倒れたミオから奪える品物 (ロープ) は並べず、操作のあとに何を書くか (奪う品の名前) だけが出る。"""
