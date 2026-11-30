@@ -157,10 +157,34 @@ class TestAddingAMemo:
             _add(MemoBook.empty(ADA), kind=MemoKind.FACT, provenance=None)
 
     @pytest.mark.parametrize("kind", [MemoKind.TODO, MemoKind.PERSON])
-    def test_provenance_outside_fact_is_rejected(self, kind: MemoKind) -> None:
-        """やること・人についてに出どころを持たせると MemoProvenanceOutsideFactException を投げる。"""
+    def test_provenance_outside_fact_is_dropped_and_the_memo_is_written(self, kind: MemoKind) -> None:
+        """やること・人についてに出どころを渡すと、出どころだけを捨ててメモを書き、捨てたことを MemoAddedEvent に残す (#2403)。"""
+        book = _add(MemoBook.empty(ADA), kind=kind, provenance=SURE_BY_SELF)
+
+        assert [(m.kind, m.text, m.provenance) for m in book.memos] == [(kind, "事務所で鍵を取る", None)]
+        [event] = book.get_events()
+        assert isinstance(event, MemoAddedEvent)
+        assert event.provenance_dropped is True
+
+    def test_fact_with_provenance_is_not_marked_as_dropped(self) -> None:
+        """分かったことに出どころを渡したとき、MemoAddedEvent は出どころを捨てたと言わない。"""
+        book = _add(MemoBook.empty(ADA), kind=MemoKind.FACT, provenance=SURE_BY_SELF)
+
+        assert [e.provenance_dropped for e in book.get_events()] == [False]
+
+    @pytest.mark.parametrize("kind", [MemoKind.TODO, MemoKind.PERSON])
+    def test_a_memo_built_with_provenance_outside_fact_is_rejected(self, kind: MemoKind) -> None:
+        """出どころを持つやること・人についてのメモを直接作ると MemoProvenanceOutsideFactException を投げる (snapshot から戻す経路)。"""
         with pytest.raises(MemoProvenanceOutsideFactException):
-            _add(MemoBook.empty(ADA), kind=kind, provenance=SURE_BY_SELF)
+            Memo(
+                memo_id=FIRST_ID,
+                handle="m_3f2a7b",
+                kind=kind,
+                text="鍵を取る",
+                provenance=SURE_BY_SELF,
+                written_turn=1,
+                environment_name="水門の町",
+            )
 
     def test_fact_keeps_provenance(self) -> None:
         """分かったことは、渡した出どころと確かさを持つ。"""
@@ -224,11 +248,33 @@ class TestAddingAMemo:
 
 
 class TestKindLimits:
-    """MemoBook が、分類ごとの件数の上限 (やること 5 / 分かったこと 10 / 人について 5) を自分で守ることを保証する。"""
+    """MemoBook が、分類ごとの件数の上限 (やること 5 / 分かったこと 20 / 人について 5) を自分で守ることを保証する。"""
 
-    def test_limits_are_five_ten_five(self) -> None:
-        """件数の上限は、やること 5 件、分かったこと 10 件、人について 5 件。"""
-        assert KIND_LIMITS == {MemoKind.TODO: 5, MemoKind.FACT: 10, MemoKind.PERSON: 5}
+    def test_limits_are_five_twenty_five(self) -> None:
+        """件数の上限は、やること 5 件、分かったこと 20 件、人について 5 件 (分かったことは #2403 で 10 から 20 にした)。"""
+        assert KIND_LIMITS == {MemoKind.TODO: 5, MemoKind.FACT: 20, MemoKind.PERSON: 5}
+
+    def test_twenty_facts_can_be_written_and_the_twenty_first_is_rejected(self) -> None:
+        """分かったことは 20 件目まで足せ、21 件目は MemoLimitReachedException を投げる。"""
+        book = MemoBook.empty(ADA)
+        for n in range(20):
+            book = _add(book, memo_id=_id(n), kind=MemoKind.FACT, provenance=SURE_BY_SELF)
+
+        assert book.count(MemoKind.FACT) == 20
+        with pytest.raises(MemoLimitReachedException):
+            _add(book, memo_id=_id(99), kind=MemoKind.FACT, provenance=SURE_BY_SELF)
+
+    def test_a_kind_is_full_only_at_its_limit(self) -> None:
+        """is_full は、その分類の件数が上限に達したときだけ真になる。19 件の分かったことは満杯ではない。"""
+        book = MemoBook.empty(ADA)
+        for n in range(19):
+            book = _add(book, memo_id=_id(n), kind=MemoKind.FACT, provenance=SURE_BY_SELF)
+        assert book.is_full(MemoKind.FACT) is False
+
+        book = _add(book, memo_id=_id(19), kind=MemoKind.FACT, provenance=SURE_BY_SELF)
+
+        assert book.is_full(MemoKind.FACT) is True
+        assert book.is_full(MemoKind.TODO) is False
 
     @pytest.mark.parametrize("kind", list(MemoKind))
     def test_adding_beyond_the_limit_is_rejected(self, kind: MemoKind) -> None:
@@ -302,12 +348,17 @@ class TestEditingAMemo:
 
         assert book.memos[0].provenance == SURE_BY_SELF
 
-    def test_provenance_on_a_todo_edit_is_rejected(self) -> None:
-        """やることを書き換えるときに出どころを渡すと MemoProvenanceOutsideFactException を投げる。"""
+    def test_provenance_on_a_todo_edit_is_dropped_and_the_text_is_edited(self) -> None:
+        """やることを書き換えるときに出どころを渡すと、出どころだけを捨てて文を書き換え、捨てたことを MemoEditedEvent に残す。"""
         book = _add(MemoBook.empty(ADA))
+        book.clear_events()
 
-        with pytest.raises(MemoProvenanceOutsideFactException):
-            book.edit("m_3f2a7b", text="鍵を取る", provenance=SURE_BY_SELF, turn=8)
+        book.edit("m_3f2a7b", text="鍵を取る", provenance=SURE_BY_SELF, turn=8)
+
+        assert (book.memos[0].text, book.memos[0].provenance) == ("鍵を取る", None)
+        [event] = book.get_events()
+        assert isinstance(event, MemoEditedEvent)
+        assert event.provenance_dropped is True
 
     def test_unknown_handle_is_rejected(self) -> None:
         """メモ帳に無い呼び名を書き換えようとすると、その呼び名を持つ MemoNotFoundException を投げる。"""
@@ -316,10 +367,25 @@ class TestEditingAMemo:
 
         assert raised.value.handle == "m_000000"
 
-    def test_unknown_episode_is_refused_before_the_missing_memo(self) -> None:
-        """無い呼び名のメモを、知らないエピソードを出どころにして書き換えると、知らないエピソードとして断る。"""
-        with pytest.raises(MemoSourceEpisodeUnknownException):
+    def test_missing_memo_is_refused_before_the_unknown_episode(self) -> None:
+        """無い呼び名のメモを、知らないエピソードを出どころにして書き換えると、無いメモとして断る。出どころを残すかはメモの分類で決まるため (#2403)。"""
+        with pytest.raises(MemoNotFoundException):
             _add(MemoBook.empty(ADA)).edit("m_000000", text="鍵を取る", provenance=FROM_UNKNOWN_EPISODE, turn=8)
+
+    def test_unknown_episode_on_a_todo_edit_is_dropped_not_refused(self) -> None:
+        """やることを、知らないエピソードを出どころにして書き換えると、断らずに出どころを捨てて書き換える。"""
+        book = _add(MemoBook.empty(ADA))
+
+        book.edit("m_3f2a7b", text="鍵を取る", provenance=FROM_UNKNOWN_EPISODE, turn=8)
+
+        assert (book.memos[0].text, book.memos[0].provenance) == ("鍵を取る", None)
+
+    def test_unknown_episode_on_a_fact_edit_is_refused(self) -> None:
+        """分かったことを、知らないエピソードを出どころにして書き換えると MemoSourceEpisodeUnknownException を投げる。"""
+        book = _add(MemoBook.empty(ADA), kind=MemoKind.FACT, provenance=SURE_BY_SELF)
+
+        with pytest.raises(MemoSourceEpisodeUnknownException):
+            book.edit("m_3f2a7b", text="鍵を取る", provenance=FROM_UNKNOWN_EPISODE, turn=8)
 
     def test_edit_before_written_turn_is_rejected(self) -> None:
         """書いた時より前のターンで書き換えると MemoValidationException を投げる。"""
@@ -468,7 +534,6 @@ class TestTheBookIsAnAggregate:
             lambda book: book.edit("m_3f2a7b", text="鍵を取る", turn=1),
             lambda book: book.remove("m_000000"),
             lambda book: _add(book, memo_id=_id(99), kind=MemoKind.FACT, provenance=FROM_UNKNOWN_EPISODE),
-            lambda book: book.edit("m_3f2a7b", text="鍵を取る", provenance=SURE_BY_SELF, turn=8),
         ],
         ids=[
             "too_long",
@@ -477,7 +542,6 @@ class TestTheBookIsAnAggregate:
             "edit_back_in_time",
             "remove_unknown",
             "unknown_episode",
-            "provenance_on_a_todo",
         ],
     )
     def test_a_rejected_operation_changes_nothing(self, operation) -> None:

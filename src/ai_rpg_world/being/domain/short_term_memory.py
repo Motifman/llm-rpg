@@ -191,7 +191,7 @@ class AttemptNotAnsweredYet(AttemptResponse):
 class Attempt(Experience):
     """Being が選んだ 1 手と、その返事。
 
-    ``memo_rejections`` は、行動と一緒に書こうとして書けなかったメモの操作の理由。``call_text`` は、Being が選んだ
+    ``memo_rejections`` は、行動と一緒に書いたメモの操作のうち、書けなかったものと出どころを捨てて書いたものの知らせ。``call_text`` は、Being が選んだ
     時点の呼び方で書いた呼び出しの文。どちらも Being が選んだときに決まり、返事を受け取っても変わらない。
     """
 

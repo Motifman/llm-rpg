@@ -25,7 +25,7 @@ from ai_rpg_world.being.application.recall_episodes import RecallEpisodes, Recal
 from ai_rpg_world.being.application.rechoose_name import NameRechoice, NamesMatched, RechooseName
 from ai_rpg_world.being.application.remember_visited_place import RememberVisitedPlace, RememberVisitedPlaceCommand
 from ai_rpg_world.being.application.revise_episode_index import ReviseEpisodeIndex, ReviseEpisodeIndexCommand
-from ai_rpg_world.being.application.unwritten_memo_text import unwritten_memo_lines
+from ai_rpg_world.being.application.unwritten_memo_text import memo_notice_lines
 from ai_rpg_world.being.application.working_memory_text import message_text, system_prompt_text
 from ai_rpg_world.being.application.write_memos import WriteMemos, WriteMemosCommand
 from ai_rpg_world.being.contract import (
@@ -403,7 +403,7 @@ class ChooseAction:
                 environment_name=turn.parts.session.beings().get(turn.being_id).current_environment_name(),
             )
         )
-        return unwritten_memo_lines(written.unwritten)
+        return memo_notice_lines(written)
 
     def _act(
         self,

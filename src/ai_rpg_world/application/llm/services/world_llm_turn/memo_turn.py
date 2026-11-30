@@ -66,6 +66,7 @@ def apply_memo_from_call(
         "error": None,
     }
     feedback: list[tuple[int | None, str]] = []
+    dropped: list[int] = []
     added: frozenset[str] = frozenset()
     try:
         if MEMO_FIELD_NAME not in arguments:
@@ -89,8 +90,9 @@ def apply_memo_from_call(
                 environment_name=environment_name,
             )
         )
-        trace["applied"] = [_applied_payload(w.index, w.do, w.memo) for w in written.written]
+        trace["applied"] = [_applied_payload(w.index, w.do, w.memo, w.provenance_dropped) for w in written.written]
         added = frozenset(w.memo.memo_id for w in written.written if w.do == "add")
+        dropped = [w.index for w in written.written if w.provenance_dropped]
         for u in written.unwritten:
             trace["rejected"].append({"index": u.index, "reason": u.reason, "raw": u.raw, "detail": u.detail})
             feedback.append((u.index, rejection_text(u.reason, kind=u.kind, detail=u.detail)))
@@ -102,10 +104,10 @@ def apply_memo_from_call(
     finally:
         _record(runtime, player_id, trace)
     feedback.sort(key=lambda item: -1 if item[0] is None else item[0])
-    return MemoCallOutcome(feedback=feedback_text(feedback), added_memo_ids=added)
+    return MemoCallOutcome(feedback=feedback_text(feedback, provenance_dropped_indices=dropped), added_memo_ids=added)
 
 
-def _applied_payload(index: int, do: str, memo: Memo) -> dict[str, Any]:
+def _applied_payload(index: int, do: str, memo: Memo, provenance_dropped: bool) -> dict[str, Any]:
     provenance = memo.provenance
     return {
         "index": index,
@@ -113,6 +115,7 @@ def _applied_payload(index: int, do: str, memo: Memo) -> dict[str, Any]:
         "handle": memo.handle,
         "kind": memo.kind.value,
         "text": memo.text,
+        "provenance_dropped": provenance_dropped,
         "provenance": None
         if provenance is None
         else {

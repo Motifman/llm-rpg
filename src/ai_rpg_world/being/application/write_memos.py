@@ -37,11 +37,16 @@ class WriteMemosCommand:
 
 @dataclass(frozen=True)
 class WrittenMemo:
-    """``memo`` は足した・書き換えたあとのメモか、消したメモ。"""
+    """``memo`` は足した・書き換えたあとのメモか、消したメモ。``raw`` は書かれていた操作。
+
+    ``provenance_dropped`` は出どころを捨てて書いたか。
+    """
 
     index: int
     do: str
     memo: Memo
+    raw: Any
+    provenance_dropped: bool
 
 
 @dataclass(frozen=True)
@@ -111,7 +116,10 @@ class WriteMemos:
             raise RuntimeError(f"{len(accepted)} memo operations were written but the book recorded {len(events)}")
         self._memo_books.save(book)
         return WrittenMemos(
-            written=tuple(WrittenMemo(r.index, r.do, e.memo) for r, e in zip(accepted, events, strict=True)),
+            written=tuple(
+                WrittenMemo(r.index, r.do, e.memo, r.raw, provenance_dropped=e.provenance_dropped)
+                for r, e in zip(accepted, events, strict=True)
+            ),
             unwritten=(
                 *(UnwrittenMemo(r.index, r.reason, r.raw) for r in read.rejected),
                 *refused,

@@ -657,7 +657,32 @@ class TestMemoOfferedToBeings:
         first, second = [prompt for person, prompt in answers.prompts if person == _GEN]
         assert "倉庫でカンテラの油を探す" not in first
         memo = second[second.index("【メモ】") : second.index("【現在地と周囲】")]
-        assert "やること:" in memo and "倉庫でカンテラの油を探す" in memo
+        assert "やること (1/5 件):" in memo and "倉庫でカンテラの油を探す" in memo
+
+    def test_provenance_on_a_person_memo_is_dropped_and_told_in_recent_events(self) -> None:
+        """ゲンが人についてのメモに出どころを付けて書くと、次のターンの【メモ】に文だけが出て、【直近の出来事】に出どころは分かったことにだけ残ると出る (#2403)。"""
+        session = MineVillageSession(round_limit=2, delivers_world_events=True).started()
+        person = {
+            "do": "add",
+            "kind": "person",
+            "text": "サヨは事務所の金庫が空だったと言う",
+            "source": "heard",
+            "certainty": "sure",
+            "from": "サヨ",
+        }
+        answers = _AnswersByPerson(
+            session, {_GEN: [_reply("speak", "l1", reach="ふつうの声で話す", content="ふむ", memo=[person])]}
+        )
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        second = [prompt for who, prompt in answers.prompts if who == _GEN][1]
+        memo = second[second.index("【メモ】") : second.index("【現在地と周囲】")]
+        assert "] サヨは事務所の金庫が空だったと言う\n" in memo
+        assert (
+            "メモ: 「人についてのメモに「サヨは事務所の金庫が空だったと言う」を書く」は書いた（出どころは分かったことにだけ残る）"
+            in second
+        )
 
 
 class TestEpisodesWrittenWhileTakingTurns:

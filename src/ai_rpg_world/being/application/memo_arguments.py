@@ -33,7 +33,6 @@ from ai_rpg_world.domain.being.exception.being_exceptions import (
     MemoLimitReachedException,
     MemoNotFoundException,
     MemoProvenanceMissingException,
-    MemoProvenanceOutsideFactException,
     MemoSourceEpisodeUnknownException,
     MemoSourceFromNotNeededException,
     MemoSourceNotEpisodeHandleException,
@@ -55,14 +54,12 @@ REJECTED_FROM_NOT_NEEDED = "from_not_needed"
 REJECTED_KNOWN_FROM_NOT_NEEDED = "known_from_not_needed"
 REJECTED_LIMIT_REACHED = "limit_reached"
 REJECTED_NO_SUCH_MEMO = "no_such_memo"
-REJECTED_PROVENANCE_OUTSIDE_FACT = "provenance_outside_fact"
 REJECTED_UNKNOWN_EPISODE = "unknown_episode"
 REJECTED_INVALID = "invalid"
 
 _REASONS_BY_ERROR_CODE = {
     MemoTextTooLongException.error_code: REJECTED_TEXT_TOO_LONG,
     MemoProvenanceMissingException.error_code: REJECTED_MISSING_PROVENANCE,
-    MemoProvenanceOutsideFactException.error_code: REJECTED_PROVENANCE_OUTSIDE_FACT,
     MemoHeardSourceFromMissingException.error_code: REJECTED_MISSING_FROM,
     MemoEpisodeSourceFromMissingException.error_code: REJECTED_MISSING_EPISODE_FROM,
     MemoSourceFromNotNeededException.error_code: REJECTED_FROM_NOT_NEEDED,
@@ -215,6 +212,8 @@ def _read_item(item: Any, *, episode_source_offered: bool, known_source_offered:
     return MemoAddition(kind, text, provenance)
 
 
+PROVENANCE_DROPPED_TEXT = "source・certainty・from は分かったこと (fact) にだけ残ります。"
+
 _REASON_TEXTS = {
     REJECTED_NOT_A_LIST: "memo は操作の配列で書いてください。",
     REJECTED_NOT_AN_OBJECT: '操作は {"do": ...} の形で書いてください。',
@@ -232,7 +231,6 @@ _REASON_TEXTS = {
     ),
     REJECTED_FROM_NOT_NEEDED: "自分で確かめたこと (self) には from を書きません。",
     REJECTED_KNOWN_FROM_NOT_NEEDED: "前から知っていたこと (known) には from を書きません。",
-    REJECTED_PROVENANCE_OUTSIDE_FACT: "source と certainty は分かったこと (fact) にだけ書けます。",
     REJECTED_INVALID: "書けませんでした。",
 }
 
@@ -248,15 +246,25 @@ def rejection_text(reason: str, *, kind: MemoKind | None = None, detail: str | N
     return _REASON_TEXTS.get(reason, _REASON_TEXTS[REJECTED_INVALID])
 
 
-def feedback_text(rejections: Iterable[tuple[int | None, str]]) -> str:
-    """``rejections`` は (配列の中の位置, 理由の文)。無ければ空文字。"""
-    lines = [f"- {'memo' if index is None else f'{index + 1} 件目'}: {text}" for index, text in rejections]
-    if not lines:
-        return ""
-    return "\n\n[メモ] 次の操作は書けませんでした。\n" + "\n".join(lines)
+def feedback_text(
+    rejections: Iterable[tuple[int | None, str]], *, provenance_dropped_indices: Iterable[int] = ()
+) -> str:
+    """``rejections`` は (配列の中の位置, 理由の文)。``provenance_dropped_indices`` は出どころを捨てて書いた操作の位置。
+
+    どちらも無ければ空文字。
+    """
+    text = ""
+    lines = [f"- {'memo' if index is None else f'{index + 1} 件目'}: {reason}" for index, reason in rejections]
+    if lines:
+        text += "\n\n[メモ] 次の操作は書けませんでした。\n" + "\n".join(lines)
+    dropped = [f"- {index + 1} 件目: {PROVENANCE_DROPPED_TEXT}" for index in sorted(provenance_dropped_indices)]
+    if dropped:
+        text += "\n\n[メモ] 次の操作は書きましたが、出どころは残していません。\n" + "\n".join(dropped)
+    return text
 
 
 __all__ = [
+    "PROVENANCE_DROPPED_TEXT",
     "REJECTED_FROM_NOT_NEEDED",
     "REJECTED_KNOWN_FROM_NOT_NEEDED",
     "REJECTED_INVALID",
@@ -269,7 +277,6 @@ __all__ = [
     "REJECTED_NOT_AN_OBJECT",
     "REJECTED_NOT_A_LIST",
     "REJECTED_NO_SUCH_MEMO",
-    "REJECTED_PROVENANCE_OUTSIDE_FACT",
     "REJECTED_TEXT_TOO_LONG",
     "REJECTED_UNKNOWN_DO",
     "REJECTED_UNKNOWN_EPISODE",

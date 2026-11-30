@@ -141,8 +141,21 @@ class TestMemoArgumentInATurn:
             "handle": "m_3f2a7b",
             "kind": "todo",
             "text": "鍵を取る",
+            "provenance_dropped": False,
             "provenance": None,
         }
+
+    def test_provenance_on_a_todo_is_dropped_and_told_in_the_result(self) -> None:
+        """やることに出どころを付けて足すと、メモは出どころ無しで書かれ、結果の文で出どころを残していないと返し、trace に捨てた印を残す (#2403)。"""
+        operation = {"do": "add", "kind": "todo", "text": "鍵を取る", "source": "self", "certainty": "sure"}
+        runtime, wiring, recorder = _game([operation])
+
+        result = _turn(wiring)
+
+        assert [(m.text, m.provenance) for m in _book(runtime).memos] == [("鍵を取る", None)]
+        assert "1 件目: source・certainty・from は分かったこと (fact) にだけ残ります。" in result.message
+        (event,) = recorder.payloads(TraceEventKind.BEING_MEMO)
+        assert (event["rejected"], event["applied"][0]["provenance_dropped"]) == ([], True)
 
     def test_memo_book_is_shown_every_turn_with_all_headings(self) -> None:
         """設定を書かなくても、メモが無くても 1 ターン目のプロンプトに【メモ】と 3 つの分類の見出しが出る。"""
@@ -151,7 +164,10 @@ class TestMemoArgumentInATurn:
         phase_a = wiring.run_phase_a(_ME)
 
         user = phase_a.prompt["messages"][-1]["content"]
-        assert "【メモ】\nやること:\n  (なし)\n分かったこと:\n  (なし)\n人について:\n  (なし)" in user
+        assert (
+            "【メモ】\nやること (0/5 件):\n  (なし)\n分かったこと (0/20 件):\n  (なし)\n人について (0/5 件):\n  (なし)"
+            in user
+        )
 
     def test_completion_hint_reads_todos_from_the_book(self) -> None:
         """設定を書かなくても、済んだかの知らせがメモ帳のやることを見て、行動と重なるやることを知らせる。"""
