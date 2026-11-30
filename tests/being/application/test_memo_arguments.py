@@ -275,6 +275,12 @@ class TestFeedback:
             "やることが上限 (5 件) です。消すか書き換えてください。"
         )
 
+    def test_limit_of_facts_is_twenty(self) -> None:
+        """上限で外れた分かったことには、上限の 20 件を返す。"""
+        assert rejection_text(REJECTED_LIMIT_REACHED, kind=MemoKind.FACT) == (
+            "分かったことが上限 (20 件) です。消すか書き換えてください。"
+        )
+
     def test_unknown_handle_names_the_handle(self) -> None:
         """無い呼び名で外れた操作には、その呼び名を添えて返す。"""
         assert rejection_text(REJECTED_NO_SUCH_MEMO, detail="m_000000") == "m_000000 というメモはありません。"
@@ -290,5 +296,17 @@ class TestFeedback:
         )
 
     def test_no_rejection_gives_no_feedback(self) -> None:
-        """外した操作が無ければ、結果の文に何も足さない。"""
+        """外した操作も出どころを捨てた操作も無ければ、結果の文に何も足さない。"""
         assert feedback_text([]) == ""
+
+    def test_feedback_tells_which_operations_were_written_without_provenance(self) -> None:
+        """出どころを捨てて書いた操作は、書けなかった操作の後ろに、何件目かと「分かったこと (fact) にだけ残る」を添えて返す (#2403)。"""
+        text = feedback_text([(0, "text が空です。")], provenance_dropped_indices=[2, 1])
+
+        assert text == (
+            "\n\n[メモ] 次の操作は書けませんでした。\n"
+            "- 1 件目: text が空です。"
+            "\n\n[メモ] 次の操作は書きましたが、出どころは残していません。\n"
+            "- 2 件目: source・certainty・from は分かったこと (fact) にだけ残ります。\n"
+            "- 3 件目: source・certainty・from は分かったこと (fact) にだけ残ります。"
+        )

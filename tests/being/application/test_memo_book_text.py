@@ -33,9 +33,9 @@ class TestFormatMemoBook:
     """format_memo_book が、分類ごとの見出しの下に書いた順でメモを並べ、空の分類と前にいた場所のメモも分かる形にすることを保証する。"""
 
     def test_empty_book_shows_every_heading_with_none(self) -> None:
-        """メモが 1 件も無いとき、3 つの分類の見出しをどれも出し、その下に (なし) と書く。"""
+        """メモが 1 件も無いとき、3 つの分類の見出しを件数 0 と上限つきでどれも出し、その下に (なし) と書く。"""
         assert format_memo_book(MemoBook.empty(ADA), current_environment_name=HERE) == (
-            "やること:\n  (なし)\n分かったこと:\n  (なし)\n人について:\n  (なし)"
+            "やること (0/5 件):\n  (なし)\n分かったこと (0/20 件):\n  (なし)\n人について (0/5 件):\n  (なし)"
         )
 
     def test_memos_are_grouped_by_kind_in_written_order(self) -> None:
@@ -45,12 +45,12 @@ class TestFormatMemoBook:
         book = _add(book, 3, MemoKind.TODO, "水門を見に行く")
 
         assert format_memo_book(book, current_environment_name=HERE) == (
-            "やること:\n"
+            "やること (2/5 件):\n"
             "  [m_000001] 事務所で鍵を取る\n"
             "  [m_000003] 水門を見に行く\n"
-            "分かったこと:\n"
+            "分かったこと (0/20 件):\n"
             "  (なし)\n"
-            "人について:\n"
+            "人について (1/5 件):\n"
             "  [m_000002] ミオは水門に詳しい"
         )
 
@@ -107,10 +107,47 @@ class TestFormatMemoBook:
         book = _add(book, 3, MemoKind.FACT, "発電機は温めてから使う", provenance=sure, where=MINE)
 
         assert format_memo_book(book, current_environment_name=HERE).split("\n")[2:8] == [
-            "分かったこと:",
+            "分かったこと (3/20 件):",
             "  [m_000002] 水門を開けると近道が沈む (自分で確かめた)",
             f"  前にいた場所 ({MINE}) で:",
             "  [m_000001] 籠は 3 人まで (自分で確かめた)",
             "  [m_000003] 発電機は温めてから使う (自分で確かめた)",
-            "人について:",
+            "人について (0/5 件):",
         ]
+
+
+class TestMemoBookHeadingShowsHowFull:
+    """format_memo_book が、分類の見出しに件数と上限を出し、上限に達した分類だけ満杯と書くことを保証する (#2403)。"""
+
+    @staticmethod
+    def _facts(count: int) -> MemoBook:
+        sure = MemoProvenance(source=MemoSource.SELF, certainty=MemoCertainty.SURE)
+        book = MemoBook.empty(ADA)
+        for serial in range(1, count + 1):
+            book = _add(book, serial, MemoKind.FACT, f"事実{serial}", provenance=sure)
+        return book
+
+    def _headings(self, book: MemoBook) -> list[str]:
+        return [
+            line for line in format_memo_book(book, current_environment_name=HERE).split("\n") if line.endswith(":")
+        ]
+
+    def test_twenty_facts_show_full_in_the_heading(self) -> None:
+        """分かったことが上限の 20 件のとき、見出しは「分かったこと (20/20 件・満杯):」になり、ほかの分類は満杯と出ない。"""
+        assert self._headings(self._facts(20)) == [
+            "やること (0/5 件):",
+            "分かったこと (20/20 件・満杯):",
+            "人について (0/5 件):",
+        ]
+
+    def test_nineteen_facts_show_the_count_without_full(self) -> None:
+        """分かったことが 19 件のとき、見出しは「分かったこと (19/20 件):」で、満杯とは出ない。"""
+        assert self._headings(self._facts(19))[1] == "分かったこと (19/20 件):"
+
+    def test_a_full_todo_list_shows_full(self) -> None:
+        """やることが上限の 5 件のとき、見出しは「やること (5/5 件・満杯):」になる。"""
+        book = MemoBook.empty(ADA)
+        for serial in range(1, 6):
+            book = _add(book, serial, MemoKind.TODO, f"用事{serial}")
+
+        assert self._headings(book)[0] == "やること (5/5 件・満杯):"

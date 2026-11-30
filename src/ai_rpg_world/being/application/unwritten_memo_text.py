@@ -1,4 +1,4 @@
-"""行動と一緒に書こうとして書けなかったメモの操作を、【直近の出来事】で本人に返す文。
+"""行動と一緒に書こうとして書けなかったメモの操作と、出どころを捨てて書いた操作を、【直近の出来事】で本人に返す文。
 
 番号 (「2 件目」) ではなく操作の中身で言う。番号では、どの操作のことかを本人が読み取れない (D2240)。
 """
@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
 
 from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_FROM_NOT_NEEDED,
@@ -21,14 +20,13 @@ from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_NO_SUCH_MEMO,
     REJECTED_NOT_A_LIST,
     REJECTED_NOT_AN_OBJECT,
-    REJECTED_PROVENANCE_OUTSIDE_FACT,
     REJECTED_TEXT_TOO_LONG,
     REJECTED_UNKNOWN_DO,
     REJECTED_UNKNOWN_EPISODE,
     REJECTED_UNKNOWN_KIND,
 )
 from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
-from ai_rpg_world.being.application.write_memos import UnwrittenMemo
+from ai_rpg_world.being.application.write_memos import WrittenMemos
 from ai_rpg_world.being.domain.memo_book import KIND_LIMITS, MEMO_TEXT_MAX_LENGTH, MemoKind
 
 WHOLE_MEMO = "メモの書き込み"
@@ -48,24 +46,40 @@ _SHORT_REASONS = {
     REJECTED_MISSING_EPISODE_FROM: "エピソードから分かったことには from にエピソードの呼び名が要る",
     REJECTED_FROM_NOT_NEEDED: "自分で確かめたことには from を書かない",
     REJECTED_KNOWN_FROM_NOT_NEEDED: "前から知っていたことには from を書かない",
-    REJECTED_PROVENANCE_OUTSIDE_FACT: "source と certainty は分かったことにだけ書ける",
     REJECTED_NO_SUCH_MEMO: "そのメモはない",
     REJECTED_UNKNOWN_EPISODE: "そのエピソードはない",
     REJECTED_INVALID: "書けない形だった",
 }
 
 
-def unwritten_memo_lines(unwritten: Iterable[UnwrittenMemo]) -> tuple[str, ...]:
-    return tuple(
-        unwritten_memo_line(
-            WHOLE_MEMO if u.index is None else attempted_raw_operation(u.raw), short_reason(u.reason, kind=u.kind)
+PROVENANCE_DROPPED_REASON = "出どころは分かったことにだけ残る"
+
+
+def memo_notice_lines(written: WrittenMemos) -> tuple[str, ...]:
+    """書けなかった操作と出どころを捨てて書いた操作を、書かれていた順に並べる。"""
+    notices: list[tuple[int, str]] = [
+        (
+            -1 if u.index is None else u.index,
+            unwritten_memo_line(
+                WHOLE_MEMO if u.index is None else attempted_raw_operation(u.raw), short_reason(u.reason, kind=u.kind)
+            ),
         )
-        for u in sorted(unwritten, key=lambda u: -1 if u.index is None else u.index)
+        for u in written.unwritten
+    ]
+    notices.extend(
+        (w.index, provenance_dropped_line(attempted_raw_operation(w.raw)))
+        for w in written.written
+        if w.provenance_dropped
     )
+    return tuple(line for _, line in sorted(notices, key=lambda notice: notice[0]))
 
 
 def unwritten_memo_line(attempted: str, reason: str) -> str:
     return f"「{attempted}」は書けなかった（理由: {reason}）"
+
+
+def provenance_dropped_line(attempted: str) -> str:
+    return f"「{attempted}」は書いた（{PROVENANCE_DROPPED_REASON}）"
 
 
 def attempted_raw_operation(raw: object) -> str:

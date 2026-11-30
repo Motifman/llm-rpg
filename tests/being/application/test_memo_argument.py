@@ -17,3 +17,9 @@ class TestMemoFieldProperty:
         description = memo_field_property(episode_source_offered=True, known_source_offered=True)["description"]
         assert "known = 前から知っていた" in description
         assert "前から知っていたことは episode ではなく known にする。" in description
+
+    def test_description_states_the_limits_of_each_kind(self) -> None:
+        """引数の説明に、件数の上限 (やること 5 件・分かったこと 20 件・人について 5 件) を書く (#2403)。"""
+        description = memo_field_property(episode_source_offered=False)["description"]
+
+        assert "件数の上限は やること 5 件・分かったこと 20 件・人について 5 件 で" in description

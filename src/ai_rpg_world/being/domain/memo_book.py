@@ -52,7 +52,7 @@ class MemoCertainty(Enum):
 
 
 #: 上限はプロンプトの大きさの都合で、意味の区切りではない。
-KIND_LIMITS: Mapping[MemoKind, int] = MappingProxyType({MemoKind.TODO: 5, MemoKind.FACT: 10, MemoKind.PERSON: 5})
+KIND_LIMITS: Mapping[MemoKind, int] = MappingProxyType({MemoKind.TODO: 5, MemoKind.FACT: 20, MemoKind.PERSON: 5})
 
 
 def _require_text(value: object, field_name: str, *, max_length: int | None = None) -> None:
@@ -169,6 +169,12 @@ def _require_known_episode(provenance: MemoProvenance | None, known_episode_hand
         raise MemoSourceEpisodeUnknownException(str(provenance.source_from))
 
 
+def _kept_provenance(kind: MemoKind, provenance: MemoProvenance | None) -> tuple[MemoProvenance | None, bool]:
+    if kind is MemoKind.FACT or provenance is None:
+        return provenance, False
+    return None, True
+
+
 @dataclass(frozen=True)
 class MemoAddition:
     kind: MemoKind
@@ -240,16 +246,20 @@ MemoOperation = MemoAddition | MemoRevision | MemoRemoval
 
 @dataclass(frozen=True, kw_only=True)
 class MemoAddedEvent(DomainEvent):
+    """``provenance_dropped`` は、分かったこと以外に渡された出どころを捨てて書いたか。"""
+
     being_id: BeingId
     memo: Memo
+    provenance_dropped: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
 class MemoEditedEvent(DomainEvent):
-    """``memo`` は書き換えたあとのメモ。"""
+    """``memo`` は書き換えたあとのメモ。``provenance_dropped`` は ``MemoAddedEvent`` と同じ。"""
 
     being_id: BeingId
     memo: Memo
+    provenance_dropped: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -314,8 +324,11 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
     def memos(self) -> tuple[Memo, ...]:
         return self._memos
 
-    def _count(self, kind: MemoKind) -> int:
+    def count(self, kind: MemoKind) -> int:
         return sum(1 for m in self._memos if m.kind is kind)
+
+    def is_full(self, kind: MemoKind) -> bool:
+        return self.count(kind) >= KIND_LIMITS[kind]
 
     def find(self, handle: str) -> Memo | None:
         for memo in self._memos:
@@ -358,7 +371,12 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
         environment_name: str,
         known_episode_handles: Collection[str] = (),
     ) -> None:
-        """``known_episode_handles`` は、出どころに書けるエピソードの呼び名。"""
+        """``known_episode_handles`` は、出どころに書けるエピソードの呼び名。
+
+        分かったこと以外に渡された出どころは、捨ててメモを書く。種類を取り違えて出どころを添えただけで
+        メモごと断ると、本人が書きたかった中身が残らない (#2403)。
+        """
+        provenance, provenance_dropped = _kept_provenance(kind, provenance)
         memo = Memo(
             memo_id=memo_id,
             handle=_handle_for(memo_id, {m.handle for m in self._memos}),
@@ -369,7 +387,7 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
             environment_name=environment_name,
         )
         _require_known_episode(provenance, known_episode_handles)
-        if self._count(kind) >= KIND_LIMITS[kind]:
+        if self.is_full(kind):
             raise MemoLimitReachedException(kind)
         self._memos = _checked((*self._memos, memo))
         self.add_event(
@@ -377,6 +395,7 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
                 **new_event_stamp(),
                 being_id=self._being_id,
                 memo=memo,
+                provenance_dropped=provenance_dropped,
             )
         )
 
@@ -389,9 +408,10 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
         provenance: MemoProvenance | None = None,
         known_episode_handles: Collection[str] = (),
     ) -> None:
-        """``provenance`` を渡さなければ、分かったことでも前の出どころのまま。"""
-        _require_known_episode(provenance, known_episode_handles)
+        """``provenance`` を渡さなければ、分かったことでも前の出どころのまま。分かったこと以外では ``add`` と同じく捨てる。"""
         memo = self._require(handle)
+        provenance, provenance_dropped = _kept_provenance(memo.kind, provenance)
+        _require_known_episode(provenance, known_episode_handles)
         _require_turn(turn, "turn")
         if memo.edited_turn is not None and turn < memo.edited_turn:
             raise MemoValidationException("turn must not go back before the last edit")
@@ -407,6 +427,7 @@ class MemoBook(AggregateRoot[MemoBookEvent]):
                 **new_event_stamp(),
                 being_id=self._being_id,
                 memo=edited,
+                provenance_dropped=provenance_dropped,
             )
         )
 

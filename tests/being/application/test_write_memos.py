@@ -12,7 +12,6 @@ from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_MISSING_PROVENANCE,
     REJECTED_NO_SUCH_MEMO,
     REJECTED_NOT_AN_OBJECT,
-    REJECTED_PROVENANCE_OUTSIDE_FACT,
     REJECTED_TEXT_TOO_LONG,
     REJECTED_UNKNOWN_EPISODE,
     REJECTED_UNKNOWN_KIND,
@@ -241,12 +240,8 @@ class TestWritingMemos:
         [
             (_todo("あ" * 61), REJECTED_TEXT_TOO_LONG),
             ({"do": "add", "kind": "fact", "text": "鍵"}, REJECTED_MISSING_PROVENANCE),
-            (
-                {"do": "add", "kind": "todo", "text": "鍵", "source": "self", "certainty": "sure"},
-                REJECTED_PROVENANCE_OUTSIDE_FACT,
-            ),
         ],
-        ids=["text_61_chars", "fact_without_provenance", "todo_with_provenance"],
+        ids=["text_61_chars", "fact_without_provenance"],
     )
     def test_rule_the_book_refuses_is_unwritten_with_its_reason(self, item: dict[str, Any], reason: str) -> None:
         """形は読めてもメモ帳の決まりに反する操作は、決まりごとの理由と元の値を持って外れる。"""
@@ -254,15 +249,57 @@ class TestWritingMemos:
 
         assert [(u.index, u.reason, u.raw) for u in written.unwritten] == [(0, reason, item)]
 
-    def test_provenance_on_a_todo_edit_is_unwritten(self) -> None:
-        """やることを書き換える操作に出どころを書くと外れる。"""
+    def test_provenance_on_a_todo_edit_is_dropped_and_the_edit_is_written(self) -> None:
+        """やることを書き換える操作に出どころを書くと、出どころだけを捨てて書き換え、捨てた印を持って書いた側に入る (#2403)。"""
         memory = _Memory()
         memory.write(_todo("鍵を取る"))
         handle = memory.memo_books.get(ADA).memos[0].handle
 
         written = memory.write({"do": "edit", "id": handle, "text": "鍵", "source": "self", "certainty": "sure"})
 
-        assert [u.reason for u in written.unwritten] == [REJECTED_PROVENANCE_OUTSIDE_FACT]
+        assert written.unwritten == ()
+        assert [(w.do, w.memo.text, w.memo.provenance, w.provenance_dropped) for w in written.written] == [
+            ("edit", "鍵", None, True)
+        ]
+
+    @pytest.mark.parametrize("kind", ["todo", "person"])
+    def test_provenance_on_a_todo_or_person_add_is_dropped_and_the_memo_is_written(self, kind: str) -> None:
+        """やること・人についてに source・certainty・from を付けて足すと、メモは書かれ、出どころは残らず、捨てた印が付く (#2403)。"""
+        memory = _Memory()
+        item = {
+            "do": "add",
+            "kind": kind,
+            "text": "ミオが鍵を取りに行った",
+            "source": "heard",
+            "certainty": "sure",
+            "from": "サヨ",
+        }
+
+        written = memory.write(item)
+
+        assert written.unwritten == ()
+        assert [(w.index, w.memo.provenance, w.provenance_dropped, w.raw) for w in written.written] == [
+            (0, None, True, item)
+        ]
+        assert memory.memos() == ["ミオが鍵を取りに行った"]
+
+    def test_fact_with_provenance_is_written_without_the_dropped_mark(self) -> None:
+        """分かったことに出どころを付けて足すと、出どころは残り、捨てた印は付かない。"""
+        written = _Memory().write({"do": "add", "kind": "fact", "text": "鍵", "source": "self", "certainty": "sure"})
+
+        assert [w.provenance_dropped for w in written.written] == [False]
+
+    def test_the_twenty_first_fact_is_unwritten_as_over_the_limit(self) -> None:
+        """分かったことは 20 件目まで書け、21 件目は上限の理由と分類を持って外れる。"""
+        memory = _Memory()
+        facts = [
+            {"do": "add", "kind": "fact", "text": f"事実{n}", "source": "self", "certainty": "sure"} for n in range(21)
+        ]
+
+        written = memory.write(*facts)
+
+        assert len(written.written) == 20
+        assert [(u.index, u.reason, u.kind) for u in written.unwritten] == [(20, REJECTED_LIMIT_REACHED, MemoKind.FACT)]
 
     @pytest.mark.parametrize(
         ("item", "reason"),
