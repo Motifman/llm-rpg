@@ -15,7 +15,6 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     LISTENER,
     REACH,
     SAY_INLINE,
-    WHISPER,
     ActionChoiceKind,
     OfferedAction,
     OfferedFreeText,
@@ -23,7 +22,7 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     OfferedItemPick,
     OfferedStep,
 )
-from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
+from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, whisper_refused_toward
 from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PersonRef
@@ -132,9 +131,10 @@ class ChosenActionReading:
         chosen = _chosen(kind, offers, {name: value for name, value in arguments.items() if name != LISTENER.name})
         if not isinstance(chosen, _Misfit):
             return chosen.toward_unfound_listener(unfound)
-        if arguments.get(REACH.name) == WHISPER:
-            return _Misfit(Whisper.refused_toward(unfound).seen_by(self._wording.people).for_being())
-        return chosen
+        refusal = whisper_refused_toward(arguments.get(REACH.name), unfound)
+        if refusal is None:
+            return chosen
+        return _Misfit(refusal.seen_by(self._wording.people).for_being())
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
         if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:

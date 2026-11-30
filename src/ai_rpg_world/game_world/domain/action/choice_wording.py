@@ -92,28 +92,33 @@ class ChoiceWording:
     def listener_not_offered(
         self, written: PersonHandle | str, offered: frozenset[PersonHandle]
     ) -> UnfoundListener | None:
-        listener = self._listener_written_as(written)
         register = self.facts.people_register()
-        if isinstance(listener, PersonId) and register.handle_of(listener) in offered:
+        candidates = self._people_written_as(written)
+        if any(register.handle_of(person) in offered for person in candidates):
             return None
+        listener: PersonId | UnnamedListener = candidates[0] if candidates else UnnamedListener()
         seen = VisibleSurroundings.seen_by_person(self._actor, self.facts, self.design)
         # 暗がりでは、相手がまだいるのか去ったのかを話し手は知りえないので、見えなかったことだけを伝える
         if isinstance(seen, VisibleSurroundings) and not seen.identifies_people():
             return ListenerUnseenInTheDark(listener)
+        if isinstance(listener, PersonId) and self._is_with(listener):
+            # 明るい場所で一緒にいるのに選べない人 (倒れている人など) は、場面に見えているので外さずに断る
+            return None
         # 人の印で書けるのは、話し手が選んだ時点で場面に見えていた人なので、いま一緒にいなければ去ったと言える
-        if isinstance(written, PersonHandle) and isinstance(listener, PersonId) and not self._is_with(listener):
+        if isinstance(written, PersonHandle) and isinstance(listener, PersonId):
             return ListenerGone(listener)
         return ListenerNotFound(listener)
 
-    def _listener_written_as(self, written: PersonHandle | str) -> PersonId | UnnamedListener:
+    def _people_written_as(self, written: PersonHandle | str) -> tuple[PersonId, ...]:
+        others = tuple(person for person in self.facts.people() if person != self._actor)
         if isinstance(written, PersonHandle):
             register = self.facts.people_register()
-            return next((p for p in self.facts.people() if register.handle_of(p) == written), UnnamedListener())
-        return next(
-            (p for p in self.facts.people() if p != self._actor and self._goes_by(p, written)), UnnamedListener()
-        )
+            return tuple(person for person in others if register.handle_of(person) == written)
+        return tuple(person for person in others if self._goes_by(person, written))
 
     def _goes_by(self, person: PersonId, written: str) -> bool:
+        if not self.facts.people_register().has_name(person):
+            return False
         name = self.people.ref_of(person).visible_name
         return isinstance(name, DisplayName) and name.text == written.strip()
 

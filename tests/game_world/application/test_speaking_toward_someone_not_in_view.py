@@ -27,7 +27,8 @@ from ai_rpg_world.game_world.application.take_chosen_action import (
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
+from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
@@ -98,6 +99,11 @@ class _MineVillage:
         reply = self.chooses(person, "speak", **arguments)
         noticed = self._describe(DescribeActionTakenCommand(reply, "call")).noticed
         return None if noticed is None else _read(noticed.body)
+
+    def knock_down(self, person: PersonId) -> None:
+        self._scope.run(
+            lambda session: session.aggregates().vitals(person).take_damage(Damage(999), WorldTick(0), WorldHappening())
+        )
 
     def handle_of(self, person: PersonId) -> int:
         return self._scope.run(lambda session: session.facts().people_register().handle_of(person).value)
@@ -232,3 +238,33 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
 
         assert isinstance(reply, TurnGuidance)
         assert reply.text == "「相手」に選んだ人は選べなかった。"
+
+    def test_a_handle_of_no_one_in_the_world_is_not_written_back(self, mine_village: WorldDesign) -> None:
+        """to に世界にいない人の印 (999) を書いてふつうの声で話すと、番号を文に出さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
+        village = _MineVillage(mine_village, {_HARU: _OFFICE, _SAYO: _OFFICE})
+
+        noticed = village.speaks(_SAYO, reach="ふつうの声で話す", to={"person": 999}, content="誰かいるの")
+
+        assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
+
+    def test_someone_lying_in_view_is_not_left_out_and_still_refused(self, mine_village: WorldDesign) -> None:
+        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに今までどおり断る。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
+        village.knock_down(_GEN)
+
+        reply = village.chooses(
+            _SAYO, "speak", reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="お父さん"
+        )
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「話す」では「to」を選べなかった。"
+
+    def test_a_handle_of_the_speaker_herself_is_not_taken_as_the_listener(self, mine_village: WorldDesign) -> None:
+        """サヨが自分の印を to に書いても、自分を相手として名指さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
+        village = _MineVillage(mine_village, {_HARU: _OFFICE, _SAYO: _OFFICE})
+
+        noticed = village.speaks(
+            _SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_SAYO)}, content="私です"
+        )
+
+        assert noticed == "相手は見当たらなかったので、その場に向けて言った。"

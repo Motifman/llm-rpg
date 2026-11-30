@@ -65,11 +65,6 @@ class Whisper:
     def noticed_by_speaker(self) -> TextAboutPeople | NothingNoticed:
         return NothingNoticed()
 
-    @staticmethod
-    def refused_toward(listener: UnfoundListener) -> TextAboutPeople:
-        # ささやきは相手にだけ届く話し方なので、相手が選べなければ話せない
-        return listener.reason().followed_by(_literal("ので、ささやけなかった。"))
-
 
 @final
 @dataclass(frozen=True)
@@ -168,6 +163,13 @@ class Shout:
 
     def _aloud(self) -> _AloudToward:
         return _AloudToward(_SHOUT, self.to, "ので、その場に向けて叫んだ。")
+
+
+def whisper_refused_toward(reach_written: object, listener: UnfoundListener) -> TextAboutPeople | None:
+    # ささやきは相手にだけ届く話し方なので、相手が選べなければ話せない。外して読み直せないのはささやきだけ
+    if reach_written != WHISPER:
+        return None
+    return listener.reason().followed_by(_literal("ので、ささやけなかった。"))
 
 
 def _literal(text: str) -> TextAboutPeople:
