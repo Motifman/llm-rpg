@@ -292,7 +292,7 @@ class TestCandidateTable:
 
         assert _table(_travel("集会所", "雪の峠道"), interact, _speak(MIO)) == [
             '"カンテラ": "油を足して灯す"',
-            '"ミオ": "殴りかかる", "荷から何かを抜き取る", "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く)',
+            '"ミオ": "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く), "殴りかかる", "荷から何かを抜き取る"',
             NOTE,
         ]
 
@@ -319,6 +319,28 @@ class TestCandidateTable:
             _table(_interact(safe))[0]
             == '"金庫": "番号を合わせて金庫を開ける" (details.code に金庫の番号を書く), "叩く"'
         )
+
+    def test_operation_asking_for_a_value_comes_first_so_its_note_is_not_read_as_the_rows(self) -> None:
+        """書く値を求める操作 (奪う) が、求めない操作 (殴る・抜き取る) より後ろに並ぶ選択肢でも、行では奪うを先頭に置く。
+        注記のあとに求めない操作が続くので、注記が奪うだけのものだと読める (#2402)。"""
+        loot = Candidate(
+            label="倒れている相手の持ち物を奪う",
+            values=(FreeText(name="item", label="item", writes="奪う品の名前"),),
+        )
+        mio = Candidate(
+            label=MIO,
+            values=(
+                PickOne(
+                    name="how",
+                    label="操作",
+                    candidates=(Candidate(label="殴りかかる"), Candidate(label="荷から何かを抜き取る"), loot),
+                ),
+            ),
+        )
+
+        row = _table(_interact(mio))[0]
+
+        assert row == '"ミオ": "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く), "殴りかかる", "荷から何かを抜き取る"'
 
     def test_items_an_operation_takes_are_not_listed_only_what_to_write(self) -> None:
         """倒れたミオから奪える品物 (ロープ) は並べず、操作のあとに何を書くか (奪う品の名前) だけが出る。"""

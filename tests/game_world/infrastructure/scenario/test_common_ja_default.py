@@ -256,6 +256,18 @@ class TestBriefingHeadings:
         )
 
 
+class TestChoiceDescriptions:
+    """ja_default.yaml の行動の説明が、新しい世界でできることと食い違わないことを保証する。"""
+
+    def test_travel_to_says_only_the_next_places_can_be_reached(self) -> None:
+        """travel_to の説明は、行けるのが【現在地と周囲】の接続先に並ぶ隣の場所だけだと書き、道を探して遠くへ連れて行くようには書かない (#2404)。"""
+        text = _common()["choice_descriptions"]["travel_to"]
+
+        assert isinstance(text, str)
+        assert "隣の場所" in text and "「接続先」" in text
+        assert "経路は最短" not in text
+
+
 class TestPlaceholders:
     """ja_default.yaml の文の中のプレースホルダーが、決まった名前だけであることを保証する。"""
 
