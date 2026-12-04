@@ -20,6 +20,7 @@ class OfferedValue:
     fixed_values: tuple[str, ...] = ()
     optional: bool = False
     words_of_the_act: bool = False
+    listing_note: str = ""
 
 
 WHISPER = "ささやく"
@@ -28,6 +29,8 @@ SHOUT = "叫ぶ"
 DESTINATION = OfferedValue("destination", "行き先")
 SECTION_MOVE = OfferedValue("move", "出入り", listed=True)
 TARGET = OfferedValue("target", "相手")
+# 操作の相手には物も人も並ぶが、ラベルの「相手」だけでは人に限ると読めてしまう
+INTERACTION_TARGET = OfferedValue(TARGET.name, TARGET.label, listing_note="(物も人も)")
 HOW = OfferedValue("how", "操作", listed=True)
 REACH = OfferedValue("reach", "届け方", fixed_values=(ORDINARY_VOICE, SHOUT, WHISPER))
 LISTENER = OfferedValue("to", "相手")
@@ -55,7 +58,7 @@ INTRODUCTION_WORDS = OfferedValue(
 
 
 _NAME_LIMIT = 64
-_NAMES_TAKEN_BY_THE_CHOICE = frozenset({TARGET.name, HOW.name, SAY_INLINE.name})
+_NAMES_TAKEN_BY_THE_CHOICE = frozenset({INTERACTION_TARGET.name, HOW.name, SAY_INLINE.name})
 
 
 def offered_value_name_problems(name: str) -> tuple[str, ...]:
@@ -72,7 +75,7 @@ class ActionChoiceKind(Enum):
     TRAVEL_TO = ("travel_to", "行く", (DESTINATION, SAY_INLINE))
     SET_SUB_LOCATION = ("set_sub_location", "区画に出入りする", (SECTION_MOVE, SAY_INLINE))
     EXPLORE = ("explore", "探す", (SAY_INLINE,))
-    INTERACT = ("interact", "操作する", (TARGET, HOW, SAY_INLINE), True)
+    INTERACT = ("interact", "操作する", (INTERACTION_TARGET, HOW, SAY_INLINE), True)
     WAIT = ("wait", "待つ", (SAY_INLINE,))
     SPEAK = ("speak", "話す", (REACH, LISTENER, CONTENT))
     INTRODUCE_SELF = ("introduce_self", "名乗る", (INTRODUCTION_WORDS,))

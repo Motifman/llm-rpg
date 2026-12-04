@@ -28,7 +28,7 @@ from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredI
 from ai_rpg_world.game_world.domain.action.manner import Manner
 from ai_rpg_world.game_world.domain.action.offered_action import (
     HOW,
-    TARGET,
+    INTERACTION_TARGET,
     ActionChoiceKind,
     OfferedAction,
     OfferedStep,
@@ -262,7 +262,7 @@ class ObjectInteractionAttempt(_InteractionAttempt):
         declared = wording.design.interaction_on_object(self.obj.object_id, self.interaction.interaction_id)
         return OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(TARGET, self.obj.name), OfferedStep(HOW, declared.display_label)),
+            (OfferedStep(INTERACTION_TARGET, self.obj.name), OfferedStep(HOW, declared.display_label)),
             wording.arguments_on_things(declared.arguments),
         )
 
@@ -311,7 +311,7 @@ class CarriedItemInteractionAttempt(_InteractionAttempt):
         return (self.item, *super().items_handled())
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
-        target = wording.item(TARGET, self.item)
+        target = wording.item(INTERACTION_TARGET, self.item)
         declared = self._declared_now(wording.design, wording.facts)
         return OfferedAction(
             ActionChoiceKind.INTERACT,
@@ -383,11 +383,11 @@ class PersonInteractionAttempt(_InteractionAttempt):
         declared = wording.design.person_interaction(self.interaction.interaction_id)
         how = OfferedStep(HOW, declared.display_label)
         if isinstance(self.target, SomeoneInTheDark):
-            target = OfferedStep(TARGET, wording.someone_in_the_dark())
+            target = OfferedStep(INTERACTION_TARGET, wording.someone_in_the_dark())
             return OfferedAction(
                 ActionChoiceKind.INTERACT, (target, how), wording.arguments_toward_unseen(declared.arguments)
             )
-        target = OfferedStep(TARGET, wording.person(self.target))
+        target = OfferedStep(INTERACTION_TARGET, wording.person(self.target))
         return OfferedAction(
             ActionChoiceKind.INTERACT, (target, how), wording.arguments_toward(declared.arguments, self.target)
         )

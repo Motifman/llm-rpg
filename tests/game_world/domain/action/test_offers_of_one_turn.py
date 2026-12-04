@@ -16,11 +16,11 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     DECISION,
     DESTINATION,
     HOW,
+    INTERACTION_TARGET,
     ITEM,
     LISTENER,
     REACH,
     SECTION_MOVE,
-    TARGET,
     ActionChoiceKind,
     OfferedAction,
     OfferedFreeText,
@@ -84,7 +84,10 @@ class TestOffersOfOneTurn:
         """操作できる物が無いターンと、金庫を番号で開けられるターンで、interact の見取り図 (target・how・say_inline) と takes_details が同じになる。"""
         open_safe = OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(TARGET, DisplayName("金庫")), OfferedStep(HOW, DisplayName("番号を合わせて開ける"))),
+            (
+                OfferedStep(INTERACTION_TARGET, DisplayName("金庫")),
+                OfferedStep(HOW, DisplayName("番号を合わせて開ける")),
+            ),
             (OfferedFreeText(OfferedValue("code", "番号")),),
         )
 
@@ -145,7 +148,7 @@ class TestOffersOfOneTurn:
         """いまできない「奪う」も、選べたなら求めたはずの品物の引数を、何を書くかの言葉つきで asks に持つ。"""
         loot = OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(TARGET, _STRANGER), OfferedStep(HOW, DisplayName("奪う"))),
+            (OfferedStep(INTERACTION_TARGET, _STRANGER), OfferedStep(HOW, DisplayName("奪う"))),
             (OfferedItemPick(OfferedValue("item", "item"), (), DisplayName("奪う品の名前")),),
         )
 
@@ -250,7 +253,10 @@ class TestOffersOfOneTurn:
         """名前の見えない人は、見た目が同じでも印で別の候補になり、名前を持たない人として渡る。"""
         tap = OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(TARGET, _STRANGER), OfferedStep(OfferedValue("how", "操作"), DisplayName("肩を叩く"))),
+            (
+                OfferedStep(INTERACTION_TARGET, _STRANGER),
+                OfferedStep(OfferedValue("how", "操作"), DisplayName("肩を叩く")),
+            ),
         )
 
         interact = _choice(_choices((tap, Doable())), ActionChoiceKind.INTERACT)
@@ -264,7 +270,7 @@ class TestOffersOfOneTurn:
         loot = OfferedAction(
             ActionChoiceKind.INTERACT,
             (
-                OfferedStep(TARGET, DisplayName("暗がりの誰か")),
+                OfferedStep(INTERACTION_TARGET, DisplayName("暗がりの誰か")),
                 OfferedStep(OfferedValue("how", "操作"), DisplayName("奪う")),
             ),
             (OfferedItemPick(OfferedValue("item", "item"), (), DisplayName("品物の名前")),),
