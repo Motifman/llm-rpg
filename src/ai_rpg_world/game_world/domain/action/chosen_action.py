@@ -253,21 +253,20 @@ def _unpicked(
     reachable = [offered for _, offered in offers if _picked_steps(offered.steps, arguments) == depth]
     step = reachable[0].steps[depth]
     given = arguments.get(step.value.name)
+    candidates = [offered.steps[depth].candidate for offered in reachable]
     if given is None:
         opening = f"「{kind.label}」の「{step.value.label}」を選んでいなかった。"
-    # 人の印は内部の番号なので、選び間違えた値を文に戻さない。
-    elif isinstance(step.candidate, PersonRef):
+    # 人の印は内部の番号なので、選び間違えた値を文に戻さない。人しか並ばない段に書いた文字も、人の名前として戻さない。
+    elif isinstance(given, Mapping) or all(isinstance(candidate, PersonRef) for candidate in candidates):
         opening = f"「{step.value.label}」に選んだ人は選べなかった。"
     elif isinstance(given, str):
         opening = f"「{given}」は選べなかった。"
     else:
         opening = f"「{step.value.label}」に選んだものは選べなかった。"
+    # 自由に書く値 (話す中身など) は、たまたまほかの候補と同じ文字でも選び間違いではない
+    step_names = dict.fromkeys(offered_step.value.name for _, offered in offers for offered_step in offered.steps)
     misplaced = next(
-        (
-            written
-            for value in kind.outline
-            if not value.optional and isinstance(written := arguments.get(value.name), str) and written in elsewhere
-        ),
+        (written for name in step_names if isinstance(written := arguments.get(name), str) and written in elsewhere),
         None,
     )
     if misplaced is None:
@@ -282,11 +281,14 @@ def _unread(kind: ActionChoiceKind, offered: OfferedAction, name: str) -> str | 
     step_without_choices = next((value for value in kind.outline if value.name == name), None)
     if step_without_choices is not None:
         return ChoicesAtOneStep(step_without_choices, ()).told_after("")
-    # 人の段は内部の番号で書くので、どの行為かは人でない段の名前で言う
+    # 操作する相手と操作を選ぶ行動では、書ける引数が操作ごとに違うので、どの操作かを言う
     named = [step.candidate.text for step in offered.steps if isinstance(step.candidate, DisplayName)]
-    act = f"「{kind.label}」" + (f"の「{named[-1]}」" if named else "")
-    writable = "".join(f"「{offered_input.value.name}」" for offered_input in offered.inputs) or " (なし)"
-    return f"{act}では「{name}」を書かない。書けるのは{writable}。"
+    act = f"「{kind.label}」" + (f"の「{named[-1]}」" if kind.takes_details and named else "")
+    others = [*(offered_input.value.name for offered_input in offered.inputs)]
+    if kind.takes_inline_speech:
+        others.append(SAY_INLINE.name)
+    writable = "".join(f"「{other}」" for other in others) or " (なし)"
+    return f"{act}では「{name}」を書かない。ほかに書けるのは{writable}。"
 
 
 def _chosen_input(offered: OfferedInput, given: JsonValue) -> _ChosenValue | _Misfit:
