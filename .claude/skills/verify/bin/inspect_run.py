@@ -25,20 +25,26 @@ def summary(out: Path) -> None:
     r = _resolved(out)
     rc = r.get("runtime_config_source") or {}
     print(f"profile={r.get('profile')} world={r.get('world')} scenario={r.get('scenario_path')}")
-    print(f"max_world_ticks={r.get('max_world_ticks')} llm_client={rc.get('LLM_CLIENT', 'stub')} model={rc.get('LLM_MODEL')}")
+    print(
+        f"max_world_ticks={r.get('max_world_ticks')} llm_client={rc.get('LLM_CLIENT', 'stub')} model={rc.get('LLM_MODEL')}"
+    )
     git = r.get("git") or {}
     print(f"git commit={git.get('commit')} branch={git.get('branch')} dirty={git.get('dirty')}")
     report = out / "report.md"
     if report.exists():
         print("--- report.md (head)")
         print("\n".join(report.read_text(encoding="utf-8").splitlines()[:14]))
-    kinds = collections.Counter(json.loads(l).get("kind") for l in (out / "trace.jsonl").read_text(encoding="utf-8").splitlines() if l.strip())
+    kinds = collections.Counter(
+        json.loads(l).get("kind") for l in (out / "trace.jsonl").read_text(encoding="utf-8").splitlines() if l.strip()
+    )
     print(f"--- trace kinds: {dict(kinds)}")
     calls = _calls(out)
     print(f"--- prompt_dataset calls: {len(calls)}")
     for c in calls:
         o = c.get("output") or {}
-        print(f"tick={c.get('world_tick')} turn={c.get('turn_index')} {c.get('character_name')} {c.get('phase')} -> {o.get('tool')} {json.dumps(o.get('arguments'), ensure_ascii=False)}")
+        print(
+            f"tick={c.get('world_tick')} turn={c.get('turn_index')} {c.get('character_name')} {c.get('phase')} -> {o.get('tool')} {json.dumps(o.get('arguments'), ensure_ascii=False)}"
+        )
 
 
 def prompt(out: Path, who: str | None, index: int) -> None:
