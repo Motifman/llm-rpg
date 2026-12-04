@@ -6,7 +6,8 @@ from typing import TypeVar
 
 import pytest
 
-from ai_rpg_world.being.contract import AgentMove, FrozenJsonObject, JsonValue
+from ai_rpg_world.being.application.names_for_people import text_naming_people
+from ai_rpg_world.being.contract import AgentMove, FrozenJsonObject, JsonValue, TextWithPeople
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused, ActionReply
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.cast_ballot import CastBallot, CastBallotCommand
@@ -90,12 +91,12 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
     DECISION,
     DESTINATION,
     HOW,
+    INTERACTION_TARGET,
     ITEM,
     LISTENER,
     REACH,
     RECIPIENT,
     SECTION_MOVE,
-    TARGET,
     ActionChoiceKind,
     OfferedAction,
     OfferedFreeText,
@@ -749,7 +750,7 @@ class TestOfferedActions:
 
         assert offered == OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(TARGET, DisplayName("door")), OfferedStep(HOW, _CARVE.display_label)),
+            (OfferedStep(INTERACTION_TARGET, DisplayName("door")), OfferedStep(HOW, _CARVE.display_label)),
             (OfferedFreeText(OfferedValue("words", "words"), writes=DisplayName("書く言葉")),),
         )
 
@@ -760,7 +761,10 @@ class TestOfferedActions:
 
         offered = mine.offered(CarriedItemInteractionAttempt(_ALICE, lamp, _RUB, ChosenArguments(), Openly()))
 
-        assert offered.steps == (OfferedStep(TARGET, DisplayName("lamp"), lamp), OfferedStep(HOW, _RUB.display_label))
+        assert offered.steps == (
+            OfferedStep(INTERACTION_TARGET, DisplayName("lamp"), lamp),
+            OfferedStep(HOW, _RUB.display_label),
+        )
 
     def test_item_argument_of_an_object_interaction_offers_the_actors_items(self) -> None:
         """物への操作の品物の引数は、行う人 (alice) の持ち物 (ランプと石) を候補にする。"""
@@ -798,7 +802,7 @@ class TestOfferedActions:
 
         offered = mine.offered(PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _TAP, ChosenArguments(), Openly()))
 
-        assert offered.steps[0] == OfferedStep(TARGET, DisplayName("暗がりの誰か"))
+        assert offered.steps[0] == OfferedStep(INTERACTION_TARGET, DisplayName("暗がりの誰か"))
 
     def test_someone_in_the_dark_offers_no_items_for_an_item_argument(self) -> None:
         """暗がりの誰かへの、品物の引数を取る操作は、相手の持ち物が見えないので品物の候補が無い。"""
@@ -1116,15 +1120,17 @@ class TestListAvailableBallots:
         assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
 
     def test_vote_for_a_choice_not_offered_is_refused_as_that_choice_not_as_abstaining(self) -> None:
-        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、断りの文は「選んだ人」と言い、書いた文字は断りの文にも [行動] の要約にも戻さない。"""
+        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、断りの文は「選んだ人」と言い、書いた文字は断りの文にも [行動] の要約にも戻さず、選び先に選べる人を、ハルに見えている呼び名 (名前を知らない人は見た目) で並べる。"""
         village = _Village()
         village.open(_STAY_IN_MINE)
 
         chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="棄権する")
 
-        assert chosen == MisfitChosenAction(
-            "「選び先」に選んだ人は選べなかった。", f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
+        assert isinstance(chosen, MisfitChosenAction) and isinstance(chosen.text, TextWithPeople)
+        assert text_naming_people(chosen.text) == (
+            "「選び先」に選んだ人は選べなかった。「選び先」に選べるのは「ハル」「natsu の見た目」「aki の見た目」。"
         )
+        assert chosen.summary == f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
 
     @pytest.mark.parametrize("left_out", [None, "", " "])
     def test_vote_with_a_blank_choice_is_read_as_abstaining(self, left_out: JsonValue) -> None:

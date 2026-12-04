@@ -44,7 +44,7 @@ class TestBriefEnteringPerson:
         assert "1907" not in premises.text
 
     def test_world_rules_follow_the_premises_like_the_old_run(self, scenario: LoadedScenario) -> None:
-        """ゲンの案内の 2 つ目は「この世界の決まり」で、ラベル・操作の選び方・一言 (say_inline)・勝利条件の行が古い run と同じ順に並ぶ。操作の選び方の行だけは古い run と文が違い、【現在選べる対象引数】から選ぶ文になる。"""
+        """ゲンの案内の 2 つ目は「この世界の決まり」で、ラベル・操作の選び方・一言 (say_inline)・勝利条件の行が古い run と同じ順に並ぶ。操作の選び方の行だけは古い run と文が違い、新しい世界の見出し【選べる操作】から選び、いまできない操作は選ぶと理由とともに断られる文になる (#2408)。"""
         briefing = BriefEnteringPerson(scenario.design)(_brief_gen(scenario))
 
         _, rules = tuple(briefing.orientation.descriptions)
@@ -56,7 +56,7 @@ class TestBriefEnteringPerson:
         assert lines[0].startswith("- ラベル（接続先・オブジェクト・相手プレイヤー等）は")
         assert (
             lines[1]
-            == "- 行動は条件を満たさないと拒否されることがある。操作は【現在選べる対象引数】に並んだものの中から選ぶこと。いまできない操作は、【現在選べる対象引数】の「いまできない:」に理由とともに出る。"
+            == "- 行動は条件を満たさないと拒否されることがある。操作は【選べる操作】に並んだものの中から選ぶこと。いまできない操作を選ぶと、理由とともに断られる。"
         )
         assert lines[2].startswith("- `say_inline` を持つツールでは")
         assert lines[3].startswith("- **このシナリオの勝利条件")

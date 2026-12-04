@@ -231,13 +231,13 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
 
     def test_a_name_of_someone_who_can_be_chosen_is_still_refused(self, mine_village: WorldDesign) -> None:
-        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに今までどおり断る。"""
+        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに今までどおり断り、相手に選べるのはゲンだと案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
 
         reply = village.chooses(_SAYO, "speak", reach="ふつうの声で話す", to="ゲン", content="お父さん")
 
-        assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「相手」に選んだ人は選べなかった。"
+        assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
+        assert text_naming_people(reply.text) == "「相手」に選んだ人は選べなかった。「相手」に選べるのは「ゲン」。"
 
     def test_a_handle_of_no_one_in_the_world_is_not_written_back(self, mine_village: WorldDesign) -> None:
         """to に世界にいない人の印 (999) を書いてふつうの声で話すと、番号を文に出さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
@@ -248,7 +248,7 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
 
     def test_someone_lying_in_view_is_not_left_out_and_still_refused(self, mine_village: WorldDesign) -> None:
-        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに今までどおり断る。"""
+        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに断り、相手に選べる人がいないことを案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
         village.knock_down(_GEN)
 
@@ -257,7 +257,7 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         )
 
         assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「話す」では「to」を選べなかった。"
+        assert reply.text == "「相手」に選べるのは (なし)。"
 
     def test_a_handle_of_the_speaker_herself_is_not_taken_as_the_listener(self, mine_village: WorldDesign) -> None:
         """サヨが自分の印を to に書いても、自分を相手として名指さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""

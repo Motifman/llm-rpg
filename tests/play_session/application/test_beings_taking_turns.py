@@ -269,6 +269,19 @@ class TestBeingsTakingTurnsOneByOne:
             shown = repr(call.tools) + "".join(message["content"] for message in call.messages)
             assert "listen" not in shown and "耳を澄ま" not in shown
 
+    def test_the_old_worlds_candidate_heading_never_reaches_the_beings(self) -> None:
+        """廃坑の山村 v2 を 1 巡り回すと、4 人のどのツールの説明にもプロンプトにも、古い世界の見出し【現在選べる対象引数】と「いまできない:」の行の話が出ず、操作の決まりは【選べる操作】を指す (#2408)。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = ScriptedActionChoosing(_murmuring(4))
+
+        session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
+
+        assert len(completion.calls) == 4
+        for call in completion.calls:
+            shown = repr(call.tools) + "".join(message["content"] for message in call.messages)
+            assert "現在選べる対象引数" not in shown and "いまできない:" not in shown
+            assert "操作は【選べる操作】に並んだものの中から選ぶこと。" in call.messages[0]["content"]
+
     def test_action_taken_answers_the_attempt_and_speaking_leaves_nothing_noticed(self) -> None:
         """1 巡り目に全員がふつうの声で「ふむ」と言うと、ゲンの試みに通った返事と行動の要約が結び付き、言い直しの観測は残らない。"""
         session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
@@ -404,7 +417,7 @@ class TestRefusalsReadAsPastEvents:
         assert lines[second + 1] == "金庫の扉はもう開いていた。中は空だった。"
 
     def test_choosing_a_destination_not_offered_shows_the_choice_and_the_past_tense_guidance(self) -> None:
-        """ゲンが行き先の候補に無い「北の坑道」を選ぶと、行動の行は「「行く」で「北の坑道」を選んだ」になり、すぐ後に「「北の坑道」は選べなかった。」が出る。"""
+        """ゲンが行き先の候補に無い「北の坑道」を選ぶと、行動の行は「「行く」で「北の坑道」を選んだ」になり、すぐ後に「「北の坑道」は選べなかった。」と、行き先に選べた隣の場所が出る (#2408)。"""
         session = MineVillageSession(round_limit=1).started()
         answers = _AnswersByPerson(session, {_GEN: [_reply("travel_to", "go_north", destination="北の坑道")]})
 
@@ -412,7 +425,7 @@ class TestRefusalsReadAsPastEvents:
 
         lines = _gens_recent_lines(session)
         own = lines.index("[行動] 「行く」で「北の坑道」を選んだ")
-        assert lines[own + 1] == "「北の坑道」は選べなかった。"
+        assert lines[own + 1] == "「北の坑道」は選べなかった。「行き先」に選べるのは「鍛冶場」「鉱山会社の事務所」「倉庫」「南の横坑の奥」。"
 
 
 class TestArrivalComesBackAsOwnAction:
