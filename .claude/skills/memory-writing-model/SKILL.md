@@ -66,6 +66,8 @@ TLC の結果は `/statechart` で読む。違反の反例も、通ったとき�
 
 ### F1: 離れるときの待ちの間にいきさつだけが反映されると、その範囲のエピソードが黙って消える
 
+Issue: https://github.com/Motifman/llm-rpg/issues/2417
+
 `no_loss.cfg` の反例は、次の順で起きる。
 
 1. ターンが進み、範囲が埋まる。`ShortTermMemory.end_turn` が `ShortTermMemoryRangeFilledEvent` をためる。同じ Being の列に、いきさつの書き起こしとエピソードの書き起こしが、この順で入る。
