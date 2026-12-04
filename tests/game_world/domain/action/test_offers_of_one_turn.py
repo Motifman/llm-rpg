@@ -84,7 +84,10 @@ class TestOffersOfOneTurn:
         """操作できる物が無いターンと、金庫を番号で開けられるターンで、interact の見取り図 (target・how・say_inline) と takes_details が同じになる。"""
         open_safe = OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(INTERACTION_TARGET, DisplayName("金庫")), OfferedStep(HOW, DisplayName("番号を合わせて開ける"))),
+            (
+                OfferedStep(INTERACTION_TARGET, DisplayName("金庫")),
+                OfferedStep(HOW, DisplayName("番号を合わせて開ける")),
+            ),
             (OfferedFreeText(OfferedValue("code", "番号")),),
         )
 
@@ -250,7 +253,10 @@ class TestOffersOfOneTurn:
         """名前の見えない人は、見た目が同じでも印で別の候補になり、名前を持たない人として渡る。"""
         tap = OfferedAction(
             ActionChoiceKind.INTERACT,
-            (OfferedStep(INTERACTION_TARGET, _STRANGER), OfferedStep(OfferedValue("how", "操作"), DisplayName("肩を叩く"))),
+            (
+                OfferedStep(INTERACTION_TARGET, _STRANGER),
+                OfferedStep(OfferedValue("how", "操作"), DisplayName("肩を叩く")),
+            ),
         )
 
         interact = _choice(_choices((tap, Doable())), ActionChoiceKind.INTERACT)

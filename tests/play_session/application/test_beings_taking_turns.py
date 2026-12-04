@@ -425,7 +425,10 @@ class TestRefusalsReadAsPastEvents:
 
         lines = _gens_recent_lines(session)
         own = lines.index("[行動] 「行く」で「北の坑道」を選んだ")
-        assert lines[own + 1] == "「北の坑道」は選べなかった。「行き先」に選べるのは「鍛冶場」「鉱山会社の事務所」「倉庫」「南の横坑の奥」。"
+        assert (
+            lines[own + 1]
+            == "「北の坑道」は選べなかった。「行き先」に選べるのは「鍛冶場」「鉱山会社の事務所」「倉庫」「南の横坑の奥」。"
+        )
 
 
 class TestArrivalComesBackAsOwnAction:

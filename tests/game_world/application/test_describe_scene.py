@@ -152,7 +152,7 @@ def _object_lines(scene: Scene) -> list[str]:
 
 
 def test_empty_bucket_leaves_no_line_of_what_cannot_be_done_in_the_scene(mine_village: WorldDesign) -> None:
-    """釣瓶の水が尽きても、場面の釣瓶の行の下に「いまできない」は出ない。いまできない操作は【現在選べる対象引数】の側に出す (D2268-14)。"""
+    """釣瓶の水が尽きても、場面の釣瓶の行の下に「いまできない」は出ない。いまできない操作は場面にも【選べる操作】にも出さず、選ぶと理由とともに断られる (D2268-14、#2408)。"""
 
     def empty_the_bucket(session: WorldSession) -> None:
         water = mine_village.nouns.object_state_key("well_bucket", "water", _HERE_IN_TEST)
