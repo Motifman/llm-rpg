@@ -41,3 +41,4 @@ def pass_one_tick(session: WorldSession) -> None:
     for spot in facts.nouns().all_spots():
         items.run_out_lying_at(spot.spot_id, now)
     facts.weather_declaration().pass_time_in(world, now, facts.random())
+    world.sounds_heard_by_monsters().clear()

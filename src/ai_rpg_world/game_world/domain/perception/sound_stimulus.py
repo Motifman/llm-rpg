@@ -37,6 +37,7 @@ from ai_rpg_world.game_world.domain.sound.hearing_quality import (
 from ai_rpg_world.game_world.domain.sound.hearing_values import HearingValues
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.sound.sound_network import SoundReach
+from ai_rpg_world.game_world.domain.sound.sounds_this_tick import NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 
 
@@ -190,6 +191,10 @@ class SoundStimulus:
     @property
     def always_delivered(self) -> bool:
         return False
+
+    def leave_sound_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
+        # 人に届けるのと同じ届く範囲を書く。届き方の計算を人と獣で 2 か所に分けないため
+        sounds.note(self.origin, senses.reach_of(self.origin, self.loudness), self.at)
 
     def delivery_rank(self) -> DeliveryRank:
         return DeliveryRank.of(Sense.SOUND, self.salience)

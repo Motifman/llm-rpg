@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
 from ai_rpg_world.game_world.domain.people import PeopleRegister
 from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.person import GroupMembership, PersonOutcomes, PersonVitals
+from ai_rpg_world.game_world.domain.sound import SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, PersonBody, SpotAtmospheres, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, Weather, WorldClock, WorldEnding, WorldStage
@@ -79,6 +80,7 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
         *Weather.at_start(world, design.weather),
         *WorldStage.at_start(world, initial.stage, now),
         MonsterSpawnRecords.start(world),
+        *SoundsThisTick.at_start(world, nouns),
         *people,
         *monsters,
         *(ObjectState.from_declaration(declared, now) for declared in nouns.all_objects()),

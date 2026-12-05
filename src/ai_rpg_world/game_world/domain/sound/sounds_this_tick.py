@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel
 from ai_rpg_world.game_world.domain.sound.sound_network import NotReached, SoundReach
 from ai_rpg_world.game_world.domain.value_object import SpotId, WorldId, WorldTick
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 
 
 @final
@@ -42,6 +46,19 @@ class SoundsThisTick:
         return cls(world_id, ())
 
     @classmethod
+    def at_start(cls, world_id: WorldId, nouns: DeclaredNouns) -> tuple[SoundsThisTick, ...]:
+        # 獣のいない世界は帳簿の行を持たない。行の無い古い world.sqlite を続きから回せるようにするため (D2421)
+        if not nouns.all_monster_spawns():
+            return ()
+        return (cls.start(world_id),)
+
+    @staticmethod
+    def kept_in(nouns: DeclaredNouns, kept: Callable[[], SoundsThisTick]) -> SoundsThisTick | NoMonsterListening:
+        if not nouns.all_monster_spawns():
+            return NoMonsterListening()
+        return kept()
+
+    @classmethod
     def from_memento(cls, memento: SoundsThisTickMemento) -> SoundsThisTick:
         return cls(memento.world_id, memento.sounds)
 
@@ -65,3 +82,15 @@ class SoundsThisTick:
 
     def clear(self) -> None:
         self._sounds.clear()
+
+
+@final
+class NoMonsterListening:
+    def note(self, origin: SpotId, reach: SoundReach, at: WorldTick) -> None:
+        pass
+
+    def heard_at(self, spot: SpotId, from_level: SoundLevel) -> tuple[HeardSound, ...]:
+        return ()
+
+    def clear(self) -> None:
+        pass

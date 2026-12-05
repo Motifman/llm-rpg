@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel, SoundLo
 from ai_rpg_world.game_world.domain.sound.sound_network import NotReached, SoundLink, SoundNetwork, SoundReach
 from ai_rpg_world.game_world.domain.sound.sounds_this_tick import (
     HeardSound,
+    NoMonsterListening,
     NotedSound,
     SoundsThisTick,
     SoundsThisTickMemento,
@@ -25,6 +26,7 @@ __all__ = [
     "HearsMuffled",
     "HearsNothing",
     "Loudness",
+    "NoMonsterListening",
     "NotReached",
     "NotedSound",
     "SoundLevel",
