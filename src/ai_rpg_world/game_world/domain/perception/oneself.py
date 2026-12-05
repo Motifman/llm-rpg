@@ -43,6 +43,13 @@ class CarriedKind:
     description: DescriptionText
     count: int
     held: bool
+    left: DisplayName | None
+
+    def notes(self, wording: SceneTexts) -> str:
+        notes = [*([wording.belonging_held] if self.held else []), *([] if self.left is None else [self.left.text])]
+        if not notes:
+            return ""
+        return wording.belonging_notes.format(notes=wording.belonging_notes_joiner.join(notes))
 
 
 @final
@@ -79,12 +86,15 @@ class Oneself:
         vitals = facts.vitals(person)
         rules = facts.rules()
         held = set(inventory.held_items())
-        # 同じ種類でも手に持っている物と荷の中の物は別の行にする。手に持っているかで、そのまま使えるかが変わるため
-        counts: dict[tuple[ItemSpecId, bool], int] = {}
+        # 同じ種類でも手に持っている物と荷の中の物は別の行にする。手に持っているかで、そのまま使えるかが変わるため。
+        # 残りの見え方が違う物も別の行にする。灯した時刻が違えば尽きる時刻も違うため
+        counts: dict[tuple[ItemSpecId, bool, DisplayName | None], int] = {}
+        now = facts.now()
         for item in inventory.items():
-            key = (facts.item(item).spec_id, item in held)
+            carried = facts.item(item)
+            key = (carried.spec_id, item in held, carried.left_to_last(now))
             counts[key] = counts.get(key, 0) + 1
-        specs = {spec: facts.nouns().item_spec_of(spec) for spec, _ in counts}
+        specs = {spec: facts.nouns().item_spec_of(spec) for spec, _, _ in counts}
         return cls(
             belongings=tuple(
                 CarriedKind(
@@ -93,8 +103,9 @@ class Oneself:
                     description=specs[spec].description,
                     count=count,
                     held=is_held,
+                    left=left,
                 )
-                for (spec, is_held), count in counts.items()
+                for (spec, is_held, left), count in counts.items()
             ),
             hp=vitals.hp(),
             hunger=vitals.hunger(),
@@ -119,7 +130,7 @@ class Oneself:
                     item=kind.name.text,
                     count=wording.belonging_count.format(count=kind.count) if kind.count > 1 else "",
                     description=wording.belonging_description.format(description=kind.description.text),
-                    held=wording.belonging_held if kind.held else "",
+                    notes=kind.notes(wording),
                 )
                 for kind in self.belongings
             ),

@@ -269,10 +269,12 @@ surroundings_texts:
     carrying_nothing: " 持ち物: なし"
     carried_joiner: 、
     belongings: "所持アイテム:"
-    belonging: '  - "{item}"{count}{description}{held}'
+    belonging: '  - "{item}"{count}{description}{notes}'
     belonging_count: " x{count}"
     belonging_description: " — {description}"
-    belonging_held: " (手に持っている)"
+    belonging_notes: " ({notes})"
+    belonging_notes_joiner: 、
+    belonging_held: 手に持っている
     body: "身体の状態:"
     hit_points: "  HP: {tier}（{current}/{maximum}）{change}"
     hunger: "  空腹: {tier}（{amount}/{limit}）{change}"
@@ -376,6 +378,11 @@ defaults:
     initial_state: open
     hidden_until_revealed: false
   item_spec: { state_keys: {}, lights_up: null, hands_needed: 1 }
+  lasts:
+    left:
+      - { at_least: 0.66, text: まだ十分に燃えている }
+      - { at_least: 0.33, text: 半分ほど }
+      - { at_least: 0, text: 残りわずか }
   character: { initial_items: [], initial_held: [], initial_groups: [], knows_at_start: [] }
   monster_kind: { drops: [] }
   monster_drop: { chance: 1 }

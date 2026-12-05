@@ -30,7 +30,10 @@ from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameL
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemSpecDeclaration,
+    Lasts,
     LastsIndefinitely,
+    LeftToLastTexts,
+    LeftToLastTier,
     NotALightSource,
     ObjectAppearance,
     ObjectDeclaration,
@@ -181,6 +184,19 @@ def obj(name: str, at_spot: str) -> ObjectDeclaration:
         appearance=ObjectAppearance(seen_in_dark=False, hidden_until_revealed=False),
         state_keys=(),
     )
+
+
+LEFT_TO_LAST_TEXTS = LeftToLastTexts(
+    (
+        LeftToLastTier(Rate(0.66), DisplayName("まだ十分に燃えている")),
+        LeftToLastTier(Rate(0.33), DisplayName("半分ほど")),
+        LeftToLastTier(Rate(0.0), DisplayName("残りわずか")),
+    )
+)
+
+
+def lasting(ticks: int, ended_text: str) -> Lasts:
+    return Lasts(ticks=Ticks(ticks), ended_text=DescriptionText(ended_text), left_texts=LEFT_TO_LAST_TEXTS)
 
 
 def item_spec(name: str) -> ItemSpecDeclaration:
@@ -437,10 +453,12 @@ def scene_texts() -> SceneTexts:
         carrying_nothing=" 持ち物: なし",
         carried_joiner="、",
         belongings="所持アイテム:",
-        belonging='  - "{item}"{count}{description}{held}',
+        belonging='  - "{item}"{count}{description}{notes}',
         belonging_count=" x{count}",
         belonging_description=" — {description}",
-        belonging_held=" (手に持っている)",
+        belonging_notes=" ({notes})",
+        belonging_notes_joiner="、",
+        belonging_held="手に持っている",
         body="身体の状態:",
         hit_points="  HP: {tier}（{current}/{maximum}）{change}",
         hunger="  空腹: {tier}（{amount}/{limit}）{change}",

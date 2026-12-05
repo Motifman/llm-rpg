@@ -17,6 +17,7 @@ DEFAULTED_KINDS = frozenset(
         "passage",
         "passage_state",
         "item_spec",
+        "lasts",
         "grouping",
         "group",
         "character",

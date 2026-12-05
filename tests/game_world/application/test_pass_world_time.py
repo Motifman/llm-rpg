@@ -92,6 +92,7 @@ from tests.game_world.support.world_design_for_tests import (
     clock_wording,
     compose_world,
     item_spec,
+    lasting,
     nouns,
     passage,
     spot,
@@ -103,7 +104,7 @@ _WORLD = WorldId("world")
 _HARU = PersonId("haru")
 _PLAZA = SpotId("plaza")
 _MINE = SpotId("mine")
-_LAMP = replace(item_spec("lamp"), lasts=Lasts(Ticks(5), DescriptionText("ランプの油が切れた")))
+_LAMP = replace(item_spec("lamp"), lasts=lasting(5, "ランプの油が切れた"))
 _ROPE = item_spec("rope")
 _AKI = PersonId("aki")
 _RESCUED = OutcomeDeclaration(
@@ -439,7 +440,7 @@ class TestPassWorldTimeItems:
 
     def test_item_time_is_counted_at_the_tick_after_the_clock_advanced(self) -> None:
         """1 tick 持つ品物は、1 回目で切れる。時計を進める前の時刻で数えると、1 回目では切れない。"""
-        candle = replace(item_spec("candle"), lasts=Lasts(Ticks(1), DescriptionText("蝋燭が燃え尽きた")))
+        candle = replace(item_spec("candle"), lasts=lasting(1, "蝋燭が燃え尽きた"))
         world = _World(characters=(_haru_carrying(candle),), item_specs=(candle,))
 
         world.pass_ticks(1)

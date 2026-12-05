@@ -831,8 +831,12 @@ item_specs:
       light_lamp:
         display_label: 油を足して灯す
         precondition:
-          has_item: { who: actor, item_spec: lamp_oil, count: 1 }
-          failure_text: カンテラに足す油が無かった。
+          all_of:
+            - not: { has_item: { who: actor, item_spec: lamp_flame, count: 1 } }
+              failure_text: カンテラにはまだ灯が残っていて、油を足せなかった。
+            - has_item: { who: actor, item_spec: lamp_oil, count: 1 }
+              failure_text: カンテラに足す油が無かった。
+          failure_text: カンテラに火を入れられなかった。
         effect:
           sequence:
             steps:

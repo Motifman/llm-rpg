@@ -13,13 +13,14 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     StockValue,
 )
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
-from ai_rpg_world.game_world.domain.value_object import Count, DescriptionText, StateKeyId, Ticks
+from ai_rpg_world.game_world.domain.value_object import Count, DescriptionText, DisplayName, StateKeyId, Ticks
 from ai_rpg_world.game_world.infrastructure.scenario.noun_reader import NounReader, ReadNouns
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_layout import YamlPath
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import ScenarioOrigins
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import FlawCollector, YamlNode
+from tests.game_world.support.world_design_for_tests import lasting
 
 _DEFAULTS = """
 defaults:
@@ -27,6 +28,11 @@ defaults:
   object: { state_keys: {} }
   appearance: { seen_in_dark: false, hidden_until_revealed: false }
   item_spec: { state_keys: {}, lights_up: null, hands_needed: 1 }
+  lasts:
+    left:
+      - { at_least: 0.66, text: まだ十分に燃えている }
+      - { at_least: 0.33, text: 半分ほど }
+      - { at_least: 0, text: 残りわずか }
 """
 
 
@@ -108,9 +114,56 @@ class TestItemLasts:
         )
 
         assert collector.flaws == ()
-        assert read.item_specs[0].lasts == Lasts(
-            ticks=Ticks(16), ended_text=DescriptionText("カンテラの灯が燃え尽きた。")
+        assert read.item_specs[0].lasts == lasting(16, "カンテラの灯が燃え尽きた。")
+
+    def test_item_without_left_uses_the_default_tiers(self) -> None:
+        """lasts に left を書かない品物は、defaults.lasts の段を持ち、年齢に応じてその文を返す。"""
+        read, _ = _read(
+            "item_specs:\n"
+            "  lamp_flame:\n"
+            "    name: カンテラの灯\n"
+            "    description: カンテラに灯した火。\n"
+            "    lasts: { ticks: 16, ended_text: カンテラの灯が燃え尽きた。 }\n"
         )
+
+        assert read.item_specs[0].lasts.left_at(Ticks(15)) == DisplayName("残りわずか")
+
+    def test_written_left_replaces_the_default_tiers(self) -> None:
+        """品物の lasts に left を書くと、defaults.lasts の段ではなく、その品物の段と文で残りを言う。"""
+        read, collector = _read(
+            "item_specs:\n"
+            "  candle:\n"
+            "    name: 蝋燭\n"
+            "    description: 短い蝋燭。\n"
+            "    lasts:\n"
+            "      ticks: 4\n"
+            "      ended_text: 蝋燭が燃え尽きた。\n"
+            "      left:\n"
+            "        - { at_least: 0.5, text: まだ長い }\n"
+            "        - { at_least: 0, text: 短くなった }\n"
+        )
+
+        assert collector.flaws == ()
+        assert [read.item_specs[0].lasts.left_at(Ticks(age)) for age in (0, 2, 3)] == [
+            DisplayName("まだ長い"),
+            DisplayName("まだ長い"),
+            DisplayName("短くなった"),
+        ]
+
+    def test_left_not_ending_at_zero_is_a_flaw_at_lasts_left(self) -> None:
+        """left の最後の段が 0 から始まらないと、尽きる前に言えない年齢が残るので、lasts.left の場所を付けた誤りになる。"""
+        _, collector = _read(
+            "item_specs:\n"
+            "  candle:\n"
+            "    name: 蝋燭\n"
+            "    description: 短い蝋燭。\n"
+            "    lasts:\n"
+            "      ticks: 4\n"
+            "      ended_text: 蝋燭が燃え尽きた。\n"
+            "      left: [{ at_least: 0.5, text: まだ長い }]\n"
+        )
+
+        assert [flaw.location for flaw in collector.flaws] == [DesignLocation("item_spec", "candle", "lasts.left")]
 
     def test_item_without_lasts_lasts_indefinitely(self) -> None:
         """lasts を書かない品物は LastsIndefinitely になる。"""
