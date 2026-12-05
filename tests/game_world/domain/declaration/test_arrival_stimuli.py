@@ -8,12 +8,13 @@ from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import Nothi
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.built_in_attempts import TravelAttempt
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterArrivalNotPerceivedException
 from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnActionCompletion
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.perception.sight_stimulus import SightStimulus
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import SoundStimulus
-from ai_rpg_world.game_world.domain.value_object import PassageId, PersonId, SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import CameThrough, PersonBody
+from ai_rpg_world.game_world.domain.value_object import MonsterId, PassageId, PersonId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import CameThrough, MonsterBody, PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from tests.game_world.support.world_design_for_tests import compose_world, nouns, passage, spot
 
@@ -24,6 +25,20 @@ _GEN = PersonId("gen")
 @pytest.fixture(scope="module")
 def mine_village() -> WorldDesign:
     return load_scenario(_MINE_VILLAGE).design
+
+
+class TestMonsterArrival:
+    """獣が着いたときの知覚の文がまだ無いあいだ、WorldDesign.arrival_stimuli が黙って空を返さずに止まることを保証する。"""
+
+    def test_arriving_monster_is_refused_until_its_perceptions_are_declared(self, mine_village: WorldDesign) -> None:
+        """山村 v2 で獣 (MonsterBody) が南の横坑の奥に着いたときの刺激を作ろうとすると、MonsterArrivalNotPerceivedException を投げる。"""
+        with pytest.raises(MonsterArrivalNotPerceivedException):
+            mine_village.arrival_stimuli(
+                SpotId("south_adit_end"),
+                MonsterBody(MonsterId("bear_1")),
+                CameThrough(SpotId("south_adit_mouth"), PassageId("south_adit")),
+                WorldTick(1),
+            )
 
 
 class TestArrivalStimuli:

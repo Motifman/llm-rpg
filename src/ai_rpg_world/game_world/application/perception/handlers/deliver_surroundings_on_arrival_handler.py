@@ -13,4 +13,5 @@ class DeliverSurroundingsOnArrivalHandler(EventHandler[OccupantEnteredSpotEvent]
         self._deliver_surroundings = deliver_surroundings
 
     def handle(self, event: OccupantEnteredSpotEvent) -> None:
-        self._deliver_surroundings(DeliverSurroundingsCommand(person=event.occupant.person, at=event.at))
+        for person in event.occupant.people_shown_surroundings_on_arrival():
+            self._deliver_surroundings(DeliverSurroundingsCommand(person=person, at=event.at))

@@ -88,7 +88,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     SpotId,
     Ticks,
 )
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, NoRoute, Occupant, PersonBody, Route
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, NoRoute, PersonBody, PersonOccupant, Route
 from ai_rpg_world.game_world.domain.world_progress.group_decision import Abstain, VoteFor
 
 if TYPE_CHECKING:
@@ -305,7 +305,7 @@ class TravelAttempt(_BuiltInAttempt):
             raise NoRouteToDestinationException(f"{self.actor.value} has no route to {self.destination.spot_id.value}")
         world.whereabouts().start_travel(self._occupant(facts), route)
 
-    def _occupant(self, facts: WorldFacts) -> Occupant:
+    def _occupant(self, facts: WorldFacts) -> PersonOccupant:
         return facts.vitals(self.actor).occupant_in_world(facts.rules().departed_persons_act)
 
     def _start(self, facts: WorldFacts) -> SpotId:

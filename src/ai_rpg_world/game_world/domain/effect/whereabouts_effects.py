@@ -7,7 +7,7 @@ from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
 from ai_rpg_world.game_world.domain.value_object import PersonId
-from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, Occupant, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
 
 
-def _occupant_of(person: PersonId, facts: WorldFacts) -> Occupant:
+def _occupant_of(person: PersonId, facts: WorldFacts) -> PersonOccupant:
     return facts.vitals(person).occupant_in_world(facts.rules().departed_persons_act)
 
 

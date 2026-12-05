@@ -15,7 +15,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.people import TextAboutPeople
 from ai_rpg_world.game_world.domain.perception import Background, BodilyStimulus, Stimulus
 from ai_rpg_world.game_world.domain.value_object import ItemSpecId, SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, Occupant
+from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -61,7 +61,7 @@ class ActionRefusal:
         design: WorldDesign,
         item_specs: Mapping[ItemInstanceId, ItemSpecId],
         where: SpotId | NotAtSpot,
-        actor: Occupant,
+        actor: PersonOccupant,
         at: WorldTick,
     ) -> tuple[Stimulus, ...]:
         # 共通の規則で断られたときは、周りから見て何も起きていない (use_cases.md)。

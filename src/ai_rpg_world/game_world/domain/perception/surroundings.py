@@ -36,6 +36,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.whereabouts.location import OpenArea
+from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 from ai_rpg_world.game_world.domain.whereabouts.passage_in_state import PassageInState
 
 if TYPE_CHECKING:
@@ -230,7 +231,7 @@ class SpotContents:
         people: list[PresentPerson] = []
         bodies: list[PresentPerson] = []
         for occupant, section in facts.whereabouts().sections_of_occupants_at(spot).items():
-            if occupant.is_departed() or occupant.person == viewer:
+            if not isinstance(occupant, PersonBody) or occupant.person == viewer:
                 continue
             inventory = facts.inventory(occupant.person)
             vitals = facts.vitals(occupant.person)

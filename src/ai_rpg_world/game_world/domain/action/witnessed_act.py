@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.exception.perception_exception import PerceivedItemSpecNotGivenException
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.value_object import DisplayName, ItemSpecId, PersonId, SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, Occupant
+from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.manner import Manner
@@ -28,7 +28,7 @@ class WitnessedAct:
     source: SoundSource
 
     def stimuli_at(
-        self, where: SpotId | NotAtSpot, actor: Occupant, present: PeopleWhoWereThere, at: WorldTick
+        self, where: SpotId | NotAtSpot, actor: PersonOccupant, present: PeopleWhoWereThere, at: WorldTick
     ) -> tuple[Stimulus, ...]:
         if isinstance(where, NotAtSpot):
             return ()
@@ -44,7 +44,9 @@ class WitnessedAct:
             withheld_from=frozenset({actor.person}),
         )
 
-    def failure_stimuli_at(self, where: SpotId | NotAtSpot, actor: Occupant, at: WorldTick) -> tuple[Stimulus, ...]:
+    def failure_stimuli_at(
+        self, where: SpotId | NotAtSpot, actor: PersonOccupant, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
         if isinstance(where, NotAtSpot):
             return ()
         return self.perception.failure_seen_at(where, actor, self.names, at, target=self.target, manner=self.manner)

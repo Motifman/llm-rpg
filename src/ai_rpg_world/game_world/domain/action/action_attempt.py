@@ -22,7 +22,7 @@ from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import Count, InteractionId, ItemSpecId, ObjectId, PersonId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, Occupant, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_entrances import ActionEntrances
@@ -63,7 +63,7 @@ ActorRequirement = LivingOnly | LivingOrDeparted
 class WithPerson:
     person: PersonId
 
-    def refusal_for(self, actor: Occupant, facts: WorldFacts) -> NotTogether | None:
+    def refusal_for(self, actor: PersonOccupant, facts: WorldFacts) -> NotTogether | None:
         if facts.whereabouts().are_together(actor, PersonBody(self.person)):
             return None
         return NotTogether()
@@ -74,7 +74,7 @@ class WithPerson:
 class WithObject:
     obj: ObjectId
 
-    def refusal_for(self, actor: Occupant, facts: WorldFacts) -> NotTogether | OutOfReach | None:
+    def refusal_for(self, actor: PersonOccupant, facts: WorldFacts) -> NotTogether | OutOfReach | None:
         nouns = facts.nouns()
         obj = nouns.object_of(self.obj)
         whereabouts = facts.whereabouts()
@@ -91,7 +91,7 @@ class WithObject:
 class WithGroundItem:
     item: ItemInstanceId
 
-    def refusal_for(self, actor: Occupant, facts: WorldFacts) -> NotTogether | None:
+    def refusal_for(self, actor: PersonOccupant, facts: WorldFacts) -> NotTogether | None:
         location = facts.whereabouts().location_of(actor)
         if isinstance(location, AtSpot) and facts.ground_items(location.spot).contains(self.item):
             return None
@@ -103,7 +103,7 @@ class WithGroundItem:
 class WithCarriedItem:
     item: ItemInstanceId
 
-    def refusal_for(self, actor: Occupant, facts: WorldFacts) -> NotCarrying | None:
+    def refusal_for(self, actor: PersonOccupant, facts: WorldFacts) -> NotCarrying | None:
         if self.item in facts.inventory(actor.person).items():
             return None
         return NotCarrying()

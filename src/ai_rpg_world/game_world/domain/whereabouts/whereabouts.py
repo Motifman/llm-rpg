@@ -308,7 +308,7 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
         counted = sum(
             1
             for occupant, location in self._locations.items()
-            if location == inside and (isinstance(occupant, DepartedPerson) or occupant.person not in not_counted)
+            if location == inside and not (isinstance(occupant, PersonBody) and occupant.person in not_counted)
         )
         return counted >= section.capacity.value
 

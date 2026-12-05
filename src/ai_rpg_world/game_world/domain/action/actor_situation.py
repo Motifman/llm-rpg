@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import AggregateNotInWorldException
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.value_object import ItemSpecId, SpotId
-from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, Occupant
+from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class ActorSituation:
     at_spot: SpotId | NotAtSpot
-    actor_as: Occupant
+    actor_as: PersonOccupant
     item_specs: Mapping[ItemInstanceId, ItemSpecId]
 
     def __post_init__(self) -> None:

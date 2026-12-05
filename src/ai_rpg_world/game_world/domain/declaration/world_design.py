@@ -60,6 +60,7 @@ from ai_rpg_world.game_world.domain.declaration.world_map import WorldMap, World
 from ai_rpg_world.game_world.domain.declaration.world_words import WorldWords
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, DesignWarning
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
+from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterArrivalNotPerceivedException
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import ItemNotUsableException
 from ai_rpg_world.game_world.domain.exception.world_design_exception import (
     UndeclaredVerbException,
@@ -81,6 +82,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
+from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import CameThrough, Teleported
 
@@ -522,6 +524,8 @@ class WorldDesign:
     def arrival_stimuli(
         self, where: SpotId, arriving: Occupant, origin: CameThrough | Teleported, at: WorldTick
     ) -> tuple[Stimulus, ...]:
+        if isinstance(arriving, MonsterBody):
+            raise MonsterArrivalNotPerceivedException(f"{arriving.monster.value} arrived at {where.value!r}")
         seen = self._built_in_action_perceptions.arrival_seen_at(where, arriving, origin, self._nouns, at)
         if isinstance(origin, Teleported):
             return seen
