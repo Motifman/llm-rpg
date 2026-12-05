@@ -632,15 +632,24 @@ class TestAnActionWithArgumentsItDoesNotTakeIsTakenWithAWarning:
         assert reply.warnings == ()
 
     def test_an_extra_argument_naming_a_choice_of_another_tool_is_refused(self, mine_village: WorldDesign) -> None:
-        """待つ行動に、行き先の候補「井戸」を書いた余計な引数があると、待つは通さず、井戸は行く (travel_to) で選ぶと案内する。"""
+        """待つ行動に、行くの段 destination で行き先の候補「井戸」を書くと、待つは通さず、井戸は行く (travel_to) で選ぶと案内する。"""
         office = _Office(mine_village)
 
-        reply = office.gen_chooses("wait", 行き先="井戸")
+        reply = office.gen_chooses("wait", destination="井戸")
 
         assert reply == TurnGuidance(
             _GEN, "「井戸」は「待つ」ではなく「行く」(travel_to) で選ぶ。", "「待つ」を選んだ", WorldTick(0)
         )
         assert office.acted() == []
+
+    def test_a_choice_of_another_tool_under_a_name_it_does_not_use_is_taken(self, mine_village: WorldDesign) -> None:
+        """待つ行動の reason に、たまたま行き先の候補「井戸」を書いても、reason はほかの行動の段の名前ではないので、待つは通り、reason を使わなかったと警告する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("wait", reason="井戸")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「待つ」では「reason」を指定できないので、使わなかった。",)
 
     def test_a_value_beside_the_operation_not_among_its_choices_is_still_refused(
         self, mine_village: WorldDesign

@@ -33,7 +33,13 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 _Reply = TypeVar("_Reply")
 _ChosenValue = TextArgumentValue | ItemInstanceId
-_Elsewhere = Mapping[str, ActionChoiceKind]
+
+
+@final
+@dataclass(frozen=True)
+class _Elsewhere:
+    by_text: Mapping[str, ActionChoiceKind]
+    by_step: Mapping[tuple[str, str], ActionChoiceKind]
 
 
 @final
@@ -152,13 +158,16 @@ class ChosenActionReading:
     def _elsewhere(self, kind: ActionChoiceKind) -> _Elsewhere:
         # 品物の名前は使う・置く・しまうなど多くの行動に並ぶので、どの道具かを言っても直し方にならない
         names = [
-            (step.candidate.text, offered.kind)
+            (step.value.name, step.candidate.text, offered.kind)
             for _, offered in self._offers
             for step in offered.steps
             if isinstance(step.candidate, DisplayName) and isinstance(step.item, NotAnItem)
         ]
-        own = {text for text, of_kind in names if of_kind is kind}
-        return {text: of_kind for text, of_kind in names if text not in own}
+        own = {text for _, text, of_kind in names if of_kind is kind}
+        return _Elsewhere(
+            by_text={text: of_kind for _, text, of_kind in names if text not in own},
+            by_step={(name, text): of_kind for name, text, of_kind in names if text not in own},
+        )
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
         if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:
@@ -275,12 +284,16 @@ def _unpicked(
     # 自由に書く値 (話す中身など) は、たまたまほかの候補と同じ文字でも選び間違いではない
     step_names = dict.fromkeys(offered_step.value.name for _, offered in offers for offered_step in offered.steps)
     misplaced = next(
-        (written for name in step_names if isinstance(written := arguments.get(name), str) and written in elsewhere),
+        (
+            written
+            for name in step_names
+            if isinstance(written := arguments.get(name), str) and written in elsewhere.by_text
+        ),
         None,
     )
     if misplaced is None:
         return ChoicesAtOneStep.among(step.value, (offered.steps[depth] for offered in reachable)).told_after(opening)
-    other = elsewhere[misplaced]
+    other = elsewhere.by_text[misplaced]
     guide = f"「{misplaced}」は「{kind.label}」ではなく「{other.label}」({other.choice_name}) で選ぶ。"
     return guide if misplaced == given else opening + guide
 
@@ -292,15 +305,20 @@ def _misfit_among_unread(
     step_without_choices = next((value for value in kind.outline if value.name in unread), None)
     if step_without_choices is not None:
         return _Misfit(ChoicesAtOneStep(step_without_choices, ()).told_after(""))
-    # ほかの行動の候補を書いたのは、行動そのものを取り違えている。通すと意図と違う行動が起きる
+    # ほかの行動の段に、その段の候補を書いたのは、行動そのものを取り違えている。通すと意図と違う行動が起きる。
+    # 値だけで見ると、注釈にたまたま場所の名前を書いた引数まで取り違えとして断ってしまう
     misplaced = next(
-        (written for name in unread if isinstance(written := arguments.get(name), str) and written in elsewhere),
+        (
+            ((name, written), elsewhere.by_step[(name, written)])
+            for name in unread
+            if isinstance(written := arguments.get(name), str) and (name, written) in elsewhere.by_step
+        ),
         None,
     )
     if misplaced is None:
         return None
-    other = elsewhere[misplaced]
-    return _Misfit(f"「{misplaced}」は「{kind.label}」ではなく「{other.label}」({other.choice_name}) で選ぶ。")
+    (_, written), other = misplaced
+    return _Misfit(f"「{written}」は「{kind.label}」ではなく「{other.label}」({other.choice_name}) で選ぶ。")
 
 
 def _unused_warnings(kind: ActionChoiceKind, offered: OfferedAction, unread: list[str]) -> tuple[str, ...]:
