@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     Silent,
     SoundFrom,
 )
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptions
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignWarning
@@ -62,6 +63,11 @@ class PerceptionReader:
                 salience=salience(fields.required("salience")),
             )
         )
+
+    def monster_perceptions(self, node: YamlNode) -> MonsterPerceptions:
+        fields = node.fields("died")
+        died = self.perception(fields.required("died"), has_target=False)
+        return node.build(lambda: MonsterPerceptions(died=died))
 
     def sight_texts(self, node: YamlNode) -> SightTextsDeclaration:
         fields = self._defaults.fill("sight_texts", node).fields("clear", "dim", "unseen_actor", "noticed_later")

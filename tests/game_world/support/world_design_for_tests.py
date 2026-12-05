@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 
 import pytest
 
@@ -87,6 +88,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptions
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
@@ -115,7 +117,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.hands_needed import HandsNeeded
 from tests.game_world.support.declarations_for_tests import OPEN as OPEN_STATE
 from tests.game_world.support.declarations_for_tests import open_passage_states
-from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly
+from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -569,6 +571,7 @@ def compose_world(
         briefing_headings=briefing_headings(),
         monster_health=monster_health_texts(),
         monster_doing=monster_doing_texts(),
+        monster_perceptions=monster_perceptions(),
     )
 
 
@@ -580,6 +583,10 @@ def monster_health_texts() -> MonsterHealthTexts:
             MonsterHealthTier(Rate(0.0), DescriptionText("瀕死")),
         )
     )
+
+
+def monster_perceptions() -> MonsterPerceptions:
+    return MonsterPerceptions(died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")))
 
 
 def monster_doing_texts() -> MonsterDoingTexts:

@@ -11,3 +11,7 @@ class MonsterDropCountBelowOneException(GameWorldDomainException):
 
 class MonsterSpawnCountBelowOneException(GameWorldDomainException):
     error_code = "GAME_WORLD.MONSTER_SPAWN_COUNT_BELOW_ONE"
+
+
+class MonsterPerceptionNotFittingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.MONSTER_PERCEPTION_NOT_FITTING"

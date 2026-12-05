@@ -26,7 +26,8 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
     WrittenTextOf,
 )
-from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, ObjectId, SpotId
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptionsDeclaration
+from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, MonsterSpecId, ObjectId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
@@ -39,6 +40,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import split_ki
 from ai_rpg_world.game_world.infrastructure.scenario.noun_reader import (
     GROUP_DECISION_FIELDS,
     ITEM_SPEC_FIELDS,
+    MONSTER_KIND_FIELDS,
     OBJECT_FIELDS,
     PASSAGE_FIELDS,
     SECTION_FIELDS,
@@ -106,6 +108,7 @@ class ReadVerbs:
     discoverables: list[DiscoverableDeclaration] = field(default_factory=list)
     joint_actions: list[JointActionDeclaration] = field(default_factory=list)
     person_interactions: list[InteractionDeclaration] = field(default_factory=list)
+    monster_perceptions_by_spec: list[MonsterPerceptionsDeclaration] = field(default_factory=list)
 
 
 def _argument_kind(node: YamlNode) -> TextArgument | ItemArgument:
@@ -163,7 +166,21 @@ class VerbReader:
             self._add(self._read.joint_actions, lambda: self._joint_action(name, joint))
         for name, interaction in self._entries(scenario.nested("person_interactions")):
             self._add(self._read.person_interactions, lambda: self.interaction(name, interaction, has_target=True))
+        for name, kind in self._entries(scenario.nested("monster_kinds")):
+            self._monster_kind_verbs(name, kind)
         return self._read
+
+    def _monster_kind_verbs(self, name: str, node: YamlNode) -> None:
+        fields = self._collector.attempt(lambda: self._defaults.fill("monster_kind", node).fields(*MONSTER_KIND_FIELDS))
+        perceptions = None if fields is None else fields.optional("perceptions")
+        if perceptions is None:
+            return
+        self._add(
+            self._read.monster_perceptions_by_spec,
+            lambda: MonsterPerceptionsDeclaration(
+                spec=MonsterSpecId(name), perceptions=self._perceptions.monster_perceptions(perceptions)
+            ),
+        )
 
     def voters_and_choices(
         self, decision: YamlNode, group_decisions: YamlNode

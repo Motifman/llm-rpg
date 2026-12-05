@@ -129,6 +129,7 @@ class TestCommonJaDefaultReads:
             "briefing_headings",
             "monster_health",
             "monster_doing",
+            "monster_perceptions",
             "perception_defaults",
             "defaults",
         }
