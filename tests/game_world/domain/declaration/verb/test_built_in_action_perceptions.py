@@ -38,7 +38,6 @@ _REFUSED_KINDS = (
     ActionKind.INTERACT_WITH_PERSON,
     ActionKind.ENTER_SECTION,
     ActionKind.LEAVE_SECTION,
-    ActionKind.ATTACK_MONSTER,
     ActionKind.SPEAK,
 )
 _KEPT_KINDS = (
@@ -55,6 +54,7 @@ _KEPT_KINDS = (
     ActionKind.PUT_AWAY,
     ActionKind.CAST_BALLOT,
     ActionKind.INTRODUCE_SELF,
+    ActionKind.ATTACK_MONSTER,
 )
 
 

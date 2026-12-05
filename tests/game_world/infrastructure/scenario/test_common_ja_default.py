@@ -20,7 +20,7 @@ from ai_rpg_world.game_world.domain.perception import NoTarget
 from ai_rpg_world.game_world.domain.perception.salience import Background, Notable
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
-from ai_rpg_world.game_world.domain.value_object import Capacity, HitPoints, PersonId
+from ai_rpg_world.game_world.domain.value_object import Capacity, Damage, HitPoints, PersonId
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 
@@ -42,6 +42,7 @@ _BUILT_IN_ACTIONS = frozenset(
         ActionKind.PUT_AWAY,
         ActionKind.CAST_BALLOT,
         ActionKind.INTRODUCE_SELF,
+        ActionKind.ATTACK_MONSTER,
     }
 )
 
@@ -138,6 +139,12 @@ class TestCommonJaDefaultReads:
 
         assert (haru.hp, haru.pack_capacity) == (HitPoints(100, 100), Capacity(20))
 
+    def test_person_attacking_a_beast_deals_ten(self, tmp_path: Path) -> None:
+        """ja_default.yaml を取り込んだ世界では、人が獣に打ちかかる痛手 (person_attack_damage) は 10。"""
+        rules = _load_smallest_scenario(tmp_path).design.world_rules
+
+        assert rules.person_attack_damage == Damage(10)
+
 
 def _world_refusal_codes() -> frozenset[str]:
     for module in pkgutil.iter_modules(game_world_exception.__path__):
@@ -178,7 +185,7 @@ class TestBuiltInActionPerceptions:
     """ja_default.yaml の組み込みの行為の知覚の文が、世界で行える組み込みの行為をすべて持つことを保証する。"""
 
     def test_every_built_in_action_has_its_perception(self, tmp_path: Path) -> None:
-        """by_kind に、移動・耳を澄ます・待つ・介抱・渡す・拾う・置く・探す・品物を使う・持ち替え・投票・一言の無い名乗りの知覚の文がある。話すことは声の大きさごとの欄に書くので by_kind に無い。"""
+        """by_kind に、移動・耳を澄ます・待つ・介抱・渡す・拾う・置く・探す・品物を使う・持ち替え・投票・一言の無い名乗り・獣に打ちかかるの知覚の文がある。話すことは声の大きさごとの欄に書くので by_kind に無い。"""
         perceptions = _load_smallest_scenario(tmp_path).design.built_in_action_perceptions
 
         assert set(perceptions.by_kind) == _BUILT_IN_ACTIONS

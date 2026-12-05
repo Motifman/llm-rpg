@@ -1,0 +1,34 @@
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+
+_SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
+
+BEASTS = """
+monster_kinds:
+  mine_beast:
+    name: 坑道の獣
+    description: 坑道の闇に棲みついた、熊ほどの大きさの獣。
+    max_hp: 60
+    attack: { damage: 15, every: 1 }
+    senses: { sees_in_dark: true, hears_from: loud }
+    temperament: hostile
+    flees_below: never
+    gives_up_after: 4
+    wander_chance: 0
+monster_spawns:
+  tunnel_beasts: { kind: mine_beast, count: 2, home: north_tunnel, territory: [north_tunnel] }
+  landing_beast: { kind: mine_beast, count: 1, home: lift_landing, territory: [lift_landing] }
+"""
+
+
+def mine_with_beasts(root: Path) -> WorldDesign:
+    """廃坑の山村 v2 の、薄暗い北の坑道に坑道の獣 2 匹、暗い昇降機の乗り場に 1 匹を足した世界。"""
+    shutil.copytree(_SCENARIOS / "common", root / "common")
+    scenario = root / "mine_with_beasts.yaml"
+    scenario.write_text((_SCENARIOS / "mine_village_v2.yaml").read_text(encoding="utf-8") + BEASTS, encoding="utf-8")
+    return load_scenario(scenario).design

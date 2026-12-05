@@ -40,6 +40,7 @@ class ActionTextKey(Enum):
     INTERACT_WITH_CARRIED_ITEM = ("interact_with_carried_item", ("item", "how"), False)
     INTERACT_WITH_PERSON = ("interact_with_person", ("how",), True)
     INTERACT_WITH_SOMEONE_IN_THE_DARK = ("interact_with_someone_in_the_dark", ("how",), False)
+    ATTACK_MONSTER = ("attack_monster", ("monster",), False)
 
     def __init__(self, written_as: str, names_of_things: tuple[str, ...], has_target: bool) -> None:
         self.written_as = written_as

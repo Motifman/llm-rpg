@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException
+from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException, WorldRefusal
 
 
-class MonsterAlreadyDeadException(GameWorldDomainException):
+class MonsterAlreadyDeadException(WorldRefusal):
     error_code = "GAME_WORLD.MONSTER_ALREADY_DEAD"
 
 

@@ -5,6 +5,7 @@ from typing import final
 
 from ai_rpg_world.being.contract import AgentMove, Observation, ObservedTime, OccurrenceOrder, TextWithPeople
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
+from ai_rpg_world.game_world.application.action.attack_monster import AttackMonster, AttackMonsterCommand
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.cast_ballot import CastBallot, CastBallotCommand
 from ai_rpg_world.game_world.application.action.drop_item import DropItem, DropItemCommand
@@ -43,6 +44,7 @@ from ai_rpg_world.game_world.application.settle_world_conditions import (
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
+    AttackMonsterAttempt,
     EnterSectionAttempt,
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
@@ -163,6 +165,7 @@ class _ActionEntrancesOf:
         self._interact_with_object = InteractWithObject(carry_out, design)
         self._interact_with_carried_item = InteractWithCarriedItem(carry_out, design)
         self._interact_with_person = InteractWithPerson(carry_out, design)
+        self._attack_monster = AttackMonster(carry_out)
 
     def _settled(self, reply: ActionReply) -> ActionReply:
         # 断られた行為も試みの記録で世界を変えているので、確定した行為と同じく落ち着かせる
@@ -228,3 +231,6 @@ class _ActionEntrancesOf:
 
     def interact_with_person(self, attempt: PersonInteractionAttempt) -> ActionReply | TurnGuidance:
         return self._settled(self._interact_with_person(InteractWithPersonCommand(attempt)))
+
+    def attack_monster(self, attempt: AttackMonsterAttempt) -> ActionReply | TurnGuidance:
+        return self._settled(self._attack_monster(AttackMonsterCommand(attempt)))
