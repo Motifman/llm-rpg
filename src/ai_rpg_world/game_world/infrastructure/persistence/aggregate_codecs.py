@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.infrastructure.persistence.person_inventory_codec i
 from ai_rpg_world.game_world.infrastructure.persistence.person_outcomes_codec import PersonOutcomesCodec
 from ai_rpg_world.game_world.infrastructure.persistence.person_vitals_codec import PersonVitalsCodec
 from ai_rpg_world.game_world.infrastructure.persistence.scenario_progress_codec import ScenarioProgressCodec
+from ai_rpg_world.game_world.infrastructure.persistence.sounds_this_tick_codec import SoundsThisTickCodec
 from ai_rpg_world.game_world.infrastructure.persistence.spot_atmospheres_codec import SpotAtmospheresCodec
 from ai_rpg_world.game_world.infrastructure.persistence.spot_search_progress_codec import SpotSearchProgressCodec
 from ai_rpg_world.game_world.infrastructure.persistence.weather_codec import WeatherCodec
@@ -55,6 +56,7 @@ GAME_WORLD_CODECS = AggregateCodecs(
         ScenarioProgressCodec(),
         MonsterCodec(),
         MonsterSpawnRecordsCodec(),
+        SoundsThisTickCodec(),
     ],
     readable_errors=(GameWorldDomainException,),
 )
