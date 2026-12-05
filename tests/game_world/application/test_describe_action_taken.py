@@ -234,6 +234,26 @@ class TestDescribeActionTaken:
         assert result.taken.time.display == noticed.time.display == "Day 1 深夜 1:30"
         assert result.taken.order == noticed.order == OccurrenceOrder(environment=_WORLD.value, value=3)
 
+    def test_an_argument_not_taken_becomes_a_warning_told_to_the_actor(self, mine_village: WorldDesign) -> None:
+        """ゲンがカンテラを灯す操作に「油」を書くと、行動は通り、使わなかった「油」の警告が本人の行為の経路 (OwnAction) の観測として、結果と同じ時刻・起きた順で 1 件渡る。"""
+        gen = _GenAndSayoAt(mine_village)
+
+        result = gen.result_of("interact", target="カンテラ", how="油を足して灯す", 油="燃料の缶")
+
+        assert _succeeded_and_summary(result) == (True, "「カンテラ」で油を足して灯す")
+        assert [(w.route, w.body, w.subject_is_self) for w in result.warnings] == [
+            (OwnAction(), "「操作する」の「油を足して灯す」では「油」を指定できないので、使わなかった。", True)
+        ]
+        assert result.warnings[0].order == result.taken.order
+
+    def test_an_action_with_only_what_it_takes_has_no_warning(self, mine_village: WorldDesign) -> None:
+        """ゲンが引数を足さずにカンテラを灯すと、警告の観測は渡らない。"""
+        gen = _GenAndSayoAt(mine_village)
+
+        result = gen.result_of("interact", target="カンテラ", how="油を足して灯す")
+
+        assert result.warnings == ()
+
 
 class TestCableClues:
     """廃坑の山村 v2 で、籠の線が発電機につながることを、乗り場と下層の近道を探して見つけるケーブルの文から導けることを保証する (#2381)。"""

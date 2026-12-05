@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import final
+
+from typing_extensions import Self
 
 from ai_rpg_world.being.contract import AgentMove, Observation, ObservedTime, OccurrenceOrder, TextWithPeople
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
@@ -87,6 +89,7 @@ class TurnGuidance:
     text: str | TextWithPeople
     summary: str
     at: WorldTick
+    warnings: tuple[str, ...] = ()
 
     def was_waiting(self) -> bool:
         return False
@@ -102,6 +105,12 @@ class TurnGuidance:
 
     def summary_for_actor(self, view: PeopleAsSeen) -> str:
         return self.summary
+
+    def warned(self, warnings: tuple[str, ...]) -> Self:
+        return replace(self, warnings=warnings)
+
+    def warnings_for_actor(self, time: ObservedTime, order: OccurrenceOrder) -> tuple[Observation, ...]:
+        return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
 
 
 @final
@@ -123,7 +132,7 @@ class TakeChosenAction:
     def __call__(self, command: TakeChosenActionCommand) -> ActionReply | TurnGuidance:
         chosen, now = self._scope.run(lambda session: self._read(session, command))
         entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command.person, now)
-        return chosen.entered_through(entrances)
+        return chosen.entered_through(entrances).warned(chosen.warnings)
 
     def _read(
         self, session: WorldSession, command: TakeChosenActionCommand

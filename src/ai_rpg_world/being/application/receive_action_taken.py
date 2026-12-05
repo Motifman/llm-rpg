@@ -11,15 +11,21 @@ from ai_rpg_world.being.domain.short_term_memory import AttemptTaken
 
 @dataclass(frozen=True)
 class ReceiveActionTakenCommand:
-    """``noticed`` は、その行為について本人が知ったことの観測。経路は ``OwnAction``。知ったことが無ければ None。"""
+    """``noticed`` は、その行為について本人が知ったことの観測。経路は ``OwnAction``。知ったことが無ければ None。
+
+    ``warnings`` は、環境が行為に使わなかった引数の警告。経路は ``OwnAction``。
+    """
 
     being_id: BeingId
     taken: ActionTaken
     noticed: Observation | None = None
+    warnings: tuple[Observation, ...] = ()
 
     def __post_init__(self) -> None:
         if self.noticed is not None and not isinstance(self.noticed.route, OwnAction):
             raise ValueError("what was noticed about one's own action must come through the OwnAction route")
+        if any(not isinstance(warning.route, OwnAction) for warning in self.warnings):
+            raise ValueError("a warning about one's own action must come through the OwnAction route")
 
 
 class ReceiveActionTaken:
@@ -34,6 +40,9 @@ class ReceiveActionTaken:
         turn = session.memory_turns().current_turn(command.being_id)
         # 呼び名は受け取ったときのもので埋める。観測と同じく、あとで名前を知っても記憶は書き換えない
         memory.receive_response(AttemptTaken(command.taken.with_people_named(text_naming_people)), current_turn=turn)
+        # 行為の結果より先に置く。結果を読む前に、書いた引数が使われなかったと分かるように
+        for warning in command.warnings:
+            memory.perceive(warning.with_people_named(text_naming_people), current_turn=turn)
         if command.noticed is not None:
             memory.perceive(command.noticed.with_people_named(text_naming_people), current_turn=turn)
         session.short_term_memories().save(memory)

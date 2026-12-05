@@ -116,7 +116,12 @@ class BeingTurnSteps:
         described = self._describe_taken(DescribeActionTakenCommand(reply=reply, call_id=chosen.move.call_id))
         # 本人が知ったことは巡りに預けずに渡す。自分の行為に返ってきた知らせで、ターンを回させないため
         self._receive_taken.execute(
-            ReceiveActionTakenCommand(being_id=self.being_of(person), taken=described.taken, noticed=described.noticed)
+            ReceiveActionTakenCommand(
+                being_id=self.being_of(person),
+                taken=described.taken,
+                noticed=described.noticed,
+                warnings=described.warnings,
+            )
         )
         return Waited() if reply.was_waiting() else Acted()
 

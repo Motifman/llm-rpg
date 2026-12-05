@@ -33,7 +33,13 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 _Reply = TypeVar("_Reply")
 _ChosenValue = TextArgumentValue | ItemInstanceId
-_Elsewhere = Mapping[str, ActionChoiceKind]
+
+
+@final
+@dataclass(frozen=True)
+class _Elsewhere:
+    by_text: Mapping[str, ActionChoiceKind]
+    by_step: Mapping[tuple[str, str], ActionChoiceKind]
 
 
 @final
@@ -41,6 +47,7 @@ _Elsewhere = Mapping[str, ActionChoiceKind]
 class ChosenActionAttempts:
     main: ActionAttempt
     inline_speech: tuple[SpeechAttempt, ...] = ()
+    warnings: tuple[str, ...] = ()
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         reply = self.main.entered_through(entrances)
@@ -55,6 +62,7 @@ class ChosenActionAttempts:
 class MisfitChosenAction:
     text: str | TextWithPeople
     summary: str
+    warnings: tuple[str, ...] = ()
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         return entrances.misfit(self.text, self.summary)
@@ -64,6 +72,13 @@ class MisfitChosenAction:
 @dataclass(frozen=True)
 class _Misfit:
     text: str | TextWithPeople
+
+
+@final
+@dataclass(frozen=True)
+class _Chosen:
+    attempt: ActionAttempt
+    warnings: tuple[str, ...]
 
 
 @final
@@ -108,7 +123,7 @@ class ChosenActionReading:
             chosen = self._chosen_toward_unfound(kind, offers, arguments, unfound)
         if isinstance(chosen, _Misfit):
             return chosen
-        return ChosenActionAttempts(chosen, inline_speech)
+        return ChosenActionAttempts(chosen.attempt, inline_speech, chosen.warnings)
 
     def _unfound_listener(
         self, kind: ActionChoiceKind, offers: list[tuple[ActionAttempt, OfferedAction]], given: JsonValue
@@ -130,11 +145,11 @@ class ChosenActionReading:
         offers: list[tuple[ActionAttempt, OfferedAction]],
         arguments: Mapping[str, JsonValue],
         unfound: UnfoundListener,
-    ) -> ActionAttempt | _Misfit:
+    ) -> _Chosen | _Misfit:
         without_listener = {name: value for name, value in arguments.items() if name != LISTENER.name}
         chosen = _chosen(kind, offers, without_listener, self._elsewhere(kind))
         if not isinstance(chosen, _Misfit):
-            return chosen.toward_unfound_listener(unfound)
+            return _Chosen(chosen.attempt.toward_unfound_listener(unfound), chosen.warnings)
         refusal = whisper_refused_toward(arguments.get(REACH.name), unfound)
         if refusal is None:
             return chosen
@@ -143,13 +158,16 @@ class ChosenActionReading:
     def _elsewhere(self, kind: ActionChoiceKind) -> _Elsewhere:
         # 品物の名前は使う・置く・しまうなど多くの行動に並ぶので、どの道具かを言っても直し方にならない
         names = [
-            (step.candidate.text, offered.kind)
+            (step.value.name, step.candidate.text, offered.kind)
             for _, offered in self._offers
             for step in offered.steps
             if isinstance(step.candidate, DisplayName) and isinstance(step.item, NotAnItem)
         ]
-        own = {text for text, of_kind in names if of_kind is kind}
-        return {text: of_kind for text, of_kind in names if text not in own}
+        own = {text for _, text, of_kind in names if of_kind is kind}
+        return _Elsewhere(
+            by_text={text: of_kind for _, text, of_kind in names if text not in own},
+            by_step={(name, text): of_kind for name, text, of_kind in names if text not in own},
+        )
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
         if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:
@@ -166,7 +184,7 @@ def _chosen(
     offers: list[tuple[ActionAttempt, OfferedAction]],
     arguments: Mapping[str, JsonValue],
     elsewhere: _Elsewhere,
-) -> ActionAttempt | _Misfit:
+) -> _Chosen | _Misfit:
     # 同じ名前の品物は 1 つの候補なので、世界が並べた順で先のもの (古いもの) を使う (D2226)。
     # 途中で止める道筋 (棄権) は、その先まで書いた道筋 (人への票) にも当たるので、長い道筋を先に当てる。
     picked = [(attempt, offered) for attempt, offered in offers if _picks_every_step(offered.steps, arguments)]
@@ -174,15 +192,15 @@ def _chosen(
         return _Misfit(_unpicked(kind, offers, arguments, elsewhere))
     chosen = max(picked, key=lambda offer: len(offer[1].steps))
     attempt, offered = chosen
-    # 読まない引数を黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない。
     read = {SAY_INLINE.name, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
     unread = sorted(name for name, value in arguments.items() if name not in read and not _left_blank(value))
     # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
     longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
     if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
         return _Misfit(_unpicked(kind, longer, arguments, elsewhere))
-    if unread:
-        return _Misfit(_unread(kind, offered, unread[0]))
+    misfit = _misfit_among_unread(kind, unread, arguments, elsewhere)
+    if misfit is not None:
+        return misfit
     values: dict[str, _ChosenValue] = {}
     for offered_input in offered.inputs:
         given = arguments.get(offered_input.value.name)
@@ -192,7 +210,7 @@ def _chosen(
         if isinstance(value, _Misfit):
             return value
         values[offered_input.value.name] = value
-    return attempt.chosen_with(values)
+    return _Chosen(attempt.chosen_with(values), _unused_warnings(kind, offered, unread))
 
 
 def _listener_written_as(given: JsonValue) -> PersonHandle | str | None:
@@ -266,29 +284,52 @@ def _unpicked(
     # 自由に書く値 (話す中身など) は、たまたまほかの候補と同じ文字でも選び間違いではない
     step_names = dict.fromkeys(offered_step.value.name for _, offered in offers for offered_step in offered.steps)
     misplaced = next(
-        (written for name in step_names if isinstance(written := arguments.get(name), str) and written in elsewhere),
+        (
+            written
+            for name in step_names
+            if isinstance(written := arguments.get(name), str) and written in elsewhere.by_text
+        ),
         None,
     )
     if misplaced is None:
         return ChoicesAtOneStep.among(step.value, (offered.steps[depth] for offered in reachable)).told_after(opening)
-    other = elsewhere[misplaced]
+    other = elsewhere.by_text[misplaced]
     guide = f"「{misplaced}」は「{kind.label}」ではなく「{other.label}」({other.choice_name}) で選ぶ。"
     return guide if misplaced == given else opening + guide
 
 
-def _unread(kind: ActionChoiceKind, offered: OfferedAction, name: str) -> str | TextWithPeople:
-    # 行動の段なのにどの道筋にも無いのは、その段に選べる候補がいまは無いとき
-    step_without_choices = next((value for value in kind.outline if value.name == name), None)
+def _misfit_among_unread(
+    kind: ActionChoiceKind, unread: list[str], arguments: Mapping[str, JsonValue], elsewhere: _Elsewhere
+) -> _Misfit | None:
+    # 行動の段なのにどの道筋にも無いのは、その段に選べる候補がいまは無いとき。選び間違いなので通さない
+    step_without_choices = next((value for value in kind.outline if value.name in unread), None)
     if step_without_choices is not None:
-        return ChoicesAtOneStep(step_without_choices, ()).told_after("")
+        return _Misfit(ChoicesAtOneStep(step_without_choices, ()).told_after(""))
+    # ほかの行動の段に、その段の候補を書いたのは、行動そのものを取り違えている。通すと意図と違う行動が起きる。
+    # 値だけで見ると、注釈にたまたま場所の名前を書いた引数まで取り違えとして断ってしまう
+    misplaced = next(
+        (
+            ((name, written), elsewhere.by_step[(name, written)])
+            for name in unread
+            if isinstance(written := arguments.get(name), str) and (name, written) in elsewhere.by_step
+        ),
+        None,
+    )
+    if misplaced is None:
+        return None
+    (_, written), other = misplaced
+    return _Misfit(f"「{written}」は「{kind.label}」ではなく「{other.label}」({other.choice_name}) で選ぶ。")
+
+
+def _unused_warnings(kind: ActionChoiceKind, offered: OfferedAction, unread: list[str]) -> tuple[str, ...]:
+    # 黙って捨てると、エージェントは伝えたつもりのことが起きなかったと気づけない
+    if not unread:
+        return ()
     # 操作する相手と操作を選ぶ行動では、書ける引数が操作ごとに違うので、どの操作かを言う
     named = [step.candidate.text for step in offered.steps if isinstance(step.candidate, DisplayName)]
     act = f"「{kind.label}」" + (f"の「{named[-1]}」" if kind.takes_details and named else "")
-    others = [*(offered_input.value.name for offered_input in offered.inputs)]
-    if kind.takes_inline_speech:
-        others.append(SAY_INLINE.name)
-    writable = "".join(f"「{other}」" for other in others) or " (なし)"
-    return f"{act}では「{name}」を書かない。ほかに書けるのは{writable}。"
+    names = "".join(f"「{name}」" for name in unread)
+    return (f"{act}では{names}を指定できないので、使わなかった。",)
 
 
 def _chosen_input(offered: OfferedInput, given: JsonValue) -> _ChosenValue | _Misfit:

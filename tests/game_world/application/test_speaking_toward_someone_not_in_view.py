@@ -230,6 +230,17 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
 
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
 
+    def test_an_extra_argument_beside_a_listener_not_found_is_warned(self, mine_village: WorldDesign) -> None:
+        """to に世界にいない人の印 (999) と、話すが取らない reason を書いてふつうの声で話すと、to を外して話が通り、reason を使わなかった警告も付く (#2456)。"""
+        village = _MineVillage(mine_village, {_HARU: _OFFICE, _SAYO: _OFFICE})
+
+        reply = village.chooses(
+            _SAYO, "speak", reach="ふつうの声で話す", to={"person": 999}, content="誰かいるの", reason="心細い"
+        )
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「話す」では「reason」を指定できないので、使わなかった。",)
+
     def test_a_name_of_someone_who_can_be_chosen_is_still_refused(self, mine_village: WorldDesign) -> None:
         """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに今までどおり断り、相手に選べるのはゲンだと案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
