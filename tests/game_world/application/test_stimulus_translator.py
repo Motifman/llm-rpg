@@ -89,6 +89,7 @@ from ai_rpg_world.game_world.domain.perception import (
 )
 from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnActionCompletion
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import NameInWords
 from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
 from ai_rpg_world.game_world.domain.person import (
     DeclaredOutcome,
@@ -426,14 +427,14 @@ class TestStimulusTranslatorBuiltInActs:
         )
 
     def test_speaking_aloud_makes_a_voice_with_the_words(self) -> None:
-        """ハルが「やあ」と話すと、見える刺激に続いて、文が「{actor}が「やあ」と言った。」の、誰宛てでもない声ができる。"""
-        _, voice = _translated(_acted(SpeechAttempt(_HAL, OrdinaryVoice(), SpeechContent("やあ"))), _acts_design())
+        """ハルが「やあ」と話すと、見える刺激に続いて、文が「{actor}が「やあ」と言った。」の、誰宛てでもない声ができ、声は言葉に入ったハル自身の名前を見る。"""
+        design = _acts_design()
+        _, voice = _translated(_acted(SpeechAttempt(_HAL, OrdinaryVoice(), SpeechContent("やあ"))), design)
 
         assert isinstance(voice, SoundStimulus)
-        assert isinstance(voice.source, Voice)
-        assert (voice.clear.template.template, voice.source.whispered_to) == (
+        assert (voice.clear.template.template, voice.source) == (
             "{actor}が「やあ」と言った。",
-            NotWhispered(),
+            Voice(NotWhispered(), (NameInWords(_HAL, "やあ", design.name_learning_texts.learned),)),
         )
 
     def test_act_stimuli_carry_where_people_were_before_the_effect(self) -> None:
@@ -448,13 +449,17 @@ class TestStimulusTranslatorBuiltInActs:
         assert all(isinstance(s, (SightStimulus, SoundStimulus)) and s.present == before for s in stimuli)
 
     def test_whispering_makes_a_voice_whispered_to_the_listener(self) -> None:
-        """ハルがミナにささやくと、声はミナ宛てで、見える刺激ではミナに相手の文が当たる。"""
-        sight, voice = _translated(_acted(SpeechAttempt(_HAL, Whisper(_MINA), SpeechContent("静かに"))), _acts_design())
+        """ハルがミナにささやくと、声はミナ宛てで言葉に入ったハル自身の名前を見て、見える刺激ではミナに相手の文が当たる。"""
+        design = _acts_design()
+        sight, voice = _translated(_acted(SpeechAttempt(_HAL, Whisper(_MINA), SpeechContent("静かに"))), design)
 
         assert isinstance(sight, SightStimulus) and isinstance(sight.target, SightTarget)
         assert isinstance(voice, SoundStimulus)
-        assert isinstance(voice.source, Voice)
-        assert (sight.target.person, voice.source.whispered_to, voice.involved) == (_MINA, _MINA, (_HAL, _MINA))
+        assert (sight.target.person, voice.source, voice.involved) == (
+            _MINA,
+            Voice(_MINA, (NameInWords(_HAL, "静かに", design.name_learning_texts.learned),)),
+            (_HAL, _MINA),
+        )
 
     def test_entering_a_section_uses_its_declared_perception(self) -> None:
         """ハルが籠に乗ると、区画の出入りの宣言の文「{actor}が籠に乗った。」の刺激になる。"""

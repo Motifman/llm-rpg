@@ -80,7 +80,6 @@ class _AloudToward:
         return self.to if isinstance(self.to, PersonId) else NoTarget()
 
     def voice_saying(self, speaker: PersonId, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
-        # 話の中で自分の名前を言うのは名乗りと同じ (D2437)。相手を決めて名前を呼べば、相手の名前も伝わる (D2384)
         own_name = NameInWords(speaker, content.text, learned)
         if isinstance(self.to, PersonId):
             return Voice(NotWhispered(), (own_name, NameInWords(self.to, content.text, learned)))

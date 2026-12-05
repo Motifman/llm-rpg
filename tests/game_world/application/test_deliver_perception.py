@@ -763,7 +763,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         assert not world.knows_name(_BOB, _CAROL)
 
     def test_listener_who_hears_it_muffled_learns_nothing(self) -> None:
-        """隣の広間の carol には「私はアリスだ」がくぐもって届き、名前を知ったことの観測は無く、alice の名前も知らない。"""
+        """隣の広間の carol には「私はアリスだ」がくぐもって届き、名前を知ったことの観測は無く、alice の名前も知らない (同じ場所でくぐもって聞こえる場面は作れないので、話し手と同じ場所にいないことでも弾かれる)。"""
         world = _World()
         world.names(_ALICE, "アリス")
 
