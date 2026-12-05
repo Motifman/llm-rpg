@@ -102,6 +102,7 @@ _RULE_FIELDS = (
     "action_durations",
     "person_max_hp",
     "pack_capacity",
+    "person_attack_damage",
 )
 _SIGHT_QUALITIES: dict[str, SightQuality] = {
     "sees_clearly": SeesClearly(),
@@ -132,6 +133,7 @@ def world_rules(node: YamlNode) -> WorldRules:
             action_durations=_by_enum(fields.required("action_durations"), ActionKind, ticks),
             person_max_hp=_full_hp(fields.required("person_max_hp")),
             pack_capacity=_capacity(fields.required("pack_capacity")),
+            person_attack_damage=_damage(fields.required("person_attack_damage")),
         )
     )
 
@@ -612,6 +614,10 @@ def _time_of_day(node: YamlNode) -> TimeOfDay:
 
 def _full_hp(node: YamlNode) -> HitPoints:
     return node.build(lambda: HitPoints(node.integer(), node.integer()))
+
+
+def _damage(node: YamlNode) -> Damage:
+    return node.build(lambda: Damage(node.integer()))
 
 
 def _capacity(node: YamlNode) -> Capacity:

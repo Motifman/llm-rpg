@@ -126,7 +126,6 @@ _KINDS_PERCEIVED_OUTSIDE_BY_KIND = frozenset(
         ActionKind.INTERACT_WITH_PERSON,
         ActionKind.ENTER_SECTION,
         ActionKind.LEAVE_SECTION,
-        ActionKind.ATTACK_MONSTER,
         ActionKind.SPEAK,
     }
 )

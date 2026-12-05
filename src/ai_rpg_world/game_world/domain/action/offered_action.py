@@ -29,9 +29,10 @@ SHOUT = "叫ぶ"
 DESTINATION = OfferedValue("destination", "行き先")
 SECTION_MOVE = OfferedValue("move", "出入り", listed=True)
 TARGET = OfferedValue("target", "相手")
-# 操作の相手には物も人も並ぶが、ラベルの「相手」だけでは人に限ると読めてしまう
+# 操作の相手には物も人も (獣も) 並ぶが、ラベルの「相手」だけでは人に限ると読めてしまう
 INTERACTION_TARGET = OfferedValue(TARGET.name, TARGET.label, listing_note="(物も人も)")
 HOW = OfferedValue("how", "操作", listed=True)
+ATTACK_MONSTER_HOW = DisplayName("打ちかかる")
 REACH = OfferedValue("reach", "届け方", fixed_values=(ORDINARY_VOICE, SHOUT, WHISPER))
 LISTENER = OfferedValue("to", "相手")
 CONTENT = OfferedValue("content", "中身")

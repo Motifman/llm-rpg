@@ -20,9 +20,17 @@ from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import 
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import Count, InteractionId, ItemSpecId, ObjectId, PersonId, SpotId
+from ai_rpg_world.game_world.domain.value_object import (
+    Count,
+    InteractionId,
+    ItemSpecId,
+    MonsterId,
+    ObjectId,
+    PersonId,
+    SpotId,
+)
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, PersonBody, PersonOccupant
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, MonsterBody, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_entrances import ActionEntrances
@@ -109,7 +117,18 @@ class WithCarriedItem:
         return NotCarrying()
 
 
-CopresenceRequirement = WithPerson | WithObject | WithGroundItem | WithCarriedItem
+@final
+@dataclass(frozen=True)
+class WithMonster:
+    monster: MonsterId
+
+    def refusal_for(self, actor: PersonOccupant, facts: WorldFacts) -> NotTogether | None:
+        if facts.whereabouts().are_together(actor, MonsterBody(self.monster)):
+            return None
+        return NotTogether()
+
+
+CopresenceRequirement = WithPerson | WithObject | WithGroundItem | WithCarriedItem | WithMonster
 
 
 @final

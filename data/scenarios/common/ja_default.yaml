@@ -52,6 +52,7 @@ rules:
     interact_with_person: 2
   person_max_hp: 100
   pack_capacity: 20
+  person_attack_damage: 10
 
 refusal_texts:
   common_rules:
@@ -67,6 +68,7 @@ refusal_texts:
     GAME_WORLD.GROUND_ITEM_NOT_FOUND: それはもう、そこには無かった。
     GAME_WORLD.ITEM_ALREADY_LEFT_WORLD: それはもう無くなっていた。
     GAME_WORLD.ITEM_NOT_CARRIED: それは持っていなかった。
+    GAME_WORLD.MONSTER_ALREADY_DEAD: それはもう息絶えていた。
     GAME_WORLD.ITEM_NOT_USABLE: それは使いようがなかった。
     GAME_WORLD.INVENTORY_FULL: 荷がいっぱいで、これ以上は持てなかった。
     GAME_WORLD.NOT_ENOUGH_ITEMS_OF_SPEC: 足りるだけの数を持っていなかった。
@@ -184,6 +186,9 @@ action_texts:
   interact_with_someone_in_the_dark:
     summary: 暗がりで誰かに対して{how}
     ongoing: 暗がりで誰かに対して「{how}」
+  attack_monster:
+    summary: 「{monster}」に打ちかかった
+    ongoing: 「{monster}」に打ちかかっている
 
 built_in_action_perceptions:
   item_joiner: と
@@ -269,6 +274,10 @@ built_in_action_perceptions:
     witness: { clear: "{actor}が票を入れた。" }
     sound: null
     salience: background
+  attack_monster:
+    witness: { clear: "{actor}が{monster}に打ちかかった。", dim: "{actor}が暗がりの何かに打ちかかった。" }
+    sound: { loudness: loud, clear: 何かを打ちつける鈍い音がした。, muffled: どこかで争うような物音がした。 }
+    salience: notable
 
 world_words:
   lighting: { bright: 明るい, dusky: 薄暗い, dark: 暗い, pitch_dark: 真っ暗 }

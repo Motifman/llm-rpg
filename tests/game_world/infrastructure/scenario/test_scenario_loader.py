@@ -695,11 +695,10 @@ class TestBuiltInTargetTexts:
             "interact_with_person",
             "enter_section",
             "leave_section",
-            "attack_monster",
         ],
     )
     def test_action_not_in_the_table_is_a_flaw(self, tmp_path: Path, action: str) -> None:
-        """組み込みの行為の表に書けない行為 (操作、区画の出入り、モンスターへの攻撃) を書くと、素の例外ではなく表の場所を付けた DesignFlaw になる。"""
+        """組み込みの行為の表に書けない行為 (操作、区画の出入り) を書くと、素の例外ではなく表の場所を付けた DesignFlaw になる。"""
         text = (
             _LIFT_LANDING
             + f'built_in_action_perceptions:\n  {action}:\n    witness: {{ clear: "{{actor}}が動いた。" }}\n'
