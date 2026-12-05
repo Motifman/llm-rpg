@@ -10,9 +10,6 @@ from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition,
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.object_state_conditions import ObjectValueIsCondition
 from ai_rpg_world.game_world.domain.condition.person_conditions import (
-    IsAliveCondition,
-    IsAtSpotCondition,
-    IsDownCondition,
     IsInSectionCondition,
 )
 from ai_rpg_world.game_world.domain.declaration.character.group_declaration import MembershipVisibility
@@ -219,11 +216,12 @@ class TestMineBeasts:
         }
 
     def test_no_flag_or_happening_of_the_old_beast_remains(self, mine_village: LoadedScenario) -> None:
-        """出来事で書いた獣と物音の仕掛け (beast_*・noise_* のフラグと出来事) は 1 つも残っていない。"""
+        """出来事で書いた獣と物音の仕掛け (beast_*・noise_* のフラグ・出来事・物) は 1 つも残っていない。"""
         flags = [flag.flag_id.value for flag in mine_village.design.nouns.all_flags()]
         happenings = [happening.happening_id.value for happening in mine_village.design.happenings()]
+        objects = [obj.object_id.value for obj in mine_village.design.nouns.all_objects()]
 
-        assert [name for name in flags + happenings if name.startswith(("beast_", "noise_"))] == []
+        assert [name for name in flags + happenings + objects if name.startswith(("beast_", "noise_"))] == []
 
 
 class TestPumpDrains:

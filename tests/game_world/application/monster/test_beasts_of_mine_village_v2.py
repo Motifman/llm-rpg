@@ -32,7 +32,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
 )
 from ai_rpg_world.game_world.domain.action.speech import Shout, SpeechContent
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.monster import MonsterState, Resting
+from ai_rpg_world.game_world.domain.monster import Chasing, MonsterState, Resting, Searching
 from ai_rpg_world.game_world.domain.objects_and_items.items_changing_place import ItemsChangingPlace
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
@@ -198,17 +198,21 @@ def test_gen_sees_the_beast_come_attack_and_fall(design: WorldDesign, tmp_path: 
 
 
 def test_beast_does_not_follow_up_the_ladder_and_goes_home(design: WorldDesign, tmp_path: Path) -> None:
-    """北の竪坑の底で叫んで獣に襲われたゲンが梯子を上って地上 (北の竪坑口) へ出ると、獣は梯子を上らず、竪坑の底で探して 4 tick であきらめ、北の坑道へ帰って眠る。そのあいだ一度も竪坑口にいない。"""
+    """北の竪坑の底で叫んで寄ってきた獣に襲われたゲンが梯子を上って地上 (北の竪坑口) へ出ると、獣は追う・探すあいだも梯子を上らず、竪坑の底で探して 4 tick であきらめ、北の坑道へ帰って眠る。そのあいだ一度も竪坑口にいない。"""
     mine = _Mine(design, tmp_path / "world.sqlite", (_GEN,))
     mine.gen_shouts()
     mine.pass_time()
     mine.pass_time()
+    came_and_attacked = (mine.beast_spot(), mine.hp_of(_GEN) < 100)
     mine.gen_climbs_the_ladder()
+    mine.pass_time()
+    still_after_gen = isinstance(mine.beast_state(), (Chasing, Searching))
 
-    where_the_beast_was = []
+    where_the_beast_was = [mine.beast_spot()]
     for _ in range(10):
         mine.pass_time()
         where_the_beast_was.append(mine.beast_spot())
 
+    assert (came_and_attacked, still_after_gen) == ((_SHAFT_BOTTOM, True), True)
     assert _SHAFT_HEAD not in where_the_beast_was
     assert (mine.beast_spot(), mine.beast_state()) == (_NORTH_TUNNEL, Resting())

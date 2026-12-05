@@ -54,8 +54,11 @@ def mine_with_beasts(root: Path, beasts: str = BEASTS, happening: str = "") -> W
 
 
 def _without_its_own_beasts(mine: str) -> str:
-    start = mine.index("monster_kinds:\n")
-    return mine[:start] + mine[mine.index("characters:\n", start) :]
+    start = mine.index("\nmonster_kinds:\n")
+    end = mine.index("\ncharacters:\n", start)
+    if "\nmonster_spawns:\n" not in mine[start:end]:
+        raise AssertionError("廃坑の山村 v2 の monster_spawns が monster_kinds と characters のあいだに無い")
+    return mine[:start] + mine[end:]
 
 
 def mine_without_beasts(root: Path) -> WorldDesign:
