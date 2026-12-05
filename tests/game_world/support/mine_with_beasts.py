@@ -8,6 +8,22 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 
 _SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 
+UNDERGROUND = (
+    "north_shaft_bottom",
+    "north_tunnel",
+    "south_tunnel",
+    "south_adit_end",
+    "miners_rest",
+    "tool_store",
+    "mid_junction",
+    "machine_room",
+    "gas_chamber",
+    "lower_shortcut",
+    "timber_passage",
+    "lift_landing",
+)
+UNDERGROUND_TERRITORY = f"[{', '.join(UNDERGROUND)}]"
+
 BEASTS = """
 monster_kinds:
   mine_beast:
@@ -21,9 +37,9 @@ monster_kinds:
     gives_up_after: 4
     wander_chance: 0
 monster_spawns:
-  tunnel_beasts: { kind: mine_beast, count: 2, home: north_tunnel, territory: [north_tunnel] }
-  landing_beast: { kind: mine_beast, count: 1, home: lift_landing, territory: [lift_landing] }
-"""
+  tunnel_beasts: { kind: mine_beast, count: 2, home: north_tunnel, territory: UNDERGROUND }
+  landing_beast: { kind: mine_beast, count: 1, home: lift_landing, territory: UNDERGROUND }
+""".replace("UNDERGROUND", UNDERGROUND_TERRITORY)
 
 
 def mine_with_beasts(root: Path, beasts: str = BEASTS, happening: str = "") -> WorldDesign:

@@ -63,8 +63,13 @@ monster_spawns:
 """
 
 
+_SHAFT_PASSAGES = """  north_fork: { name: 北の坑道と分岐の道, description: 北の坑道から分岐へ続く道。, ends: [north_shaft, middle_fork], travel_ticks: 1 }
+  south_fork: { name: 南の坑道と分岐の道, description: 南の坑道から分岐へ続く道。, ends: [south_shaft, middle_fork], travel_ticks: 1 }
+"""
+
+
 def _with_beasts(beasts: str = _MINE_BEAST) -> str:
-    return _LIFT_LANDING.replace("passages:\n", _SHAFTS + "passages:\n", 1) + beasts
+    return _LIFT_LANDING.replace("passages:\n", _SHAFTS + "passages:\n" + _SHAFT_PASSAGES, 1) + beasts
 
 
 def _spawn_flaw_locations(tmp_path: Path, old: str, new: str) -> list[DesignLocation]:
@@ -166,6 +171,52 @@ class TestMonsterDeclarationFlaws:
         locations = _spawn_flaw_locations(tmp_path, "[north_shaft, middle_fork]", "[north_shaft, east_shaft]")
 
         assert locations == [_mine("monster_spawn", "north_beast", "territory[1]")]
+
+    def test_territory_spot_not_joined_to_home_by_passages_inside_it_is_a_flaw_at_that_spot(
+        self, tmp_path: Path
+    ) -> None:
+        """north_beast の縄張りに、north_shaft と通路でつながらない lift_landing を足すと、territory[2] の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(
+            tmp_path, "[north_shaft, middle_fork]", "[north_shaft, middle_fork, lift_landing]"
+        )
+
+        assert locations == [_mine("monster_spawn", "north_beast", "territory[2]")]
+
+    def test_territory_reached_only_through_a_spot_outside_it_is_a_flaw(self, tmp_path: Path) -> None:
+        """south_beast の縄張りを south_shaft と north_shaft にすると、2 つは縄張りの外の middle_fork を通らないとつながらないので、territory[1] の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, "[south_shaft, middle_fork]", "[south_shaft, north_shaft]")
+
+        assert locations == [_mine("monster_spawn", "south_beast", "territory[1]")]
+
+    def test_territory_spot_left_only_one_way_is_a_flaw_for_each_beast_that_cannot_go_and_come_back(
+        self, tmp_path: Path
+    ) -> None:
+        """北の坑道から分岐への通路を一方通行にすると、ねぐらへ戻れない分岐を縄張りに持つ north_beast の territory[1] と、ねぐらの分岐から行けない北の坑道を縄張りに持つ deep_beast の territory[1] が DesignFlaw になる。"""
+        one_way = _with_beasts().replace(
+            "ends: [north_shaft, middle_fork], travel_ticks: 1 }",
+            "ends: [north_shaft, middle_fork], travel_ticks: 1, two_way: false }",
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, one_way)]
+
+        assert locations == [
+            _mine("monster_spawn", "north_beast", "territory[1]"),
+            _mine("monster_spawn", "deep_beast", "territory[1]"),
+        ]
+
+    def test_territory_joined_only_by_a_passage_for_people_is_a_flaw(self, tmp_path: Path) -> None:
+        """北の坑道と分岐をつなぐ通路に、鍵を持つ人だけが通れる条件を付けると、獣はそこを通れないので、north_beast と deep_beast の territory[1] が DesignFlaw になる。"""
+        people_only = _with_beasts().replace(
+            "ends: [north_shaft, middle_fork], travel_ticks: 1 }",
+            "ends: [north_shaft, middle_fork], travel_ticks: 1, condition: { has_item: { who: actor, item_spec: lift_key, count: 1 }, failure_text: 鍵が無かった。 } }",
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, people_only)]
+
+        assert locations == [
+            _mine("monster_spawn", "north_beast", "territory[1]"),
+            _mine("monster_spawn", "deep_beast", "territory[1]"),
+        ]
 
     def test_undeclared_kind_is_a_flaw_at_kind(self, tmp_path: Path) -> None:
         """north_beast の種類を宣言に無い cave_bear にすると、north_beast の kind の DesignFlaw になる。"""

@@ -39,11 +39,13 @@ def monster_spec(name: str = "mine_beast", max_hp: int = 60) -> MonsterSpecDecla
     )
 
 
-def monster_spawn(name: str, home: str, spec: str = "mine_beast", count: int = 1) -> MonsterSpawnDeclaration:
+def monster_spawn(
+    name: str, home: str, spec: str = "mine_beast", count: int = 1, territory: tuple[str, ...] | None = None
+) -> MonsterSpawnDeclaration:
     return MonsterSpawnDeclaration(
         spawn_id=MonsterSpawnId(name),
         spec=MonsterSpecId(spec),
         count=Count(count),
         home=SpotId(home),
-        territory=(SpotId(home),),
+        territory=tuple(SpotId(spot) for spot in territory or (home,)),
     )

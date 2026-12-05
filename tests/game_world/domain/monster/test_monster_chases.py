@@ -56,18 +56,18 @@ _PATHS = {
 
 @final
 class _Ways:
-    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+    def route(self, start: SpotId, destination: SpotId, within: frozenset[SpotId]) -> Route | NoRoute:
         passage = _PATHS.get(frozenset({start, destination}))
-        if passage is None:
+        if passage is None or not {start, destination} <= within:
             return NoRoute()
         return Route(start=start, passages=(passage,))
 
-    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
-        return (_EAST, _WEST) if spot == _DEN else (_DEN,)
+    def neighbours(self, spot: SpotId, within: frozenset[SpotId]) -> tuple[SpotId, ...]:
+        return tuple(end for end in ((_EAST, _WEST) if spot == _DEN else (_DEN,)) if end in within)
 
 
 def _move_to(start: SpotId, destination: SpotId) -> MoveAlong:
-    route = _Ways().route(start, destination)
+    route = _Ways().route(start, destination, frozenset({_DEN, _EAST, _WEST}))
     assert isinstance(route, Route)
     return MoveAlong(route)
 
@@ -76,10 +76,19 @@ def _spec(temperament: Temperament = Hostile(), **changes: object) -> MonsterSpe
     return replace(monster_spec(), temperament=temperament, **changes)
 
 
-def _beast(state: MonsterState = Resting(), spec: MonsterSpecDeclaration | None = None, hp: int = 60) -> Monster:
-    # 縄張りはねぐらだけ (monster_spawn の既定)
+def _beast(
+    state: MonsterState = Resting(),
+    spec: MonsterSpecDeclaration | None = None,
+    hp: int = 60,
+    territory: tuple[str, ...] = ("den", "east", "west"),
+) -> Monster:
     return Monster(
-        MonsterId("beast_1"), spec or _spec(), monster_spawn("beast", "den"), MonsterNumber(1), HitPoints(hp, 60), state
+        MonsterId("beast_1"),
+        spec or _spec(),
+        monster_spawn("beast", "den", territory=territory),
+        MonsterNumber(1),
+        HitPoints(hp, 60),
+        state,
     )
 
 
@@ -176,13 +185,38 @@ class TestHostileBeastChasesAndAttacks:
         assert beast.state() == Chasing(prey=_HARU)
 
 
+class TestHostileBeastStaysInItsTerritory:
+    """縄張りがねぐらだけの獣 (Hostile) が、縄張りの外へ追わず、際で探して帰り、逃げる先も縄張りの中に限ることを保証する。"""
+
+    def test_prey_leaving_the_territory_is_not_followed_out(self) -> None:
+        """縄張りがねぐらだけの獣は、追っていた haru が east へ出ていくのを見ても、east へ歩き出さずにねぐらにとどまる。"""
+        senses = _senses(leaving=(PersonLeaving(_HARU, _DEN, _EAST),))
+        beast = _sensed(_beast(Chasing(prey=_HARU), territory=("den",)), _DEN, senses, 2)
+
+        assert beast.next_move(_DEN, senses, WorldTick(2)) == StayPut()
+
+    def test_fleeing_beast_with_no_neighbour_in_its_territory_stays_put(self) -> None:
+        """縄張りがねぐらだけの臆病な獣は、ねぐらで haru を見て逃げても、隣の east・west へは歩き出さずにとどまる。"""
+        senses = _senses({_DEN: (_HARU,)}, fractions=(0.0,))
+        beast = _sensed(_beast(spec=_spec(Timid()), territory=("den",)), _DEN, senses, 1)
+
+        assert beast.next_move(_DEN, senses, WorldTick(1)) == StayPut()
+
+    def test_fleeing_beast_picks_only_a_neighbour_inside_its_territory(self) -> None:
+        """縄張りがねぐらと west の臆病な獣は、ねぐらで haru から逃げるとき、くじを引かずに west へ歩き出す。"""
+        senses = _senses({_DEN: (_HARU,)})
+        beast = _sensed(_beast(spec=_spec(Timid()), territory=("den", "west")), _DEN, senses, 1)
+
+        assert beast.next_move(_DEN, senses, WorldTick(1)) == _move_to(_DEN, _WEST)
+
+
 class TestOtherTemperaments:
     """縄張りの獣・打たれて追う獣・臆病な獣が、monster.md の表どおりに人に応じることを保証する。"""
 
     def test_territorial_beast_ignores_people_outside_its_territory(self) -> None:
         """縄張りがねぐらだけの獣は、east に立つ haru を見ても追わない。"""
         beast = _sensed(
-            _beast(Investigating(spot=_EAST, since=WorldTick(1)), _spec(Territorial())),
+            _beast(Investigating(spot=_EAST, since=WorldTick(1)), _spec(Territorial()), territory=("den",)),
             _EAST,
             _senses({_EAST: (_HARU,)}),
             2,
@@ -192,19 +226,21 @@ class TestOtherTemperaments:
 
     def test_territorial_beast_keeps_chasing_inside_its_territory(self) -> None:
         """縄張りの獣は、ねぐら (縄張りの中) に立つ haru を見れば追い続ける。"""
-        beast = _sensed(_beast(Chasing(prey=_HARU), _spec(Territorial())), _DEN, _senses({_DEN: (_HARU,)}), 2)
+        beast = _sensed(
+            _beast(Chasing(prey=_HARU), _spec(Territorial()), territory=("den",)), _DEN, _senses({_DEN: (_HARU,)}), 2
+        )
 
         assert beast.state() == Chasing(prey=_HARU)
 
     def test_territorial_beast_lets_prey_go_out_of_its_territory_and_does_not_search(self) -> None:
         """縄張りの獣は、追っていた haru が縄張りの外の east へ出ていくと、追わずに帰る。見失っても探さない。"""
         leaving = _sensed(
-            _beast(Chasing(prey=_HARU), _spec(Territorial())),
+            _beast(Chasing(prey=_HARU), _spec(Territorial()), territory=("den",)),
             _DEN,
             _senses(leaving=(PersonLeaving(_HARU, _DEN, _EAST),)),
             2,
         )
-        lost = _sensed(_beast(Chasing(prey=_HARU), _spec(Territorial())), _DEN, _senses(), 2)
+        lost = _sensed(_beast(Chasing(prey=_HARU), _spec(Territorial()), territory=("den",)), _DEN, _senses(), 2)
 
         assert (leaving.state(), lost.state()) == (Resting(), Resting())
 

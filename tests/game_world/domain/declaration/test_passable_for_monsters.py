@@ -1,4 +1,4 @@
-"""WorldDesign.passable_for_monsters が、通る条件のある通路のうち獣が通れるものを決めることを、広場 (plaza) から伸びる通路 1 本ずつの世界で保証する。"""
+"""WorldDesign.passable_for_monsters が通る条件のある通路のうち獣が通れるものを決め、獣の道 (ways_for_monsters) が縄張りの中だけをたどることを保証する。"""
 
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from ai_rpg_world.game_world.domain.declaration.spot import PassageDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.passage_traversal_declaration import (
     PassageTraversalDeclaration,
 )
-from ai_rpg_world.game_world.domain.value_object import PassageId, WorldTick
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import Route
 from tests.game_world.support.world_design_for_tests import compose_world, nouns, passage, spot
 
 
@@ -89,3 +91,44 @@ class TestPassableForMonsters:
         draws = replace(Requirements.nothing(), uses_chance=True)
 
         assert _passable_when(_Condition(True, draws)) is False
+
+
+def _ways_around_the_den() -> WorldDesign:
+    # ねぐらから行き先へは、縄張りの外の yard を通る 2 tick の近道と、縄張りの中の hall を通る 3 tick の遠回りがある
+    return compose_world(
+        nouns(
+            spots=(spot("den"), spot("yard"), spot("hall"), spot("far")),
+            passages=(
+                passage("den_yard", ("den", "yard")),
+                passage("yard_far", ("yard", "far")),
+                passage("den_hall", ("den", "hall")),
+                passage("hall_far", ("hall", "far"), travel_ticks=2),
+            ),
+        )
+    )
+
+
+_TERRITORY = frozenset({SpotId("den"), SpotId("hall"), SpotId("far")})
+
+
+class TestWaysForMonstersStayInTheTerritory:
+    """獣の道が、縄張りの外の場所を通らないことを保証する。"""
+
+    def test_route_takes_the_longer_way_inside_the_territory(self) -> None:
+        """縄張りが den・hall・far の獣は、yard を通る近道ではなく、hall を通る遠回りで far へ行く。"""
+        route = (
+            _ways_around_the_den()
+            .ways_for_monsters(cast(WorldFacts, _Facts()))
+            .route(SpotId("den"), SpotId("far"), _TERRITORY)
+        )
+
+        assert isinstance(route, Route)
+        assert [passage.passage_id.value for passage in route.passages] == ["den_hall", "hall_far"]
+
+    def test_neighbours_leave_out_spots_outside_the_territory(self) -> None:
+        """縄張りが den・hall・far の獣にとって、den の隣は hall だけで、yard は入らない。"""
+        neighbours = (
+            _ways_around_the_den().ways_for_monsters(cast(WorldFacts, _Facts())).neighbours(SpotId("den"), _TERRITORY)
+        )
+
+        assert neighbours == (SpotId("hall"),)

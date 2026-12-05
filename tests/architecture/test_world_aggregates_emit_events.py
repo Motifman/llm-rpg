@@ -389,10 +389,10 @@ def _monster() -> Monster:
 
 @final
 class _StreetToWell:
-    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+    def route(self, start: SpotId, destination: SpotId, within: frozenset[SpotId]) -> Route | NoRoute:
         return Route(start=start, passages=(_STREET,))
 
-    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
+    def neighbours(self, spot: SpotId, within: frozenset[SpotId]) -> tuple[SpotId, ...]:
         return (_WELL.spot_id,)
 
 
