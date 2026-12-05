@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+EVIDENCE="$ROOT/var/verify"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$ROOT"
+
+usage() {
+  cat <<'EOF'
+verify doctor [PROFILE|CONFIG.json]
+verify run [--real] ID PROFILE|CONFIG.json [MAKE_VAR=VALUE ...]
+verify resume [--real] ID FROM_ID PROFILE|CONFIG.json [MAKE_VAR=VALUE ...]
+verify inspect ID summary | prompt [--who NAME] [--index N] | grep-prompt TEXT | world [KIND ...]
+verify cleanup ID
+Evidence lives in var/verify/ID and survives cleanup.
+EOF
+  exit 2
+}
+
+config_arg() {
+  case "$1" in
+    *.json) echo "EXPERIMENT_PROFILE= EXPERIMENT_CONFIG=$1" ;;
+    *) echo "EXPERIMENT_PROFILE=$1" ;;
+  esac
+}
+
+config_file() {
+  case "$1" in
+    *.json) echo "$1" ;;
+    *) echo "data/experiment_profiles/$1.json" ;;
+  esac
+}
+
+llm_client() {
+  python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("runtime_config", {}).get("LLM_CLIENT", "stub"))' "$1"
+}
+
+doctor() {
+  local ok=1
+  echo "repo: $ROOT"
+  echo "git: $(git rev-parse --short HEAD) on $(git branch --show-current) dirty=$([ -z "$(git status --porcelain)" ] && echo no || echo yes)"
+  if uv sync --locked --extra dev --extra export --check >/dev/null 2>&1; then echo "venv: in sync with uv.lock"; else echo "venv: OUT OF SYNC, run make dev-install"; ok=0; fi
+  if [ $# -ge 1 ]; then
+    local f; f="$(config_file "$1")"
+    if [ -f "$f" ]; then
+      local c; c="$(llm_client "$f")"
+      echo "profile: $f LLM_CLIENT=$c world=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("world", "legacy"))' "$f")"
+      if [ "$c" != "stub" ]; then
+        if command -v with-openrouter-key >/dev/null; then echo "real LLM: key wrapper with-openrouter-key found (costs money, needs approval)"; else echo "real LLM: with-openrouter-key not on PATH"; ok=0; fi
+      fi
+    else
+      echo "profile: $f NOT FOUND"; ok=0
+    fi
+  fi
+  local alive; alive="$(ls "$EVIDENCE"/*/run.pid 2>/dev/null | while read -r p; do kill -0 "$(cat "$p")" 2>/dev/null && echo "$p"; done || true)"
+  if [ -n "$alive" ]; then echo "running verification runs:"; echo "$alive"; fi
+  [ $ok = 1 ] && echo "doctor: OK" || { echo "doctor: NOT OK"; exit 1; }
+}
+
+start() {
+  local real=0
+  if [ "${1:-}" = "--real" ]; then real=1; shift; fi
+  local id="$1" spec="$2"; shift 2
+  local out="$EVIDENCE/$id"
+  [ -e "$out" ] && { echo "refusing: $out already exists; pick a new ID"; exit 1; }
+  local f; f="$(config_file "$spec")"
+  [ -f "$f" ] || { echo "no such profile/config: $f"; exit 1; }
+  local client; client="$(llm_client "$f")"
+  local prefix=()
+  if [ "$client" != "stub" ]; then
+    [ $real = 1 ] || { echo "refusing: $f uses LLM_CLIENT=$client (real LLM, costs money). Get the user's approval, then pass --real."; exit 1; }
+    prefix=(with-openrouter-key)
+  fi
+  mkdir -p "$out"
+  # shellcheck disable=SC2046
+  setsid "${prefix[@]}" make "$TARGET" $(config_arg "$spec") OUT="$out" "${EXTRA[@]}" "$@" > >(tee "$out/verify.console.log") 2>&1 &
+  local pid=$!
+  echo "$pid" > "$out/run.pid"
+  set +e
+  wait "$pid"
+  local rc=$?
+  set -e
+  rm -f "$out/run.pid"
+  echo "exit=$rc" | tee -a "$out/verify.console.log"
+  exit "$rc"
+}
+
+[ $# -ge 1 ] || usage
+cmd="$1"; shift
+case "$cmd" in
+  doctor) doctor "$@" ;;
+  run)
+    TARGET=experiment; EXTRA=()
+    start "$@" ;;
+  resume)
+    real=(); if [ "${1:-}" = "--real" ]; then real=(--real); shift; fi
+    [ $# -ge 3 ] || usage
+    id="$1" from="$2"; shift 2
+    [ -f "$EVIDENCE/$from/world.sqlite" ] || { echo "no world.sqlite in $EVIDENCE/$from"; exit 1; }
+    TARGET=experiment-resume-game-world; EXTRA=(RESUME_FROM="$EVIDENCE/$from")
+    start "${real[@]}" "$id" "$@" ;;
+  inspect)
+    [ $# -ge 2 ] || usage
+    id="$1"; shift
+    exec uv run python "$HERE/inspect_run.py" "$EVIDENCE/$id" "$@" ;;
+  cleanup)
+    [ $# -ge 1 ] || usage
+    pidf="$EVIDENCE/$1/run.pid"
+    if [ -f "$pidf" ]; then
+      pid="$(cat "$pidf")"
+      if kill -0 "$pid" 2>/dev/null; then kill -TERM -- "-$pid" || true; echo "stopped run group $pid"; fi
+      rm -f "$pidf"
+    fi
+    echo "evidence kept at $EVIDENCE/$1" ;;
+  *) usage ;;
+esac
