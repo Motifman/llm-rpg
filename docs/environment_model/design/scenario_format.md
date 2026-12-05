@@ -43,9 +43,9 @@ built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (�
 surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking・darkening の知らせの文
 briefing_headings: { ... }            # BriefingHeadings。入るときの案内の見出し (introduction、premises、known_facts)。ふつうは includes から取り込む
 shop_texts: { ... }                   # ShopTexts。店の呼び名と、持ち主への知らせの文。ふつうは includes から取り込む (D2224)
-monster_perceptions: { ... }          # モンスターのしたこと (現れた、去った、襲った、逃げた、死んだ) の知覚の既定。ふつうは includes から取り込む (まだ読まない。#2420 か #2421)
-monster_health: [ ... ]               # 傷の具合の境と文 ({ at_least, text } の並び) (まだ読まない。#2420)
-monster_doing: { ... }                # 状態ごとの、いましていることの文 (まだ読まない。#2420)
+monster_perceptions: { ... }          # モンスターのしたこと (現れた、去った、襲った、逃げた、死んだ) の知覚の既定。ふつうは includes から取り込む (まだ書けない。書くと DesignFlaw。#2420 か #2421)
+monster_health: [ ... ]               # 傷の具合の境と文 ({ at_least, text } の並び) (まだ書けない。書くと DesignFlaw。#2420)
+monster_doing: { ... }                # 状態ごとの、いましていることの文 (まだ書けない。書くと DesignFlaw。#2420)
 defaults: { ... }                     # 書かなかった欄の既定。下の「書かなかった欄」
 perception_defaults: { ... }          # 書かなかった知覚の文の既定。下の「書かなかった欄」
 ```

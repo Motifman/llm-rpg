@@ -662,6 +662,8 @@ class NounReader:
         attack = fields.required("attack").fields("damage", "every")
         senses = fields.required("senses").fields("sees_in_dark", "hears_from")
         max_hp = fields.required("max_hp")
+        damage = attack.required("damage")
+        every = attack.required("every")
         return node.build(
             lambda: MonsterSpecDeclaration(
                 monster_spec_id=MonsterSpecId(name),
@@ -669,10 +671,7 @@ class NounReader:
                 description=description(fields.required("description")),
                 max_hp=max_hp.build(lambda: HitPoints(max_hp.integer(), max_hp.integer())),
                 attack=attack.node.build(
-                    lambda: MonsterAttack(
-                        damage=attack.required("damage").build(lambda: Damage(attack.required("damage").integer())),
-                        every=ticks(attack.required("every")),
-                    )
+                    lambda: MonsterAttack(damage=damage.build(lambda: Damage(damage.integer())), every=ticks(every))
                 ),
                 senses=MonsterSenses(
                     sees_in_dark=senses.required("sees_in_dark").boolean(),

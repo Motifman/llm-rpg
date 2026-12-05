@@ -223,6 +223,18 @@ class TestMonsterDeclarationFlaws:
 
         assert [location.declaration for location in locations] == ["item_spec"]
 
+    def test_spawn_roaming_an_unreadable_spot_adds_no_flaw_of_its_own(self, tmp_path: Path) -> None:
+        """縄張りに入れた中層の分岐の宣言が読めないとき、誤りは中層の分岐の 1 件だけで、そこを縄張りにする湧きの誤りは重ねない。"""
+        text = _with_beasts().replace(
+            "    description: 坑道が三つに分かれる所。\n    atmosphere: { lighting: pitch_dark }\n",
+            "    description: 坑道が三つに分かれる所。\n    atmosphere: { lighting: bogus }\n",
+            1,
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, text)]
+
+        assert [location.declaration for location in locations] == ["spot"]
+
     def test_spawn_of_zero_is_a_flaw_at_the_spawn(self, tmp_path: Path) -> None:
         """north_beast の count を 0 にすると、湧きが 1 匹もいない宣言として north_beast の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(
