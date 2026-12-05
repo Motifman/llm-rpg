@@ -62,15 +62,48 @@ from ai_rpg_world.game_world.application.name_person import NamePerson
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
+from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
+from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import DecideDeathOutcomeHandler
+from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
+    PlaceDepartedPersonHandler,
+)
 from ai_rpg_world.game_world.application.person.handlers.tell_name_learned_handler import TellNameLearnedHandler
+from ai_rpg_world.game_world.application.person.place_departed_person import PlaceDepartedPerson
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
+from ai_rpg_world.game_world.application.world_progress.apply_group_decision_result import (
+    ApplyGroupDecisionReached,
+    ApplyGroupDecisionUnresolved,
+)
+from ai_rpg_world.game_world.application.world_progress.apply_world_stage_change import ApplyWorldStageChange
+from ai_rpg_world.game_world.application.world_progress.handlers.apply_group_decision_reached_handler import (
+    ApplyGroupDecisionReachedHandler,
+)
+from ai_rpg_world.game_world.application.world_progress.handlers.apply_group_decision_unresolved_handler import (
+    ApplyGroupDecisionUnresolvedHandler,
+)
+from ai_rpg_world.game_world.application.world_progress.handlers.apply_world_stage_change_handler import (
+    ApplyWorldStageChangeHandler,
+)
+from ai_rpg_world.game_world.application.world_progress.handlers.withdraw_from_group_decision_handler import (
+    WithdrawFromGroupDecisionHandler,
+)
+from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_decisions import (
+    WithdrawFromGroupDecisions,
+)
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
+from ai_rpg_world.game_world.domain.person import PersonDiedEvent, PersonFellEvent
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.world_progress import (
+    GroupDecisionReachedEvent,
+    GroupDecisionUnresolvedEvent,
+    WorldStageChangedEvent,
+)
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
@@ -180,6 +213,27 @@ def _failed_handing_off(*_: object) -> None:
     pass
 
 
+def _register_world_reactions(
+    distributor: CommittedEventsDistributor, scope: CommandScope, design: WorldDesign
+) -> None:
+    distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
+    distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
+    distributor.register_handler(PersonDiedEvent, DecideDeathOutcomeHandler(DecideDeathOutcome(scope)))
+    distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(scope)))
+    withdraw = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope))
+    distributor.register_handler(PersonFellEvent, withdraw)
+    distributor.register_handler(PersonDiedEvent, withdraw)
+    distributor.register_handler(
+        WorldStageChangedEvent, ApplyWorldStageChangeHandler(ApplyWorldStageChange(scope, design))
+    )
+    distributor.register_handler(
+        GroupDecisionReachedEvent, ApplyGroupDecisionReachedHandler(ApplyGroupDecisionReached(scope, design))
+    )
+    distributor.register_handler(
+        GroupDecisionUnresolvedEvent, ApplyGroupDecisionUnresolvedHandler(ApplyGroupDecisionUnresolved(scope, design))
+    )
+
+
 @final
 class GameWorldPlay:
     def __init__(
@@ -282,8 +336,7 @@ class GameWorldPlay:
             PersonLearnedNameEvent,
             TellNameLearnedHandler(HandLearnedNameToBeing(world, play_scope, LearnNameOfAcquaintance(being_scope))),
         )
-        distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
-        distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
+        _register_world_reactions(distributor, scope, design)
 
         self._start = StartPlaySession(
             open_world=OpenWorld(self._store),
