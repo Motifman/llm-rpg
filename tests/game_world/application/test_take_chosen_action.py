@@ -374,6 +374,15 @@ class TestTakeChosenAction:
         assert reply.warnings == ("「話す」では「say_inline」を指定できないので、使わなかった。",)
         assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("おい"))]
 
+    def test_inline_speech_matching_a_destination_is_still_only_warned(self, mine_village: WorldDesign) -> None:
+        """話すに添える一言を、行き先の候補と同じ「鍛冶場」と書いても、say_inline はほかの行動の段の名前ではないので取り違えとして断らず、話すは通って一言を使わなかったと警告する (#2459)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="鍛冶場")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「話す」では「say_inline」を指定できないので、使わなかった。",)
+
     @pytest.mark.parametrize("blank", ["", "   "])
     def test_blank_inline_speech_on_speaking_is_not_warned(self, mine_village: WorldDesign, blank: str) -> None:
         """話すに添える一言を空か空白だけで書いたときは、書かなかったのと同じなので、警告せずに話す。"""
