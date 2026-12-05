@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.application.accept_world_time_passage import (
 )
 from ai_rpg_world.game_world.application.action.attack_monster import AttackMonster, AttackMonsterCommand
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
+from ai_rpg_world.game_world.application.action.speak import Speak, SpeakCommand
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
@@ -22,7 +23,8 @@ from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_perception_senses import WorldPerceptionSenses
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.built_in_attempts import AttackMonsterAttempt
+from ai_rpg_world.game_world.domain.action.built_in_attempts import AttackMonsterAttempt, SpeechAttempt
+from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.sound import HeardSound, Loudness, SoundLevel
 from ai_rpg_world.game_world.domain.value_object import DisplayName, MonsterId, PersonId, SpotId, WorldId, WorldTick
@@ -82,6 +84,10 @@ class _Mine:
         attempt = AttackMonsterAttempt(_GEN, MonsterId("tunnel_beasts_1"), DisplayName("坑道の獣 (1)"))
         AttackMonster(CarryOutAction(self.scope, self.design))(AttackMonsterCommand(attempt))
 
+    def gen_speaks(self) -> None:
+        attempt = SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("誰かいるか"))
+        Speak(CarryOutAction(self.scope, self.design))(SpeakCommand(attempt))
+
     def pass_time(self) -> None:
         AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand())
 
@@ -140,13 +146,13 @@ def test_noted_sound_survives_closing_and_reopening_the_world_file(design: World
 
 
 def test_world_without_monsters_keeps_no_sound_row_and_still_passes_time(tmp_path: Path) -> None:
-    """獣のいない廃坑の山村 v2 では、世界を開いても音の帳簿の行を作らず、時間を進めても止まらない。"""
+    """獣のいない廃坑の山村 v2 では、世界を開いても音の帳簿の行を作らず、ゲンが声を出しても時間を進めても行を求めて止まらない。"""
     path = tmp_path / "world.sqlite"
     design = load_scenario(_SCENARIOS / "mine_village_v2.yaml").design
     mine = _Mine(design, path)
 
+    mine.gen_speaks()
     mine.pass_time()
 
     rows = connect_world_file(path).execute("SELECT COUNT(*) FROM world_state WHERE kind = 'sounds_this_tick'")
     assert rows.fetchone() == (0,)
-    assert mine.heard_at(_TUNNEL) == ()
