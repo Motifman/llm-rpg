@@ -27,6 +27,7 @@ from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
 from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.monster.monster_spawn_records import MonsterKill
 from ai_rpg_world.game_world.domain.value_object import (
@@ -56,9 +57,14 @@ _DROPS_TWO_OILS = BEASTS.replace(
 _DROPS_NOTHING_BY_CHANCE = BEASTS.replace(
     "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 2, chance: 0 }]\n", 1
 )
+_DROPS_TWO_KINDS_OF_THINGS = BEASTS.replace(
+    "    wander_chance: 0\n",
+    "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 3, chance: 0.5 }, { item_spec: lamp, count: 1, chance: 0.5 }]\n",
+    1,
+)
 _DIES_ITS_OWN_WAY = BEASTS.replace(
     "    wander_chance: 0\n",
-    '    wander_chance: 0\n    perceptions:\n      died:\n        witness: { clear: "{monster}は最後に一声吠えて息絶えた。" }\n        sound: null\n',
+    '    wander_chance: 0\n    perceptions:\n      died:\n        witness: { clear: "{actor}の一撃で、{monster}は最後に一声吠えて息絶えた。" }\n        sound: null\n',
     1,
 )
 
@@ -91,13 +97,24 @@ def _name_for(person: PersonPlaceholderValue) -> str:
     return person.visible_name or person.appearance
 
 
+class _CountedDraws(SeedableRandomSource):
+    def __init__(self, seed: int) -> None:
+        super().__init__(seed)
+        self.draws = 0
+
+    def next_fraction(self) -> float:
+        self.draws += 1
+        return super().next_fraction()
+
+
 class _Tunnel:
     """ゲンが坑道の獣 (1)・(2) の眠る北の坑道にいて、サヨは同じ坑道か隣の坑夫の詰所にいる。獣が死んだときのハンドラを登録してある。"""
 
     def __init__(self, design: WorldDesign, sayo_at: SpotId = _TUNNEL, path: Path | str = ":memory:") -> None:
         self.design = design
+        self.random = _CountedDraws(0)
         self.store = SqliteWorldStore.create(
-            path, world_id=_WORLD, scenario="mine", scenario_hash="mine", design=design, random=SeedableRandomSource(0)
+            path, world_id=_WORLD, scenario="mine", scenario_hash="mine", design=design, random=self.random
         )
         OpenWorld(self.store)(OpenWorldCommand(world_id=_WORLD, design=design))
         distributor = CommittedEventsDistributor()
@@ -134,6 +151,15 @@ class _Tunnel:
             spawn=self.design.nouns.monster_spawn_of(_TUNNEL_BEASTS), failure_text=NoText()
         )
         return self.scope.run(lambda session: condition.holds(session.facts(), WorldTimePassing(WorldTick(0))))
+
+    def draws_of_the_next_strike(self) -> int:
+        before = self.random.draws
+        self.gen_strikes(1)
+        return self.random.draws - before
+
+    def flag_is_raised(self, flag: str) -> bool:
+        declared = self.design.nouns.flag(flag, DesignLocation("flag", flag, ""))
+        return self.scope.run(lambda session: session.facts().flags().is_raised(declared))
 
     def kills(self) -> tuple[MonsterKill, ...]:
         return self.scope.run(lambda session: session.aggregates().monster_spawn_records().memento().kills)
@@ -194,12 +220,12 @@ def test_person_next_door_hears_only_the_killing_blow(design: WorldDesign) -> No
 
 
 def test_kind_with_its_own_died_text_is_described_with_it(tmp_path: Path) -> None:
-    """種類に perceptions.died を書いた坑道の獣が死ぬと、共通の部品の文ではなく、その種類の文がサヨに届く。"""
+    """種類に perceptions.died を書いた坑道の獣が死ぬと、共通の部品の文ではなく、その種類の文が、{actor} を倒したゲンにしてサヨに届く。"""
     tunnel = _Tunnel(mine_with_beasts(tmp_path, _DIES_ITS_OWN_WAY))
 
     tunnel.gen_strikes(6)
 
-    assert tunnel.observations.texts_of(_SAYO)[-1] == "坑道の獣 (1)は最後に一声吠えて息絶えた。"
+    assert tunnel.observations.texts_of(_SAYO)[-1] == "ゲンの一撃で、坑道の獣 (1)は最後に一声吠えて息絶えた。"
 
 
 def test_beast_without_drops_leaves_nothing_on_the_ground(design: WorldDesign) -> None:
@@ -221,7 +247,7 @@ def test_beast_dropping_two_oils_leaves_them_where_it_died(tmp_path: Path) -> No
 
 
 def test_reopened_world_with_beasts_reads_its_spawn_records(design: WorldDesign, tmp_path: Path) -> None:
-    """獣のいる世界を保存して開き直すと、湧きの帳簿が読め、倒された記録が残っている (古いファイルの帳簿は開くときに確かめない。D2420-3)。"""
+    """獣のいる世界を保存して開き直すと、湧きの帳簿が読め、倒された記録が残っている。"""
     path = tmp_path / "world.sqlite"
     tunnel = _Tunnel(design, path=path)
     tunnel.gen_strikes(6)
@@ -240,3 +266,33 @@ def test_drop_with_no_chance_leaves_nothing(tmp_path: Path) -> None:
     tunnel.gen_strikes(6)
 
     assert tunnel.ground_item_names_in_the_tunnel() == []
+
+
+def test_loot_draws_once_per_drop_and_not_at_all_without_drops(tmp_path: Path, design: WorldDesign) -> None:
+    """とどめの一撃は、落とす物の無い坑道の獣ならふつうの一撃とくじを引く回数が同じで、落とす物を 2 つ書いた種類なら (数によらず) 2 回多く引く。"""
+    plain, with_drops = _Tunnel(design), _Tunnel(mine_with_beasts(tmp_path, _DROPS_TWO_KINDS_OF_THINGS))
+    plain.gen_strikes(4)
+    with_drops.gen_strikes(4)
+
+    ordinary = (plain.draws_of_the_next_strike(), with_drops.draws_of_the_next_strike())
+    killing = (plain.draws_of_the_next_strike(), with_drops.draws_of_the_next_strike())
+
+    assert ordinary[0] == ordinary[1]
+    assert (killing[0] - ordinary[0], killing[1] - ordinary[1]) == (0, 2)
+
+
+def test_happening_on_the_kill_fires_on_the_killing_blows_turn(tmp_path: Path) -> None:
+    """「tunnel_beasts が倒されたら」旗を上げる出来事は、6 回目の一撃を選んだその手番のうちに起き、5 回目までは起きない。"""
+    happening = (
+        "  beast_down:\n"
+        "    condition: { monster_killed: tunnel_beasts }\n"
+        "    once: true\n"
+        "    effect: { raise_flag: generator_hum_heard }\n"
+    )
+    tunnel = _Tunnel(mine_with_beasts(tmp_path, happening=happening))
+
+    tunnel.gen_strikes(5)
+    before = tunnel.flag_is_raised("generator_hum_heard")
+    tunnel.gen_strikes(1)
+
+    assert (before, tunnel.flag_is_raised("generator_hum_heard")) == (False, True)

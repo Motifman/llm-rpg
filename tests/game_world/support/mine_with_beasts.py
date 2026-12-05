@@ -26,9 +26,14 @@ monster_spawns:
 """
 
 
-def mine_with_beasts(root: Path, beasts: str = BEASTS) -> WorldDesign:
-    """廃坑の山村 v2 の、薄暗い北の坑道に坑道の獣 2 匹、暗い昇降機の乗り場に 1 匹を足した世界。"""
+def mine_with_beasts(root: Path, beasts: str = BEASTS, happening: str = "") -> WorldDesign:
+    """廃坑の山村 v2 の、薄暗い北の坑道に坑道の獣 2 匹、暗い昇降機の乗り場に 1 匹を足した世界。happening は出来事の先頭に足す。"""
     shutil.copytree(_SCENARIOS / "common", root / "common")
     scenario = root / "mine_with_beasts.yaml"
-    scenario.write_text((_SCENARIOS / "mine_village_v2.yaml").read_text(encoding="utf-8") + beasts, encoding="utf-8")
+    mine = (
+        (_SCENARIOS / "mine_village_v2.yaml")
+        .read_text(encoding="utf-8")
+        .replace("happenings:\n", "happenings:\n" + happening, 1)
+    )
+    scenario.write_text(mine + beasts, encoding="utf-8")
     return load_scenario(scenario).design

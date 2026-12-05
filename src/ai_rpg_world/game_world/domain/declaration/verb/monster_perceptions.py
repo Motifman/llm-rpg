@@ -32,7 +32,7 @@ class MonsterPerceptions:
             raise MonsterPerceptionNotFittingException("the died perception has no target and announces to no one")
 
     def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
-        # とどめの一撃と同じまとまりで届くので、打ちかかった文と重なっても届ける (倒れた人と同じ、D2268-20)。
+        # とどめの一撃と同じまとまりで届くので、打ちかかった文と重なっても届ける (D2268-20 の、重ねて届けるものの扱い)。
         # 倒した人も、獣が倒れるのを見る。倒した手応えはこの文でしか伝わらない
         stimuli = self.died.seen_at(
             where,
