@@ -61,7 +61,11 @@ def _perceive(
     perceivers = perceivers_in_world(facts)
     handed_over = _PerceptionsHandedOver(session.aggregates())
     reached = PeopleReachedByStimuli(handed_over)
-    reached.deliver_all(command.in_delivery_order(), perceivers, senses)
+    stimuli = command.in_delivery_order()
+    reached.deliver_all(stimuli, perceivers, senses)
+    sounds = session.aggregates().sounds_heard_by_monsters()
+    for stimulus in stimuli:
+        stimulus.leave_sound_in(sounds, senses)
     return handed_over.perceived_so_far(), reached.report(command.cause, facts.now())
 
 

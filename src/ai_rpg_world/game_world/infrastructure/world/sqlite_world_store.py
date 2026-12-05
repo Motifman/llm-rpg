@@ -91,6 +91,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonVitalsMemento,
 )
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
+from ai_rpg_world.game_world.domain.sound import NoMonsterListening, SoundsThisTick, SoundsThisTickMemento
 from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import (
     PassageStates,
@@ -376,6 +377,7 @@ _ONE_PER_WORLD: frozenset[type] = frozenset(
         WorldStageMemento,
         ItemSerialCounterMemento,
         MonsterSpawnRecordsMemento,
+        SoundsThisTickMemento,
     }
 )
 
@@ -745,6 +747,12 @@ class _SqliteWorldAggregates(WorldAggregates):
     def monster_spawn_records(self) -> MonsterSpawnRecords:
         return self._session.held_aggregate(
             MonsterSpawnRecordsMemento, self._world.key, self._world.with_nouns(MonsterSpawnRecords.from_memento)
+        )
+
+    def sounds_heard_by_monsters(self) -> SoundsThisTick | NoMonsterListening:
+        return SoundsThisTick.kept_in(
+            self._world.design.nouns,
+            lambda: self._session.held_aggregate(SoundsThisTickMemento, self._world.key, SoundsThisTick.from_memento),
         )
 
     def bring_item_into_world(self, spec: ItemSpecDeclaration, now: WorldTick) -> ItemInstanceId:

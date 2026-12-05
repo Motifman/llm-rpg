@@ -27,6 +27,7 @@ from ai_rpg_world.game_world.domain.perception.perception_senses import Percepti
 from ai_rpg_world.game_world.domain.perception.salience import Salience
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
+from ai_rpg_world.game_world.domain.sound.sounds_this_tick import NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import PersonId, Probability, SpotId, WorldTick
 
 
@@ -91,6 +92,9 @@ class SightStimulus:
     @property
     def counts_toward_one_per_person(self) -> bool:
         return True
+
+    def leave_sound_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
+        pass
 
     def delivery_rank(self) -> DeliveryRank:
         return DeliveryRank.of(Sense.SIGHT, self.salience)
