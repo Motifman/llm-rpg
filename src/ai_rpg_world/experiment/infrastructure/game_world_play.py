@@ -47,12 +47,16 @@ from ai_rpg_world.game_world.application.brief_entering_person import BriefEnter
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.deliver_notices_on_leaving import DeliverNoticesOnLeaving
+from ai_rpg_world.game_world.application.deliver_notices_on_waking import DeliverNoticesOnWaking
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
 from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
     DeliverPerceptionOfCommittedEvents,
 )
+from ai_rpg_world.game_world.application.deliver_surroundings import DeliverSurroundings
 from ai_rpg_world.game_world.application.describe_action_taken import DescribeActionTaken
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene
+from ai_rpg_world.game_world.application.look_around import LookAround
 from ai_rpg_world.game_world.application.mark_body_as_shown import MarkBodyAsShown
 from ai_rpg_world.game_world.application.monster.drop_monster_loot import DropMonsterLoot
 from ai_rpg_world.game_world.application.monster.handlers.drop_monster_loot_handler import DropMonsterLootHandler
@@ -62,6 +66,15 @@ from ai_rpg_world.game_world.application.name_person import NamePerson
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
+from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_leaving_handler import (
+    DeliverNoticesOnLeavingHandler,
+)
+from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_waking_handler import (
+    DeliverNoticesOnWakingHandler,
+)
+from ai_rpg_world.game_world.application.perception.handlers.deliver_surroundings_on_arrival_handler import (
+    DeliverSurroundingsOnArrivalHandler,
+)
 from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
 from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import DecideDeathOutcomeHandler
 from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
@@ -97,8 +110,14 @@ from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
-from ai_rpg_world.game_world.domain.person import PersonDiedEvent, PersonFellEvent
+from ai_rpg_world.game_world.domain.person import (
+    PersonDiedEvent,
+    PersonFellEvent,
+    PersonOutcomeDecidedEvent,
+    PersonRevivedEvent,
+)
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import OccupantEnteredSpotEvent
 from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecisionReachedEvent,
     GroupDecisionUnresolvedEvent,
@@ -211,6 +230,26 @@ def _kept_random_state(store: SqliteWorldStore) -> str:
 def _failed_handing_off(*_: object) -> None:
     # 再送必須で登録したハンドラの失敗は handoff が投げ直すので、ここでは何もしない
     pass
+
+
+def _register_perception_handlers(
+    distributor: CommittedEventsDistributor,
+    scope: CommandScope,
+    design: WorldDesign,
+    deliver_perception: DeliverPerception,
+    observation_exit: ObservationExit,
+) -> None:
+    deliver_surroundings = DeliverSurroundings(LookAround(scope, design), design, observation_exit)
+    distributor.register_handler(OccupantEnteredSpotEvent, DeliverSurroundingsOnArrivalHandler(deliver_surroundings))
+    distributor.register_handler(
+        PersonRevivedEvent,
+        DeliverNoticesOnWakingHandler(
+            DeliverNoticesOnWaking(scope, design, deliver_perception, deliver_surroundings, observation_exit)
+        ),
+    )
+    distributor.register_handler(
+        PersonOutcomeDecidedEvent, DeliverNoticesOnLeavingHandler(DeliverNoticesOnLeaving(scope, observation_exit))
+    )
 
 
 def _register_world_reactions(
@@ -326,12 +365,12 @@ class GameWorldPlay:
         )
 
         self.perception_reports = _PerceptionReportsCounted()
-        deliver_perception = DeliverPerception(
-            scope,
-            ObservationExit(world, day_night, design.clock_wording, HandObservationToBeing(world, play_scope)),
-            self.perception_reports,
+        observation_exit = ObservationExit(
+            world, day_night, design.clock_wording, HandObservationToBeing(world, play_scope)
         )
+        deliver_perception = DeliverPerception(scope, observation_exit, self.perception_reports)
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(scope, design, deliver_perception))
+        _register_perception_handlers(distributor, scope, design, deliver_perception, observation_exit)
         distributor.register_handler(
             PersonLearnedNameEvent,
             TellNameLearnedHandler(HandLearnedNameToBeing(world, play_scope, LearnNameOfAcquaintance(being_scope))),
