@@ -40,7 +40,7 @@ description: 短期記憶からエピソードといきさつを裏で書き起�
 - `src/ai_rpg_world/play_session/application/resume_play_session.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`play` で止める所)
 
-sync commit: f6abfc8bab3cac144335d63399ac3179dd4f08b2
+sync commit: a4a3c82f139b5233fb6a0ed927dd66b180275a32
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。
 
