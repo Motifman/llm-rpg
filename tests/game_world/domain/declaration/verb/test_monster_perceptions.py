@@ -52,6 +52,10 @@ class TestRowsNameOnlyWhatTheyCan:
         with pytest.raises(MonsterPerceptionNotFittingException):
             replace(monster_perceptions(), appeared=_seen("{monster}が{destination}に来た。"))
 
+    def test_left_text_may_name_where_the_beast_went(self) -> None:
+        """去った文には、獣の呼び名 {monster} と行き先 {destination} を書ける。"""
+        replace(monster_perceptions(), left=_seen("{monster}が{destination}へ去った。"))
+
     def test_left_text_naming_who_killed_is_refused(self) -> None:
         """去った文に人 {actor} を書くと、獣のしたことには人がいないので MonsterPerceptionNotFittingException で断る。"""
         with pytest.raises(MonsterPerceptionNotFittingException):

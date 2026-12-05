@@ -605,19 +605,25 @@ class WorldDesign:
         )
 
     def ways_for_monsters(self, facts: WorldFacts) -> MonsterWays:
+        return _WaysForMonsters(self, facts)
+
+    def passable_for_monsters(self, facts: WorldFacts) -> frozenset[PassageId]:
         passages = facts.passages()
         trigger = WorldTimePassing(facts.now())
-        passable = frozenset(
+        return frozenset(
             passage.passage_id
             for passage in self._nouns.all_passages()
             if passages.is_traversable(passage) and self._lets_monsters_through(passage.passage_id, facts, trigger)
         )
-        return _WaysForMonsters(self, passable)
 
     def _lets_monsters_through(self, passage: PassageId, facts: WorldFacts, trigger: WorldTimePassing) -> bool:
         condition = self.passage_traversal(passage)
-        # 人を読む条件 (荷・鍵・体) は獣には当てはめようがないので、通れないものとする。作者が人だけの抜け道を書けるように (monster.md)
-        return not condition.requirements().subjects and condition.holds(facts, trigger)
+        requirements = condition.requirements()
+        # 人を読む条件 (荷・鍵・体) は獣には当てはめようがないので、通れないものとする。作者が人だけの抜け道を書けるように (monster.md)。
+        # くじの条件も通れないものとする。獣が道を探すたびにくじを引くと、獣のいる世界の乱数の並びが道の探し方に左右される
+        if requirements.subjects or requirements.uses_chance:
+            return False
+        return condition.holds(facts, trigger)
 
     def world_map_text(self) -> str | None:
         if not self._introduction.shows_world_map:
@@ -780,9 +786,13 @@ class WorldDesign:
 
 @final
 class _WaysForMonsters:
-    def __init__(self, design: WorldDesign, passable: frozenset[PassageId]) -> None:
+    def __init__(self, design: WorldDesign, facts: WorldFacts) -> None:
         self._design = design
-        self._passable = passable
+        self._facts = facts
+        self._passable: frozenset[PassageId] | None = None
 
     def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+        # 獣が道を探すときに初めて通れる通路を確かめる。獣のいない世界や動かない tick では条件を読まない
+        if self._passable is None:
+            self._passable = self._design.passable_for_monsters(self._facts)
         return self._design.route(start, destination, self._passable)
