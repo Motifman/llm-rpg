@@ -31,6 +31,7 @@ from ai_rpg_world.being.domain.short_term_memory import (
     ShortTermMemory,
     ShortTermMemoryMemento,
 )
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.persistence.being_codecs import BEING_CODECS
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import (
@@ -136,7 +137,9 @@ def _every_part() -> ShortTermMemory:
         recent_from=11,
         awaiting=Attempt(turn=15, move=AgentMove(call_id="call-5", tool_name="wait", arguments={}), call_text="wait()"),
         awaited_backstory=AwaitedBackstory(until_turn=20, since_turn=30),
-        written_in_episodes_until=12,
+        written_in_episodes=TurnsWrittenInEpisodes(
+            (TurnSpan(first_turn=1, until_turn=4), TurnSpan(first_turn=8, until_turn=12))
+        ),
     )
 
 

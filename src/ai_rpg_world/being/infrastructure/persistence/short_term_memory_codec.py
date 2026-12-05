@@ -39,6 +39,7 @@ from ai_rpg_world.being.domain.short_term_memory import (
     Perception,
     ShortTermMemoryMemento,
 )
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.persistence.being_json import being_id_from_json, optional_str_from_json
 from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
@@ -203,6 +204,11 @@ def _backstory_from_json(raw: object) -> Backstory:
     )
 
 
+def _span_from_json(raw: object) -> TurnSpan:
+    fields = exact_fields(raw, ("first_turn", "until_turn"))
+    return TurnSpan(first_turn=json_int(fields["first_turn"]), until_turn=json_int(fields["until_turn"]))
+
+
 def _awaited_from_json(raw: object) -> AwaitedBackstory:
     fields = exact_fields(raw, ("until_turn", "since_turn"))
     return AwaitedBackstory(until_turn=json_int(fields["until_turn"]), since_turn=json_int(fields["since_turn"]))
@@ -215,14 +221,14 @@ _FIELDS = (
     "recent_from",
     "awaiting",
     "awaited_backstory",
-    "written_in_episodes_until",
+    "written_in_episodes",
 )
 
 
 @final
 class ShortTermMemoryCodec:
     kind = "short_term_memory"
-    version = 1
+    version = 2
     memento_type = ShortTermMemoryMemento
 
     def to_json(self, memento: ShortTermMemoryMemento) -> object:
@@ -236,7 +242,10 @@ class ShortTermMemoryCodec:
             "awaited_backstory": None
             if awaited is None
             else {"until_turn": awaited.until_turn, "since_turn": awaited.since_turn},
-            "written_in_episodes_until": memento.written_in_episodes_until,
+            "written_in_episodes": [
+                {"first_turn": span.first_turn, "until_turn": span.until_turn}
+                for span in memento.written_in_episodes.spans
+            ],
         }
 
     def from_json(self, raw: object) -> ShortTermMemoryMemento:
@@ -248,5 +257,5 @@ class ShortTermMemoryCodec:
             recent_from=json_int(fields["recent_from"]),
             awaiting=optional_from_json(fields["awaiting"], _attempt_from_json),
             awaited_backstory=optional_from_json(fields["awaited_backstory"], _awaited_from_json),
-            written_in_episodes_until=optional_from_json(fields["written_in_episodes_until"], json_int),
+            written_in_episodes=TurnsWrittenInEpisodes(ordered_items(fields["written_in_episodes"], _span_from_json)),
         )

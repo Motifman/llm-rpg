@@ -13,6 +13,7 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode_writer import EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import ShortTermMemoryRangeFilledEvent
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan
 from ai_rpg_world.eventing import AsyncEventHandler
 
 
@@ -26,10 +27,8 @@ class EpisodeWritingCircumstances:
 
 @dataclass(frozen=True)
 class EpisodeRangeToWrite:
-    """``until_turn`` は範囲の終わり。書き終えて記憶に入れるとき、そこまで「エピソードに書いた」印を進める。"""
-
     command: WriteEpisodesCommand
-    until_turn: int
+    span: TurnSpan
 
 
 class WriteEpisodesHandler(
@@ -71,7 +70,7 @@ class WriteEpisodesHandler(
                 environment_name=circumstances.environment_name,
                 written_turn=event.turn,
             ),
-            until_turn=event.until_turn,
+            span=event.span_to_write_in_episodes,
         )
 
     def handle(self, prepared: EpisodeRangeToWrite) -> AddEpisodesToMemoryCommand:
@@ -81,7 +80,8 @@ class WriteEpisodesHandler(
             contents=self._write.execute(command),
             environment_name=command.environment_name,
             written_turn=command.written_turn,
-            written_until=prepared.until_turn,
+            written_span=prepared.span,
+            written_in_background=True,
         )
 
     def _add_episodes(self, session: BeingSession) -> AddEpisodesToMemory:

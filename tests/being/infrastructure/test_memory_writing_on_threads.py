@@ -14,6 +14,7 @@ from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
 from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemoryMemoryTurnClock
@@ -179,7 +180,7 @@ class TestMemoryWritingOnThreads:
             gen.end_turn.execute(EndBeingTurnCommand(GEN))
             assert gen.writing.finish(GEN) is False
             memory = gen.memories.get(GEN)
-            memory.mark_written_in_episodes(20)
+            memory.mark_written_in_episodes(TurnSpan(first_turn=1, until_turn=20))
             gen.memories.save(memory)
             release.set()
         finally:

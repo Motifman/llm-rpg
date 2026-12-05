@@ -41,6 +41,7 @@ from ai_rpg_world.being.domain.short_term_memory import (
     ShortTermMemoryOldestTurnsDroppedEvent,
     ShortTermMemoryRangeFilledEvent,
 )
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.domain.being.exception.being_exceptions import (
     ShortTermMemoryStaleBackstoryException,
     ShortTermMemoryUnpairedResultException,
@@ -130,6 +131,12 @@ class _BodyReader:
 
 def _empty() -> ShortTermMemory:
     return ShortTermMemory.empty(ADA)
+
+
+def _mark_unsummarized(memory: ShortTermMemory) -> None:
+    span = memory.span_of_unsummarized()
+    assert span is not None
+    memory.mark_written_in_episodes(span)
 
 
 def _act_and_answer(memory: ShortTermMemory, call_id: str, turn: int) -> None:
@@ -1051,7 +1058,7 @@ class TestUnsummarized:
         memory.end_turn(turn=20)
         _act_and_answer(memory, "call-21", 21)
 
-        memory.mark_written_in_episodes(10)
+        memory.mark_written_in_episodes(TurnSpan(first_turn=1, until_turn=10))
 
         assert [e.turn for e in memory.unsummarized()] == list(range(11, 22))
 
@@ -1099,7 +1106,7 @@ class TestUnsummarized:
         for turn in range(11, 21):
             memory.perceive(_observation(SeenOrHeard(), body=f"ターン {turn} の出来事"), current_turn=turn - 1)
         memory.end_turn(turn=20)
-        memory.mark_written_in_episodes(10)
+        memory.mark_written_in_episodes(TurnSpan(first_turn=1, until_turn=10))
 
         unsummarized = memory.unsummarized()
         assert all(e.turn > 10 for e in unsummarized)
@@ -1128,7 +1135,7 @@ class TestMarkWrittenInEpisodes:
         memory = _empty()
         for turn in range(1, 13):
             _act_and_answer(memory, f"village-{turn}", turn)
-        memory.mark_written_in_episodes()
+        _mark_unsummarized(memory)
         for turn in range(13, 18):
             _act_and_answer(memory, f"next-{turn}", turn)
 
@@ -1140,7 +1147,7 @@ class TestMarkWrittenInEpisodes:
         for turn in range(1, 4):
             _act_and_answer(memory, f"village-{turn}", turn)
 
-        memory.mark_written_in_episodes()
+        _mark_unsummarized(memory)
 
         assert _turns(memory.recent()) == [1, 2, 3]
         assert memory.unsummarized() == ()
@@ -1151,7 +1158,7 @@ class TestMarkWrittenInEpisodes:
         _act_and_answer(memory, "call-5", 5)
         memory.perceive(_observation(body="鐘が鳴った"), current_turn=5)
 
-        memory.mark_written_in_episodes()
+        _mark_unsummarized(memory)
 
         assert memory.written_in_episodes_until == 6
         assert memory.unsummarized() == ()
@@ -1161,22 +1168,32 @@ class TestMarkWrittenInEpisodes:
         memory = _empty()
         memory.act(_move("call-4"), current_turn=4)
 
-        memory.mark_written_in_episodes()
+        _mark_unsummarized(memory)
 
         assert memory.written_in_episodes_until == 4
 
-    def test_mark_does_not_change_without_events(self) -> None:
-        """出来事が 1 つも無いまま印を付けても、印は None のまま。"""
+    def test_nothing_to_mark_without_events(self) -> None:
+        """出来事が 1 つも無ければ、まだ書いていない出来事の範囲は None で、印も None のまま。"""
         memory = _empty()
 
-        memory.mark_written_in_episodes()
-
+        assert memory.span_of_unsummarized() is None
         assert memory.written_in_episodes_until is None
         assert memory.is_empty()
 
+    def test_span_of_unsummarized_starts_after_the_written_turns(self) -> None:
+        """ターン 1〜6 を書いて印を付けたあと、ターン 7〜12 を過ごすと、まだ書いていない範囲はターン 7〜12 になる。"""
+        memory = _empty()
+        for turn in range(1, 7):
+            _act_and_answer(memory, f"village-{turn}", turn)
+        _mark_unsummarized(memory)
+        for turn in range(7, 13):
+            _act_and_answer(memory, f"next-{turn}", turn)
+
+        assert memory.span_of_unsummarized() == TurnSpan(first_turn=7, until_turn=12)
+
     def test_mark_is_kept_after_the_marked_events_are_folded(self) -> None:
         """印 12 の出来事がいきさつに畳まれて短期記憶から外れても、印は 12 のまま残る。"""
-        memory = ShortTermMemory(ADA, written_in_episodes_until=12)
+        memory = ShortTermMemory(ADA, written_in_episodes=TurnsWrittenInEpisodes.up_to(12))
         for turn in range(1, 21):
             _act_and_answer(memory, f"call-{turn}", turn)
         memory.end_turn(turn=20)
@@ -1186,24 +1203,38 @@ class TestMarkWrittenInEpisodes:
         assert memory.written_in_episodes_until == 12
         assert _turns(memory.experiences)[0] == 11
 
-    def test_range_ending_at_the_mark_counts_as_written(self) -> None:
-        """印が 10 のとき、ターン 10 までの範囲は書いたことになり、ターン 11 までの範囲はまだ書いていない。"""
-        memory = ShortTermMemory(ADA, written_in_episodes_until=10)
+    def test_range_sharing_a_written_turn_counts_as_written(self) -> None:
+        """ターン 1〜10 を書いたとき、ターン 1〜10 の範囲は書いたことになり、ターン 11〜20 の範囲はまだ書いていない。"""
+        memory = ShortTermMemory(ADA, written_in_episodes=TurnsWrittenInEpisodes.up_to(10))
 
-        assert (memory.has_written_in_episodes(10), memory.has_written_in_episodes(11)) == (True, False)
+        assert memory.has_written_in_episodes(TurnSpan(first_turn=1, until_turn=10)) is True
+        assert memory.has_written_in_episodes(TurnSpan(first_turn=11, until_turn=20)) is False
 
     def test_mark_does_not_go_back(self) -> None:
-        """印が 15 のときに、ターン 12 まで書いたと伝えても、印は 15 のまま。"""
-        memory = ShortTermMemory(ADA, written_in_episodes_until=15)
+        """ターン 15 まで書いたあとに、ターン 1〜12 を書いたと伝えても、印は 15 のまま。"""
+        memory = ShortTermMemory(ADA, written_in_episodes=TurnsWrittenInEpisodes.up_to(15))
 
-        memory.mark_written_in_episodes(12)
+        memory.mark_written_in_episodes(TurnSpan(first_turn=1, until_turn=12))
 
         assert memory.written_in_episodes_until == 15
 
-    def test_negative_mark_is_rejected(self) -> None:
-        """印に負の数を渡すと ShortTermMemoryValidationException を投げる。"""
+    def test_written_turns_other_than_turns_written_in_episodes_are_rejected(self) -> None:
+        """書いたターンに TurnsWrittenInEpisodes 以外を渡すと ShortTermMemoryValidationException を投げる。"""
         with pytest.raises(ShortTermMemoryValidationException):
-            ShortTermMemory(ADA, written_in_episodes_until=-1)
+            ShortTermMemory(ADA, written_in_episodes=12)  # type: ignore[arg-type]
+
+    def test_leaving_after_a_backstory_marks_only_the_turns_still_held(self) -> None:
+        """ターン 1〜20 のうち、ターン 10 までがいきさつに畳まれて外れたあとに離れて印を付けると、書いたのはターン 11〜20 だけで、ターン 1〜10 の範囲はまだ書いていないことになる。"""
+        memory = _empty()
+        for turn in range(1, 21):
+            _act_and_answer(memory, f"call-{turn}", turn)
+        memory.end_turn(turn=20)
+        memory.add_backstory(_backstory(10, written_turn=20))
+
+        _mark_unsummarized(memory)
+
+        assert memory.written_in_episodes.spans == (TurnSpan(first_turn=11, until_turn=20),)
+        assert memory.has_written_in_episodes(TurnSpan(first_turn=1, until_turn=10)) is False
 
 
 class TestRangeFilledAfterLeaving:
@@ -1214,7 +1245,7 @@ class TestRangeFilledAfterLeaving:
         memory = _empty()
         for turn in range(1, 7):
             _act_and_answer(memory, f"village-{turn}", turn)
-        memory.mark_written_in_episodes()
+        _mark_unsummarized(memory)
         for turn in range(7, 21):
             _act_and_answer(memory, f"next-{turn}", turn)
         memory.clear_events()
@@ -1224,6 +1255,7 @@ class TestRangeFilledAfterLeaving:
         [filled] = [e for e in memory.get_events() if isinstance(e, ShortTermMemoryRangeFilledEvent)]
         assert _turns(filled.experiences) == list(range(1, 11))
         assert _turns(filled.experiences_to_write_in_episodes) == [7, 8, 9, 10]
+        assert filled.span_to_write_in_episodes == TurnSpan(first_turn=7, until_turn=10)
 
     def test_without_leaving_episodes_get_the_whole_range(self) -> None:
         """一度も離れていなければ、エピソードにもターン 10 までの範囲が全部渡る。"""
@@ -1236,6 +1268,23 @@ class TestRangeFilledAfterLeaving:
 
         [filled] = [e for e in memory.get_events() if isinstance(e, ShortTermMemoryRangeFilledEvent)]
         assert filled.experiences_to_write_in_episodes == filled.experiences
+        assert filled.span_to_write_in_episodes == TurnSpan(first_turn=1, until_turn=10)
+
+
+class TestSpanToWriteInEpisodes:
+    """範囲が埋まったときのエピソードの範囲が、出来事の無いターンを含めて範囲の始まりから数えることを保証する (design_decisions D2417)。"""
+
+    def test_span_starts_at_the_range_even_when_its_first_turn_is_empty(self) -> None:
+        """ターン 1 に出来事が無く、ターン 2〜20 に出来事があるとき、ターン 10 までの範囲のエピソードの範囲はターン 1〜10 になる。"""
+        memory = _empty()
+        for turn in range(2, 21):
+            _act_and_answer(memory, f"call-{turn}", turn)
+        memory.clear_events()
+
+        memory.end_turn(turn=20)
+
+        [filled] = [e for e in memory.get_events() if isinstance(e, ShortTermMemoryRangeFilledEvent)]
+        assert filled.span_to_write_in_episodes == TurnSpan(first_turn=1, until_turn=10)
 
 
 class TestShortTermMemoryMemento:
@@ -1249,7 +1298,7 @@ class TestShortTermMemoryMemento:
         memory.end_turn(turn=20)
         memory.add_backstory(_backstory(5, written_turn=20))
         memory.act(_move("call-21"), current_turn=21)
-        memory.mark_written_in_episodes(8)
+        memory.mark_written_in_episodes(TurnSpan(first_turn=1, until_turn=8))
 
         restored = ShortTermMemory.from_memento(memory.memento())
 

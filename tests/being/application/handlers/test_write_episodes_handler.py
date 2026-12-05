@@ -15,6 +15,7 @@ from ai_rpg_world.being.domain.episode import EpisodeIndex
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents, EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import ShortTermMemory, ShortTermMemoryRangeFilledEvent
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import InMemoryShortTermMemoryRepository
 from ai_rpg_world.eventing import AsyncEventHandler
@@ -112,14 +113,14 @@ class TestWriteEpisodesHandler:
                 environment_name="廃坑の山村",
                 written_turn=20,
             ),
-            until_turn=10,
+            span=TurnSpan(first_turn=1, until_turn=10),
         )
         assert (world.persona_looked_up, world.looked_up) == ([ADA], [ADA])
 
     def test_prepare_leaves_out_events_already_written_on_leaving(self) -> None:
         """ターン 6 までを離れたときにエピソードに書いていれば、prepare が書き手に渡すのは、ターン 10 までの範囲のうちターン 7〜10 の出来事だけ。"""
         world = _World()
-        memory = ShortTermMemory(ADA, written_in_episodes_until=6)
+        memory = ShortTermMemory(ADA, written_in_episodes=TurnsWrittenInEpisodes.up_to(6))
         for turn in range(0, 20):
             memory.perceive(_seen(f"ターン {turn + 1} の出来事"), current_turn=turn)
         memory.end_turn(turn=20)
@@ -137,7 +138,12 @@ class TestWriteEpisodesHandler:
         command = world.handler.handle(world.handler.prepare(_range_filled()))
 
         assert command == AddEpisodesToMemoryCommand(
-            being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+            being_id=ADA,
+            contents=CONTENTS,
+            environment_name="廃坑の山村",
+            written_turn=20,
+            written_span=TurnSpan(first_turn=1, until_turn=10),
+            written_in_background=True,
         )
         assert world.episodes.list_by_being(ADA) == ()
 
@@ -147,7 +153,12 @@ class TestWriteEpisodesHandler:
 
         world.handler.apply(
             AddEpisodesToMemoryCommand(
-                being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+                being_id=ADA,
+                contents=CONTENTS,
+                environment_name="廃坑の山村",
+                written_turn=20,
+                written_span=TurnSpan(first_turn=1, until_turn=10),
+                written_in_background=True,
             )
         )
 
@@ -158,11 +169,16 @@ class TestWriteEpisodesHandler:
     def test_late_range_already_written_on_leaving_is_dropped_and_counted(self) -> None:
         """離れるときにターン 15 まで書いたあとで、ターン 10 までの範囲の書き起こしが届くと、エピソードは入れず、捨てたことを Being ごとに知らせる。"""
         world = _World()
-        world.memories.save(ShortTermMemory(ADA, written_in_episodes_until=15))
+        world.memories.save(ShortTermMemory(ADA, written_in_episodes=TurnsWrittenInEpisodes.up_to(15)))
 
         world.handler.apply(
             AddEpisodesToMemoryCommand(
-                being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+                being_id=ADA,
+                contents=CONTENTS,
+                environment_name="廃坑の山村",
+                written_turn=20,
+                written_span=TurnSpan(first_turn=1, until_turn=10),
+                written_in_background=True,
             )
         )
 

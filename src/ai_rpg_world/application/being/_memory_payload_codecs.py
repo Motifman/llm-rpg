@@ -49,6 +49,7 @@ from ai_rpg_world.being.domain.short_term_memory import (
     Perception,
     ShortTermMemory,
 )
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.domain.visited_places import VisitedPlace
 from ai_rpg_world.domain.common.exception import DomainException
 
@@ -398,7 +399,9 @@ def being_short_term_memory_to_dict(memory: ShortTermMemory) -> dict[str, Any]:
             {"flow": b.flow, "mood": b.mood, "written_turn": b.written_turn, "until_turn": b.until_turn}
             for b in memory.backstories
         ],
-        "written_in_episodes_until": memory.written_in_episodes_until,
+        "written_in_episodes": [
+            {"first_turn": span.first_turn, "until_turn": span.until_turn} for span in memory.written_in_episodes.spans
+        ],
     }
 
 
@@ -422,14 +425,25 @@ def _dict_to_awaited_backstory(data: dict[str, Any]) -> AwaitedBackstory | None:
     return AwaitedBackstory(until_turn=request["until_turn"], since_turn=request["requested_turn"])
 
 
-#: 短期記憶に後から足した欄。足す前の snapshot には無いので、無ければ None (まだ何も書いていない) として読む (design_decisions D2296)。
-ADDED_SHORT_TERM_MEMORY_FIELDS: frozenset[str] = frozenset({"written_in_episodes_until"})
+#: 短期記憶に後から足した欄。足す前の snapshot には無いので、無ければまだ何も書いていないとして読む (design_decisions D2296)。
+#: 書いたターンの範囲 (written_in_episodes) を持つ前の snapshot は、印 (written_in_episodes_until) までを全部書いたとして読む (design_decisions D2417)。
+ADDED_SHORT_TERM_MEMORY_FIELDS: frozenset[str] = frozenset({"written_in_episodes_until", "written_in_episodes"})
 
 
 def _added_field(data: dict[str, Any], name: str) -> Any:
     if name not in ADDED_SHORT_TERM_MEMORY_FIELDS:
         raise KeyError(f"{name} is not registered as an added field")
     return data.get(name)
+
+
+def _dict_to_written_in_episodes(data: dict[str, Any]) -> TurnsWrittenInEpisodes:
+    spans = _added_field(data, "written_in_episodes")
+    if spans is not None:
+        return TurnsWrittenInEpisodes(
+            tuple(TurnSpan(first_turn=span["first_turn"], until_turn=span["until_turn"]) for span in spans)
+        )
+    until = _added_field(data, "written_in_episodes_until")
+    return TurnsWrittenInEpisodes() if until is None else TurnsWrittenInEpisodes.up_to(until)
 
 
 def dict_to_being_short_term_memory(data: dict[str, Any], *, being_id: BeingId) -> ShortTermMemory:
@@ -453,7 +467,7 @@ def dict_to_being_short_term_memory(data: dict[str, Any], *, being_id: BeingId) 
             recent_from=data.get("recent_from", 1),
             awaiting=None if awaiting is None else _dict_to_attempt(awaiting),
             awaited_backstory=awaited,
-            written_in_episodes_until=_added_field(data, "written_in_episodes_until"),
+            written_in_episodes=_dict_to_written_in_episodes(data),
         )
     except DomainException as exc:
         raise ValueError(f"invalid being short-term memory payload: {exc}") from exc
