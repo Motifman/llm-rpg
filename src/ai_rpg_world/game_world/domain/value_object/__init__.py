@@ -15,6 +15,8 @@ from ai_rpg_world.game_world.domain.value_object.hit_points import HitPoints
 from ai_rpg_world.game_world.domain.value_object.hunger_amount import HungerAmount
 from ai_rpg_world.game_world.domain.value_object.interaction_id import InteractionId
 from ai_rpg_world.game_world.domain.value_object.item_spec_id import ItemSpecId
+from ai_rpg_world.game_world.domain.value_object.monster_spawn_id import MonsterSpawnId
+from ai_rpg_world.game_world.domain.value_object.monster_spec_id import MonsterSpecId
 from ai_rpg_world.game_world.domain.value_object.multiplier import Multiplier
 from ai_rpg_world.game_world.domain.value_object.object_id import ObjectId
 from ai_rpg_world.game_world.domain.value_object.outcome_id import OutcomeId
@@ -51,6 +53,8 @@ __all__ = [
     "HungerAmount",
     "InteractionId",
     "ItemSpecId",
+    "MonsterSpawnId",
+    "MonsterSpecId",
     "Multiplier",
     "ObjectId",
     "OutcomeId",

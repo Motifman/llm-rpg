@@ -13,6 +13,19 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     UsesWorldDefault,
 )
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    Hostile,
+    MonsterAttack,
+    MonsterDrop,
+    MonsterSenses,
+    MonsterSpawnDeclaration,
+    MonsterSpecDeclaration,
+    NeverFlees,
+    Retaliating,
+    Temperament,
+    Territorial,
+    Timid,
+)
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ChoiceName,
     ChoiceStateKind,
@@ -55,8 +68,10 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound import SoundLoss
+from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
+    Damage,
     FlagId,
     GroupDecisionId,
     GroupId,
@@ -65,11 +80,15 @@ from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     InteractionId,
     ItemSpecId,
+    MonsterSpawnId,
+    MonsterSpecId,
     ObjectId,
     OutcomeId,
     PassageId,
     PassageStateName,
     PersonId,
+    Probability,
+    Rate,
     SpotId,
     SpotSectionId,
     StateKeyId,
@@ -87,6 +106,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     people_text,
     state_value,
     ticks,
+    words,
 )
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import FlawCollector, YamlFields, YamlNode
 
@@ -132,6 +152,26 @@ GROUP_DECISION_FIELDS = (
     "when_decided",
     "when_undecided",
 )
+MONSTER_KIND_FIELDS = (
+    "name",
+    "description",
+    "max_hp",
+    "attack",
+    "senses",
+    "temperament",
+    "flees_below",
+    "gives_up_after",
+    "wander_chance",
+    "drops",
+)
+MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory")
+_TEMPERAMENTS: dict[str, Temperament] = {
+    "hostile": Hostile(),
+    "territorial": Territorial(),
+    "retaliating": Retaliating(),
+    "timid": Timid(),
+}
+_NEVER_FLEES = "never"
 
 _STATE_KINDS = ("flag", "count", "choice", "stock", "written_text")
 _ALL = "all"
@@ -154,6 +194,8 @@ class ReadNouns:
     group_decisions: list[GroupDecisionDeclaration] = field(default_factory=list)
     sections: list[SpotSectionDeclaration] = field(default_factory=list)
     outcomes: list[OutcomeDeclaration] = field(default_factory=list)
+    monster_specs: list[MonsterSpecDeclaration] = field(default_factory=list)
+    monster_spawns: list[MonsterSpawnDeclaration] = field(default_factory=list)
     beings: dict[PersonId, dict[str, object]] = field(default_factory=dict)
     briefings: dict[PersonId, CharacterBriefing] = field(default_factory=dict)
     unreadable: set[tuple[str, str]] = field(default_factory=set)
@@ -173,6 +215,8 @@ class ReadNouns:
             group_decisions=self.group_decisions,
             sections=self.sections,
             outcomes=self.outcomes,
+            monster_specs=self.monster_specs,
+            monster_spawns=self.monster_spawns,
         )
 
     def leave_out(self, names: set[tuple[str, str]]) -> int:
@@ -189,6 +233,8 @@ class ReadNouns:
             ("group_decision", self.group_decisions, "decision_id"),
             ("section", self.sections, "section_id"),
             ("outcome", self.outcomes, "outcome_id"),
+            ("monster_kind", self.monster_specs, "monster_spec_id"),
+            ("monster_spawn", self.monster_spawns, "spawn_id"),
         )
         left_out = 0
         for kind, declarations, id_field in lists:
@@ -207,6 +253,12 @@ class ReadNouns:
                 + self._leave_out(self.objects, "object", lambda o: o.object_id.value, _object_points_at)
                 + self._leave_out(self.sections, "section", lambda s: s.section_id.value, _section_points_at)
                 + self._leave_out(self.characters, "character", lambda c: c.person_id.value, _character_points_at)
+                + self._leave_out(
+                    self.monster_specs, "monster_kind", lambda m: m.monster_spec_id.value, _monster_spec_points_at
+                )
+                + self._leave_out(
+                    self.monster_spawns, "monster_spawn", lambda m: m.spawn_id.value, _monster_spawn_points_at
+                )
             )
             if not left_out:
                 return
@@ -244,6 +296,14 @@ def _character_points_at(character: CharacterDeclaration) -> Iterable[tuple[str,
         *(("group", group.value) for group in character.initial_groups),
         *(("character", person.value) for person in character.knows_at_start),
     ]
+
+
+def _monster_spec_points_at(spec: MonsterSpecDeclaration) -> Iterable[tuple[str, str]]:
+    return [("item_spec", drop.item_spec.value) for drop in spec.drops]
+
+
+def _monster_spawn_points_at(spawn: MonsterSpawnDeclaration) -> Iterable[tuple[str, str]]:
+    return [("monster_kind", spawn.spec.value), *(("spot", spot.value) for spot in spawn.territory)]
 
 
 class NounReader:
@@ -286,6 +346,8 @@ class NounReader:
             scenario.nested("group_decisions"), "group_decision", self._read.group_decisions, self._group_decision
         )
         self._each(scenario.nested("outcomes"), "outcome", self._read.outcomes, self._outcome)
+        self._each(scenario.nested("monster_kinds"), "monster_kind", self._read.monster_specs, self._monster_kind)
+        self._each(scenario.nested("monster_spawns"), "monster_spawn", self._read.monster_spawns, self._monster_spawn)
         return self._read
 
     def _entries(self, node: YamlNode) -> list[tuple[str, YamlNode]]:
@@ -594,6 +656,67 @@ class NounReader:
                 announcement=people_text(fields.required("announcement")),
             )
         )
+
+    def _monster_kind(self, name: str, node: YamlNode) -> MonsterSpecDeclaration:
+        fields = self._defaults.fill("monster_kind", node).fields(*MONSTER_KIND_FIELDS)
+        attack = fields.required("attack").fields("damage", "every")
+        senses = fields.required("senses").fields("sees_in_dark", "hears_from")
+        max_hp = fields.required("max_hp")
+        return node.build(
+            lambda: MonsterSpecDeclaration(
+                monster_spec_id=MonsterSpecId(name),
+                name=display_name(fields.required("name")),
+                description=description(fields.required("description")),
+                max_hp=max_hp.build(lambda: HitPoints(max_hp.integer(), max_hp.integer())),
+                attack=attack.node.build(
+                    lambda: MonsterAttack(
+                        damage=attack.required("damage").build(lambda: Damage(attack.required("damage").integer())),
+                        every=ticks(attack.required("every")),
+                    )
+                ),
+                senses=MonsterSenses(
+                    sees_in_dark=senses.required("sees_in_dark").boolean(),
+                    hears_from=senses.required("hears_from").enum(Loudness),
+                ),
+                temperament=words(fields.required("temperament"), _TEMPERAMENTS),
+                flees_below=_flees_below(fields.required("flees_below")),
+                gives_up_after=ticks(fields.required("gives_up_after")),
+                wander_chance=_probability(fields.required("wander_chance")),
+                drops=tuple(self._monster_drop(drop) for drop in fields.required("drops").items()),
+            )
+        )
+
+    def _monster_drop(self, node: YamlNode) -> MonsterDrop:
+        fields = self._defaults.fill("monster_drop", node).fields("item_spec", "count", "chance")
+        return node.build(
+            lambda: MonsterDrop(
+                item_spec=ItemSpecId(fields.required("item_spec").text()),
+                count=count(fields.required("count")),
+                chance=_probability(fields.required("chance")),
+            )
+        )
+
+    def _monster_spawn(self, name: str, node: YamlNode) -> MonsterSpawnDeclaration:
+        fields = node.fields(*MONSTER_SPAWN_FIELDS)
+        return node.build(
+            lambda: MonsterSpawnDeclaration(
+                spawn_id=MonsterSpawnId(name),
+                spec=MonsterSpecId(fields.required("kind").text()),
+                count=count(fields.required("count")),
+                home=SpotId(fields.required("home").text()),
+                territory=tuple(SpotId(spot.text()) for spot in fields.required("territory").items()),
+            )
+        )
+
+
+def _flees_below(node: YamlNode) -> Rate | NeverFlees:
+    if node.value == _NEVER_FLEES:
+        return NeverFlees()
+    return node.build(lambda: Rate(node.number()))
+
+
+def _probability(node: YamlNode) -> Probability:
+    return node.build(lambda: Probability(node.number()))
 
 
 def _item_kind(kind: StateKind, node: YamlNode) -> ItemStateKind:

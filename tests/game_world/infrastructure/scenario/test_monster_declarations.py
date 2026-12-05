@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    Hostile,
+    MonsterAttack,
+    MonsterDrop,
+    MonsterSenses,
+    MonsterSpawnDeclaration,
+    MonsterSpecDeclaration,
+    NeverFlees,
+)
+from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
+from ai_rpg_world.game_world.domain.sound.loudness import Loudness
+from ai_rpg_world.game_world.domain.value_object import (
+    Count,
+    Damage,
+    DescriptionText,
+    DisplayName,
+    HitPoints,
+    ItemSpecId,
+    MonsterSpawnId,
+    MonsterSpecId,
+    Probability,
+    Rate,
+    SpotId,
+    Ticks,
+)
+from tests.game_world.infrastructure.scenario.test_scenario_loader import _LIFT_LANDING, _flaws, _load, _mine
+
+_SHAFTS = """  north_shaft:
+    name: 北の坑道
+    description: 北へ延びる狭い坑道。
+    atmosphere: { lighting: pitch_dark }
+  south_shaft:
+    name: 南の坑道
+    description: 南へ下る坑道。
+    atmosphere: { lighting: pitch_dark }
+  middle_fork:
+    name: 中層の分岐
+    description: 坑道が三つに分かれる所。
+    atmosphere: { lighting: pitch_dark }
+"""
+
+_MINE_BEAST = """monster_kinds:
+  mine_beast:
+    name: 坑道の獣
+    description: 坑道の闇に棲みついた、熊ほどの大きさの獣。
+    max_hp: 60
+    attack: { damage: 15, every: 1 }
+    senses: { sees_in_dark: true, hears_from: loud }
+    temperament: hostile
+    flees_below: never
+    gives_up_after: 4
+    wander_chance: 0
+monster_spawns:
+  north_beast: { kind: mine_beast, count: 1, home: north_shaft, territory: [north_shaft, middle_fork] }
+  south_beast: { kind: mine_beast, count: 1, home: south_shaft, territory: [south_shaft, middle_fork] }
+  deep_beast: { kind: mine_beast, count: 1, home: middle_fork, territory: [middle_fork, north_shaft, south_shaft] }
+"""
+
+
+def _with_beasts(beasts: str = _MINE_BEAST) -> str:
+    return _LIFT_LANDING.replace("passages:\n", _SHAFTS + "passages:\n", 1) + beasts
+
+
+def _spawn_flaw_locations(tmp_path: Path, old: str, new: str) -> list[DesignLocation]:
+    beasts = _MINE_BEAST.replace(old, new, 1)
+    assert beasts != _MINE_BEAST
+    return [flaw.location for flaw in _flaws(tmp_path, _with_beasts(beasts))]
+
+
+class TestReadingTheMineBeast:
+    """load_scenario が monster_kinds と monster_spawns を、獣の種類と湧きの宣言として設計図に入れることを保証する。"""
+
+    def test_mine_beast_kind_carries_the_numbers_written_for_it(self, tmp_path: Path) -> None:
+        """坑道の獣は、HP 60、毎 tick 1 人に痛手 15、夜目あり、loud 以上を聞く、Hostile、逃げない、4 tick であきらめる、歩き回らない、落とす物なし、の種類として引ける。"""
+        design = _load(tmp_path, _with_beasts()).design
+
+        assert design.nouns.monster_spec_of(MonsterSpecId("mine_beast")) == MonsterSpecDeclaration(
+            monster_spec_id=MonsterSpecId("mine_beast"),
+            name=DisplayName("坑道の獣"),
+            description=DescriptionText("坑道の闇に棲みついた、熊ほどの大きさの獣。"),
+            max_hp=HitPoints(60, 60),
+            attack=MonsterAttack(damage=Damage(15), every=Ticks(1)),
+            senses=MonsterSenses(sees_in_dark=True, hears_from=Loudness.LOUD),
+            temperament=Hostile(),
+            flees_below=NeverFlees(),
+            gives_up_after=Ticks(4),
+            wander_chance=Probability(0.0),
+            drops=(),
+        )
+
+    def test_three_spawns_each_rest_in_their_own_lair(self, tmp_path: Path) -> None:
+        """北の坑道・南の坑道・中層の分岐をねぐらにした、坑道の獣 1 匹ずつの湧きが 3 つ、書いた順に引ける。"""
+        design = _load(tmp_path, _with_beasts()).design
+
+        assert design.nouns.all_monster_spawns() == (
+            MonsterSpawnDeclaration(
+                spawn_id=MonsterSpawnId("north_beast"),
+                spec=MonsterSpecId("mine_beast"),
+                count=Count(1),
+                home=SpotId("north_shaft"),
+                territory=(SpotId("north_shaft"), SpotId("middle_fork")),
+            ),
+            MonsterSpawnDeclaration(
+                spawn_id=MonsterSpawnId("south_beast"),
+                spec=MonsterSpecId("mine_beast"),
+                count=Count(1),
+                home=SpotId("south_shaft"),
+                territory=(SpotId("south_shaft"), SpotId("middle_fork")),
+            ),
+            MonsterSpawnDeclaration(
+                spawn_id=MonsterSpawnId("deep_beast"),
+                spec=MonsterSpecId("mine_beast"),
+                count=Count(1),
+                home=SpotId("middle_fork"),
+                territory=(SpotId("middle_fork"), SpotId("north_shaft"), SpotId("south_shaft")),
+            ),
+        )
+
+    def test_flee_ratio_and_drops_are_read_with_drop_chance_defaulting_to_one(self, tmp_path: Path) -> None:
+        """flees_below に 0.3 と書けばその割合で逃げ、chance を書かない落とす物は必ず落とす (1) として読む。"""
+        beasts = _MINE_BEAST.replace("    flees_below: never\n", "    flees_below: 0.3\n", 1).replace(
+            "    wander_chance: 0\n",
+            "    wander_chance: 0\n    drops:\n      - { item_spec: lift_key, count: 1 }\n"
+            "      - { item_spec: lift_key, count: 2, chance: 0.5 }\n",
+            1,
+        )
+
+        spec = _load(tmp_path, _with_beasts(beasts)).design.nouns.monster_spec_of(MonsterSpecId("mine_beast"))
+
+        assert (spec.flees_below, spec.drops) == (
+            Rate(0.3),
+            (
+                MonsterDrop(item_spec=ItemSpecId("lift_key"), count=Count(1), chance=Probability(1.0)),
+                MonsterDrop(item_spec=ItemSpecId("lift_key"), count=Count(2), chance=Probability(0.5)),
+            ),
+        )
+
+    def test_scenario_without_monsters_declares_no_spawns(self, tmp_path: Path) -> None:
+        """monster_kinds と monster_spawns を書かないシナリオは、そのまま読め、湧きは 1 つも無い。"""
+        assert _load(tmp_path).design.nouns.all_monster_spawns() == ()
+
+
+class TestMonsterDeclarationFlaws:
+    """獣の種類と湧きの宣言の誤りが、誤りごとにその欄の DesignFlaw になることを保証する。"""
+
+    def test_home_outside_the_territory_is_a_flaw_at_home(self, tmp_path: Path) -> None:
+        """north_beast のねぐらを縄張りに無い south_shaft にすると、north_beast の home の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, "home: north_shaft", "home: south_shaft")
+
+        assert locations == [_mine("monster_spawn", "north_beast", "home")]
+
+    def test_empty_territory_is_a_flaw_at_territory(self, tmp_path: Path) -> None:
+        """north_beast の縄張りを空にすると、north_beast の territory の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, "territory: [north_shaft, middle_fork]", "territory: []")
+
+        assert locations == [_mine("monster_spawn", "north_beast", "territory")]
+
+    def test_undeclared_spot_in_the_territory_is_a_flaw_at_that_spot(self, tmp_path: Path) -> None:
+        """north_beast の縄張りの 2 つ目を宣言に無い場所にすると、territory[1] の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, "[north_shaft, middle_fork]", "[north_shaft, east_shaft]")
+
+        assert locations == [_mine("monster_spawn", "north_beast", "territory[1]")]
+
+    def test_undeclared_kind_is_a_flaw_at_kind(self, tmp_path: Path) -> None:
+        """north_beast の種類を宣言に無い cave_bear にすると、north_beast の kind の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, "kind: mine_beast", "kind: cave_bear")
+
+        assert locations == [_mine("monster_spawn", "north_beast", "kind")]
+
+    def test_undeclared_item_spec_in_the_drops_is_a_flaw_at_that_drop(self, tmp_path: Path) -> None:
+        """坑道の獣が宣言に無い品物 beast_fang を落とすと書くと、drops[0].item_spec の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(
+            tmp_path,
+            "    wander_chance: 0\n",
+            "    wander_chance: 0\n    drops: [{ item_spec: beast_fang, count: 1 }]\n",
+        )
+
+        assert locations == [_mine("monster_kind", "mine_beast", "drops[0].item_spec")]
+
+    @pytest.mark.parametrize(
+        ("old", "new", "field"),
+        [
+            ("attack: { damage: 15, every: 1 }", "attack: { damage: 15, every: 0 }", "attack"),
+            ("hears_from: loud", "hears_from: roar", "senses.hears_from"),
+            ("temperament: hostile", "temperament: angry", "temperament"),
+            ("flees_below: never", "flees_below: 1.5", "flees_below"),
+        ],
+    )
+    def test_unreadable_value_is_a_flaw_at_its_field(self, tmp_path: Path, old: str, new: str, field: str) -> None:
+        """襲う間隔 0、知らない音の大きさ、知らない気性、1 を超える逃げる割合は、その欄の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, old, new)
+
+        assert locations == [_mine("monster_kind", "mine_beast", field)]
+
+    def test_drop_of_zero_items_is_a_flaw_at_that_drop(self, tmp_path: Path) -> None:
+        """坑道の獣が鍵を 0 個落とすと書くと、落とす物の無い行として drops[0] の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(
+            tmp_path,
+            "    wander_chance: 0\n",
+            "    wander_chance: 0\n    drops: [{ item_spec: lift_key, count: 0 }]\n",
+        )
+
+        assert locations == [_mine("monster_kind", "mine_beast", "drops[0]")]
+
+    def test_spawn_of_zero_is_a_flaw_at_the_spawn(self, tmp_path: Path) -> None:
+        """north_beast の count を 0 にすると、湧きが 1 匹もいない宣言として north_beast の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(
+            tmp_path, "kind: mine_beast, count: 1, home: north", "kind: mine_beast, count: 0, home: north"
+        )
+
+        assert locations == [_mine("monster_spawn", "north_beast", "")]
