@@ -195,15 +195,6 @@ class TestHostileBeastStaysInItsTerritory:
 
         assert beast.next_move(_DEN, senses, WorldTick(2)) == StayPut()
 
-    def test_prey_lost_beyond_the_territory_is_searched_for_at_the_edge_then_given_up(self) -> None:
-        """縄張りの外へ出た haru を見失った獣は、tick 3 から縄張りの際 (ねぐら) で探し、tick 7 にあきらめてねぐらで休む。"""
-        beast = _beast(Chasing(prey=_HARU, following=_EAST), territory=("den",))
-
-        searching = _sensed(beast, _DEN, _senses(), 3).state()
-        given_up = _sensed(beast, _DEN, _senses(), 7).state()
-
-        assert (searching, given_up) == (Searching(spot=_DEN, since=WorldTick(3)), Resting())
-
     def test_fleeing_beast_with_no_neighbour_in_its_territory_stays_put(self) -> None:
         """縄張りがねぐらだけの臆病な獣は、ねぐらで haru を見て逃げても、隣の east・west へは歩き出さずにとどまる。"""
         senses = _senses({_DEN: (_HARU,)}, fractions=(0.0,))

@@ -204,6 +204,20 @@ class TestMonsterDeclarationFlaws:
             _mine("monster_spawn", "deep_beast", "territory[1]"),
         ]
 
+    def test_territory_joined_only_by_a_passage_for_people_is_a_flaw(self, tmp_path: Path) -> None:
+        """北の坑道と分岐をつなぐ通路に、鍵を持つ人だけが通れる条件を付けると、獣はそこを通れないので、north_beast と deep_beast の territory[1] が DesignFlaw になる。"""
+        people_only = _with_beasts().replace(
+            "ends: [north_shaft, middle_fork], travel_ticks: 1 }",
+            "ends: [north_shaft, middle_fork], travel_ticks: 1, condition: { has_item: { who: actor, item_spec: lift_key, count: 1 }, failure_text: 鍵が無かった。 } }",
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, people_only)]
+
+        assert locations == [
+            _mine("monster_spawn", "north_beast", "territory[1]"),
+            _mine("monster_spawn", "deep_beast", "territory[1]"),
+        ]
+
     def test_undeclared_kind_is_a_flaw_at_kind(self, tmp_path: Path) -> None:
         """north_beast の種類を宣言に無い cave_bear にすると、north_beast の kind の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(tmp_path, "kind: mine_beast", "kind: cave_bear")

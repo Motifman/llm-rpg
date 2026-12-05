@@ -478,14 +478,9 @@ class DeclaredNouns:
             flaws += self._monster_specs.flaws_if_unknown(
                 spawn.spec.value, self._monster_spawns.location(spawn, "kind")
             )
-            at = partial(self._monster_spawns.location, spawn)
-            shape_flaws = spawn.territory_flaws(at)
-            unknown_spots = [
-                flaw
-                for index, spot in enumerate(spawn.territory)
-                for flaw in self._spots.flaws_if_unknown(spot.value, at(f"territory[{index}]"))
-            ]
-            flaws += shape_flaws + unknown_spots
-            if not shape_flaws and not unknown_spots:
-                flaws += spawn.disconnected_territory_flaws(at, self._passages)
+            flaws += spawn.territory_flaws(partial(self._monster_spawns.location, spawn))
+            for index, spot in enumerate(spawn.territory):
+                flaws += self._spots.flaws_if_unknown(
+                    spot.value, self._monster_spawns.location(spawn, f"territory[{index}]")
+                )
         return flaws
