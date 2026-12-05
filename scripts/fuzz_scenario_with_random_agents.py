@@ -769,13 +769,13 @@ def main(argv: list[str] | None = None) -> int:
 
     plans: list[tuple[Path, bool, Path]] = []
     for scenario in args.scenario:
-        game_world = scenario.suffix in {".yaml", ".yml"}
+        game_world = scenario.suffix.lower() in {".yaml", ".yml"}
         profile = args.profile or (GAME_WORLD_STUB_PROFILE if game_world else SMOKE_STUB_PROFILE)
         if (_profile_world(profile) == "game_world") != game_world:
             parser.error(
                 f"{scenario} は{'新しい世界 (YAML)' if game_world else '古い世界 (JSON)'}のシナリオですが、"
                 f"{profile} は{'古い世界' if game_world else '新しい世界'}の profile です。"
-                "FUZZ_PROFILE を外すと、シナリオに合う profile で回します"
+                "FUZZ_PROFILE (--profile) を外すと、シナリオに合う profile で回します"
             )
         plans.append((scenario, game_world, profile))
 

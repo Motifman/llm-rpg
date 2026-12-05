@@ -9,11 +9,13 @@
 - `gw-run-report`: `report.md` に結末、巡りの数、終わったターンの数、記録した呼び出しの数、失敗の数が出る
 - `gw-run-end-state`: `world.sqlite` に世界の集約が、`beings.sqlite` に Being の状態が残る
 - `gw-run-tick-limit`: `MAX_WORLD_TICKS` で巡りの数を変えられる
+- `gw-fuzz`: でたらめに行動するスタブを多数のシードで回し、例外・漏れ・読めない候補表の行を探す
 
 ## How to get to it (user POV)
 
 - `make experiment EXPERIMENT_PROFILE=smoke_stub_game_world OUT=...`
 - `make experiment EXPERIMENT_PROFILE= EXPERIMENT_CONFIG=path.json OUT=...` (`"world": "game_world"` を書いた設定 JSON)
+- `make fuzz-scenario SEEDS=0-19` (`SCENARIO` を省くと `mine_village_v2.yaml`。ほかの YAML は `SCENARIO=` で渡す。`FUZZ_PROFILE` は要らない)
 
 ## Driving it with verify
 
@@ -28,11 +30,13 @@ Preconditions:
 - **行動を確かめる。** 同じ出力の最後に、tick 0〜2 の 4 人ぶん、合わせて 12 行の `choose_action -> speak {"content": "ふむ", ...}` が並ぶ。
 - **終わりの状態を確かめる。** `$V inspect gw-run world world_clock` を打つ。`{"now": 3, ...}` が出る。`$V inspect gw-run world whereabouts` で、4 人の居場所が出る。
 - **巡りの数を変える。** `$V run gw-run-1 smoke_stub_game_world MAX_WORLD_TICKS=1` を打つ。`last_tick=1` で終わり、`summary` の呼び出しは 4 件になる。
+- **fuzz を回す。** `make fuzz-scenario SEEDS=0-1 FUZZ_TICKS=5 2>&1 | tee var/verify/fuzz-<題>.log` を打つ。シードごとに `OK   mine_village_v2 seed=0 ticks=5 reached=5 ...` が出て、最後に `== 2 run(s), 0 failed, ...` が出る。失敗したシードは、理由 (`exception`、`leak` など) つきで出る。
 
 ## Gotchas
 
 - 新しい世界の `trace.jsonl` には `run_start` と `run_end` しか入らない。「trace にイベントが無い」ことは、何も起きなかった証拠にならない。calls と `world.sqlite` を見る
 - 新しい世界は snapshot を書かない。`[warn] the game world does not save snapshots yet` が出るのは正常。続きから回すには [再開](./game-world-resume.md) を使う
 - HTML ビューア (`trace.html` など) は新しい世界では出ない
+- fuzz に古い世界の profile (`FUZZ_PROFILE=data/experiment_profiles/smoke_stub.json`) を付けると、回さずに終了コード 2 で止まる。`FUZZ_PROFILE` を外す
 - 作業ツリーが dirty だと、`summary` に `dirty=True` が出る。未コミットの変更込みで回ったということなので、どの変更を確かめたのかを報告に書く
 - `outcome` は、巡りの上限で止まれば `ROUND_LIMIT_REACHED`。全員が死ぬなど、別の結末で止まったときは別の値になる

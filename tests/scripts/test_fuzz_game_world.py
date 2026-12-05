@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -101,13 +102,30 @@ class TestFuzzInTheGameWorld:
         assert all(" P0 " not in a.describe() for a in result.actions)
 
 
+def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
+    calls: list[tuple[str, Path]] = []
+
+    def fake_run(world: str) -> Any:
+        def run(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path, **_: Any) -> Any:
+            calls.append((world, profile_path))
+            return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
+
+        return run
+
+    monkeypatch.setattr(fuzz, "run_random_agents", fake_run("old"))
+    monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake_run("game_world"))
+    return calls
+
+
 class TestFuzzPicksTheWorldFromTheScenario:
     """fuzz が、どちらの世界で回すかをシナリオの形式 (YAML か JSON か) で決め、profile と食い違えば回さずに止まることを保証する。"""
 
     def test_make_without_scenario_runs_mine_village_v2_without_a_profile(self) -> None:
         """make fuzz-scenario を SCENARIO も FUZZ_PROFILE も付けずに呼ぶと、廃坑の山村 v2 の YAML を --profile 無しで渡す。"""
+        outside = {"SCENARIO", "FUZZ_SCENARIO", "FUZZ_PROFILE", "MAKEFLAGS", "MAKELEVEL", "MFLAGS"}
+        env = {k: v for k, v in os.environ.items() if k not in outside}
         command = subprocess.run(
-            ["make", "-n", "fuzz-scenario"], cwd=_REPO_ROOT, capture_output=True, text=True, check=True
+            ["make", "-n", "fuzz-scenario"], cwd=_REPO_ROOT, env=env, capture_output=True, text=True, check=True
         ).stdout
 
         assert "--scenario data/scenarios/mine_village_v2.yaml" in command
@@ -124,17 +142,7 @@ class TestFuzzPicksTheWorldFromTheScenario:
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """JSON のシナリオを --profile 無しで渡すと、古い世界の smoke_stub で回し、新しい世界では回さない。"""
-        calls: list[tuple[str, Path]] = []
-
-        def fake_run(world: str) -> Any:
-            def run(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path, **_: Any) -> Any:
-                calls.append((world, profile_path))
-                return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
-
-            return run
-
-        monkeypatch.setattr(fuzz, "run_random_agents", fake_run("old"))
-        monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake_run("game_world"))
+        calls = _fake_runs(monkeypatch)
 
         code = main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1"])
 
@@ -149,7 +157,7 @@ class TestFuzzPicksTheWorldFromTheScenario:
 
         captured = capsys.readouterr()
         assert stopped.value.code == 2
-        assert "FUZZ_PROFILE を外す" in captured.err
+        assert "FUZZ_PROFILE (--profile) を外す" in captured.err
         assert captured.out == ""
 
     def test_json_scenario_with_a_game_world_profile_stops_and_says_how_to_fix(
@@ -161,5 +169,29 @@ class TestFuzzPicksTheWorldFromTheScenario:
 
         captured = capsys.readouterr()
         assert stopped.value.code == 2
-        assert "FUZZ_PROFILE を外す" in captured.err
+        assert "FUZZ_PROFILE (--profile) を外す" in captured.err
         assert captured.out == ""
+
+    def test_mismatch_in_a_later_scenario_stops_before_running_the_earlier_one(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """新しい世界の profile で YAML、JSON の順にシナリオを渡すと、後ろの JSON が食い違うので、前の YAML も 1 シードも回さずに終了コード 2 で止まる。"""
+        calls = _fake_runs(monkeypatch)
+
+        with pytest.raises(SystemExit) as stopped:
+            main(
+                [
+                    "--scenario",
+                    str(_MINE_VILLAGE_V2),
+                    "--scenario",
+                    str(_MINE_VILLAGE_V1),
+                    "--seeds",
+                    "0",
+                    "--ticks",
+                    "1",
+                    "--profile",
+                    str(_PROFILE),
+                ]
+            )
+
+        assert (stopped.value.code, calls, capsys.readouterr().out) == (2, [], "")
