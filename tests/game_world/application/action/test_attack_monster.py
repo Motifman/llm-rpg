@@ -90,7 +90,9 @@ def _name_for(person: PersonPlaceholderValue) -> str:
 class _Tunnel:
     """ゲンとサヨが、坑道の獣 (1)・(2) の眠る薄暗い北の坑道にいる。"""
 
-    def __init__(self, design: WorldDesign, spot: SpotId = SpotId("north_tunnel")) -> None:
+    def __init__(
+        self, design: WorldDesign, spot: SpotId = SpotId("north_tunnel"), sayo_at: SpotId | None = None
+    ) -> None:
         self.design = design
         store = SqliteWorldStore.create(
             ":memory:",
@@ -113,10 +115,10 @@ class _Tunnel:
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
 
         def move_there(session: WorldSession) -> None:
-            for person, name in ((_GEN, "ゲン"), (_SAYO, "サヨ")):
+            for person, name, there in ((_GEN, "ゲン", spot), (_SAYO, "サヨ", sayo_at or spot)):
                 session.people_register().name(person, DisplayName(name))
                 session.aggregates().whereabouts().teleport(
-                    PersonBody(person), design.nouns.spot_of(spot), WorldTick(0)
+                    PersonBody(person), design.nouns.spot_of(there), WorldTick(0)
                 )
 
         self.scope.run(move_there)
@@ -168,7 +170,7 @@ def test_attacking_takes_away_the_person_attack_damage(design: WorldDesign) -> N
 
 
 def test_sixth_blow_kills_the_beast_without_waiting_between_blows(design: WorldDesign) -> None:
-    """打ちかかったあと間を空けずに続けて打て、6 回目で HP 60 の獣が 0 になり死ぬ。"""
+    """打ちかかっても行っているあいだが残らず、同じ tick のうちに続けて打てて、6 回目で HP 60 の獣が 0 になる。"""
     tunnel = _Tunnel(design)
 
     replies = [tunnel.gen_chooses(_ATTACK_FIRST) for _ in range(6)]
@@ -201,6 +203,15 @@ def test_sayo_sees_gen_attack_the_beast(design: WorldDesign) -> None:
     assert tunnel.observations.texts_of(_SAYO) == ["ゲンが坑道の獣 (1)に打ちかかった。"]
 
 
+def test_sayo_in_the_next_room_hears_the_blow(design: WorldDesign) -> None:
+    """隣の坑夫の詰所にいるサヨには、打ちかかった姿ではなく「何かを打ちつける鈍い音がした。」が聞こえる。"""
+    tunnel = _Tunnel(design, sayo_at=SpotId("miners_rest"))
+
+    tunnel.gen_chooses(_ATTACK_FIRST)
+
+    assert tunnel.observations.texts_of(_SAYO) == ["何かを打ちつける鈍い音がした。"]
+
+
 def test_sayo_sees_the_beast_wounded_after_two_blows(design: WorldDesign) -> None:
     """ゲンが 2 回打ちかかって獣の HP が 40 (7 割未満) になると、サヨの場面の坑道の獣 (1) が「健康」から「傷を負っている」に変わる。"""
     tunnel = _Tunnel(design)
@@ -217,6 +228,7 @@ def test_beast_in_the_dark_cannot_be_attacked_by_name(design: WorldDesign) -> No
     """灯りの無いゲンには、暗い乗り場の獣が「暗がりに何かがいる」としか見えないので、打ちかかる相手として並ばない。"""
     lines = _Tunnel(design, SpotId("lift_landing")).choices_table_of_gen()
 
+    assert any(line.startswith('"カンテラ"') for line in lines)
     assert not any("打ちかかる" in line for line in lines)
 
 
@@ -242,3 +254,4 @@ def test_attack_on_a_beast_already_dead_is_refused_by_the_world(design: WorldDes
 
     assert isinstance(reply, ActionRefused)
     assert reply.refusal.reason == WorldStateRefusal(RefusalCode(MonsterAlreadyDeadException.error_code))
+    assert reply.refusal.text.template.template == "それはもう息絶えていた。"
