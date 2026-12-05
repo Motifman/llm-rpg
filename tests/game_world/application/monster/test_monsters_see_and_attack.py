@@ -158,6 +158,18 @@ def test_fallen_person_is_neither_chased_nor_attacked(design: WorldDesign, tmp_p
     assert (mine.hp_of(_GEN), mine.hp_of(_SAYO)) == (70, 0)
 
 
+def test_person_attacked_by_two_beasts_in_one_tick_is_told_both(design: WorldDesign, tmp_path: Path) -> None:
+    """倒れたサヨの横で立つゲンが、同じ tick に 2 匹に襲われると、ゲンには「坑道の獣 (1)に襲われた。」と「坑道の獣 (2)に襲われた。」の両方が届く。"""
+    mine = _Mine(design, tmp_path / "world.sqlite")
+    mine.knock_down(_SAYO)
+
+    mine.pass_time()
+
+    told = mine.observations.texts_of(_GEN)
+    assert "坑道の獣 (1)に襲われた。" in told
+    assert "坑道の獣 (2)に襲われた。" in told
+
+
 def test_beast_follows_the_one_it_saw_leave(design: WorldDesign, tmp_path: Path) -> None:
     """倒れたサヨのそばで、ゲンを追っていた獣は、ゲンが坑夫の詰所へ出ていくのを見て、詰所へ歩き出す。"""
     mine = _Mine(design, tmp_path / "world.sqlite")

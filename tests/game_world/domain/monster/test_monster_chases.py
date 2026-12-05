@@ -8,12 +8,14 @@ from typing import final
 from ai_rpg_world.game_world.domain.declaration.monster import (
     Hostile,
     MonsterAttack,
+    MonsterSenses,
     MonsterSpecDeclaration,
     Retaliating,
     Temperament,
     Territorial,
     Timid,
 )
+from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.monster import (
     AttackPerson,
     Chasing,
@@ -27,6 +29,7 @@ from ai_rpg_world.game_world.domain.monster import (
     Searching,
     StayPut,
 )
+from ai_rpg_world.game_world.domain.sound import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     HitPoints,
@@ -217,6 +220,12 @@ class TestFleeing:
 
         assert beast.state() == Fleeing(threat=_HARU)
 
+    def test_fleeing_beast_keeps_fleeing_while_the_threat_is_in_sight(self) -> None:
+        """haru から逃げる獣は、haru がまだ同じ場所に立っていれば逃げたまま。"""
+        beast = _sensed(_beast(Fleeing(threat=_HARU)), _EAST, _senses({_EAST: (_HARU,)}), 2)
+
+        assert beast.state() == Fleeing(threat=_HARU)
+
     def test_fleeing_beast_goes_home_once_the_threat_is_out_of_sight(self) -> None:
         """haru から逃げて east にいる獣は、haru が見えなければ帰りはじめ、ねぐらへ歩き出す。"""
         senses = _senses()
@@ -224,3 +233,21 @@ class TestFleeing:
 
         assert beast.state() == Returning()
         assert beast.next_move(_EAST, senses, WorldTick(2)) == _move_to(_EAST, _DEN)
+
+
+class TestNightVision:
+    """MonsterSenses.sees_people_in が、夜目のある獣だけ明るさを 1 段上げて人を見ることを保証する。"""
+
+    def test_beast_with_night_vision_sees_people_in_pitch_dark(self) -> None:
+        """真っ暗では、夜目のある獣は人を (形として) 見て、夜目の無い獣は見ない。"""
+        with_night_vision = MonsterSenses(sees_in_dark=True, hears_from=Loudness.LOUD)
+        without = MonsterSenses(sees_in_dark=False, hears_from=Loudness.LOUD)
+
+        assert (with_night_vision.sees_people_in(Lighting.PITCH_DARK), without.sees_people_in(Lighting.PITCH_DARK)) == (
+            True,
+            False,
+        )
+
+    def test_beast_without_night_vision_sees_shapes_in_the_dark(self) -> None:
+        """暗い (形だけ見える) 場所では、夜目の無い獣も人を見る。"""
+        assert MonsterSenses(sees_in_dark=False, hears_from=Loudness.LOUD).sees_people_in(Lighting.DARK)
