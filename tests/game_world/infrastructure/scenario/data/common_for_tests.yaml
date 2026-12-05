@@ -334,6 +334,8 @@ defaults:
     hidden_until_revealed: false
   item_spec: { state_keys: {}, lights_up: null, hands_needed: 1 }
   character: { initial_items: [], initial_held: [], initial_groups: [], knows_at_start: [] }
+  monster_kind: { drops: [] }
+  monster_drop: { chance: 1 }
   happening: { notice: null }
   perception: { seen_in_dark: false, announcement: null, on_failure: null, salience: notable }
   sight_texts: { dim: null, unseen_actor: null, noticed_later: null }

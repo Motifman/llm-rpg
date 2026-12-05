@@ -17,7 +17,7 @@ class MonsterSpecDeclaration:               # モンスターの種類。品物�
     attack: MonsterAttack
     senses: MonsterSenses
     temperament: Temperament
-    flees_below: HpRatio | NeverFlees       # HP がこの割合より下がったら、気性に関わらず逃げる
+    flees_below: Rate | NeverFlees          # HP がこの割合より下がったら、気性に関わらず逃げる
     gives_up_after: Ticks                   # 調べに行く・探すを、この時間でやめてねぐらへ帰る
     wander_chance: Probability              # 休んでいるとき、1 tick に縄張りの隣の場所へ歩き出す確率
     drops: tuple[MonsterDrop, ...]          # 死んだ場所の地面に落とす物
@@ -32,7 +32,7 @@ class MonsterAttack:
 @dataclass(frozen=True)
 class MonsterSenses:
     sees_in_dark: bool                      # 明るさを 1 段上げて見る (真っ暗は暗い、暗いは薄暗いとして見る)
-    hears_from: SoundLevel                  # この大きさ以上で届いた音を聞き取る
+    hears_from: Loudness                    # この大きさ以上で届いた音を聞き取る。数への変換は HearingValues.level_of で、音を聞くときにする (D2418)
 
 Temperament = Hostile | Territorial | Retaliating | Timid
 # Hostile: 見た人を追って襲う (坑道の獣、野犬)
@@ -80,6 +80,7 @@ class MonsterPerceptions:                   # モンスターのしたことが�
     died: PerceptionDeclaration
 ```
 
+- `MonsterPresenceDeclaration` (`present_while`) は第 1 段に入れない。第 1 段の獣は世界の始まりからねぐらにいる (`AlwaysPresent`)。無人島を移すときに足す (#1971 の 2026-12-05)
 - YAML では、`present_while` は `monster_spawns.<名前>` の下に、種類ごとの `perceptions` は `monster_kinds.<名前>` の下に書く。読み込みが動詞として取り出す (`looks:` と同じ)
 - `present_while` が真になったら、HP が満たされた個体が `count` だけ `home` に湧く。偽になったら、死骸も含めて世界から外れる。書かなければ (`AlwaysPresent`) 世界の始まりからいて、死んだら死骸が残る。時間で湧き直す仕組みは持たない
 - `present_while` は、時間が進むとき (`PassWorldTime`) だけ確かめる。行為が確定するたびに確かめると、湧くか消えるかが行為の数に左右されるため (#1978 の D2 と同じ考え)。きっかけは `WorldTimePassing`。真偽が変わったときだけ湧かせ・外す (反応と同じ数え方)。世界の始まりに真なら、`OpenWorld` が湧かせる

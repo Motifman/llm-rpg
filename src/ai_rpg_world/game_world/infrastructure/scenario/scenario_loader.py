@@ -41,6 +41,8 @@ _TOP_FIELDS = (
     "initial_stage",
     "group_decisions",
     "outcomes",
+    "monster_kinds",
+    "monster_spawns",
     "happenings",
     "reactions",
     "joint_actions",

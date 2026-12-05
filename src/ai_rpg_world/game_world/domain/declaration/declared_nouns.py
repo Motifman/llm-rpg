@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from functools import partial
 from typing import Any, Generic, TypeVar
 
 from ai_rpg_world.game_world.domain.declaration.character import (
@@ -10,6 +11,7 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupingDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemSpecDeclaration,
     ObjectDeclaration,
@@ -38,6 +40,8 @@ from ai_rpg_world.game_world.domain.value_object import (
     HandsInUse,
     HitPoints,
     ItemSpecId,
+    MonsterSpawnId,
+    MonsterSpecId,
     ObjectId,
     OutcomeId,
     PassageId,
@@ -118,6 +122,8 @@ class DeclaredNouns:
         group_decisions: Iterable[GroupDecisionDeclaration],
         sections: Iterable[SpotSectionDeclaration],
         outcomes: Iterable[OutcomeDeclaration],
+        monster_specs: Iterable[MonsterSpecDeclaration] = (),
+        monster_spawns: Iterable[MonsterSpawnDeclaration] = (),
     ) -> None:
         self._flags = _DeclaredOfKind("flag", "flag_id", flags)
         self._spots = _DeclaredOfKind("spot", "spot_id", spots)
@@ -131,6 +137,8 @@ class DeclaredNouns:
         self._group_decisions = _DeclaredOfKind("group_decision", "decision_id", group_decisions)
         self._sections = _DeclaredOfKind("section", "section_id", sections)
         self._outcomes = _DeclaredOfKind("outcome", "outcome_id", outcomes)
+        self._monster_specs = _DeclaredOfKind("monster_kind", "monster_spec_id", monster_specs)
+        self._monster_spawns = _DeclaredOfKind("monster_spawn", "spawn_id", monster_spawns)
         flaws = [
             *self._duplicated_name_flaws(),
             *self._passage_flaws(),
@@ -139,6 +147,8 @@ class DeclaredNouns:
             *self._section_flaws(),
             *self._group_flaws(),
             *self._character_flaws(),
+            *self._monster_spec_flaws(),
+            *self._monster_spawn_flaws(),
         ]
         if flaws:
             raise WorldDesignFlawsException(flaws)
@@ -277,6 +287,15 @@ class DeclaredNouns:
     def outcome_of(self, outcome_id: OutcomeId) -> OutcomeDeclaration:
         return self._outcomes.with_id(outcome_id)
 
+    def monster_spec_of(self, spec_id: MonsterSpecId) -> MonsterSpecDeclaration:
+        return self._monster_specs.with_id(spec_id)
+
+    def monster_spawn_of(self, spawn_id: MonsterSpawnId) -> MonsterSpawnDeclaration:
+        return self._monster_spawns.with_id(spawn_id)
+
+    def all_monster_spawns(self) -> tuple[MonsterSpawnDeclaration, ...]:
+        return tuple(self._monster_spawns)
+
     def _duplicated_name_flaws(self) -> list[DesignFlaw]:
         kinds: tuple[_DeclaredOfKind[Any], ...] = (
             self._flags,
@@ -291,6 +310,8 @@ class DeclaredNouns:
             self._group_decisions,
             self._sections,
             self._outcomes,
+            self._monster_specs,
+            self._monster_spawns,
         )
         return [flaw for kind in kinds for flaw in kind.duplicated_name_flaws()]
 
@@ -423,4 +444,27 @@ class DeclaredNouns:
                 )
                 continue
             joined[grouping_id] = group
+        return flaws
+
+    def _monster_spec_flaws(self) -> list[DesignFlaw]:
+        return [
+            flaw
+            for spec in self._monster_specs
+            for index, drop in enumerate(spec.drops)
+            for flaw in self._item_specs.flaws_if_unknown(
+                drop.item_spec.value, self._monster_specs.location(spec, f"drops[{index}].item_spec")
+            )
+        ]
+
+    def _monster_spawn_flaws(self) -> list[DesignFlaw]:
+        flaws: list[DesignFlaw] = []
+        for spawn in self._monster_spawns:
+            flaws += self._monster_specs.flaws_if_unknown(
+                spawn.spec.value, self._monster_spawns.location(spawn, "kind")
+            )
+            flaws += spawn.territory_flaws(partial(self._monster_spawns.location, spawn))
+            for index, spot in enumerate(spawn.territory):
+                flaws += self._spots.flaws_if_unknown(
+                    spot.value, self._monster_spawns.location(spawn, f"territory[{index}]")
+                )
         return flaws

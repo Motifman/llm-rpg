@@ -23,6 +23,8 @@ DEFAULTED_KINDS = frozenset(
         "world_stage",
         "group_decision",
         "outcome",
+        "monster_kind",
+        "monster_drop",
         "happening",
         "reaction",
         "joint_action",
