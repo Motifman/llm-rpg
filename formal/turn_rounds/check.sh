@@ -17,6 +17,7 @@ COVERED=(
   src/ai_rpg_world/play_session/application/beings_taking_turns.py
   src/ai_rpg_world/play_session/application/play_rounds.py
   src/ai_rpg_world/play_session/application/hand_observation_to_being.py
+  src/ai_rpg_world/game_world/application/accept_world_time_passage.py
   src/ai_rpg_world/experiment/infrastructure/game_world_play.py
 )
 
@@ -47,16 +48,17 @@ check() {
   else got=error; fi
   local states; states="$(grep 'distinct states found' "$log" | tail -1 | sed 's/.* \([0-9,]*\) distinct.*/\1/')"
   if [ "$got" = "$expect" ]; then
-    printf 'OK    %-24s %-30s %s (%s distinct states)\n' "$config" "$invariant" "$got" "$states"
+    printf 'OK    %-36s %-24s %s (%s distinct states)\n' "$config" "$invariant" "$got" "$states"
   else
-    printf 'FAIL  %-24s %-30s expected %s, got %s; read %s\n' "$config" "$invariant" "$expect" "$got" "$log"
+    printf 'FAIL  %-36s %-24s expected %s, got %s; read %s\n' "$config" "$invariant" "$expect" "$got" "$log"
     status=1
   fi
 }
 
-check at_once.cfg           holds    four-safety-properties
-check one_by_one.cfg        holds    four-safety-properties
+check at_once.cfg           holds    five-safety-properties
+check one_by_one.cfg        holds    five-safety-properties
 check held_when_stopped.cfg violated NothingHeldWhenStopped
+check held_when_stopped_at_round_end.cfg holds NothingHeldWhenStopped
 
 if [ "${1:-}" = "--mutants" ]; then
   python3 "$HERE/mutants.py" || status=1

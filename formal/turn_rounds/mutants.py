@@ -50,6 +50,13 @@ MUTANTS = [
         "at_once.cfg",
         "Deadlock",
     ),
+    (
+        "TurnRounds.open_round が、手番の無かった人への呼びかけを次の巡りに持ち越す (AddressedPeople.only を呼ばない)",
+        "           /\\ addressed' = addressed \\cap d\n",
+        "           /\\ addressed' = addressed\n",
+        "one_by_one.cfg",
+        "MiddleTurnOnlyWhenCalled",
+    ),
 ]
 
 
