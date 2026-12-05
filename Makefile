@@ -223,7 +223,7 @@ build-trace-viewer:
 	@$(PYTHON) scripts/build_prompt_viewer.py $(RUN_DIR) || true
 
 # でたらめに行動するスタブで、実 run の前に組み合わせの穴を探す (#1557)。実 LLM を呼ばない。
-FUZZ_SCENARIO ?= data/scenarios/mine_village_v1.json
+FUZZ_SCENARIO ?= data/scenarios/mine_village_v2.yaml
 SEEDS ?= 0-19
 FUZZ_TICKS ?= 40
 fuzz-scenario:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -10,6 +11,7 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT))
 
+import scripts.fuzz_scenario_with_random_agents as fuzz  # noqa: E402
 from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     game_world_identifiers,
     main,
@@ -21,6 +23,8 @@ from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noq
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
+_MINE_VILLAGE_V1 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v1.json"
+_OLD_PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub.json"
 
 
 def _fuzz(seed: int = 0, ticks: int = 3) -> Any:
@@ -95,3 +99,67 @@ class TestFuzzInTheGameWorld:
 
         assert {a.who for a in result.actions} == {"ハル", "ミオ", "ゲン", "サヨ"}
         assert all(" P0 " not in a.describe() for a in result.actions)
+
+
+class TestFuzzPicksTheWorldFromTheScenario:
+    """fuzz が、どちらの世界で回すかをシナリオの形式 (YAML か JSON か) で決め、profile と食い違えば回さずに止まることを保証する。"""
+
+    def test_make_without_scenario_runs_mine_village_v2_without_a_profile(self) -> None:
+        """make fuzz-scenario を SCENARIO も FUZZ_PROFILE も付けずに呼ぶと、廃坑の山村 v2 の YAML を --profile 無しで渡す。"""
+        command = subprocess.run(
+            ["make", "-n", "fuzz-scenario"], cwd=_REPO_ROOT, capture_output=True, text=True, check=True
+        ).stdout
+
+        assert "--scenario data/scenarios/mine_village_v2.yaml" in command
+        assert "--profile" not in command
+
+    def test_yaml_scenario_without_profile_runs_in_the_game_world(self, capsys: pytest.CaptureFixture[str]) -> None:
+        """YAML のシナリオを --profile 無しで渡すと、新しい世界で回し、0 で終わる。"""
+        code = main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1"])
+
+        assert code == 0
+        assert "OK   mine_village_v2 seed=0 ticks=1 reached=1" in capsys.readouterr().out
+
+    def test_json_scenario_without_profile_runs_in_the_old_world(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """JSON のシナリオを --profile 無しで渡すと、古い世界の smoke_stub で回し、新しい世界では回さない。"""
+        calls: list[tuple[str, Path]] = []
+
+        def fake_run(world: str) -> Any:
+            def run(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path, **_: Any) -> Any:
+                calls.append((world, profile_path))
+                return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
+
+            return run
+
+        monkeypatch.setattr(fuzz, "run_random_agents", fake_run("old"))
+        monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake_run("game_world"))
+
+        code = main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1"])
+
+        assert (code, calls) == (0, [("old", fuzz.SMOKE_STUB_PROFILE)])
+
+    def test_yaml_scenario_with_an_old_world_profile_stops_and_says_how_to_fix(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """YAML のシナリオに古い世界の profile (smoke_stub.json) を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
+        with pytest.raises(SystemExit) as stopped:
+            main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1", "--profile", str(_OLD_PROFILE)])
+
+        captured = capsys.readouterr()
+        assert stopped.value.code == 2
+        assert "FUZZ_PROFILE を外す" in captured.err
+        assert captured.out == ""
+
+    def test_json_scenario_with_a_game_world_profile_stops_and_says_how_to_fix(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """JSON のシナリオに新しい世界の profile を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
+        with pytest.raises(SystemExit) as stopped:
+            main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1", "--profile", str(_PROFILE)])
+
+        captured = capsys.readouterr()
+        assert stopped.value.code == 2
+        assert "FUZZ_PROFILE を外す" in captured.err
+        assert captured.out == ""

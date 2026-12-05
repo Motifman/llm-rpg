@@ -22,7 +22,7 @@
 (``SCENARIO_RANDOM_SEED``) にも同じシードを渡す。
 
     uv run python scripts/fuzz_scenario_with_random_agents.py \\
-        --scenario data/scenarios/mine_village_v1.json --seeds 0-19 --ticks 30
+        --scenario data/scenarios/mine_village_v2.yaml --seeds 0-19 --ticks 30
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SMOKE_STUB_PROFILE = REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub.json"
+GAME_WORLD_STUB_PROFILE = REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
 
 #: 内部の番号が文に出た形。「スポット 19」「到達不能: 16 → 19」「spot_id=3」「tick=20」、
 #: 世界の外の日付「2026-10-10 22:56」。
@@ -761,22 +762,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--profile",
         type=Path,
-        default=SMOKE_STUB_PROFILE,
-        help="runtime_config を読む実験 profile。LLM と判定はスタブに差し替える",
+        default=None,
+        help="runtime_config を読む実験 profile。省くとシナリオの形式で決める。LLM と判定はスタブに差し替える",
     )
     args = parser.parse_args(argv)
 
-    logging.getLogger().addHandler(logging.NullHandler())
-    game_world = _profile_world(args.profile) == "game_world"
-    results: list[FuzzResult] = []
+    plans: list[tuple[Path, bool, Path]] = []
     for scenario in args.scenario:
+        game_world = scenario.suffix in {".yaml", ".yml"}
+        profile = args.profile or (GAME_WORLD_STUB_PROFILE if game_world else SMOKE_STUB_PROFILE)
+        if (_profile_world(profile) == "game_world") != game_world:
+            parser.error(
+                f"{scenario} は{'新しい世界 (YAML)' if game_world else '古い世界 (JSON)'}のシナリオですが、"
+                f"{profile} は{'古い世界' if game_world else '新しい世界'}の profile です。"
+                "FUZZ_PROFILE を外すと、シナリオに合う profile で回します"
+            )
+        plans.append((scenario, game_world, profile))
+
+    logging.getLogger().addHandler(logging.NullHandler())
+    results: list[FuzzResult] = []
+    for scenario, game_world, profile in plans:
         for seed in _parse_seeds(args.seeds):
             if game_world:
                 result = run_random_agents_in_game_world(
-                    scenario, seed=seed, max_world_ticks=args.ticks, profile_path=args.profile
+                    scenario, seed=seed, max_world_ticks=args.ticks, profile_path=profile
                 )
             else:
-                result = run_random_agents(scenario, seed=seed, max_world_ticks=args.ticks, profile_path=args.profile)
+                result = run_random_agents(scenario, seed=seed, max_world_ticks=args.ticks, profile_path=profile)
             results.append(result)
             print(result.report(), flush=True)
     print(summarize(results))
