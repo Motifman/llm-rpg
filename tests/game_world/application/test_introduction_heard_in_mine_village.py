@@ -135,3 +135,39 @@ class TestIntroductionHeardInMineVillage:
 
         assert not any("というらしい" in line for line in office.what_haru_reads())
         assert office.what_haru_reads() != []
+
+
+class TestOwnNameSpokenInMineVillage:
+    """廃坑の山村 v2 で、話の中で自分の名前を言った人の名前を、同じ場所で聞いた人が名乗りと同じく知ることを保証する (#2437)。"""
+
+    def test_haru_learns_gens_name_when_gen_says_it_while_speaking(self, mine_village: WorldDesign) -> None:
+        """ゲンが「わしはゲン、この村の坑夫だ」と話してから「金庫はこっちだ」と話すと、ハルは見た目の発言、「…は、ゲンというらしい。」、名前の発言の順に読む。"""
+        office = _GenAndHaruInTheOffice(mine_village)
+
+        office.gen_chooses("speak", reach="ふつうの声で話す", content="わしはゲン、この村の坑夫だ")
+        office.gen_chooses("speak", reach="ふつうの声で話す", content="金庫はこっちだ")
+
+        assert office.what_haru_reads() == [
+            "煤けた坑夫の上着を着た初老の男が「わしはゲン、この村の坑夫だ」と言った。",
+            "煤けた坑夫の上着を着た初老の男は、ゲンというらしい。",
+            "ゲンが「金庫はこっちだ」と言った。",
+        ]
+
+    def test_haru_learns_gens_name_from_words_added_to_waiting(self, mine_village: WorldDesign) -> None:
+        """ゲンが待つ行動に一言「ゲンだ、よろしく」を添えると、ハルはその一言のすぐ後に「…は、ゲンというらしい。」を読む。"""
+        office = _GenAndHaruInTheOffice(mine_village)
+
+        office.gen_chooses("wait", say_inline="ゲンだ、よろしく")
+
+        assert office.what_haru_reads()[-2:] == [
+            "煤けた坑夫の上着を着た初老の男が「ゲンだ、よろしく」と言った。",
+            "煤けた坑夫の上着を着た初老の男は、ゲンというらしい。",
+        ]
+
+    def test_gen_naming_someone_else_tells_haru_no_name(self, mine_village: WorldDesign) -> None:
+        """ゲンが相手を決めずに「サヨは金庫の鍵を持っている」と言っても、ハルはゲンの名前もサヨの名前も知らない。"""
+        office = _GenAndHaruInTheOffice(mine_village)
+
+        office.gen_chooses("speak", reach="ふつうの声で話す", content="サヨは金庫の鍵を持っている")
+
+        assert office.what_haru_reads() == ["煤けた坑夫の上着を着た初老の男が「サヨは金庫の鍵を持っている」と言った。"]

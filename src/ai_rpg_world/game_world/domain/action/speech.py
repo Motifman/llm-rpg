@@ -25,7 +25,7 @@ from ai_rpg_world.game_world.domain.exception.action_exception import (
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import NoTarget, NotWhispered, Voice
-from ai_rpg_world.game_world.domain.perception.sound_stimulus import CallingByName
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import NameInWords
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 if TYPE_CHECKING:
@@ -47,8 +47,8 @@ class Whisper:
     def listener(self) -> PersonId | NoTarget:
         return self.to
 
-    def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
-        return Voice(whispered_to=self.to)
+    def voice_saying(self, speaker: PersonId, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
+        return Voice(self.to, (NameInWords(speaker, content.text, learned),))
 
     def offered_steps(self, wording: ChoiceWording) -> tuple[OfferedStep, ...]:
         return (_WHISPER, OfferedStep(LISTENER, wording.person(self.to)))
@@ -79,10 +79,11 @@ class _AloudToward:
     def listener(self) -> PersonId | NoTarget:
         return self.to if isinstance(self.to, PersonId) else NoTarget()
 
-    def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
+    def voice_saying(self, speaker: PersonId, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
+        own_name = NameInWords(speaker, content.text, learned)
         if isinstance(self.to, PersonId):
-            return Voice(NotWhispered(), CallingByName(self.to, content.text, learned))
-        return Voice(NotWhispered())
+            return Voice(NotWhispered(), (own_name, NameInWords(self.to, content.text, learned)))
+        return Voice(NotWhispered(), (own_name,))
 
     def offered_steps(self, wording: ChoiceWording) -> tuple[OfferedStep, ...]:
         if isinstance(self.to, PersonId):
@@ -109,8 +110,8 @@ class OrdinaryVoice:
     def listener(self) -> PersonId | NoTarget:
         return self._aloud().listener()
 
-    def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
-        return self._aloud().voice_saying(content, learned)
+    def voice_saying(self, speaker: PersonId, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
+        return self._aloud().voice_saying(speaker, content, learned)
 
     def offered_steps(self, wording: ChoiceWording) -> tuple[OfferedStep, ...]:
         return self._aloud().offered_steps(wording)
@@ -143,8 +144,8 @@ class Shout:
     def listener(self) -> PersonId | NoTarget:
         return self._aloud().listener()
 
-    def voice_saying(self, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
-        return self._aloud().voice_saying(content, learned)
+    def voice_saying(self, speaker: PersonId, content: SpeechContent, learned: TextWithUnassignedPeople) -> Voice:
+        return self._aloud().voice_saying(speaker, content, learned)
 
     def offered_steps(self, wording: ChoiceWording) -> tuple[OfferedStep, ...]:
         return self._aloud().offered_steps(wording)

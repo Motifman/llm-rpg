@@ -20,7 +20,6 @@ from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import StimulusDescription
 from ai_rpg_world.game_world.domain.perception.perception_outcome import (
     NameLearned,
-    NoNameLearned,
     NotPerceived,
     Perceived,
     PerceptionOutcome,
@@ -53,39 +52,29 @@ class Introduction:
     speaker: PersonId
     learned: TextWithUnassignedPeople
 
-    def name_learned_by(
+    def names_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
-    ) -> NameLearned | NoNameLearned:
+    ) -> tuple[NameLearned, ...]:
         if not _learns_name_of(self.speaker, perceiver, origin, sight, view):
-            return NoNameLearned()
-        return _name_learned(self.speaker, self.learned, perceiver, view, at)
+            return ()
+        return (_name_learned(self.speaker, self.learned, perceiver, view, at),)
 
 
 @final
 @dataclass(frozen=True)
-class CallingByName:
-    target: PersonId
+class NameInWords:
+    person: PersonId
     words: str
     learned: TextWithUnassignedPeople
 
-    def name_learned_by(
+    def names_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
-    ) -> NameLearned | NoNameLearned:
-        if not _learns_name_of(self.target, perceiver, origin, sight, view):
-            return NoNameLearned()
-        # 相手を決めて話しても、本当の名前を言わなければ伝わらない
-        if not view.knowing(self.target).ref_of(self.target).is_called_in(self.words):
-            return NoNameLearned()
-        return _name_learned(self.target, self.learned, perceiver, view, at)
-
-
-@final
-@dataclass(frozen=True)
-class NoNameRevealed:
-    def name_learned_by(
-        self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
-    ) -> NameLearned | NoNameLearned:
-        return NoNameLearned()
+    ) -> tuple[NameLearned, ...]:
+        if not _learns_name_of(self.person, perceiver, origin, sight, view):
+            return ()
+        if not view.knowing(self.person).ref_of(self.person).is_called_in(self.words):
+            return ()
+        return (_name_learned(self.person, self.learned, perceiver, view, at),)
 
 
 def _learns_name_of(
@@ -116,7 +105,7 @@ def _name_learned(
 @dataclass(frozen=True)
 class Voice:
     whispered_to: PersonId | NotWhispered
-    reveals_name: Introduction | CallingByName | NoNameRevealed = field(default_factory=NoNameRevealed)
+    reveals_names: tuple[Introduction | NameInWords, ...] = ()
 
     def heard_by(
         self, perceiver: Perceiver, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues
@@ -140,10 +129,14 @@ class Voice:
     def conveys_when_clear(self) -> WhatPerceivedConveys:
         return WhatPerceivedConveys.WHAT_WAS_SAID
 
-    def name_learned_by(
+    def names_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
-    ) -> NameLearned | NoNameLearned:
-        return self.reveals_name.name_learned_by(perceiver, origin, sight, view, at)
+    ) -> tuple[NameLearned, ...]:
+        return tuple(
+            learned
+            for revealed in self.reveals_names
+            for learned in revealed.names_learned_by(perceiver, origin, sight, view, at)
+        )
 
 
 @final
@@ -165,10 +158,10 @@ class Noise:
     def conveys_when_clear(self) -> WhatPerceivedConveys:
         return WhatPerceivedConveys.WHAT_HAPPENED
 
-    def name_learned_by(
+    def names_learned_by(
         self, perceiver: Perceiver, origin: SpotId, sight: Callable[[], SightQuality], view: PeopleAsSeen, at: WorldTick
-    ) -> NameLearned | NoNameLearned:
-        return NoNameLearned()
+    ) -> tuple[NameLearned, ...]:
+        return ()
 
 
 SoundSource = Voice | Noise
@@ -250,7 +243,7 @@ class _Hearing:
             HearsClearly(),
             stands_out=True,
             conveys=stimulus.source.conveys_when_clear(),
-            name_learned=stimulus.source.name_learned_by(
+            names_learned=stimulus.source.names_learned_by(
                 self.perceiver, stimulus.origin, self.sight, self.view, stimulus.at
             ),
         )
@@ -281,7 +274,7 @@ class _Hearing:
         quality: HearsClearly | HearsMuffled | HearsFaintly,
         stands_out: bool,
         conveys: WhatPerceivedConveys,
-        name_learned: NameLearned | NoNameLearned = NoNameLearned(),
+        names_learned: tuple[NameLearned, ...] = (),
     ) -> PerceptionOutcome:
         stimulus, perceiver = self.stimulus, self.perceiver
         involved = perceiver.person in stimulus.involved
@@ -295,7 +288,7 @@ class _Hearing:
                 calls_attention=stands_out and (involved or stimulus.salience.stands_out()),
                 addressed_to_perceiver=stimulus.addressee == perceiver.person,
                 conveys=conveys,
-                name_learned=name_learned,
+                names_learned=names_learned,
             ),
             on_waking=lambda: MissedNotice.from_text(stimulus.noticed_later, self.view, stimulus.at),
         )

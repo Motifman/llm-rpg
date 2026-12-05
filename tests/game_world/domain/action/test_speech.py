@@ -8,9 +8,10 @@ from ai_rpg_world.game_world.domain.action.unfound_listener import ListenerGone
 from ai_rpg_world.game_world.domain.exception.action_exception import ListenerCannotBeLeftOutException
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import NoTarget, NotWhispered, Voice
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import NameInWords
 from ai_rpg_world.game_world.domain.value_object import PersonId
 
-_GEN = PersonId("gen")
+_GEN, _HARU = PersonId("gen"), PersonId("haru")
 _LEARNED = TextWithUnassignedPeople("{person}は、{name}というらしい。")
 
 
@@ -19,10 +20,12 @@ class TestAloudReachTowardUnfoundListener:
 
     @pytest.mark.parametrize("reach", [OrdinaryVoice(), Shout()], ids=["ordinary_voice", "shout"])
     def test_the_voice_does_not_call_the_listener_left_out_by_name(self, reach: OrdinaryVoice | Shout) -> None:
-        """去ったゲンを外した声は、言葉にゲンの名前があっても呼びかけ (CallingByName) を持たず、名前を知る仕組みが働かない。"""
+        """去ったゲンを外したハルの声は、言葉にゲンの名前があってもゲンの名前を明かさず、話し手ハル自身の名前だけを見る。"""
         left_out = reach.toward_unfound(ListenerGone(_GEN))
 
-        assert left_out.voice_saying(SpeechContent("ゲン、待って"), _LEARNED) == Voice(NotWhispered())
+        assert left_out.voice_saying(_HARU, SpeechContent("ゲン、待って"), _LEARNED) == Voice(
+            NotWhispered(), (NameInWords(_HARU, "ゲン、待って", _LEARNED),)
+        )
 
     @pytest.mark.parametrize("reach", [OrdinaryVoice(_GEN), Shout(_GEN)], ids=["ordinary_voice", "shout"])
     def test_the_listener_left_out_is_no_one_spoken_to(self, reach: OrdinaryVoice | Shout) -> None:
