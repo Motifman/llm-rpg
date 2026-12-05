@@ -39,7 +39,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldId,
     WorldTick,
 )
-from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, NotAtSpot, PersonBody, Route
+from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, NoRoute, NotAtSpot, PersonBody, Route
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.mine_with_beasts import mine_with_beasts
@@ -138,6 +138,9 @@ class _Mine:
         assert travel is not None
         return travel.route
 
+    def monster_route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+        return self.scope.run(lambda session: self.design.ways_for_monsters(session.facts()).route(start, destination))
+
     def scene_lines_of(self, person: PersonId) -> list[str]:
         here = DescribeScene(self.scope, self.design)(DescribeSceneCommand(person)).here
         assert here is not None
@@ -184,22 +187,26 @@ def test_beasts_give_up_after_four_ticks_and_go_back_to_sleep_at_home(design: Wo
 
 
 def test_beast_does_not_take_a_barred_door(design: WorldDesign, tmp_path: Path) -> None:
-    """防火扉が開いていれば獣は扉を抜けて南の坑道へ向かうが、閂が掛かっていれば扉を通らない道を選ぶか、向かわない。"""
-    opened = _Mine(design, tmp_path / "opened.sqlite")
-    opened.scope.run(lambda session: _gen_to(session, opened.design, _SOUTH))
-    opened.gen_says(Shout())
-    opened.pass_time()
+    """北の坑道から南の坑道への獣の道は、防火扉が開いていれば扉 1 枚を抜け、閂が掛かっていれば扉を通らない。"""
+    mine = _Mine(design, tmp_path / "world.sqlite")
+    opened = mine.monster_route(_DEN, _SOUTH)
+    mine.bar_the_fire_door()
+    barred = mine.monster_route(_DEN, _SOUTH)
 
-    barred = _Mine(design, tmp_path / "barred.sqlite")
-    barred.bar_the_fire_door()
-    barred.scope.run(lambda session: _gen_to(session, barred.design, _SOUTH))
-    barred.gen_says(Shout())
-    barred.pass_time()
+    assert isinstance(opened, Route) and [passage.passage_id for passage in opened.passages] == [PassageId("fire_door")]
+    assert isinstance(barred, Route)
+    assert PassageId("fire_door") not in {passage.passage_id for passage in barred.passages}
 
-    assert [passage.passage_id for passage in opened.route_of(_FIRST).passages] == [PassageId("fire_door")]
-    assert barred.spot_of(_FIRST) == _DEN or PassageId("fire_door") not in {
-        passage.passage_id for passage in barred.route_of(_FIRST).passages
-    }
+
+def test_beasts_go_through_the_open_fire_door_to_a_shout(design: WorldDesign, tmp_path: Path) -> None:
+    """防火扉が開いていれば、南の坑道の叫び声は北の坑道に loud で届き、獣は扉を抜けて南の坑道へ向かう。"""
+    mine = _Mine(design, tmp_path / "world.sqlite")
+    mine.scope.run(lambda session: _gen_to(session, mine.design, _SOUTH))
+
+    mine.gen_says(Shout())
+    mine.pass_time()
+
+    assert [passage.passage_id for passage in mine.route_of(_FIRST).passages] == [PassageId("fire_door")]
 
 
 def _gen_to(session: WorldSession, design: WorldDesign, spot: SpotId) -> None:
