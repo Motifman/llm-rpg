@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import final
 
-from ai_rpg_world.game_world.domain.action.manner import Manner
+from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import AnnouncementTo
@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import So
 from ai_rpg_world.game_world.domain.exception.perception_exception import PerceptionTargetNotGivenException
 from ai_rpg_world.game_world.domain.people import NameInText
 from ai_rpg_world.game_world.domain.perception import (
+    Noise,
     NoTarget,
     Salience,
     SightStimulus,
@@ -84,6 +85,25 @@ class PerceptionDeclaration:
             return (sight,)
         heard = self.sound.heard_at(where, people, names, source, self.salience, at)
         return (sight, replace(heard, present=present, withheld_from=withheld_from, addressee=target))
+
+    def seen_without_person_at(
+        self, where: SpotId, names: Mapping[str, NameInText], at: WorldTick
+    ) -> tuple[Stimulus, ...]:
+        sight = SightStimulus(
+            where=where,
+            witness=self.witness.about_named({}, names),
+            target=NoTarget(),
+            seen_in_dark=self.seen_in_dark,
+            manner=Openly(),
+            actor_departed=False,
+            involved=(),
+            salience=self.salience,
+            always_delivered=False,
+            at=at,
+        )
+        if isinstance(self.sound, Silent):
+            return (sight,)
+        return (sight, self.sound.heard_at(where, {}, names, Noise(), self.salience, at))
 
     def failure_seen_at(
         self,

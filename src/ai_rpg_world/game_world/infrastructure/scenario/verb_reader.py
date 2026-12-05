@@ -177,9 +177,7 @@ class VerbReader:
             return
         self._add(
             self._read.monster_perceptions_by_spec,
-            lambda: MonsterPerceptionsDeclaration(
-                spec=MonsterSpecId(name), perceptions=self._perceptions.monster_perceptions(perceptions)
-            ),
+            lambda: self._perceptions.monster_perceptions_of_kind(MonsterSpecId(name), perceptions),
         )
 
     def voters_and_choices(

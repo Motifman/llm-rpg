@@ -59,7 +59,7 @@ class _GenAndSayoAt:
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
         self.describe = DescribeActionTaken(_WORLD, self.scope, design, design.day_night_declaration())
         self.tell_time = TellCurrentTime(self.scope, design.day_night, design.clock_wording)
-        self._pass_time = PassWorldTime(self.scope)
+        self._pass_time = PassWorldTime(self.scope, design)
         self._design = design
 
     def _move_to_office(self, session: WorldSession, design: WorldDesign) -> None:

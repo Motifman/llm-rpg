@@ -7,7 +7,12 @@ from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.monster import MonsterDamagedEvent, MonsterDiedEvent, MonsterSpawnedEvent
+from ai_rpg_world.game_world.domain.monster import (
+    MonsterDamagedEvent,
+    MonsterDiedEvent,
+    MonsterSpawnedEvent,
+    MonsterStateChangedEvent,
+)
 from ai_rpg_world.game_world.domain.objects_and_items.ground_items import (
     GroundItemPlacedEvent,
     GroundItemTakenEvent,
@@ -125,8 +130,12 @@ class UntranslatedEventKindError(LookupError):
     pass
 
 
-def _arrival(event: OccupantEnteredSpotEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
-    return design.arrival_stimuli(event.spot, event.occupant, event.origin, event.at)
+def _arrival(event: OccupantEnteredSpotEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.arrival_stimuli(event.spot, event.occupant, event.origin, event.at, facts)
+
+
+def _departure(event: TravelStartedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.departure_stimuli(event.occupant, event.route, facts.now(), facts)
 
 
 def _acted(event: PersonActedEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
@@ -180,7 +189,6 @@ def _received(event: ItemReceivedEvent, design: WorldDesign) -> tuple[Stimulus, 
 
 
 _TRANSLATIONS: dict[type[DomainEvent], Callable[[Any, WorldDesign], tuple[Stimulus, ...]]] = {
-    OccupantEnteredSpotEvent: _arrival,
     ItemReceivedEvent: _received,
     ItemRanOutEvent: _ran_out,
     PersonActedEvent: _acted,
@@ -196,6 +204,8 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
 ] = {
     TimeOfDayChangedEvent: _time_of_day_changed,
     MonsterDiedEvent: _monster_died,
+    OccupantEnteredSpotEvent: _arrival,
+    TravelStartedEvent: _departure,
 }
 
 NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
@@ -221,6 +231,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemStateChangedEvent,
         MonsterDamagedEvent,
         MonsterSpawnedEvent,
+        MonsterStateChangedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,
         OccupantEnteredSectionEvent,
@@ -251,7 +262,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         TextWrittenEvent,
         TravelBlockedEvent,
         TravelCancelledEvent,
-        TravelStartedEvent,
         VoterWithdrawnEvent,
         WeatherChangedEvent,
         WorldEndedEvent,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import final
+from typing import Final, final
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
@@ -14,22 +14,43 @@ from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsTh
 from ai_rpg_world.game_world.domain.value_object import DisplayName, MonsterSpecId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 
-_NAMEABLE_WHEN_DIED = frozenset({"actor", "monster"})
+_NAMEABLE: Final = {
+    "appeared": frozenset({"monster", "origin"}),
+    "left": frozenset({"monster", "destination"}),
+    "died": frozenset({"actor", "monster"}),
+}
+
+
+def _require_fitting(row: str, perception: PerceptionDeclaration) -> None:
+    unfilled = sorted(perception.placeholders() - _NAMEABLE[row])
+    if unfilled:
+        raise MonsterPerceptionNotFittingException(
+            f"the {row} perception can name only {sorted(_NAMEABLE[row])}, but names {unfilled}"
+        )
+    if not isinstance(perception.target, NoTarget) or not isinstance(perception.announcement, NoAnnouncement):
+        raise MonsterPerceptionNotFittingException(f"the {row} perception has no target and announces to no one")
 
 
 @final
 @dataclass(frozen=True)
 class MonsterPerceptions:
+    appeared: PerceptionDeclaration
+    left: PerceptionDeclaration
     died: PerceptionDeclaration
 
     def __post_init__(self) -> None:
-        unfilled = sorted(self.died.placeholders() - _NAMEABLE_WHEN_DIED)
-        if unfilled:
-            raise MonsterPerceptionNotFittingException(
-                f"the died perception can name only {sorted(_NAMEABLE_WHEN_DIED)}, but names {unfilled}"
-            )
-        if not isinstance(self.died.target, NoTarget) or not isinstance(self.died.announcement, NoAnnouncement):
-            raise MonsterPerceptionNotFittingException("the died perception has no target and announces to no one")
+        for row in _NAMEABLE:
+            _require_fitting(row, getattr(self, row))
+
+    def appeared_at(
+        self, where: SpotId, origin: DisplayName, called: DisplayName, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
+        return self.appeared.seen_without_person_at(where, {"monster": called, "origin": origin}, at)
+
+    def left_from(
+        self, where: SpotId, destination: DisplayName, called: DisplayName, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
+        return self.left.seen_without_person_at(where, {"monster": called, "destination": destination}, at)
 
     def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
         # とどめの一撃と同じまとまりで届くので、打ちかかった文と重なっても届ける (D2268-20 の、重ねて届けるものの扱い)。
@@ -52,6 +73,28 @@ class MonsterPerceptions:
 
 @final
 @dataclass(frozen=True)
+class KeptFromDefault:
+    pass
+
+
+@final
+@dataclass(frozen=True)
 class MonsterPerceptionsDeclaration:
     spec: MonsterSpecId
-    perceptions: MonsterPerceptions
+    appeared: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
+    left: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
+    died: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
+
+    def __post_init__(self) -> None:
+        for row in _NAMEABLE:
+            written = getattr(self, row)
+            if isinstance(written, PerceptionDeclaration):
+                _require_fitting(row, written)
+
+    def over(self, default: MonsterPerceptions) -> MonsterPerceptions:
+        # 書かなかった行は世界の既定のまま。種類ごとに全部の行を書かせると、行が増えるたびに書き直しになる
+        written = {row: getattr(self, row) for row in _NAMEABLE}
+        return replace(
+            default,
+            **{row: perception for row, perception in written.items() if isinstance(perception, PerceptionDeclaration)},
+        )

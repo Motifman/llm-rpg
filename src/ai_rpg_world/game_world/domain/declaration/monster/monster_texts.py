@@ -8,7 +8,7 @@ from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterHe
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, HitPoints, Rate
 
 if TYPE_CHECKING:
-    from ai_rpg_world.game_world.domain.monster.monster import MonsterState
+    from ai_rpg_world.game_world.domain.monster.monster_state import MonsterState
 
 
 @final
@@ -38,6 +38,8 @@ class MonsterHealthTexts:
 @dataclass(frozen=True)
 class MonsterDoingTexts:
     resting: DescriptionText
+    investigating: DescriptionText
+    returning: DescriptionText
 
     def text_of(self, state: MonsterState) -> DescriptionText:
         return state.doing_in(self)

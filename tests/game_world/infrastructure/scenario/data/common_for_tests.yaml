@@ -302,7 +302,17 @@ monster_health:
   - { at_least: 0, text: 瀕死 }
 monster_doing:
   resting: 眠っている
+  investigating: 辺りを嗅ぎ回っている
+  returning: 去ろうとしている
 monster_perceptions:
+  appeared:
+    witness: { clear: "{monster}が「{origin}」の方から現れた。", dim: 暗がりから、何か大きなものが近づいてきた。 }
+    sound: { loudness: normal, clear: 重い足音が近づいてきた。, muffled: どこかで重い足音がした。 }
+    salience: notable
+  left:
+    witness: { clear: "{monster}が「{destination}」の方へ去っていった。", dim: 暗がりで、何か大きなものが遠ざかっていった。 }
+    sound: { loudness: normal, clear: 重い足音が遠ざかっていった。, muffled: どこかで重い足音がした。 }
+    salience: notable
   died:
     witness: { clear: "{monster}が地に崩れ落ち、動かなくなった。", dim: 暗がりで、何か大きなものが倒れた。 }
     sound: null

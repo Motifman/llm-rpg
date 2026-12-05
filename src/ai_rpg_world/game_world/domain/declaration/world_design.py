@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.being.contract import Description, Orientation
+from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.condition.condition import Condition, NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.declaration.belongings_texts import BelongingsTexts
@@ -68,7 +69,6 @@ from ai_rpg_world.game_world.domain.declaration.world_map import WorldMap, World
 from ai_rpg_world.game_world.domain.declaration.world_words import WorldWords
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, DesignWarning
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
-from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterArrivalNotPerceivedException
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import ItemNotUsableException
 from ai_rpg_world.game_world.domain.exception.world_design_exception import (
     UndeclaredVerbException,
@@ -100,6 +100,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
     from ai_rpg_world.game_world.domain.monster.monster import MonsterDiedEvent
+    from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
 
@@ -203,7 +204,7 @@ class WorldDesign:
         self._monster_doing = monster_doing
         self._monster_perceptions = monster_perceptions
         self._monster_perceptions_by_spec = {
-            declared.spec: declared.perceptions for declared in monster_perceptions_by_spec
+            declared.spec: declared.over(monster_perceptions) for declared in monster_perceptions_by_spec
         }
         self._warnings = warnings
 
@@ -566,10 +567,10 @@ class WorldDesign:
         return self._briefing_headings.orientation(self._introduction, self.world_map_text(), self._ending)
 
     def arrival_stimuli(
-        self, where: SpotId, arriving: Occupant, origin: CameThrough | Teleported, at: WorldTick
+        self, where: SpotId, arriving: Occupant, origin: CameThrough | Teleported, at: WorldTick, facts: WorldFacts
     ) -> tuple[Stimulus, ...]:
         if isinstance(arriving, MonsterBody):
-            raise MonsterArrivalNotPerceivedException(f"{arriving.monster.value} arrived at {where.value!r}")
+            return self._monster_appeared(where, arriving, origin, at, facts)
         seen = self._built_in_action_perceptions.arrival_seen_at(where, arriving, origin, self._nouns, at)
         if isinstance(origin, Teleported):
             return seen
@@ -581,6 +582,42 @@ class WorldDesign:
             at=at,
         )
         return (completion, *seen)
+
+    def _monster_appeared(
+        self, where: SpotId, arriving: MonsterBody, origin: CameThrough | Teleported, at: WorldTick, facts: WorldFacts
+    ) -> tuple[Stimulus, ...]:
+        if isinstance(origin, Teleported):
+            return ()
+        monster = facts.monster(arriving.monster)
+        return self.monster_perceptions_of(monster.spec_id()).appeared_at(
+            where, self._nouns.spot_of(origin.spot).name, monster.called(self._nouns), at
+        )
+
+    def departure_stimuli(
+        self, leaving: Occupant, route: Route, at: WorldTick, facts: WorldFacts
+    ) -> tuple[Stimulus, ...]:
+        # 人が去る姿は、去った行為 (移動の知覚) が届ける
+        if not isinstance(leaving, MonsterBody):
+            return ()
+        monster = facts.monster(leaving.monster)
+        return self.monster_perceptions_of(monster.spec_id()).left_from(
+            route.start, self._nouns.spot_of(route.end_of_passage(0)).name, monster.called(self._nouns), at
+        )
+
+    def ways_for_monsters(self, facts: WorldFacts) -> MonsterWays:
+        passages = facts.passages()
+        trigger = WorldTimePassing(facts.now())
+        passable = frozenset(
+            passage.passage_id
+            for passage in self._nouns.all_passages()
+            if passages.is_traversable(passage) and self._lets_monsters_through(passage.passage_id, facts, trigger)
+        )
+        return _WaysForMonsters(self, passable)
+
+    def _lets_monsters_through(self, passage: PassageId, facts: WorldFacts, trigger: WorldTimePassing) -> bool:
+        condition = self.passage_traversal(passage)
+        # 人を読む条件 (荷・鍵・体) は獣には当てはめようがないので、通れないものとする。作者が人だけの抜け道を書けるように (monster.md)
+        return not condition.requirements().subjects and condition.holds(facts, trigger)
 
     def world_map_text(self) -> str | None:
         if not self._introduction.shows_world_map:
@@ -739,3 +776,13 @@ class WorldDesign:
 
     def warnings(self) -> tuple[DesignWarning, ...]:
         return self._warnings
+
+
+@final
+class _WaysForMonsters:
+    def __init__(self, design: WorldDesign, passable: frozenset[PassageId]) -> None:
+        self._design = design
+        self._passable = passable
+
+    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+        return self._design.route(start, destination, self._passable)

@@ -10,8 +10,8 @@ from ai_rpg_world.game_world.domain.declaration.monster import (
     MonsterHealthTier,
 )
 from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterHealthTiersException
-from ai_rpg_world.game_world.domain.monster import Resting
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, HitPoints, Rate
+from ai_rpg_world.game_world.domain.monster import Investigating, Resting, Returning
+from ai_rpg_world.game_world.domain.value_object import DescriptionText, HitPoints, Rate, SpotId, WorldTick
 
 
 def _health(*tiers: tuple[float, str]) -> MonsterHealthTexts:
@@ -52,6 +52,23 @@ class TestMonsterDoingTexts:
 
     def test_resting_monster_is_described_with_the_resting_text(self) -> None:
         """休んでいる (Resting) 獣は、resting に書いた「眠っている」で描かれる。"""
-        doing = MonsterDoingTexts(resting=DescriptionText("眠っている"))
+        doing = MonsterDoingTexts(
+            resting=DescriptionText("眠っている"),
+            investigating=DescriptionText("辺りを嗅ぎ回っている"),
+            returning=DescriptionText("去ろうとしている"),
+        )
 
         assert doing.text_of(Resting()) == DescriptionText("眠っている")
+
+    def test_investigating_and_returning_monsters_are_described_with_their_texts(self) -> None:
+        """調べに行く (Investigating) 獣は investigating の「辺りを嗅ぎ回っている」、帰る (Returning) 獣は returning の「去ろうとしている」で描かれる。"""
+        doing = MonsterDoingTexts(
+            resting=DescriptionText("眠っている"),
+            investigating=DescriptionText("辺りを嗅ぎ回っている"),
+            returning=DescriptionText("去ろうとしている"),
+        )
+
+        assert (doing.text_of(Investigating(SpotId("rest"), WorldTick(1))), doing.text_of(Returning())) == (
+            DescriptionText("辺りを嗅ぎ回っている"),
+            DescriptionText("去ろうとしている"),
+        )

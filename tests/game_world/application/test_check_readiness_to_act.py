@@ -73,7 +73,7 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         for _ in range(3):
-            PassWorldTime(world.scope)(PassWorldTimeCommand())
+            PassWorldTime(world.scope, world.design)(PassWorldTimeCommand())
 
         assert _readiness(world, ALICE) == FreeToAct()
 
@@ -82,7 +82,7 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        PassWorldTime(world.scope)(PassWorldTimeCommand())
+        PassWorldTime(world.scope, world.design)(PassWorldTimeCommand())
 
         assert _readiness(world, ALICE) == FreeToAct()
 
