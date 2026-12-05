@@ -20,6 +20,9 @@ class PersonBody:
     def people_shown_surroundings_on_arrival(self) -> tuple[PersonId, ...]:
         return (self.person,)
 
+    def people_seen_by_monsters(self) -> tuple[PersonId, ...]:
+        return (self.person,)
+
 
 @final
 @dataclass(frozen=True)
@@ -35,6 +38,9 @@ class DepartedPerson:
     def people_shown_surroundings_on_arrival(self) -> tuple[PersonId, ...]:
         return (self.person,)
 
+    def people_seen_by_monsters(self) -> tuple[PersonId, ...]:
+        return ()
+
 
 @final
 @dataclass(frozen=True)
@@ -45,6 +51,9 @@ class MonsterBody:
         return ()
 
     def people_shown_surroundings_on_arrival(self) -> tuple[PersonId, ...]:
+        return ()
+
+    def people_seen_by_monsters(self) -> tuple[PersonId, ...]:
         return ()
 
 

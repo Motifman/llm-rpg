@@ -7,6 +7,10 @@ class MonsterAlreadyDeadException(WorldRefusal):
     error_code = "GAME_WORLD.MONSTER_ALREADY_DEAD"
 
 
+class MonsterNotChasingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.MONSTER_NOT_CHASING"
+
+
 class MonsterKillAlreadyNotedException(GameWorldDomainException):
     error_code = "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED"
 

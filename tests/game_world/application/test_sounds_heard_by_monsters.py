@@ -125,13 +125,13 @@ def test_blow_is_noted_with_the_reach_people_hear(design: WorldDesign, tmp_path:
 
 
 def test_passing_time_clears_the_noted_sounds(design: WorldDesign, tmp_path: Path) -> None:
-    """打つ音を書いたあと時間が 1 つ進むと、帳簿は空になり、北の坑道でも何も聞こえない。"""
+    """tick 0 に打つ音を書いたあと時間が 1 つ進むと、その音は帳簿から消える。残るのは、その tick のうちに打たれた獣が襲い返した音 (tick 1) だけ。"""
     mine = _Mine(design, tmp_path / "world.sqlite")
     mine.gen_strikes_a_beast()
 
     mine.pass_time()
 
-    assert mine.heard_at(_TUNNEL) == ()
+    assert {sound.at for sound in mine.heard_at(_TUNNEL)} == {WorldTick(1)}
 
 
 def test_noted_sound_survives_closing_and_reopening_the_world_file(design: WorldDesign, tmp_path: Path) -> None:

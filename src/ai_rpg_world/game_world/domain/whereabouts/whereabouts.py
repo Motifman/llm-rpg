@@ -67,6 +67,14 @@ class OccupantLocation:
 
 @final
 @dataclass(frozen=True)
+class PersonLeaving:
+    person: PersonId
+    left: SpotId
+    toward: SpotId
+
+
+@final
+@dataclass(frozen=True)
 class WhereaboutsMemento:
     world_id: WorldId
     locations: frozenset[OccupantLocation]
@@ -207,6 +215,14 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
         if not isinstance(location, AtSpot) or isinstance(location.section, OpenArea):
             raise OccupantNotInSectionException(f"{occupant} is not in any section")
         self._leave_section_if_inside(occupant, location)
+
+    def people_leaving(self) -> tuple[PersonLeaving, ...]:
+        return tuple(
+            PersonLeaving(person, location.departed_from, location.route.end_of_passage(location.passage_index))
+            for occupant, location in self._locations.items()
+            if isinstance(location, TravelInProgress)
+            for person in occupant.people_seen_by_monsters()
+        )
 
     def location_of(self, occupant: Occupant) -> Location:
         if occupant not in self._locations:

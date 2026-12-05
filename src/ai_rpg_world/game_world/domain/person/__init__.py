@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     FallCause,
     LifeState,
     Starvation,
+    StruckByMonster,
     StruckByPerson,
     WorldHappening,
 )
@@ -94,6 +95,7 @@ __all__ = [
     "StatusEffectAddedEvent",
     "StatusEffectExpiredEvent",
     "StatusEffectType",
+    "StruckByMonster",
     "StruckByPerson",
     "Undecided",
     "WorldHappening",

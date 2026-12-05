@@ -34,7 +34,7 @@ _WITNESS = "witness"
 _TARGET = "target"
 _SOUND = "sound"
 _PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "announcement", "on_failure", "salience")
-_MONSTER_PERCEPTION_ROWS = ("appeared", "left", "died")
+_MONSTER_PERCEPTION_ROWS = ("appeared", "left", "attacked", "fled", "died")
 _NOTICE_KINDS = ("sight_at", "sound_from", "announcement_to")
 
 
@@ -71,13 +71,15 @@ class PerceptionReader:
 
     def monster_perceptions(self, node: YamlNode) -> MonsterPerceptions:
         fields = node.fields(*_MONSTER_PERCEPTION_ROWS)
-        rows = {row: self.perception(fields.required(row), has_target=False) for row in _MONSTER_PERCEPTION_ROWS}
+        rows = {
+            row: self.perception(fields.required(row), has_target=row == "attacked") for row in _MONSTER_PERCEPTION_ROWS
+        }
         return node.build(lambda: MonsterPerceptions(**rows))
 
     def monster_perceptions_of_kind(self, spec: MonsterSpecId, node: YamlNode) -> MonsterPerceptionsDeclaration:
         fields = node.fields(*_MONSTER_PERCEPTION_ROWS)
         written = {
-            row: self.perception(perception, has_target=False)
+            row: self.perception(perception, has_target=row == "attacked")
             for row in _MONSTER_PERCEPTION_ROWS
             if (perception := fields.optional(row)) is not None
         }

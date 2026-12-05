@@ -7,6 +7,7 @@ from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster import Monster
+from ai_rpg_world.game_world.domain.monster.what_monsters_sense_in_world import WhatMonstersSenseInWorld
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
 
 
@@ -33,6 +34,8 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     clock = session.clock()
     clock.advance(facts.day_night())
     now = clock.now()
+    # 獣が見るのは移動を進めたあとの居場所。1 tick の通路を行った人は進めると向こうに着いているので、出ていく姿は進める前に控える
+    leaving = world.whereabouts().people_leaving()
     world.whereabouts().advance_travels(facts.passages().closed_passages(), now)
     rules = facts.rules()
     people_in_world = facts.outcomes().people_in_world()
@@ -45,11 +48,10 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
         items.run_out_lying_at(spot.spot_id, now)
     facts.weather_declaration().pass_time_in(world, now, facts.random())
     sounds = world.sounds_heard_by_monsters()
-    ways = design.ways_for_monsters(facts)
-    whereabouts = world.whereabouts()
+    sensed = WhatMonstersSenseInWorld(facts, sounds, leaving, design.ways_for_monsters(facts))
     for monster_id in Monster.ids_in_spawn_order(facts.nouns()):
         monster = world.monster(monster_id)
-        here = whereabouts.spot_of(monster.body())
-        monster.sense(here, sounds, rules.hearing, ways, now)
-        monster.next_move(here, ways, now).carry_out(monster.body(), whereabouts)
+        here = world.whereabouts().spot_of(monster.body())
+        monster.sense(here, sensed, now)
+        monster.next_move(here, sensed, now).carry_out(monster, world, now)
     sounds.clear()

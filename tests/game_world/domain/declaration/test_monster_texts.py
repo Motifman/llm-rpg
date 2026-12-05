@@ -55,7 +55,10 @@ class TestMonsterDoingTexts:
         doing = MonsterDoingTexts(
             resting=DescriptionText("眠っている"),
             investigating=DescriptionText("辺りを嗅ぎ回っている"),
+            chasing=DescriptionText("こちらを睨んでいる"),
+            searching=DescriptionText("何かを探している"),
             returning=DescriptionText("去ろうとしている"),
+            fleeing=DescriptionText("逃げようとしている"),
         )
 
         assert doing.text_of(Resting()) == DescriptionText("眠っている")
@@ -65,7 +68,10 @@ class TestMonsterDoingTexts:
         doing = MonsterDoingTexts(
             resting=DescriptionText("眠っている"),
             investigating=DescriptionText("辺りを嗅ぎ回っている"),
+            chasing=DescriptionText("こちらを睨んでいる"),
+            searching=DescriptionText("何かを探している"),
             returning=DescriptionText("去ろうとしている"),
+            fleeing=DescriptionText("逃げようとしている"),
         )
 
         assert (doing.text_of(Investigating(SpotId("rest"), WorldTick(1))), doing.text_of(Returning())) == (

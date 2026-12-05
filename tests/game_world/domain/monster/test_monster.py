@@ -83,7 +83,7 @@ class TestTakeDamage:
 
         beast.take_damage(Damage(15), _HARU, WorldTick(2))
 
-        (event,) = beast.get_events()
+        event = beast.get_events()[0]
         assert isinstance(event, MonsterDamagedEvent)
         assert (event.hp_before, event.hp_after, event.by, event.at) == (
             HitPoints(60, 60),

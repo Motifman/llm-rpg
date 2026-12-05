@@ -14,10 +14,20 @@ class Lighting(Enum):
     def sight(self) -> SightQuality:
         return _SIGHT[self]
 
+    def one_step_brighter(self) -> Lighting:
+        return _ONE_STEP_BRIGHTER[self]
+
 
 _SIGHT: dict[Lighting, SightQuality] = {
     Lighting.BRIGHT: SeesClearly(),
     Lighting.DUSKY: SeesClearly(),
     Lighting.DARK: SeesShapes(),
     Lighting.PITCH_DARK: SeesNothing(),
+}
+
+_ONE_STEP_BRIGHTER: dict[Lighting, Lighting] = {
+    Lighting.BRIGHT: Lighting.BRIGHT,
+    Lighting.DUSKY: Lighting.BRIGHT,
+    Lighting.DARK: Lighting.DUSKY,
+    Lighting.PITCH_DARK: Lighting.DARK,
 }

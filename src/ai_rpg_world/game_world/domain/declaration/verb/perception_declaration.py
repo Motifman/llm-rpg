@@ -87,23 +87,31 @@ class PerceptionDeclaration:
         return (sight, replace(heard, present=present, withheld_from=withheld_from, addressee=target))
 
     def seen_without_person_at(
-        self, where: SpotId, names: Mapping[str, NameInText], at: WorldTick, made_by: MonsterId
+        self,
+        where: SpotId,
+        names: Mapping[str, NameInText],
+        at: WorldTick,
+        made_by: MonsterId,
+        target: PersonId | NoTarget = NoTarget(),
     ) -> tuple[Stimulus, ...]:
+        people = {"target": target} if isinstance(target, PersonId) else {}
         sight = SightStimulus(
             where=where,
-            witness=self.witness.about_named({}, names),
-            target=NoTarget(),
+            witness=self.witness.about_named(people, names),
+            target=self._sight_target(where, target, people, names),
             seen_in_dark=self.seen_in_dark,
             manner=Openly(),
             actor_departed=False,
-            involved=(),
+            involved=tuple(people.values()),
             salience=self.salience,
             always_delivered=False,
             at=at,
+            addressee=target,
         )
         if isinstance(self.sound, Silent):
             return (sight,)
-        return (sight, replace(self.sound.heard_at(where, {}, names, Noise(), self.salience, at), made_by=made_by))
+        heard = self.sound.heard_at(where, people, names, Noise(), self.salience, at)
+        return (sight, replace(heard, made_by=made_by, addressee=target))
 
     def failure_seen_at(
         self,

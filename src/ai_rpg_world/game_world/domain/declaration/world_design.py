@@ -74,6 +74,7 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import (
     UndeclaredVerbException,
     WorldDesignFlawsException,
 )
+from ai_rpg_world.game_world.domain.monster.monster_state import Fleeing
 from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnActionCompletion
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
@@ -91,6 +92,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
+from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot
 from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import CameThrough, Teleported
@@ -99,7 +101,11 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
-    from ai_rpg_world.game_world.domain.monster.monster import MonsterDiedEvent
+    from ai_rpg_world.game_world.domain.monster.monster import (
+        MonsterAttackedPersonEvent,
+        MonsterDiedEvent,
+        MonsterStateChangedEvent,
+    )
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
@@ -563,6 +569,26 @@ class WorldDesign:
         called = facts.monster(died.monster).called(self._nouns)
         return self.monster_perceptions_of(died.spec).died_at(where, died.killed_by, called, died.at)
 
+    def monster_attacked_stimuli(self, attacked: MonsterAttackedPersonEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        where = facts.whereabouts().spot_standing_on(MonsterBody(attacked.monster))
+        called = facts.monster(attacked.monster).called(self._nouns)
+        return self.monster_perceptions_of(attacked.spec).attacked_at(
+            where, attacked.person, attacked.monster, called, attacked.at
+        )
+
+    def monster_state_changed_stimuli(
+        self, changed: MonsterStateChangedEvent, facts: WorldFacts
+    ) -> tuple[Stimulus, ...]:
+        if not isinstance(changed.after, Fleeing) or isinstance(changed.before, Fleeing):
+            return ()
+        monster = facts.monster(changed.monster)
+        # 逃げると決めた tick のうちに歩き出すので、確定のあとには通路の上にいることがある。身を翻したのは出発した場所
+        location = facts.whereabouts().location_of(MonsterBody(changed.monster))
+        where = location.spot if isinstance(location, AtSpot) else location.departed_from
+        return self.monster_perceptions_of(monster.spec_id()).fled_at(
+            where, changed.monster, monster.called(self._nouns), changed.at
+        )
+
     def orientation(self) -> Orientation:
         return self._briefing_headings.orientation(self._introduction, self.world_map_text(), self._ending)
 
@@ -796,7 +822,19 @@ class _WaysForMonsters:
         self._passable: frozenset[PassageId] | None = None
 
     def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+        return self._design.route(start, destination, self._passable_now())
+
+    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
+        passable = self._passable_now()
+        ends = (
+            passage.far_end_from(spot)
+            for passage in self._design.nouns.all_passages()
+            if passage.passage_id in passable
+        )
+        return tuple(sorted({end for end in ends if end is not None and end != spot}, key=lambda end: end.value))
+
+    def _passable_now(self) -> frozenset[PassageId]:
         # 獣が道を探すときに初めて通れる通路を確かめる。獣のいない世界や動かない tick では条件を読まない
         if self._passable is None:
             self._passable = self._design.passable_for_monsters(self._facts)
-        return self._design.route(start, destination, self._passable)
+        return self._passable

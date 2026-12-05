@@ -1,19 +1,53 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, final
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Protocol, TypeVar, final
 
+from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
+from ai_rpg_world.game_world.domain.person.life_state import StruckByMonster
 from ai_rpg_world.game_world.domain.sound import HeardSound
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, SpotId, Ticks, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    Damage,
+    DescriptionText,
+    MonsterId,
+    PersonId,
+    SpotId,
+    Ticks,
+    WorldTick,
+)
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
+from ai_rpg_world.game_world.domain.whereabouts.whereabouts import PersonLeaving
 
 if TYPE_CHECKING:
-    from ai_rpg_world.game_world.domain.declaration.monster import MonsterDoingTexts
-    from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, Whereabouts
+    from ai_rpg_world.game_world.domain.declaration.monster import (
+        MonsterAttack,
+        MonsterDoingTexts,
+        MonsterSenses,
+        Temperament,
+    )
+    from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
+    from ai_rpg_world.game_world.domain.monster.monster import Monster
+
+
+_Choice = TypeVar("_Choice", SpotId, PersonId)
 
 
 class MonsterWays(Protocol):
     def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute: ...
+
+    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]: ...
+
+
+class WhatMonstersSense(Protocol):
+    def heard_at(self, spot: SpotId, senses: MonsterSenses, listener: MonsterId) -> tuple[HeardSound, ...]: ...
+
+    def standing_people_seen_at(self, spot: SpotId, senses: MonsterSenses) -> tuple[PersonId, ...]: ...
+
+    def seen_leaving(self, spot: SpotId, senses: MonsterSenses) -> tuple[PersonLeaving, ...]: ...
+
+    def ways(self) -> MonsterWays: ...
+
+    def random(self) -> RandomSource: ...
 
 
 @final
@@ -21,29 +55,48 @@ class MonsterWays(Protocol):
 class MoveAlong:
     route: Route
 
-    def carry_out(self, body: MonsterBody, whereabouts: Whereabouts) -> None:
-        whereabouts.start_travel(body, self.route)
+    def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
+        world.whereabouts().start_travel(monster.body(), self.route)
+
+
+@final
+@dataclass(frozen=True)
+class AttackPerson:
+    person: PersonId
+    damage: Damage
+
+    def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
+        world.vitals(self.person).take_damage(self.damage, now, StruckByMonster(monster.monster_id))
+        monster.has_attacked(self.person, now)
 
 
 @final
 @dataclass(frozen=True)
 class StayPut:
-    def carry_out(self, body: MonsterBody, whereabouts: Whereabouts) -> None:
+    def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
         pass
 
 
-MonsterMove = MoveAlong | StayPut
+MonsterMove = MoveAlong | AttackPerson | StayPut
 
 
 @final
 @dataclass(frozen=True)
 class MonsterSurroundings:
+    monster: MonsterId
     here: SpotId
     home: SpotId
+    territory: tuple[SpotId, ...]
     heard: tuple[HeardSound, ...]
+    standing: tuple[PersonId, ...]
+    leaving: tuple[PersonLeaving, ...]
     ways: MonsterWays
+    random: RandomSource
     now: WorldTick
     gives_up_after: Ticks
+    temperament: Temperament
+    attack: MonsterAttack
+    hurt_enough_to_flee: bool
 
     def sound_to_follow(self) -> HeardSound | None:
         # 自分の場所で鳴った音では動かない。人がいれば見えるので、聞いて向かう先にならない (D2421-2)
@@ -51,6 +104,21 @@ class MonsterSurroundings:
         if not reachable:
             return None
         return max(reachable, key=lambda sound: sound.level.value)
+
+    def reaction_to_sight(self) -> MonsterState | None:
+        if not self.standing:
+            return None
+        if self.hurt_enough_to_flee or self.temperament.flees_on_sight():
+            return Fleeing(threat=self._one_of(self.standing))
+        if self.temperament.chases_on_sight(self.here in self.territory):
+            return Chasing(prey=self._one_of(self.standing))
+        return None
+
+    def sees_standing(self, person: PersonId) -> bool:
+        return person in self.standing
+
+    def leaving_of(self, person: PersonId) -> PersonLeaving | None:
+        return next((leaving for leaving in self.leaving if leaving.person == person), None)
 
     def can_reach(self, spot: SpotId) -> bool:
         return isinstance(self.ways.route(self.here, spot), Route)
@@ -63,11 +131,28 @@ class MonsterSurroundings:
             return StayPut()
         return MoveAlong(route)
 
+    def move_away(self) -> MonsterMove:
+        if self.here != self.home:
+            return self.move_to(self.home)
+        neighbours = self.ways.neighbours(self.here)
+        if not neighbours:
+            return StayPut()
+        return self.move_to(self._one_of(neighbours))
+
+    def _one_of(self, choices: tuple[_Choice, ...]) -> _Choice:
+        # 1 つしか無いときはくじを引かない。獣のそばに人が 1 人しかいない run で乱数の並びを変えない
+        if len(choices) == 1:
+            return choices[0]
+        return choices[int(self.random.next_fraction() * len(choices))]
+
 
 @final
 @dataclass(frozen=True)
 class Resting:
     def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
+        seen = around.reaction_to_sight()
+        if seen is not None:
+            return seen
         sound = around.sound_to_follow()
         if sound is None:
             return self
@@ -87,6 +172,9 @@ class Investigating:
     since: WorldTick
 
     def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
+        seen = around.reaction_to_sight()
+        if seen is not None:
+            return seen
         sound = around.sound_to_follow()
         if sound is not None:
             return Investigating(spot=sound.origin, since=around.now)
@@ -105,8 +193,72 @@ class Investigating:
 
 @final
 @dataclass(frozen=True)
+class Chasing:
+    prey: PersonId
+    attacked_at: WorldTick | None = None
+    following: SpotId | None = None
+
+    def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
+        if around.sees_standing(self.prey):
+            if not around.temperament.keeps_chasing_into(around.here in around.territory):
+                return Returning().after_sensing(around)
+            return replace(self, following=None)
+        leaving = around.leaving_of(self.prey)
+        if leaving is not None:
+            if not around.temperament.keeps_chasing_into(leaving.toward in around.territory):
+                return Returning().after_sensing(around)
+            return replace(self, following=leaving.toward)
+        seen = around.reaction_to_sight()
+        if seen is not None:
+            return seen
+        if not around.temperament.searches_for_lost_prey():
+            return Returning().after_sensing(around)
+        return Searching(spot=around.here, since=around.now)
+
+    def next_move(self, around: MonsterSurroundings) -> MonsterMove:
+        if around.sees_standing(self.prey):
+            if self.attacked_at is None or self.attacked_at.has_passed(around.attack.every, around.now):
+                return AttackPerson(self.prey, around.attack.damage)
+            return StayPut()
+        if self.following is not None:
+            return around.move_to(self.following)
+        return StayPut()
+
+    def after_attacking(self, now: WorldTick) -> Chasing:
+        return replace(self, attacked_at=now)
+
+    def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
+        return texts.chasing
+
+
+@final
+@dataclass(frozen=True)
+class Searching:
+    spot: SpotId
+    since: WorldTick
+
+    def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
+        seen = around.reaction_to_sight()
+        if seen is not None:
+            return seen
+        if self.since.has_passed(around.gives_up_after, around.now):
+            return Returning().after_sensing(around)
+        return self
+
+    def next_move(self, around: MonsterSurroundings) -> MonsterMove:
+        return around.move_to(self.spot)
+
+    def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
+        return texts.searching
+
+
+@final
+@dataclass(frozen=True)
 class Returning:
     def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
+        seen = around.reaction_to_sight()
+        if seen is not None:
+            return seen
         if around.here == around.home:
             return Resting()
         return self
@@ -118,4 +270,22 @@ class Returning:
         return texts.returning
 
 
-MonsterState = Resting | Investigating | Returning
+@final
+@dataclass(frozen=True)
+class Fleeing:
+    threat: PersonId | None
+
+    def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
+        threatened = around.standing if self.threat is None else around.sees_standing(self.threat)
+        if threatened:
+            return self
+        return Returning().after_sensing(around)
+
+    def next_move(self, around: MonsterSurroundings) -> MonsterMove:
+        return around.move_away()
+
+    def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
+        return texts.fleeing
+
+
+MonsterState = Resting | Investigating | Chasing | Searching | Returning | Fleeing

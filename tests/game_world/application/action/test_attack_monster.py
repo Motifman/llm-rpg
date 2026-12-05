@@ -213,7 +213,7 @@ def test_sayo_in_the_next_room_hears_the_blow(design: WorldDesign) -> None:
 
 
 def test_sayo_sees_the_beast_wounded_after_two_blows(design: WorldDesign) -> None:
-    """ゲンが 2 回打ちかかって獣の HP が 40 (7 割未満) になると、サヨの場面の坑道の獣 (1) が「健康」から「傷を負っている」に変わる。"""
+    """ゲンが 2 回打ちかかって獣の HP が 40 (7 割未満) になると、サヨの場面の坑道の獣 (1) が「健康、眠っている」から「傷を負っている、こちらを睨んでいる」に変わる。"""
     tunnel = _Tunnel(design)
     before = tunnel.scene_lines_of_sayo()
 
@@ -221,7 +221,7 @@ def test_sayo_sees_the_beast_wounded_after_two_blows(design: WorldDesign) -> Non
     tunnel.gen_chooses(_ATTACK_FIRST)
 
     assert '  - "坑道の獣 (1)" (健康、眠っている)' in before
-    assert '  - "坑道の獣 (1)" (傷を負っている、眠っている)' in tunnel.scene_lines_of_sayo()
+    assert '  - "坑道の獣 (1)" (傷を負っている、こちらを睨んでいる)' in tunnel.scene_lines_of_sayo()
 
 
 def test_beast_in_the_dark_cannot_be_attacked_by_name(design: WorldDesign) -> None:

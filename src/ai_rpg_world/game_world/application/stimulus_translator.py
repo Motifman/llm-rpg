@@ -8,6 +8,7 @@ from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster import (
+    MonsterAttackedPersonEvent,
     MonsterDamagedEvent,
     MonsterDiedEvent,
     MonsterSpawnedEvent,
@@ -179,6 +180,18 @@ def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFact
     return design.monster_died_stimuli(event, facts)
 
 
+def _monster_attacked(
+    event: MonsterAttackedPersonEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.monster_attacked_stimuli(event, facts)
+
+
+def _monster_state_changed(
+    event: MonsterStateChangedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.monster_state_changed_stimuli(event, facts)
+
+
 def _ran_out(event: ItemRanOutEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
     text = design.nouns.item_spec_of(event.spec_id).lasts.ended_notice()
     return (event.where.read(ItemRanOutNotice(text, event.at)),)
@@ -204,6 +217,8 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
 ] = {
     TimeOfDayChangedEvent: _time_of_day_changed,
     MonsterDiedEvent: _monster_died,
+    MonsterAttackedPersonEvent: _monster_attacked,
+    MonsterStateChangedEvent: _monster_state_changed,
     OccupantEnteredSpotEvent: _arrival,
     TravelStartedEvent: _departure,
 }
@@ -231,7 +246,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemStateChangedEvent,
         MonsterDamagedEvent,
         MonsterSpawnedEvent,
-        MonsterStateChangedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,
         OccupantEnteredSectionEvent,

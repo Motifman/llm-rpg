@@ -16,7 +16,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.changes_every i
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import WorldAlreadyStartedException
-from ai_rpg_world.game_world.domain.monster import Resting
+from ai_rpg_world.game_world.domain.monster import Chasing, Resting
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     Damage,
@@ -278,7 +278,7 @@ class TestOpenWorldPlacesMonsters:
         assert (rows["monster"], rows["monster_spawn_records"]) == (0, 1)
 
     def test_reopened_world_restores_monster_hp_state_place_and_kills(self, tmp_path: Path) -> None:
-        """北の獣に 15 の痛手を与え、南の獣を倒した記録を書いて確定し、ファイルを開き直すと、北の獣は HP 45/60 で休んだまま北の坑道にいて、南の湧きは倒されたと答える。"""
+        """北の獣に 15 の痛手を与え、南の獣を倒した記録を書いて確定し、ファイルを開き直すと、北の獣は HP 45/60 で打った haru を追う状態のまま北の坑道にいて、南の湧きは倒されたと答える。"""
         path = tmp_path / "world.db"
         design = _load(tmp_path, _with_beasts()).design
         north = MonsterId("north_beast_1")
@@ -300,7 +300,7 @@ class TestOpenWorldPlacesMonsters:
             beast.state(),
             aggregates.whereabouts().location_of(beast.body()),
             aggregates.monster_spawn_records().was_killed(MonsterSpawnId("south_beast")),
-        ) == (HitPoints(45, 60), Resting(), AtSpot(SpotId("north_shaft"), OpenArea()), True)
+        ) == (HitPoints(45, 60), Chasing(prey=PersonId("haru")), AtSpot(SpotId("north_shaft"), OpenArea()), True)
 
 
 class TestOpenWorldEvents:

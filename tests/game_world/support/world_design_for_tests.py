@@ -589,6 +589,12 @@ def monster_perceptions() -> MonsterPerceptions:
     return MonsterPerceptions(
         appeared=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が{origin}から現れた。")),
         left=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が{destination}へ去った。")),
+        attacked=replace(
+            lever_pulled_quietly(),
+            witness=seen_clearly_only("{monster}が{target}を襲った。"),
+            target=seen_clearly_only("{monster}に襲われた。"),
+        ),
+        fled=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が逃げた。")),
         died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")),
     )
 
@@ -597,7 +603,10 @@ def monster_doing_texts() -> MonsterDoingTexts:
     return MonsterDoingTexts(
         resting=DescriptionText("眠っている"),
         investigating=DescriptionText("辺りを嗅ぎ回っている"),
+        chasing=DescriptionText("こちらを睨んでいる"),
+        searching=DescriptionText("何かを探している"),
         returning=DescriptionText("去ろうとしている"),
+        fleeing=DescriptionText("逃げようとしている"),
     )
 
 

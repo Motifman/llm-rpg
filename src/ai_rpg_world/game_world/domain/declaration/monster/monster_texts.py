@@ -39,7 +39,10 @@ class MonsterHealthTexts:
 class MonsterDoingTexts:
     resting: DescriptionText
     investigating: DescriptionText
+    chasing: DescriptionText
+    searching: DescriptionText
     returning: DescriptionText
+    fleeing: DescriptionText
 
     def text_of(self, state: MonsterState) -> DescriptionText:
         return state.doing_in(self)
