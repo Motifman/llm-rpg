@@ -25,7 +25,14 @@ from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.objects_and_items.where_item_was import WhereItemWas
-from ai_rpg_world.game_world.domain.value_object import HandsNeeded, ItemSpecId, StateKeyId, Ticks, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    DisplayName,
+    HandsNeeded,
+    ItemSpecId,
+    StateKeyId,
+    Ticks,
+    WorldTick,
+)
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
@@ -175,6 +182,9 @@ class Item(AggregateRoot[ItemEvent]):
 
     def has_run_out(self, now: WorldTick) -> bool:
         return self._in_world and self._spec.lasts.has_run_out(self.age(now))
+
+    def left_to_last(self, now: WorldTick) -> DisplayName | None:
+        return self._spec.lasts.left_at(self.age(now))
 
     def value_of(self, key: ItemStateKeyDeclaration) -> StateValue:
         if key not in self._spec.state_keys:

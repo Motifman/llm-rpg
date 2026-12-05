@@ -58,7 +58,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.domain.value_object.hands_needed import HandsNeeded
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
-from tests.game_world.support.world_design_for_tests import compose_world, nouns
+from tests.game_world.support.world_design_for_tests import compose_world, lasting, nouns
 
 _LANTERN_SPEC = ItemSpecId("lantern")
 _UNLIT = ChoiceName("unlit")
@@ -79,7 +79,7 @@ _ITEM_ID = ItemInstanceId("lantern#1")
 _CAME_AT = WorldTick(10)
 
 
-_FLAME_LASTS = Lasts(ticks=Ticks(16), ended_text=DescriptionText("カンテラの灯が燃え尽きた。"))
+_FLAME_LASTS = lasting(16, "カンテラの灯が燃え尽きた。")
 _HARU = PersonId("haru")
 _SHAFT = SpotId("shaft")
 

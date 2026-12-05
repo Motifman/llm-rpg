@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import final
 
 from ai_rpg_world.game_world.domain.declaration.object_and_item._state_keys import require_own_distinct_keys
@@ -14,6 +15,7 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item.state_value impo
 from ai_rpg_world.game_world.domain.exception.object_and_item_declaration_exception import (
     ItemStateKindNotAllowedException,
     LastingTicksBelowOneException,
+    LeftToLastTiersException,
     LightKeyNotDeclaredException,
     StateValueMismatchesKindException,
 )
@@ -28,6 +30,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     HandsNeeded,
     ItemSpecId,
+    Rate,
     StateKeyId,
     Ticks,
 )
@@ -73,13 +76,40 @@ class NotALightSource:
 
 @final
 @dataclass(frozen=True)
+class LeftToLastTier:
+    at_least: Rate
+    text: DisplayName
+
+
+@final
+@dataclass(frozen=True)
+class LeftToLastTexts:
+    tiers: tuple[LeftToLastTier, ...]
+
+    def __post_init__(self) -> None:
+        bounds = [tier.at_least.value for tier in self.tiers]
+        if not bounds or bounds[-1] != 0.0:
+            raise LeftToLastTiersException(f"LeftToLastTexts must end at 0, got {bounds}")
+        if any(higher <= lower for higher, lower in pairwise(bounds)):
+            raise LeftToLastTiersException(f"LeftToLastTexts must fall strictly, got {bounds}")
+
+    def text_of(self, left: Ticks, whole: Ticks) -> DisplayName:
+        return next(tier.text for tier in self.tiers if left.value >= tier.at_least.value * whole.value)
+
+
+@final
+@dataclass(frozen=True)
 class Lasts:
     ticks: Ticks
     ended_text: DescriptionText
+    left_texts: LeftToLastTexts
 
     def __post_init__(self) -> None:
         if self.ticks < Ticks(1):
             raise LastingTicksBelowOneException(f"Lasts ticks must be >= 1 tick, got {self.ticks.value}")
+
+    def left_at(self, age: Ticks) -> DisplayName:
+        return self.left_texts.text_of(Ticks(max(self.ticks.value - age.value, 0)), self.ticks)
 
     def has_run_out(self, age: Ticks) -> bool:
         return age >= self.ticks
@@ -97,6 +127,9 @@ class Lasts:
 class LastsIndefinitely:
     def has_run_out(self, age: Ticks) -> bool:
         return False
+
+    def left_at(self, age: Ticks) -> DisplayName | None:
+        return None
 
     def require_run_out(self, age: Ticks) -> None:
         raise ItemDoesNotRunOutException(f"lasts indefinitely and is {age.value} ticks old")

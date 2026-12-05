@@ -33,6 +33,7 @@ from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTe
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
+from tests.game_world.support.world_design_for_tests import lasting
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
@@ -594,7 +595,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Item.set": lambda: _with(_item(), lambda i: i.set(_WICK, ChoiceValue(ChoiceName("lit")))),
     "Item.leave_world": lambda: _with(_item(), lambda i: i.leave_world()),
     "Item.run_out": lambda: _with(
-        _item(Lasts(ticks=Ticks(1), ended_text=DescriptionText("灯が燃え尽きた。"))),
+        _item(lasting(1, "灯が燃え尽きた。")),
         lambda i: i.run_out(_NOW + Ticks(1), CarriedBy(_ALICE)),
     ),
     "GroundItems.place": lambda: _with(_ground(), lambda g: g.place(_LANTERN)),

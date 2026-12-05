@@ -38,6 +38,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
+from tests.game_world.support.world_design_for_tests import lasting
 from tests.game_world.support.world_in_memory import world_in_memory
 
 _MINE_VILLAGE = Path(__file__).parents[4] / "data" / "scenarios" / "mine_village_v2.yaml"
@@ -346,10 +347,10 @@ class TestLightsBurnOut:
     @pytest.mark.parametrize(
         ("item_spec", "lasts"),
         [
-            ("lamp_flame", Lasts(ticks=Ticks(16), ended_text=DescriptionText("カンテラの灯が燃え尽きた。"))),
+            ("lamp_flame", lasting(16, "カンテラの灯が燃え尽きた。")),
             (
                 "torch",
-                Lasts(ticks=Ticks(24), ended_text=DescriptionText("火が燃え尽き、手もとには焦げた棒だけが残った。")),
+                lasting(24, "火が燃え尽き、手もとには焦げた棒だけが残った。"),
             ),
         ],
     )

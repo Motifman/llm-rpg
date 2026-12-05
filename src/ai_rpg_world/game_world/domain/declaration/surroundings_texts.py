@@ -55,9 +55,11 @@ SCENE_LINE_NAMES = {
     "carrying_nothing": (),
     "carried_joiner": (),
     "belongings": (),
-    "belonging": ("item", "count", "description", "held"),
+    "belonging": ("item", "count", "description", "notes"),
     "belonging_count": ("count",),
     "belonging_description": ("description",),
+    "belonging_notes": ("notes",),
+    "belonging_notes_joiner": (),
     "belonging_held": (),
     "body": (),
     "hit_points": ("tier", "current", "maximum", "change"),
@@ -112,6 +114,8 @@ class SceneTexts:
     belonging: str
     belonging_count: str
     belonging_description: str
+    belonging_notes: str
+    belonging_notes_joiner: str
     belonging_held: str
     body: str
     hit_points: str

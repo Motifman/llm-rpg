@@ -14,6 +14,8 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemStateKeyDeclaration,
     Lasts,
     LastsIndefinitely,
+    LeftToLastTexts,
+    LeftToLastTier,
     LitWhen,
     NoRefill,
     NotALightSource,
@@ -26,6 +28,7 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 from ai_rpg_world.game_world.domain.exception.object_and_item_declaration_exception import (
     ItemStateKindNotAllowedException,
     LastingTicksBelowOneException,
+    LeftToLastTiersException,
     LightKeyNotDeclaredException,
     StateKeyDuplicatedException,
     StateKeyOwnerMismatchException,
@@ -39,9 +42,11 @@ from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     HandsNeeded,
     ItemSpecId,
+    Rate,
     StateKeyId,
     Ticks,
 )
+from tests.game_world.support.world_design_for_tests import lasting
 
 _LANTERN = ItemSpecId("lantern")
 _WICK = ChoiceStateKind(choices=(ChoiceName("unlit"), ChoiceName("lit")))
@@ -182,11 +187,11 @@ class TestLasts:
     def test_zero_ticks_is_refused(self) -> None:
         """ticks に 0 を渡すと LastingTicksBelowOneException を投げる。"""
         with pytest.raises(LastingTicksBelowOneException):
-            Lasts(ticks=Ticks(0), ended_text=DescriptionText("灯が燃え尽きた。"))
+            lasting(0, "灯が燃え尽きた。")
 
     def test_one_tick_is_accepted(self) -> None:
         """ticks に 1 を渡すと、その時間と ended_text を持つ Lasts になる。"""
-        lasts = Lasts(ticks=Ticks(1), ended_text=DescriptionText("灯が燃え尽きた。"))
+        lasts = lasting(1, "灯が燃え尽きた。")
 
         assert (lasts.ticks, lasts.ended_text) == (Ticks(1), DescriptionText("灯が燃え尽きた。"))
 
@@ -196,13 +201,13 @@ class TestLastsEndedNotice:
 
     def test_ended_text_becomes_a_text_about_nobody(self) -> None:
         """ended_text「カンテラの灯が燃え尽きた。」は、人を当てない同じ文になる。"""
-        lasts = Lasts(ticks=Ticks(3), ended_text=DescriptionText("カンテラの灯が燃え尽きた。"))
+        lasts = lasting(3, "カンテラの灯が燃え尽きた。")
 
         assert lasts.ended_notice() == TextWithUnassignedPeople("カンテラの灯が燃え尽きた。").about({})
 
     def test_braces_in_ended_text_stay_letters(self) -> None:
         """ended_text に波括弧が入っていても、プレースホルダーとして読まずに文字のまま残す。"""
-        lasts = Lasts(ticks=Ticks(3), ended_text=DescriptionText("{灯}が消えた。"))
+        lasts = lasting(3, "{灯}が消えた。")
 
         assert lasts.ended_notice().template.placeholders() == frozenset()
 
@@ -210,3 +215,48 @@ class TestLastsEndedNotice:
         """いつまでも消えない品物に時間切れの文を尋ねると ItemDoesNotRunOutException を投げる。"""
         with pytest.raises(ItemDoesNotRunOutException):
             LastsIndefinitely().ended_notice()
+
+
+class TestLastsLeftAt:
+    """Lasts が、品物の年齢から残りの割合を出し、その割合に当たる段の言葉を答えることを保証する。"""
+
+    @pytest.mark.parametrize(
+        ("age", "left"),
+        [
+            (0, "まだ十分に燃えている"),
+            (5, "まだ十分に燃えている"),
+            (6, "半分ほど"),
+            (10, "半分ほど"),
+            (11, "残りわずか"),
+            (15, "残りわずか"),
+        ],
+    )
+    def test_sixteen_tick_flame_moves_through_the_tiers(self, age: int, left: str) -> None:
+        """16 tick 持つ灯は、残り 11 tick (0.66 以上) までは「まだ十分に燃えている」、残り 6 tick (0.33 以上) までは「半分ほど」、それより少ないと「残りわずか」。"""
+        assert lasting(16, "灯が燃え尽きた。").left_at(Ticks(age)) == DisplayName(left)
+
+    def test_item_lasting_indefinitely_has_nothing_left_to_say(self) -> None:
+        """いつまでも消えない品物は、どれだけ古くても残りの言葉を持たない (None)。"""
+        assert LastsIndefinitely().left_at(Ticks(1000)) is None
+
+
+class TestLeftToLastTexts:
+    """LeftToLastTexts が、どの残りにも段が 1 つ当たるように、0 で終わり厳密に下がる段だけを受け付けることを保証する。"""
+
+    def test_tiers_not_ending_at_zero_are_refused(self) -> None:
+        """最後の段が 0.33 から始まると、それより少ない残りに言葉が無いので LeftToLastTiersException を投げる。"""
+        with pytest.raises(LeftToLastTiersException):
+            LeftToLastTexts(
+                (LeftToLastTier(Rate(0.66), DisplayName("十分")), LeftToLastTier(Rate(0.33), DisplayName("半分")))
+            )
+
+    def test_tiers_not_falling_are_refused(self) -> None:
+        """同じ境の段が 2 つ並ぶと、後ろの段に当たる残りが無いので LeftToLastTiersException を投げる。"""
+        with pytest.raises(LeftToLastTiersException):
+            LeftToLastTexts(
+                (
+                    LeftToLastTier(Rate(0.5), DisplayName("十分")),
+                    LeftToLastTier(Rate(0.5), DisplayName("半分")),
+                    LeftToLastTier(Rate(0.0), DisplayName("わずか")),
+                )
+            )

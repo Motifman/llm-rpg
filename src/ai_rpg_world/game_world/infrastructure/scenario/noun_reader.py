@@ -36,6 +36,8 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemStateKind,
     Lasts,
     LastsIndefinitely,
+    LeftToLastTexts,
+    LeftToLastTier,
     LitWhen,
     NoRefill,
     NotALightSource,
@@ -545,10 +547,15 @@ class NounReader:
     def _lasts(self, node: YamlNode | None) -> Lasts | LastsIndefinitely:
         if node is None:
             return LastsIndefinitely()
-        fields = node.fields("ticks", "ended_text")
+        fields = self._defaults.fill("lasts", node).fields("ticks", "ended_text", "left")
+        left = fields.required("left")
+        tiers = tuple(_left_to_last_tier(tier) for tier in left.items())
+        left_texts = left.build(lambda: LeftToLastTexts(tiers))
         return node.build(
             lambda: Lasts(
-                ticks=Ticks(fields.required("ticks").integer()), ended_text=description(fields.required("ended_text"))
+                ticks=Ticks(fields.required("ticks").integer()),
+                ended_text=description(fields.required("ended_text")),
+                left_texts=left_texts,
             )
         )
 
@@ -707,6 +714,12 @@ class NounReader:
                 territory=tuple(SpotId(spot.text()) for spot in fields.required("territory").items()),
             )
         )
+
+
+def _left_to_last_tier(node: YamlNode) -> LeftToLastTier:
+    fields = node.fields("at_least", "text")
+    at_least, text = fields.required("at_least"), fields.required("text")
+    return node.build(lambda: LeftToLastTier(Rate(at_least.number()), display_name(text)))
 
 
 def _flees_below(node: YamlNode) -> Rate | NeverFlees:

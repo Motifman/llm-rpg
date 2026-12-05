@@ -148,6 +148,7 @@ from tests.game_world.support.world_design_for_tests import (
     built_in_action_perceptions,
     compose_world,
     item_spec,
+    lasting,
     nouns,
     obj,
     passage,
@@ -182,7 +183,7 @@ def _design() -> WorldDesign:
         ),
     )
     plaza = replace(spot("plaza"), name=DisplayName("広場"))
-    lantern = replace(item_spec("lantern"), lasts=Lasts(ticks=Ticks(3), ended_text=DescriptionText(_RAN_OUT)))
+    lantern = replace(item_spec("lantern"), lasts=lasting(3, _RAN_OUT))
     return compose_world(
         nouns(spots=(plaza, spot("well")), passages=(passage("street", ("plaza", "well")),), item_specs=(lantern,)),
         built_in_action_perceptions_=replace(perceptions, arrival=arrival),

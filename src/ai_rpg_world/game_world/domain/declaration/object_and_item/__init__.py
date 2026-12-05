@@ -3,6 +3,8 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item.item_spec_declar
     ItemStateKeyDeclaration,
     Lasts,
     LastsIndefinitely,
+    LeftToLastTexts,
+    LeftToLastTier,
     LitWhen,
     NotALightSource,
 )
@@ -46,6 +48,8 @@ __all__ = [
     "ItemStateKind",
     "Lasts",
     "LastsIndefinitely",
+    "LeftToLastTexts",
+    "LeftToLastTier",
     "LitWhen",
     "NoRefill",
     "NotALightSource",
