@@ -38,6 +38,7 @@ OMITTED = " ({name} を省くと{means})"
 NOTHING_LISTED = "なし"
 DETAILS = "details"
 HIDDEN_TEXT = "本文"
+DETAILS_NOT_AN_OBJECT = "details を {名前: 値} の形で書かなかったので、使わなかった。"
 _INNER_THOUGHT_MAX_LENGTH = 500
 
 
@@ -119,8 +120,8 @@ class ActionTools:
         thought = given.pop(self._being_tools.inner_thought, None) if self._being_tools.inner_thought else None
         if self._being_tools.memo is not None:
             given.pop(self._being_tools.memo, None)
-        details = given.pop(DETAILS, None) if choice.takes_details else None
-        flat = {**(details if isinstance(details, Mapping) else {}), **given}
+        details = _details_written(given.pop(DETAILS, None)) if choice.takes_details else None
+        flat = {**(details or {}), **given}
         picked = _picked_names(choice.values)
         return AgentMove(
             call_id=call_id,
@@ -130,6 +131,25 @@ class ActionTools:
             ),
             inner_thought=thought if isinstance(thought, str) and thought.strip() else None,
         )
+
+    def details_warnings(self, tool_name: str, arguments: Mapping[str, object]) -> tuple[str, ...]:
+        """``details`` に書いたのに ``move_from`` が世界に渡さない値を、本人に知らせる文にする。"""
+        choice = next((c for c in self._choices.choices if c.name == tool_name), None)
+        written = arguments.get(DETAILS)
+        if choice is None or not choice.takes_details or _left_blank(written):
+            return ()
+        details = _details_written(written)
+        if details is None:
+            return (DETAILS_NOT_AN_OBJECT,)
+        twice = sorted(
+            name
+            for name, value in details.items()
+            if name != DETAILS and name in arguments and not _left_blank(value) and value != arguments[name]
+        )
+        if not twice:
+            return ()
+        names = "".join(f"「{name}」" for name in twice)
+        return (f"{names}を details の中と外の両方に書いたので、details の中の値は使わなかった。",)
 
     def call_text(self, tool_name: str, arguments: Mapping[str, object]) -> str | None:
         """出していないツールの名前なら None。
@@ -162,7 +182,10 @@ class ActionTools:
         """候補から選ぶ値を、表記の崩れを直して候補の名前に合わせる。当たらない名前だけを ``rechoose`` に回し、
         名前が返れば置き換える。出していないツールの名前なら、そのまま返す。
         """
-        matched = {k: (dict(v) if k == DETAILS and isinstance(v, Mapping) else v) for k, v in arguments.items()}
+        matched = {
+            k: (dict(details) if k == DETAILS and (details := _details_written(v)) is not None else v)
+            for k, v in arguments.items()
+        }
         choice = next((c for c in self._choices.choices if c.name == tool_name), None)
         if choice is not None:
             unavailable = tuple(
@@ -385,6 +408,20 @@ def _quoted_row(labels: Mapping[str, str]) -> str:
     # 注記が行の最後に来ると、行の全部の操作に掛かって読める (#2402)
     ordered = sorted(labels.items(), key=lambda item: not item[1])
     return ", ".join(f"{_quoted(label)}{asked}" for label, asked in ordered)
+
+
+def _details_written(written: object) -> Mapping[str, object] | None:
+    # ツールの定義では辞書と指定しているが、型を守らず JSON の文字で返すモデルがある
+    if isinstance(written, str):
+        try:
+            written = json.loads(written)
+        except ValueError:
+            return None
+    return written if isinstance(written, Mapping) else None
+
+
+def _left_blank(written: object) -> bool:
+    return written is None or written == {} or (isinstance(written, str) and not written.strip())
 
 
 def _function(name: str, description: str, parameters: dict[str, Any]) -> dict[str, Any]:

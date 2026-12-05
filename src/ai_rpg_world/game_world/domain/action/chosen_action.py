@@ -170,10 +170,8 @@ class ChosenActionReading:
         )
 
     def _inline_speech(self, kind: ActionChoiceKind, said: JsonValue) -> tuple[SpeechAttempt, ...] | _Misfit:
-        if said is None or (isinstance(said, str) and not said.strip()) or kind.says_its_own_words:
+        if said is None or (isinstance(said, str) and not said.strip()) or not kind.takes_inline_speech:
             return ()
-        if not kind.takes_inline_speech:
-            return _Misfit(f"「{kind.label}」には一言を添えられなかった。")
         if not isinstance(said, str):
             return _Misfit("添える一言が文字になっていなかった。")
         return (SpeechAttempt(self._actor, OrdinaryVoice(), SpeechContent(said)),)
@@ -192,7 +190,9 @@ def _chosen(
         return _Misfit(_unpicked(kind, offers, arguments, elsewhere))
     chosen = max(picked, key=lambda offer: len(offer[1].steps))
     attempt, offered = chosen
-    read = {SAY_INLINE.name, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
+    # 一言を添えない行動 (話す) の一言は、ほかの余計な引数と同じく使わずに警告する
+    inline = (SAY_INLINE.name,) if kind.takes_inline_speech else ()
+    read = {*inline, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
     unread = sorted(name for name, value in arguments.items() if name not in read and not _left_blank(value))
     # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
     longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]

@@ -112,7 +112,9 @@ class BeingTurnSteps:
     def carry_out(self, person: PersonId, chosen: ChoiceOutcome) -> TurnOutcome:
         if not isinstance(chosen, ActionChosen):
             return ChoseNoAction()
-        reply = self._take_chosen_action(TakeChosenActionCommand(person, chosen.move))
+        taken = self._take_chosen_action(TakeChosenActionCommand(person, chosen.move))
+        # Being が世界に渡さなかった引数の警告も、世界の警告と同じ時刻と順で、行動の行のすぐ後に並べる
+        reply = taken.warned((*chosen.warnings, *taken.warnings))
         described = self._describe_taken(DescribeActionTakenCommand(reply=reply, call_id=chosen.move.call_id))
         # 本人が知ったことは巡りに預けずに渡す。自分の行為に返ってきた知らせで、ターンを回させないため
         self._receive_taken.execute(

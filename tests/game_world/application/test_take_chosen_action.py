@@ -364,16 +364,24 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionRefused)
         assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("違ったか"))]
 
-    def test_inline_speech_on_speaking_is_guided(self, mine_village: WorldDesign) -> None:
-        """話す行動には一言を添えられず、確定しないまま案内が返る。"""
+    def test_inline_speech_on_speaking_is_warned_and_the_content_is_spoken(self, mine_village: WorldDesign) -> None:
+        """ゲンが話すに content「おい」と添える一言「待ってくれ」を書くと、話すは content の「おい」だけで確定し、一言は話さずに「「話す」では「say_inline」を指定できないので、使わなかった。」と警告する (#2459、run の _004 のサヨ)。"""
         office = _Office(mine_village)
 
-        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="おい")
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="待ってくれ")
 
-        assert reply == TurnGuidance(
-            _GEN, "「話す」には一言を添えられなかった。", "「話す」で「ふつうの声で話す」を選んだ", WorldTick(0)
-        )
-        assert office.acted() == []
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「話す」では「say_inline」を指定できないので、使わなかった。",)
+        assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("おい"))]
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_inline_speech_on_speaking_is_not_warned(self, mine_village: WorldDesign, blank: str) -> None:
+        """話すに添える一言を空か空白だけで書いたときは、書かなかったのと同じなので、警告せずに話す。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline=blank)
+
+        assert isinstance(reply, ActionDone) and reply.warnings == ()
 
     def test_introducing_oneself_with_words_is_one_voice_carrying_the_words(self, mine_village: WorldDesign) -> None:
         """ゲンが一言「よろしく頼む」を添えて名乗ると、名乗りが 1 つだけ確定し (一言は別の話す試みにならない)、声は「{actor}が「よろしく頼む」と名乗った。」、本人の行動の要約は「名乗った: 「よろしく頼む」」になる (#2384)。"""
