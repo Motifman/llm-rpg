@@ -52,6 +52,18 @@ class WhatMonstersSense(Protocol):
 
 @final
 @dataclass(frozen=True)
+class NotAttackedYet:
+    pass
+
+
+@final
+@dataclass(frozen=True)
+class NotFollowing:
+    pass
+
+
+@final
+@dataclass(frozen=True)
 class MoveAlong:
     route: Route
 
@@ -67,7 +79,7 @@ class AttackPerson:
 
     def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
         world.vitals(self.person).take_damage(self.damage, now, StruckByMonster(monster.monster_id))
-        monster.has_attacked(self.person, now)
+        monster.remember_attack_on(self.person, now)
 
 
 @final
@@ -97,6 +109,7 @@ class MonsterSurroundings:
     temperament: Temperament
     attack: MonsterAttack
     hurt_enough_to_flee: bool
+    ready_to_attack: bool
 
     def sound_to_follow(self) -> HeardSound | None:
         # 自分の場所で鳴った音では動かない。人がいれば見えるので、聞いて向かう先にならない (D2421-2)
@@ -161,6 +174,9 @@ class Resting:
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         return StayPut()
 
+    def chasing(self, person: PersonId) -> MonsterState:
+        return Chasing(prey=person)
+
     def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
         return texts.resting
 
@@ -187,6 +203,9 @@ class Investigating:
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         return around.move_to(self.spot)
 
+    def chasing(self, person: PersonId) -> MonsterState:
+        return Chasing(prey=person)
+
     def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
         return texts.investigating
 
@@ -195,14 +214,13 @@ class Investigating:
 @dataclass(frozen=True)
 class Chasing:
     prey: PersonId
-    attacked_at: WorldTick | None = None
-    following: SpotId | None = None
+    following: SpotId | NotFollowing = NotFollowing()
 
     def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
         if around.sees_standing(self.prey):
             if not around.temperament.keeps_chasing_into(around.here in around.territory):
                 return Returning().after_sensing(around)
-            return replace(self, following=None)
+            return replace(self, following=NotFollowing())
         leaving = around.leaving_of(self.prey)
         if leaving is not None:
             if not around.temperament.keeps_chasing_into(leaving.toward in around.territory):
@@ -217,15 +235,15 @@ class Chasing:
 
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         if around.sees_standing(self.prey):
-            if self.attacked_at is None or self.attacked_at.has_passed(around.attack.every, around.now):
+            if around.ready_to_attack:
                 return AttackPerson(self.prey, around.attack.damage)
             return StayPut()
-        if self.following is not None:
+        if isinstance(self.following, SpotId):
             return around.move_to(self.following)
         return StayPut()
 
-    def after_attacking(self, now: WorldTick) -> Chasing:
-        return replace(self, attacked_at=now)
+    def chasing(self, person: PersonId) -> MonsterState:
+        return self if person == self.prey else Chasing(prey=person)
 
     def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
         return texts.chasing
@@ -248,6 +266,9 @@ class Searching:
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         return around.move_to(self.spot)
 
+    def chasing(self, person: PersonId) -> MonsterState:
+        return Chasing(prey=person)
+
     def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
         return texts.searching
 
@@ -266,6 +287,9 @@ class Returning:
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         return around.move_to(around.home)
 
+    def chasing(self, person: PersonId) -> MonsterState:
+        return Chasing(prey=person)
+
     def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
         return texts.returning
 
@@ -273,16 +297,18 @@ class Returning:
 @final
 @dataclass(frozen=True)
 class Fleeing:
-    threat: PersonId | None
+    threat: PersonId
 
     def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
-        threatened = around.standing if self.threat is None else around.sees_standing(self.threat)
-        if threatened:
+        if around.sees_standing(self.threat):
             return self
         return Returning().after_sensing(around)
 
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         return around.move_away()
+
+    def chasing(self, person: PersonId) -> MonsterState:
+        return Chasing(prey=person)
 
     def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
         return texts.fleeing

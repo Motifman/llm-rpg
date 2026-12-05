@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldC
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import AttackMonsterAttempt, TravelAttempt
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.monster import Chasing, Fleeing, MonsterState, Resting
 from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
@@ -106,6 +108,14 @@ class _Mine:
                 PersonBody(person), self.design.nouns.spot_of(_DEN), WorldTick(0)
             )
 
+    def darken_the_den(self) -> None:
+        def darken(session: WorldSession) -> None:
+            den = self.design.nouns.spot_of(_DEN)
+            atmospheres = session.aggregates().atmospheres()
+            atmospheres.change(den, replace(atmospheres.atmosphere_of(den), lighting=Lighting.PITCH_DARK))
+
+        self.scope.run(darken)
+
     def knock_down(self, person: PersonId) -> None:
         self.scope.run(
             lambda session: session.aggregates().vitals(person).take_damage(Damage(100), WorldTick(0), WorldHappening())
@@ -154,7 +164,7 @@ def test_fallen_person_is_neither_chased_nor_attacked(design: WorldDesign, tmp_p
 
     mine.pass_time()
 
-    assert (mine.state_of(_FIRST), mine.state_of(_SECOND)) == (Chasing(_GEN, WorldTick(1)), Chasing(_GEN, WorldTick(1)))
+    assert (mine.state_of(_FIRST), mine.state_of(_SECOND)) == (Chasing(_GEN), Chasing(_GEN))
     assert (mine.hp_of(_GEN), mine.hp_of(_SAYO)) == (70, 0)
 
 
@@ -179,7 +189,7 @@ def test_beast_follows_the_one_it_saw_leave(design: WorldDesign, tmp_path: Path)
     mine.set_off_to_the_rest(_GEN)
     mine.pass_time()
 
-    assert mine.state_of(_FIRST) == Chasing(_GEN, WorldTick(1), following=_REST)
+    assert mine.state_of(_FIRST) == Chasing(_GEN, following=_REST)
     assert mine.heading_of(_FIRST) == _REST
 
 
@@ -203,3 +213,17 @@ def test_resting_beasts_stay_asleep_when_no_one_is_standing(design: WorldDesign,
     mine.pass_time()
 
     assert (mine.state_of(_FIRST), mine.state_of(_SECOND)) == (Resting(), Resting())
+
+
+@pytest.mark.parametrize(("sees_in_dark", "chases"), [(False, False), (True, True)])
+def test_only_beasts_with_night_vision_see_people_in_pitch_dark(
+    tmp_path: Path, sees_in_dark: bool, chases: bool
+) -> None:
+    """真っ暗にした北の坑道では、夜目の無い獣は立っているゲンとサヨを見ずに眠ったまま、夜目のある獣は見て追う。"""
+    beasts = BEASTS.replace("sees_in_dark: true", f"sees_in_dark: {str(sees_in_dark).lower()}")
+    mine = _Mine(mine_with_beasts(tmp_path / "scenarios", beasts), tmp_path / "world.sqlite")
+    mine.darken_the_den()
+
+    mine.pass_time()
+
+    assert isinstance(mine.state_of(_FIRST), Chasing) is chases

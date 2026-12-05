@@ -557,7 +557,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _monster(),
         lambda m: m.sense(_PLAZA.spot_id, MonsterSensesForTests(_StreetToWell(), _shout_from_the_well()), WorldTick(1)),
     ),
-    "Monster.has_attacked": lambda: _with(_chasing_monster(), lambda m: m.has_attacked(_ALICE, WorldTick(1))),
+    "Monster.remember_attack_on": lambda: _with(
+        _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
+    ),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。

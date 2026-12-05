@@ -75,16 +75,21 @@ class TestRoundTrip:
             Resting(),
             Investigating(spot=SpotId("rest"), since=WorldTick(2)),
             Chasing(prey=PersonId("haru")),
-            Chasing(prey=PersonId("haru"), attacked_at=WorldTick(4), following=SpotId("rest")),
+            Chasing(prey=PersonId("haru"), following=SpotId("rest")),
             Searching(spot=SpotId("rest"), since=WorldTick(5)),
             Returning(),
             Fleeing(threat=PersonId("mio")),
-            Fleeing(threat=None),
         ],
     )
     def test_every_monster_state_survives_a_round_trip(self, state: MonsterState) -> None:
-        """休む・調べに行く・追う (襲った時刻や追う先の有無とも)・探す・帰る・逃げる (脅かした人の有無とも) のどの状態も、読み戻すと同じ状態になる。"""
+        """休む・調べに行く・追う (追う先の有無とも)・探す・帰る・逃げる のどの状態も、読み戻すと同じ状態になる。"""
         memento = replace(_DAMAGED_BEAST, state=state)
+
+        assert GAME_WORLD_CODECS.memento(GAME_WORLD_CODECS.stored(memento), MonsterMemento) == memento
+
+    def test_last_attack_survives_a_round_trip(self) -> None:
+        """tick 4 に最後に襲った個体は、読み戻しても最後に襲ったのが tick 4 のまま。"""
+        memento = replace(_DAMAGED_BEAST, last_attack=WorldTick(4))
 
         assert GAME_WORLD_CODECS.memento(GAME_WORLD_CODECS.stored(memento), MonsterMemento) == memento
 

@@ -74,7 +74,6 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import (
     UndeclaredVerbException,
     WorldDesignFlawsException,
 )
-from ai_rpg_world.game_world.domain.monster.monster_state import Fleeing
 from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnActionCompletion
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
@@ -92,7 +91,6 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
-from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot
 from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import CameThrough, Teleported
@@ -579,12 +577,11 @@ class WorldDesign:
     def monster_state_changed_stimuli(
         self, changed: MonsterStateChangedEvent, facts: WorldFacts
     ) -> tuple[Stimulus, ...]:
-        if not isinstance(changed.after, Fleeing) or isinstance(changed.before, Fleeing):
+        if not changed.began_fleeing():
             return ()
         monster = facts.monster(changed.monster)
         # 逃げると決めた tick のうちに歩き出すので、確定のあとには通路の上にいることがある。身を翻したのは出発した場所
-        location = facts.whereabouts().location_of(MonsterBody(changed.monster))
-        where = location.spot if isinstance(location, AtSpot) else location.departed_from
+        where = facts.whereabouts().location_of(MonsterBody(changed.monster)).spot_last_stood_on()
         return self.monster_perceptions_of(monster.spec_id()).fled_at(
             where, changed.monster, monster.called(self._nouns), changed.at
         )

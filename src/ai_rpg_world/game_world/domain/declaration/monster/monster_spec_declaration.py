@@ -83,7 +83,6 @@ class Territorial:
         return in_territory
 
     def searches_for_lost_prey(self) -> bool:
-        # 縄張りの外へ出た獲物は追わず、探さずに帰る (monster.md)
         return False
 
     def flees_when_struck(self) -> bool:

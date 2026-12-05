@@ -111,7 +111,7 @@ class TestHostileBeastChasesAndAttacks:
         """tick 1 に襲った獣 (every 1) は、tick 2 にもう一度襲う。"""
         senses = _senses({_DEN: (_HARU,)})
         beast = _beast(Chasing(prey=_HARU))
-        beast.has_attacked(_HARU, WorldTick(1))
+        beast.remember_attack_on(_HARU, WorldTick(1))
 
         assert beast.next_move(_DEN, senses, WorldTick(2)) == AttackPerson(_HARU, Damage(15))
 
@@ -119,16 +119,33 @@ class TestHostileBeastChasesAndAttacks:
         """every 2 の獣は、tick 1 に襲ったら tick 2 は襲わずにとどまり、tick 3 に襲う。"""
         senses = _senses({_DEN: (_HARU,)})
         beast = _beast(Chasing(prey=_HARU), _spec(attack=MonsterAttack(damage=Damage(15), every=Ticks(2))))
-        beast.has_attacked(_HARU, WorldTick(1))
+        beast.remember_attack_on(_HARU, WorldTick(1))
 
         assert beast.next_move(_DEN, senses, WorldTick(2)) == StayPut()
         assert beast.next_move(_DEN, senses, WorldTick(3)) == AttackPerson(_HARU, Damage(15))
 
     def test_beast_picks_one_of_two_people_by_the_draw(self) -> None:
-        """ねぐらに haru と mio が立っていると、くじ 0.6 で 2 人目の mio を追う。"""
-        beast = _sensed(_beast(), _DEN, _senses({_DEN: (_HARU, _MIO)}, fractions=(0.6,)), 1)
+        """ねぐらに haru と mio が立っていると、くじ 0.6 なら 2 人目の mio を、くじ 0.0 なら 1 人目の haru を追う。"""
+        second = _sensed(_beast(), _DEN, _senses({_DEN: (_HARU, _MIO)}, fractions=(0.6,)), 1)
+        first = _sensed(_beast(), _DEN, _senses({_DEN: (_HARU, _MIO)}, fractions=(0.0,)), 1)
+
+        assert (second.state(), first.state()) == (Chasing(prey=_MIO), Chasing(prey=_HARU))
+
+    def test_beast_whose_prey_fell_turns_on_another_standing_person(self) -> None:
+        """haru を追っていた獣は、haru が倒れて見えず、mio が立っていれば mio を追う。"""
+        beast = _sensed(_beast(Chasing(prey=_HARU)), _DEN, _senses({_DEN: (_MIO,)}), 2)
 
         assert beast.state() == Chasing(prey=_MIO)
+
+    def test_turning_on_another_person_does_not_reset_the_attack_interval(self) -> None:
+        """every 2 の獣が tick 1 に haru を襲い、tick 2 に mio へ追う相手を替えても、tick 2 には襲わない。"""
+        senses = _senses({_DEN: (_MIO,)})
+        beast = _beast(Chasing(prey=_HARU), _spec(attack=MonsterAttack(damage=Damage(15), every=Ticks(2))))
+        beast.remember_attack_on(_HARU, WorldTick(1))
+
+        _sensed(beast, _DEN, senses, 2)
+
+        assert (beast.state(), beast.next_move(_DEN, senses, WorldTick(2))) == (Chasing(prey=_MIO), StayPut())
 
     def test_prey_seen_leaving_is_followed_through_its_passage(self) -> None:
         """追っていた haru が east へ出ていくのを見ると、east をたどる追う状態になり、east へ歩き出す。"""
@@ -171,7 +188,13 @@ class TestOtherTemperaments:
             2,
         )
 
-        assert not isinstance(beast.state(), Chasing)
+        assert beast.state() == Investigating(spot=_EAST, since=WorldTick(1))
+
+    def test_territorial_beast_keeps_chasing_inside_its_territory(self) -> None:
+        """縄張りの獣は、ねぐら (縄張りの中) に立つ haru を見れば追い続ける。"""
+        beast = _sensed(_beast(Chasing(prey=_HARU), _spec(Territorial())), _DEN, _senses({_DEN: (_HARU,)}), 2)
+
+        assert beast.state() == Chasing(prey=_HARU)
 
     def test_territorial_beast_lets_prey_go_out_of_its_territory_and_does_not_search(self) -> None:
         """縄張りの獣は、追っていた haru が縄張りの外の east へ出ていくと、追わずに帰る。見失っても探さない。"""

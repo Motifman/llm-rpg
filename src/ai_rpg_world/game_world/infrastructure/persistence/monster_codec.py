@@ -8,6 +8,8 @@ from ai_rpg_world.game_world.domain.monster import (
     Investigating,
     MonsterMemento,
     MonsterState,
+    NotAttackedYet,
+    NotFollowing,
     Resting,
     Returning,
     Searching,
@@ -18,6 +20,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterSpawnId,
     MonsterSpecId,
     SpotId,
+    WorldTick,
 )
 from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     hit_points_from_json,
@@ -46,24 +49,20 @@ def _searching_from_json(raw: object) -> Searching:
 
 
 def _chasing_to_json(state: Chasing) -> object:
-    return {
-        "prey": state.prey.value,
-        "attacked_at": None if state.attacked_at is None else state.attacked_at.value,
-        "following": None if state.following is None else state.following.value,
-    }
+    following = state.following
+    return {"prey": state.prey.value, "following": following.value if isinstance(following, SpotId) else None}
 
 
 def _chasing_from_json(raw: object) -> Chasing:
-    fields = exact_fields(raw, ("prey", "attacked_at", "following"))
+    fields = exact_fields(raw, ("prey", "following"))
+    following = optional_from_json(fields["following"], lambda spot: SpotId(json_str(spot)))
     return Chasing(
-        prey=person_id_from_json(fields["prey"]),
-        attacked_at=optional_from_json(fields["attacked_at"], world_tick_from_json),
-        following=optional_from_json(fields["following"], lambda spot: SpotId(json_str(spot))),
+        prey=person_id_from_json(fields["prey"]), following=NotFollowing() if following is None else following
     )
 
 
 def _fleeing_from_json(raw: object) -> Fleeing:
-    return Fleeing(threat=optional_from_json(exact_fields(raw, ("threat",))["threat"], person_id_from_json))
+    return Fleeing(threat=person_id_from_json(exact_fields(raw, ("threat",))["threat"]))
 
 
 _STATE: JsonUnion[MonsterState] = JsonUnion(
@@ -85,7 +84,7 @@ _STATE: JsonUnion[MonsterState] = JsonUnion(
     JsonUnionMember(
         "fleeing",
         Fleeing,
-        lambda state: {"threat": None if state.threat is None else state.threat.value},
+        lambda state: {"threat": state.threat.value},
         _fleeing_from_json,
     ),
 )
@@ -105,10 +104,12 @@ class MonsterCodec:
             "number": memento.number.value,
             "hp": hit_points_to_json(memento.hp),
             "state": _STATE.to_json(memento.state),
+            "last_attack": memento.last_attack.value if isinstance(memento.last_attack, WorldTick) else None,
         }
 
     def from_json(self, raw: object) -> MonsterMemento:
-        fields = exact_fields(raw, ("monster_id", "spec", "spawn", "number", "hp", "state"))
+        fields = exact_fields(raw, ("monster_id", "spec", "spawn", "number", "hp", "state", "last_attack"))
+        last_attack = optional_from_json(fields["last_attack"], world_tick_from_json)
         return MonsterMemento(
             monster_id=MonsterId(json_str(fields["monster_id"])),
             spec=MonsterSpecId(json_str(fields["spec"])),
@@ -116,4 +117,5 @@ class MonsterCodec:
             number=MonsterNumber(json_int(fields["number"])),
             hp=hit_points_from_json(fields["hp"]),
             state=_STATE.from_json(fields["state"]),
+            last_attack=NotAttackedYet() if last_attack is None else last_attack,
         )

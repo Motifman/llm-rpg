@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
@@ -16,6 +16,7 @@ from ai_rpg_world.game_world.domain.monster.monster_state import (
     MonsterMove,
     MonsterState,
     MonsterSurroundings,
+    NotAttackedYet,
     Resting,
     StayPut,
     WhatMonstersSense,
@@ -78,6 +79,9 @@ class MonsterStateChangedEvent(DomainEvent):
     after: MonsterState
     at: WorldTick
 
+    def began_fleeing(self) -> bool:
+        return isinstance(self.after, Fleeing) and not isinstance(self.before, Fleeing)
+
 
 @final
 @dataclass(frozen=True, kw_only=True)
@@ -102,6 +106,7 @@ class MonsterMemento:
     number: MonsterNumber
     hp: HitPoints
     state: MonsterState
+    last_attack: WorldTick | NotAttackedYet = field(default_factory=NotAttackedYet)
 
 
 class Monster(AggregateRoot[MonsterEvent]):
@@ -113,6 +118,7 @@ class Monster(AggregateRoot[MonsterEvent]):
         number: MonsterNumber,
         hp: HitPoints,
         state: MonsterState,
+        last_attack: WorldTick | NotAttackedYet = NotAttackedYet(),
     ) -> None:
         super().__init__()
         if spawn.spec != spec.monster_spec_id:
@@ -129,6 +135,8 @@ class Monster(AggregateRoot[MonsterEvent]):
         self._number = number
         self._hp = hp
         self._state = state
+        # 襲った時刻は状態でなく個体が持つ。追う相手を替えても、`every` より早く襲わないように
+        self._last_attack = last_attack
 
     @classmethod
     def spawn(
@@ -171,6 +179,7 @@ class Monster(AggregateRoot[MonsterEvent]):
             memento.number,
             memento.hp,
             memento.state,
+            memento.last_attack,
         )
 
     @property
@@ -185,6 +194,7 @@ class Monster(AggregateRoot[MonsterEvent]):
             number=self._number,
             hp=self._hp,
             state=self._state,
+            last_attack=self._last_attack,
         )
 
     def take_damage(self, amount: Damage, by: PersonId, now: WorldTick) -> None:
@@ -229,10 +239,10 @@ class Monster(AggregateRoot[MonsterEvent]):
             return StayPut()
         return self._state.next_move(self._surroundings(here, (), world, now))
 
-    def has_attacked(self, person: PersonId, now: WorldTick) -> None:
+    def remember_attack_on(self, person: PersonId, now: WorldTick) -> None:
         if not isinstance(self._state, Chasing):
             raise MonsterNotChasingException(f"{self._monster_id.value} attacked {person.value} without chasing")
-        self._state = self._state.after_attacking(now)
+        self._last_attack = now
         self.add_event(
             MonsterAttackedPersonEvent(
                 **new_event_stamp(), monster=self._monster_id, spec=self._spec.monster_spec_id, person=person, at=now
@@ -242,9 +252,7 @@ class Monster(AggregateRoot[MonsterEvent]):
     def _after_struck(self, by: PersonId) -> MonsterState:
         if self._spec.flees_at(self._hp) or self._spec.temperament.flees_when_struck():
             return Fleeing(threat=by)
-        if isinstance(self._state, Chasing) and self._state.prey == by:
-            return self._state
-        return Chasing(prey=by)
+        return self._state.chasing(by)
 
     def _change_state(self, after: MonsterState, now: WorldTick) -> None:
         if after == self._state:
@@ -273,6 +281,8 @@ class Monster(AggregateRoot[MonsterEvent]):
             temperament=self._spec.temperament,
             attack=self._spec.attack,
             hurt_enough_to_flee=self._spec.flees_at(self._hp),
+            ready_to_attack=isinstance(self._last_attack, NotAttackedYet)
+            or self._last_attack.has_passed(self._spec.attack.every, now),
         )
 
     def body(self) -> MonsterBody:

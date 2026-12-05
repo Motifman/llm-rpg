@@ -22,6 +22,8 @@ from ai_rpg_world.game_world.domain.monster.monster_state import (
     MonsterState,
     MonsterWays,
     MoveAlong,
+    NotAttackedYet,
+    NotFollowing,
     Resting,
     Returning,
     Searching,
@@ -30,6 +32,8 @@ from ai_rpg_world.game_world.domain.monster.monster_state import (
 )
 
 __all__ = [
+    "NotAttackedYet",
+    "NotFollowing",
     "AttackPerson",
     "Chasing",
     "Fleeing",
