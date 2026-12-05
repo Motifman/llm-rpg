@@ -190,37 +190,40 @@ class TestTeams:
         }
 
 
-class TestBeastHappenings:
-    """モンスターの代わりの獣の出来事が、痛手を当てられる人だけを襲うことを保証する。"""
+class TestMineBeasts:
+    """廃坑の山村 v2 が、坑道の獣を北の坑道・南の坑道・中層の分岐に 1 匹ずつ、坑道の中だけを縄張りにして置くことを保証する。"""
 
-    @pytest.mark.parametrize(
-        ("happening", "spot"),
-        [
-            ("beast_north_attacks", "north_tunnel"),
-            ("beast_south_attacks", "south_tunnel"),
-            ("beast_deep_attacks", "mid_junction"),
-        ],
-    )
-    def test_beast_attacks_only_standing_people_at_its_spot(
-        self, mine_village: LoadedScenario, happening: str, spot: str
+    def test_three_beasts_rest_in_the_three_dens_with_territories_inside_the_mine(
+        self, mine_village: LoadedScenario
     ) -> None:
-        """獣が襲うのは出る場所にいて倒れても死んでもいない人だけで、倒れた人に痛手を当てて出来事ごと断られることが無い。"""
-        attacks = _happening(mine_village, happening)
-        assert isinstance(attacks.effect, ForEveryoneEffect)
-        where = attacks.effect.people.where
-        assert isinstance(where, AllOfCondition)
+        """湧きは北・南・中層の 3 つで、ねぐらは north_tunnel・south_tunnel・mid_junction、縄張りは前の物音の区画のとおりで、地上の場所を含まない。"""
+        spawns = {
+            spawn.spawn_id.value: (
+                spawn.spec.value,
+                spawn.count.value,
+                spawn.home.value,
+                [s.value for s in spawn.territory],
+            )
+            for spawn in mine_village.design.nouns.all_monster_spawns()
+        }
 
-        kinds = {type(child) for child in where.children}
-        at_spot = [child for child in where.children if isinstance(child, IsAtSpotCondition)]
-        not_down = [
-            child
-            for child in where.children
-            if isinstance(child, NotCondition) and isinstance(child.child, IsDownCondition)
-        ]
+        assert spawns == {
+            "north_beast": ("mine_beast", 1, "north_tunnel", ["north_shaft_bottom", "north_tunnel", "miners_rest"]),
+            "south_beast": ("mine_beast", 1, "south_tunnel", ["south_tunnel", "south_adit_end", "tool_store"]),
+            "deep_beast": (
+                "mine_beast",
+                1,
+                "mid_junction",
+                ["mid_junction", "machine_room", "gas_chamber", "lower_shortcut", "timber_passage", "lift_landing"],
+            ),
+        }
 
-        assert [condition.spot.spot_id for condition in at_spot] == [SpotId(spot)]
-        assert IsAliveCondition in kinds
-        assert len(not_down) == 1
+    def test_no_flag_or_happening_of_the_old_beast_remains(self, mine_village: LoadedScenario) -> None:
+        """出来事で書いた獣と物音の仕掛け (beast_*・noise_* のフラグと出来事) は 1 つも残っていない。"""
+        flags = [flag.flag_id.value for flag in mine_village.design.nouns.all_flags()]
+        happenings = [happening.happening_id.value for happening in mine_village.design.happenings()]
+
+        assert [name for name in flags + happenings if name.startswith(("beast_", "noise_"))] == []
 
 
 class TestPumpDrains:

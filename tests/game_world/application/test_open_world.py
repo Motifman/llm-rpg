@@ -37,6 +37,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.infrastructure.scenario.test_monster_declarations import _with_beasts
 from tests.game_world.infrastructure.scenario.test_scenario_loader import _load
+from tests.game_world.support.mine_with_beasts import mine_without_beasts
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
@@ -268,11 +269,11 @@ class TestOpenWorldPlacesMonsters:
             "deep_beast": (AtSpot(SpotId("middle_fork"), OpenArea()), HitPoints(60, 60), Resting()),
         }
 
-    def test_world_without_spawns_holds_no_monster_rows(self, tmp_path: Path, mine_village: WorldDesign) -> None:
-        """獣を宣言していない廃坑の山村 v2 を開くと、獣の個体の行は 1 つも書かれず、湧きの帳簿の行だけが 1 つ書かれる。"""
+    def test_world_without_spawns_holds_no_monster_rows(self, tmp_path: Path) -> None:
+        """獣を宣言していない世界 (廃坑の山村 v2 から獣を外したもの) を開くと、獣の個体の行は 1 つも書かれず、湧きの帳簿の行だけが 1 つ書かれる。"""
         path = tmp_path / "world.db"
 
-        _opened(path, mine_village)
+        _opened(path, mine_without_beasts(tmp_path / "scenarios"))
 
         rows = _rows_by_kind(path)
         assert (rows["monster"], rows["monster_spawn_records"]) == (0, 1)
