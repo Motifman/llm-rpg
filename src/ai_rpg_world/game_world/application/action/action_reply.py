@@ -1,10 +1,16 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import final
 
+from typing_extensions import Self
+
 from ai_rpg_world.being.contract import Observation, ObservedTime, OccurrenceOrder, TextWithPeople
-from ai_rpg_world.game_world.application.observation_exit import action_summary_of, noticed_by_actor
+from ai_rpg_world.game_world.application.observation_exit import (
+    action_summary_of,
+    noticed_by_actor,
+    own_action_observation,
+)
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal
@@ -17,6 +23,7 @@ from ai_rpg_world.game_world.domain.value_object import PersonId
 class ActionDone:
     attempt: ActionAttempt
     outcome: ActionOutcomeForActor
+    warnings: tuple[str, ...] = ()
 
     def was_waiting(self) -> bool:
         return self.attempt.is_waiting()
@@ -33,12 +40,19 @@ class ActionDone:
     def summary_for_actor(self, view: PeopleAsSeen) -> TextWithPeople | None:
         return action_summary_of(self.outcome.summary, view)
 
+    def warned(self, warnings: tuple[str, ...]) -> Self:
+        return replace(self, warnings=warnings)
+
+    def warnings_for_actor(self, time: ObservedTime, order: OccurrenceOrder) -> tuple[Observation, ...]:
+        return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
+
 
 @final
 @dataclass(frozen=True)
 class ActionRefused:
     refusal: ActionRefusal
     outcome: ActionOutcomeForActor
+    warnings: tuple[str, ...] = ()
 
     def was_waiting(self) -> bool:
         return False
@@ -54,6 +68,12 @@ class ActionRefused:
 
     def summary_for_actor(self, view: PeopleAsSeen) -> TextWithPeople | None:
         return action_summary_of(self.outcome.summary, view)
+
+    def warned(self, warnings: tuple[str, ...]) -> Self:
+        return replace(self, warnings=warnings)
+
+    def warnings_for_actor(self, time: ObservedTime, order: OccurrenceOrder) -> tuple[Observation, ...]:
+        return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
 
 
 ActionReply = ActionDone | ActionRefused

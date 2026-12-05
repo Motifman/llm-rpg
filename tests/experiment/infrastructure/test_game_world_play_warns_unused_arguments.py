@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+import hashlib
+import re
+import threading
+from pathlib import Path
+from typing import Any, final
+
+from ai_rpg_world.being.application.choose_action import (
+    ActionChoosingCompletion,
+    ActionChoosingReply,
+    ToolCallReply,
+)
+from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
+from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
+from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
+from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+
+_MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
+
+
+@final
+class _MurmuringWithAReason(ActionChoosingCompletion):
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.prompts: list[str] = []
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        with self._lock:
+            self.prompts.append(messages[-1]["content"])
+            call_id = f"murmur_{len(self.prompts)}"
+        return ActionChoosingReply(
+            tool_call=ToolCallReply(
+                tool_name="speak",
+                arguments={"reach": "ふつうの声で話す", "content": "ふむ", "reason": "疲れた"},
+                call_id=call_id,
+            )
+        )
+
+
+class TestGameWorldPlayWarnsUnusedArguments:
+    """GameWorldPlay の run の配線で、行動が取らない引数を添えた行動が通り、使わなかったという警告が本人の次のプロンプトに届くことを保証する (#2456)。"""
+
+    def test_speaking_with_a_reason_is_taken_and_the_warning_reaches_the_next_prompt(self) -> None:
+        """廃坑の山村 v2 で、1 巡り目に全員が reason を添えてふつうの声で「ふむ」と言うと、話すは通って 2 巡り目のだれのプロンプトの【直近の出来事】にも、自分が話した行のすぐ後に「「話す」では「reason」を指定できないので、使わなかった。」が並ぶ。"""
+        completion = _MurmuringWithAReason()
+        GameWorldPlay(
+            scenario_path=_MINE_VILLAGE_V2,
+            scenario=load_scenario(_MINE_VILLAGE_V2),
+            scenario_hash=hashlib.sha256(_MINE_VILLAGE_V2.read_bytes()).hexdigest(),
+            settings=GameWorldPlaySettings(),
+            writers=GameWorldWriters(
+                action_choosing=completion,
+                episode_writer=ScriptedEpisodeWriter(),
+                backstory_writer=ScriptedBackstoryWriter(),
+            ),
+            round_limit=2,
+        ).play()
+
+        warned = re.compile(
+            r"- \[[^\]]+\] \[行動\] あなたは言った: 「ふむ」\n"
+            r"  呼び出し: [^\n]*\n"
+            r"- \[[^\]]+\] 「話す」では「reason」を指定できないので、使わなかった。\n"
+        )
+        first_round, second_round = completion.prompts[:4], completion.prompts[4:]
+        assert (any(warned.search(p) for p in first_round), len(second_round) > 0) == (False, True)
+        assert all(warned.search(prompt) for prompt in second_round)
