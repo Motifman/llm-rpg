@@ -133,7 +133,6 @@ class ActionTools:
         )
 
     def details_warnings(self, tool_name: str, arguments: Mapping[str, object]) -> tuple[str, ...]:
-        """``details`` に書いたのに ``move_from`` が世界に渡さない値を、本人に知らせる文にする。"""
         choice = next((c for c in self._choices.choices if c.name == tool_name), None)
         written = arguments.get(DETAILS)
         if choice is None or not choice.takes_details or _left_blank(written):

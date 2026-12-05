@@ -112,8 +112,6 @@ class ActionThought:
 
 @dataclass(frozen=True)
 class ActionChosen:
-    """``warnings`` は、書いたのに世界に渡さなかった引数の警告。世界の返事の警告より先に本人に届ける。"""
-
     move: AgentMove
     exchange: LlmExchange
     name_rechoices: tuple[NameRechoice, ...] = ()
