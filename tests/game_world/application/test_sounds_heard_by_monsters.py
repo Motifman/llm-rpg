@@ -29,17 +29,15 @@ from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.sound import HeardSound, Loudness, SoundLevel
 from ai_rpg_world.game_world.domain.value_object import DisplayName, MonsterId, PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
-from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
-from tests.game_world.support.mine_with_beasts import mine_with_beasts
+from tests.game_world.support.mine_with_beasts import mine_with_beasts, mine_without_beasts
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
 _WORLD = WorldId("world")
 _GEN = PersonId("gen")
 _TUNNEL, _REST = SpotId("north_tunnel"), SpotId("miners_rest")
-_SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 
 
 @pytest.fixture(scope="module")
@@ -148,9 +146,9 @@ def test_noted_sound_survives_closing_and_reopening_the_world_file(design: World
 
 
 def test_world_without_monsters_keeps_no_sound_row_and_still_passes_time(tmp_path: Path) -> None:
-    """獣のいない廃坑の山村 v2 では、世界を開いても音の帳簿の行を作らず、ゲンが声を出しても時間を進めても行を求めて止まらない。"""
+    """獣を外した廃坑の山村 v2 では、世界を開いても音の帳簿の行を作らず、ゲンが声を出しても時間を進めても行を求めて止まらない。"""
     path = tmp_path / "world.sqlite"
-    design = load_scenario(_SCENARIOS / "mine_village_v2.yaml").design
+    design = mine_without_beasts(tmp_path / "scenarios")
     mine = _Mine(design, path)
 
     mine.gen_speaks()
