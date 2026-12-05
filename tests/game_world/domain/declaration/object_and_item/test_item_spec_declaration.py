@@ -260,3 +260,15 @@ class TestLeftToLastTexts:
                     LeftToLastTier(Rate(0.0), DisplayName("わずか")),
                 )
             )
+
+
+class TestLeftToLastTextsBoundary:
+    """LeftToLastTexts が、残りの割合がちょうど段の境に当たるとき、その段に入れることを保証する。"""
+
+    def test_seven_left_of_twenty_five_is_on_the_point_two_eight_tier(self) -> None:
+        """境 0.28 の段は、25 tick のうち残り 7 tick (ちょうど 0.28) を含む。0.28*25 は浮動小数で 7 を少し超えるので、tick に直さず割合どうしで比べる。"""
+        texts = LeftToLastTexts(
+            (LeftToLastTier(Rate(0.28), DisplayName("まだある")), LeftToLastTier(Rate(0.0), DisplayName("わずか")))
+        )
+
+        assert texts.text_of(Ticks(7), Ticks(25)) == DisplayName("まだある")

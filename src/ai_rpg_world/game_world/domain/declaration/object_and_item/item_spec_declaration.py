@@ -94,7 +94,7 @@ class LeftToLastTexts:
             raise LeftToLastTiersException(f"LeftToLastTexts must fall strictly, got {bounds}")
 
     def text_of(self, left: Ticks, whole: Ticks) -> DisplayName:
-        return next(tier.text for tier in self.tiers if left.value >= tier.at_least.value * whole.value)
+        return next(tier.text for tier in self.tiers if left.value / whole.value >= tier.at_least.value)
 
 
 @final
