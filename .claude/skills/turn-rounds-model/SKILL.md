@@ -62,6 +62,8 @@ TLC の結果は `/statechart` で読む。違反の反例も、通ったとき�
 
 ### F1: 巡りの途中で止まると、まだ考えていた人に預けた観測が渡されない
 
+Issue: https://github.com/Motifman/llm-rpg/issues/2432
+
 新しい世界の実際の run は、すべて並べて考える (`GameWorldPlay` の `turns_at_once` の既定は `True`)。1 人ずつ考えるのは fuzz のスクリプトだけ。`LLM_TURN_PARALLEL_WORKERS` は、同時に考える数の上限を決めるだけで、`begin_choosing` は場面を組めた全員を考えている人にする。そのため、F1 はすべての run で起こりうる。
 
 `held_when_stopped.cfg` の反例は、次の順で起きる。
@@ -84,6 +86,8 @@ TLC の結果は `/statechart` で読む。違反の反例も、通ったとき�
 世界の結末につながる出来事ほど、まだ考えていた人の記憶から抜ける。止めるときに預かった観測を渡すかどうかは、まだ決めていない。
 
 ### F2: 巡りの途中で止めた run は、続きから回せない
+
+Issue: https://github.com/Motifman/llm-rpg/issues/2433
 
 これは、モデルではなくコードを読んで確かめたこと。
 
