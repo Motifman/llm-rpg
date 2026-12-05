@@ -3,13 +3,19 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, WorldTick
 
 
 @final
 @dataclass(frozen=True)
 class StruckByPerson:
     person: PersonId
+
+
+@final
+@dataclass(frozen=True)
+class StruckByMonster:
+    monster: MonsterId
 
 
 @final
@@ -24,7 +30,7 @@ class WorldHappening:
     pass
 
 
-FallCause = StruckByPerson | Starvation | WorldHappening
+FallCause = StruckByPerson | StruckByMonster | Starvation | WorldHappening
 
 
 @final

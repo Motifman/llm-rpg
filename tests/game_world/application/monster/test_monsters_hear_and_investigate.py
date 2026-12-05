@@ -42,7 +42,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, NoRoute, NotAtSpot, PersonBody, Route
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
-from tests.game_world.support.mine_with_beasts import mine_with_beasts
+from tests.game_world.support.mine_with_beasts import BEASTS, mine_with_beasts
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
@@ -82,9 +82,12 @@ class _Observations:
 
 
 class _Mine:
-    """坑道の獣 (1)・(2) が北の坑道で眠り、ゲンが坑夫の詰所に、サヨが北の坑道にいる世界。"""
+    """坑道の獣 (1)・(2) が北の坑道で眠り、ゲンが坑夫の詰所に、サヨが sayo_at (既定は獣から見えない北の竪坑の底) にいる世界。"""
 
-    def __init__(self, design: WorldDesign, path: Path, *, create: bool = True) -> None:
+    def __init__(
+        self, design: WorldDesign, path: Path, *, create: bool = True, sayo_at: SpotId = SpotId("north_shaft_bottom")
+    ) -> None:
+        self._sayo_at = sayo_at
         self.design = design
         random = SeedableRandomSource(0)
         if create:
@@ -107,7 +110,7 @@ class _Mine:
             self.scope.run(self._people_in_place)
 
     def _people_in_place(self, session: WorldSession) -> None:
-        for person, name, spot in ((_GEN, "ゲン", _REST), (_SAYO, "サヨ", _DEN)):
+        for person, name, spot in ((_GEN, "ゲン", _REST), (_SAYO, "サヨ", self._sayo_at)):
             session.people_register().name(person, DisplayName(name))
             session.aggregates().whereabouts().teleport(
                 PersonBody(person), self.design.nouns.spot_of(spot), WorldTick(0)
@@ -116,6 +119,10 @@ class _Mine:
     def gen_says(self, voice: OrdinaryVoice | Shout) -> None:
         attempt = SpeechAttempt(_GEN, voice, SpeechContent("誰かいるか"))
         Speak(CarryOutAction(self.scope, self.design))(SpeakCommand(attempt))
+
+    def gen_walks_off(self) -> None:
+        # 叫んだゲンが詰所に残ると、着いた獣に見つかって追われる。音で調べに行く動きだけを見るため、遠くへ移す
+        self.scope.run(lambda session: _gen_to(session, self.design, SpotId("village_square")))
 
     def pass_time(self, ticks: int = 1) -> None:
         for _ in range(ticks):
@@ -171,9 +178,10 @@ def test_ordinary_voice_next_door_does_not_wake_the_beasts(design: WorldDesign, 
 
 
 def test_beasts_give_up_after_four_ticks_and_go_back_to_sleep_at_home(design: WorldDesign, tmp_path: Path) -> None:
-    """叫び声で詰所に着いた獣は、聞いてから 4 tick たつとねぐらへ帰りはじめ、次の tick に北の坑道へ着いて眠る。"""
+    """叫んだゲンが立ち去ったあと、詰所に着いた獣は、聞いてから 4 tick たつとねぐらへ帰りはじめ、次の tick に北の坑道へ着いて眠る。"""
     mine = _Mine(design, tmp_path / "world.sqlite")
     mine.gen_says(Shout())
+    mine.gen_walks_off()
     mine.pass_time()
 
     mine.pass_time(3)
@@ -240,9 +248,10 @@ def test_footsteps_after_time_passes_are_heard_on_the_next_tick(design: WorldDes
     assert _DEN in {sound.origin for sound in heard}
 
 
-def test_people_see_the_beasts_leave_and_arrive(design: WorldDesign, tmp_path: Path) -> None:
-    """叫んだあと、北の坑道のサヨには獣が 2 匹とも詰所の方へ去るのが見え、次の tick に暗い詰所のゲンには何か大きなものが近づくのが形だけ見え、場面には暗がりに何かがいる。"""
-    mine = _Mine(design, tmp_path / "world.sqlite")
+def test_people_see_the_beasts_leave_and_arrive(tmp_path: Path) -> None:
+    """打たれるまで人を追わない獣 (Retaliating) のとき、叫んだあと、北の坑道のサヨには獣が 2 匹とも詰所の方へ去るのが見え、次の tick に暗い詰所のゲンには何か大きなものが近づくのが形だけ見え、場面には暗がりに何かがいる。"""
+    design = mine_with_beasts(tmp_path / "scenarios", beasts=_RETALIATING_BEASTS)
+    mine = _Mine(design, tmp_path / "world.sqlite", sayo_at=_DEN)
     mine.gen_says(Shout())
     mine.observations.by_person.clear()
 
@@ -260,6 +269,8 @@ def test_people_see_the_beasts_leave_and_arrive(design: WorldDesign, tmp_path: P
     ]
     assert mine.scene_lines_of(_GEN).count("  - 暗がりに何かがいる") == 2
 
+
+_RETALIATING_BEASTS = BEASTS.replace("temperament: hostile", "temperament: retaliating")
 
 _WHISPER_HEARING_BEAST = """
 monster_kinds:
@@ -283,6 +294,7 @@ def test_beast_hearing_whispers_does_not_turn_back_on_its_own_footsteps(tmp_path
     design = mine_with_beasts(tmp_path / "scenarios", beasts=_WHISPER_HEARING_BEAST)
     mine = _Mine(design, tmp_path / "world.sqlite")
     mine.gen_says(Shout())
+    mine.gen_walks_off()
     mine.pass_time()
 
     mine.pass_time()

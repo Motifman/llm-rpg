@@ -7,7 +7,18 @@ from dataclasses import replace
 
 import pytest
 
-from ai_rpg_world.game_world.domain.monster import MonsterKill, MonsterMemento, MonsterSpawnRecordsMemento, Resting
+from ai_rpg_world.game_world.domain.monster import (
+    Chasing,
+    Fleeing,
+    Investigating,
+    MonsterKill,
+    MonsterMemento,
+    MonsterSpawnRecordsMemento,
+    MonsterState,
+    Resting,
+    Returning,
+    Searching,
+)
 from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     MonsterId,
@@ -15,6 +26,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterSpawnId,
     MonsterSpecId,
     PersonId,
+    SpotId,
     WorldId,
     WorldTick,
 )
@@ -56,6 +68,30 @@ class TestRoundTrip:
         stored = GAME_WORLD_CODECS.stored(memento)
 
         assert (stored.kind, GAME_WORLD_CODECS.memento(stored, type(memento))) == (kind, memento)
+
+    @pytest.mark.parametrize(
+        "state",
+        [
+            Resting(),
+            Investigating(spot=SpotId("rest"), since=WorldTick(2)),
+            Chasing(prey=PersonId("haru")),
+            Chasing(prey=PersonId("haru"), following=SpotId("rest")),
+            Searching(spot=SpotId("rest"), since=WorldTick(5)),
+            Returning(),
+            Fleeing(threat=PersonId("mio"), last_seen=WorldTick(3)),
+        ],
+    )
+    def test_every_monster_state_survives_a_round_trip(self, state: MonsterState) -> None:
+        """休む・調べに行く・追う (追う先の有無とも)・探す・帰る・逃げる のどの状態も、読み戻すと同じ状態になる。"""
+        memento = replace(_DAMAGED_BEAST, state=state)
+
+        assert GAME_WORLD_CODECS.memento(GAME_WORLD_CODECS.stored(memento), MonsterMemento) == memento
+
+    def test_last_attack_survives_a_round_trip(self) -> None:
+        """tick 4 に最後に襲った個体は、読み戻しても最後に襲ったのが tick 4 のまま。"""
+        memento = replace(_DAMAGED_BEAST, last_attack=WorldTick(4))
+
+        assert GAME_WORLD_CODECS.memento(GAME_WORLD_CODECS.stored(memento), MonsterMemento) == memento
 
     def test_monster_hp_and_state_are_written_under_their_keys(self) -> None:
         """個体の HP は current と maximum で、状態は休んでいる印 resting で書く。"""

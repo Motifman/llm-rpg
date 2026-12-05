@@ -330,14 +330,13 @@ def _monster_health_tier(node: YamlNode) -> MonsterHealthTier:
     return node.build(lambda: MonsterHealthTier(Rate(at_least.number()), DescriptionText(text.text())))
 
 
+_MONSTER_DOING = ("resting", "investigating", "chasing", "searching", "returning", "fleeing")
+
+
 def monster_doing(node: YamlNode) -> MonsterDoingTexts:
-    fields = node.fields("resting", "investigating", "returning")
+    fields = node.fields(*_MONSTER_DOING)
     return node.build(
-        lambda: MonsterDoingTexts(
-            resting=DescriptionText(fields.required("resting").text()),
-            investigating=DescriptionText(fields.required("investigating").text()),
-            returning=DescriptionText(fields.required("returning").text()),
-        )
+        lambda: MonsterDoingTexts(**{state: DescriptionText(fields.required(state).text()) for state in _MONSTER_DOING})
     )
 
 

@@ -8,10 +8,12 @@ from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNo
 from ai_rpg_world.game_world.domain.exception.game_world_exception import MementoDoesNotMatchDesignException
 from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterAlreadyDeadException
 from ai_rpg_world.game_world.domain.monster import (
+    Chasing,
     Monster,
     MonsterDamagedEvent,
     MonsterDiedEvent,
     MonsterSpawnedEvent,
+    MonsterStateChangedEvent,
     Resting,
 )
 from ai_rpg_world.game_world.domain.value_object import (
@@ -78,12 +80,14 @@ class TestTakeDamage:
     """Monster.take_damage が HP を減らし、0 になったら死んだことを、打った人とともにイベントにすることを保証する。"""
 
     def test_damage_lowers_hp_and_records_who_struck(self) -> None:
-        """HP 60 の個体が haru に 15 の痛手を受けると、HP は 45/60 になり、MonsterDamagedEvent に前後の HP と haru が残る。死にはしない。"""
+        """HP 60 の個体が haru に 15 の痛手を受けると、HP は 45/60 になり、MonsterDamagedEvent に前後の HP と haru が残り、続けて haru を追う状態への MonsterStateChangedEvent が出る。死にはしない。"""
         beast = _beast()
 
         beast.take_damage(Damage(15), _HARU, WorldTick(2))
 
-        (event,) = beast.get_events()
+        event, changed = beast.get_events()
+        assert isinstance(changed, MonsterStateChangedEvent)
+        assert changed.after == Chasing(prey=_HARU)
         assert isinstance(event, MonsterDamagedEvent)
         assert (event.hp_before, event.hp_after, event.by, event.at) == (
             HitPoints(60, 60),

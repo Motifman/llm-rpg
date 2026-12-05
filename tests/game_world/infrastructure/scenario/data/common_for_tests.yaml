@@ -303,7 +303,10 @@ monster_health:
 monster_doing:
   resting: 眠っている
   investigating: 辺りを嗅ぎ回っている
+  chasing: こちらを睨んでいる
+  searching: 何かを探している
   returning: 去ろうとしている
+  fleeing: 逃げようとしている
 monster_perceptions:
   appeared:
     witness: { clear: "{monster}が「{origin}」の方から現れた。", dim: 暗がりから、何か大きなものが近づいてきた。 }
@@ -312,6 +315,16 @@ monster_perceptions:
   left:
     witness: { clear: "{monster}が「{destination}」の方へ去っていった。", dim: 暗がりで、何か大きなものが遠ざかっていった。 }
     sound: { loudness: normal, clear: 重い足音が遠ざかっていった。, muffled: どこかで重い足音がした。 }
+    salience: notable
+  attacked:
+    witness: { clear: "{monster}が{target}に襲いかかった。", dim: "暗がりで、何かが{target}に襲いかかった。" }
+    target: { clear: "{monster}に襲われた。", dim: 暗闇から何かに襲われた。 }
+    sound: { loudness: loud, clear: 獣の唸り声と、何かがぶつかる鈍い音がした。, muffled: どこかで獣の唸り声がした。 }
+    seen_in_dark: true
+    salience: notable
+  fled:
+    witness: { clear: "{monster}が身を翻した。", dim: 暗がりで、何か大きなものが身を翻した。 }
+    sound: null
     salience: notable
   died:
     witness: { clear: "{monster}が地に崩れ落ち、動かなくなった。", dim: 暗がりで、何か大きなものが倒れた。 }

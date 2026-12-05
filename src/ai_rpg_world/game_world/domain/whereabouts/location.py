@@ -35,6 +35,9 @@ class AtSpot:
     spot: SpotId
     section: SpotSectionId | OpenArea
 
+    def spot_last_stood_on(self) -> SpotId:
+        return self.spot
+
     def is_at(self, spot: SpotId) -> bool:
         return self.spot == spot
 
@@ -51,6 +54,9 @@ class TravelInProgress:
     passage_index: int
     ticks_left_on_passage: Ticks
     departed_from: SpotId
+
+    def spot_last_stood_on(self) -> SpotId:
+        return self.departed_from
 
     def __post_init__(self) -> None:
         passages = self.route.passages

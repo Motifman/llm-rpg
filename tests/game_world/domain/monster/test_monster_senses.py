@@ -12,7 +12,7 @@ from ai_rpg_world.game_world.domain.value_object import HitPoints, MonsterId, Mo
 from ai_rpg_world.game_world.domain.whereabouts import NoRoute, NotAtSpot, Route
 from tests.game_world.domain.whereabouts._builders import path
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
-from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
+from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
 
 _DEN, _EAST, _WEST = SpotId("den"), SpotId("east"), SpotId("west")
 _WAYS = {_EAST: path("den_east", "den", "east", ticks=1), _WEST: path("den_west", "den", "west", ticks=1)}
@@ -27,6 +27,9 @@ class _WaysFromTheDen:
         if destination not in _WAYS:
             return NoRoute()
         return Route(start=start, passages=(_WAYS[destination],))
+
+    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
+        return (_EAST, _WEST) if spot == _DEN else (_DEN,)
 
 
 def _sleeping_beast() -> Monster:
@@ -47,7 +50,7 @@ def _beast(state: MonsterState, hp: int = 60) -> Monster:
 
 
 def _sense(beast: Monster, here: SpotId | NotAtSpot, sounds: SoundsThisTick, now: int) -> Monster:
-    beast.sense(here, sounds, world_rules_for_tests().hearing, _WaysFromTheDen(), WorldTick(now))
+    beast.sense(here, MonsterSensesForTests(_WaysFromTheDen(), sounds), WorldTick(now))
     return beast
 
 
@@ -60,7 +63,7 @@ def _sounds(*heard: tuple[SpotId, int]) -> SoundsThisTick:
 
 def _sensed(sounds: SoundsThisTick) -> Monster:
     beast = _sleeping_beast()
-    beast.sense(_DEN, sounds, world_rules_for_tests().hearing, _WaysFromTheDen(), WorldTick(1))
+    beast.sense(_DEN, MonsterSensesForTests(_WaysFromTheDen(), sounds), WorldTick(1))
     return beast
 
 
@@ -117,13 +120,19 @@ class TestStateChangesWhileAwake:
         """移動の途中 (NotAtSpot) の眠る獣は、west から 90 を聞いても状態を変えず、その場にとどまる。"""
         beast = _sense(_sleeping_beast(), NotAtSpot(), _sounds((_WEST, 90)), 1)
 
-        assert (beast.state(), beast.next_move(NotAtSpot(), _WaysFromTheDen(), WorldTick(1))) == (Resting(), StayPut())
+        assert (
+            beast.state(),
+            beast.next_move(NotAtSpot(), MonsterSensesForTests(_WaysFromTheDen()), WorldTick(1)),
+        ) == (Resting(), StayPut())
 
     def test_dead_beast_does_not_hear(self) -> None:
         """死んだ獣は、west から 90 を聞いても状態を変えず、動かない。"""
         beast = _sense(_beast(Resting(), hp=0), _DEN, _sounds((_WEST, 90)), 1)
 
-        assert (beast.state(), beast.next_move(_DEN, _WaysFromTheDen(), WorldTick(1))) == (Resting(), StayPut())
+        assert (beast.state(), beast.next_move(_DEN, MonsterSensesForTests(_WaysFromTheDen()), WorldTick(1))) == (
+            Resting(),
+            StayPut(),
+        )
 
 
 class TestFootstepsOfOtherBeasts:

@@ -89,11 +89,11 @@ def test_two_resting_beasts_in_a_dusky_tunnel_are_listed_by_number(mine_with_bea
 
 
 def test_beast_hurt_below_seven_tenths_is_described_as_wounded(mine_with_beasts: WorldDesign) -> None:
-    """HP 60 の獣が 20 の痛手で 40 (7 割未満) になると、その獣の行だけが「傷を負っている」に変わる。"""
+    """HP 60 の獣が 20 の痛手で 40 (7 割未満) になると、その獣の行だけが「傷を負っている」に変わり、打った人を追って「こちらを睨んでいる」になる。"""
     lines = _scene_lines_of_gen_at(mine_with_beasts, _DUSKY_TUNNEL, _hurt("tunnel_beasts_1", 20))
 
     assert _monster_lines(lines)[1:] == [
-        '  - "坑道の獣 (1)" (傷を負っている、眠っている)',
+        '  - "坑道の獣 (1)" (傷を負っている、こちらを睨んでいる)',
         '  - "坑道の獣 (2)" (健康、眠っている)',
     ]
 

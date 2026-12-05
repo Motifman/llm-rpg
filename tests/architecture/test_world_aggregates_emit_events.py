@@ -32,8 +32,8 @@ from tests.game_world.domain.whereabouts._builders import CLOSED, OPEN, atmosphe
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests, situation_for_tests
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
+from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
 from tests.game_world.support.world_in_memory import FractionsInOrder
-from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
 from ai_rpg_world.game_world.domain.action.action_attempt import UsesBody
@@ -392,6 +392,16 @@ class _StreetToWell:
     def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
         return Route(start=start, passages=(_STREET,))
 
+    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
+        return (_WELL.spot_id,)
+
+
+def _chasing_monster() -> Monster:
+    monster = _monster()
+    monster.take_damage(Damage(1), _ALICE, _NOW)
+    monster.clear_events()
+    return monster
+
 
 def _shout_from_the_well() -> SoundsThisTick:
     sounds = SoundsThisTick.start(_WORLD)
@@ -545,13 +555,10 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Monster.take_damage": lambda: _with(_monster(), lambda m: m.take_damage(Damage(15), _ALICE, _NOW)),
     "Monster.sense": lambda: _with(
         _monster(),
-        lambda m: m.sense(
-            _PLAZA.spot_id,
-            _shout_from_the_well(),
-            world_rules_for_tests().hearing,
-            _StreetToWell(),
-            WorldTick(1),
-        ),
+        lambda m: m.sense(_PLAZA.spot_id, MonsterSensesForTests(_StreetToWell(), _shout_from_the_well()), WorldTick(1)),
+    ),
+    "Monster.remember_attack_on": lambda: _with(
+        _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
     ),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),

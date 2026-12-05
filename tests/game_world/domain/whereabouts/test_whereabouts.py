@@ -45,6 +45,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     OccupantTeleportedEvent,
     OpenArea,
     PersonBody,
+    PersonLeaving,
     Route,
     Teleported,
     TravelBlockedEvent,
@@ -978,3 +979,25 @@ class TestWhereaboutsArrivalOrigin:
         entered = whereabouts.get_events()[-1]
         assert isinstance(entered, OccupantEnteredSpotEvent)
         assert (entered.spot, entered.origin, entered.at) == (SpotId("mine_entrance"), Teleported(), WorldTick(3))
+
+
+class TestPeopleLeaving:
+    """Whereabouts.people_leaving が、移動の途中の人について、いま歩いている区間の出発した場所と向かう先を答えることを保証する。"""
+
+    def test_person_who_set_off_is_leaving_the_start_toward_the_next_stop(self) -> None:
+        """広場から井戸を通って坑道の入口へ向かい始めた alice は、広場を出て井戸へ向かう人として答えられ、広場に立つ bob は答えられない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"), (BOB, "plaza"))
+        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET, LANE)))
+
+        assert whereabouts.people_leaving() == (PersonLeaving(PersonId("alice"), SpotId("plaza"), SpotId("well")),)
+
+    def test_person_past_the_first_stop_is_leaving_that_stop(self) -> None:
+        """2 tick の道で井戸に着いて次の区間に入った alice は、井戸を出て坑道の入口へ向かう人として答えられる。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET, LANE)))
+        whereabouts.advance_travels(frozenset(), _NOW)
+        whereabouts.advance_travels(frozenset(), _NOW)
+
+        assert whereabouts.people_leaving() == (
+            PersonLeaving(PersonId("alice"), SpotId("well"), SpotId("mine_entrance")),
+        )
