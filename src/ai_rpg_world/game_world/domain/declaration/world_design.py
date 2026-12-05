@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.briefing_headings import Briefin
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 from ai_rpg_world.game_world.domain.declaration.initial_world import InitialWorld
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterDoingTexts, MonsterHealthTexts
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
@@ -144,6 +145,8 @@ class WorldDesign:
         initial_stage: WorldStageDeclaration | NoWorldStages,
         introduction: WorldIntroduction,
         briefing_headings: BriefingHeadings,
+        monster_health: MonsterHealthTexts,
+        monster_doing: MonsterDoingTexts,
         warnings: tuple[DesignWarning, ...],
     ) -> None:
         self._nouns = nouns
@@ -185,6 +188,8 @@ class WorldDesign:
         self._initial_stage = initial_stage
         self._introduction = introduction
         self._briefing_headings = briefing_headings
+        self._monster_health = monster_health
+        self._monster_doing = monster_doing
         self._warnings = warnings
 
     @classmethod
@@ -223,6 +228,8 @@ class WorldDesign:
         initial_stage: WorldStageDeclaration | NoWorldStages,
         introduction: WorldIntroduction,
         briefing_headings: BriefingHeadings,
+        monster_health: MonsterHealthTexts,
+        monster_doing: MonsterDoingTexts,
     ) -> WorldDesign:
         object_interactions = tuple(object_interactions)
         item_interactions = tuple(item_interactions)
@@ -479,6 +486,8 @@ class WorldDesign:
             initial_stage=initial_stage,
             introduction=introduction,
             briefing_headings=briefing_headings,
+            monster_health=monster_health,
+            monster_doing=monster_doing,
             warnings=tuple(review.warnings),
         )
 
@@ -517,6 +526,14 @@ class WorldDesign:
     @property
     def surroundings_texts(self) -> SurroundingsTexts:
         return self._surroundings_texts
+
+    @property
+    def monster_health(self) -> MonsterHealthTexts:
+        return self._monster_health
+
+    @property
+    def monster_doing(self) -> MonsterDoingTexts:
+        return self._monster_doing
 
     def orientation(self) -> Orientation:
         return self._briefing_headings.orientation(self._introduction, self.world_map_text(), self._ending)

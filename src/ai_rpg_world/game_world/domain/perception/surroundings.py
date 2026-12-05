@@ -30,18 +30,20 @@ from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import Wha
 from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
     DisplayName,
+    MonsterId,
+    MonsterNumber,
     PersonId,
     SpotId,
     SpotSectionId,
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.whereabouts.location import OpenArea
-from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
+from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody, PersonBody
 from ai_rpg_world.game_world.domain.whereabouts.passage_in_state import PassageInState
 
 if TYPE_CHECKING:
     # 実行時に import すると循環する。
-    from ai_rpg_world.game_world.domain.condition.aggregate_readings import PersonVitalsReading
+    from ai_rpg_world.game_world.domain.condition.aggregate_readings import MonsterReading, PersonVitalsReading
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SceneTexts, SurroundingsTexts
     from ai_rpg_world.game_world.domain.declaration.time_and_weather.clock_wording import ClockWording
@@ -156,6 +158,44 @@ class PresentPerson:
 
 @final
 @dataclass(frozen=True)
+class SeenMonster:
+    monster: MonsterId
+    called: DisplayName
+    health: DescriptionText
+    doing: DescriptionText
+    dead: bool
+
+    def line_in(self, wording: SceneTexts) -> str:
+        if self.dead:
+            return wording.monster_dead.format(monster=self.called.text)
+        return wording.monster.format(monster=self.called.text, health=self.health.text, doing=self.doing.text)
+
+
+@final
+@dataclass(frozen=True)
+class MonsterInTheDark:
+    def line_in(self, wording: SceneTexts) -> str:
+        return wording.monster_in_the_dark
+
+
+@final
+@dataclass(frozen=True)
+class PresentMonster:
+    seen: SeenMonster
+    number: MonsterNumber
+
+    def listed_order(self) -> tuple[int, str]:
+        return (self.number.value, self.seen.called.text)
+
+    def seen_with(self, sight: SightQuality) -> SeenMonster | MonsterInTheDark | None:
+        rule = _RULES[sight]
+        if not rule.shows_people:
+            return None
+        return self.seen if rule.identifies_people else MonsterInTheDark()
+
+
+@final
+@dataclass(frozen=True)
 class SeenObject:
     declaration: ObjectDeclaration
     look: DescriptionText | NoLook
@@ -209,6 +249,7 @@ class SpotContents:
     ground_items: tuple[ItemInstanceId, ...]
     people: tuple[PresentPerson, ...]
     bodies: tuple[PresentPerson, ...]
+    monsters: tuple[PresentMonster, ...] = ()
 
     def __post_init__(self) -> None:
         here = self.spot.spot_id
@@ -230,7 +271,11 @@ class SpotContents:
     ) -> SpotContents:
         people: list[PresentPerson] = []
         bodies: list[PresentPerson] = []
+        monsters: list[MonsterReading] = []
         for occupant, section in facts.whereabouts().sections_of_occupants_at(spot).items():
+            if isinstance(occupant, MonsterBody):
+                monsters.append(facts.monster(occupant.monster))
+                continue
             if not isinstance(occupant, PersonBody) or occupant.person == viewer:
                 continue
             inventory = facts.inventory(occupant.person)
@@ -263,6 +308,7 @@ class SpotContents:
             ground_items=facts.ground_items(spot.spot_id).items(),
             people=tuple(people),
             bodies=tuple(bodies),
+            monsters=tuple(_present_monster(monster, facts, design) for monster in monsters),
         )
 
 
@@ -293,6 +339,7 @@ class VisibleSurroundings:
     people: tuple[SeenPerson, ...]
     bodies: tuple[SeenPerson, ...]
     conditions: SceneConditions
+    monsters: tuple[SeenMonster | MonsterInTheDark, ...] = ()
 
     @classmethod
     def seen_by(cls, perceiver: Perceiver, senses: SurroundingsSenses) -> VisibleSurroundings | NothingInView:
@@ -328,6 +375,14 @@ class VisibleSurroundings:
             people=_present(person.seen_awake_with(sight) for person in contents.people),
             bodies=_present(body.seen_down_with(sight) for body in contents.bodies),
             conditions=conditions,
+            # 居場所の並びは保存から読み直すたびに変わる。場面の文が揺れないように番号の順に並べる
+            monsters=tuple(
+                seen
+                for seen in (
+                    monster.seen_with(sight) for monster in sorted(contents.monsters, key=PresentMonster.listed_order)
+                )
+                if seen is not None
+            ),
         )
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]:
@@ -388,6 +443,7 @@ class VisibleSurroundings:
         lines = [_letters(line) for line in written]
         lines += self._object_lines(wording)
         lines += _listed(wording.ground_items, _counted(self.ground_items, names, wording.count_mark))
+        lines += [_letters(line) for line in self._monster_lines(wording)]
         holes: dict[str, PersonRef | Unidentified] = {}
         lines += self._people_lines(wording, names, holes)
         lines += [_letters(line) for line in oneself.lines(wording)]
@@ -412,6 +468,11 @@ class VisibleSurroundings:
                 )
             )
         return lines
+
+    def _monster_lines(self, wording: SceneTexts) -> list[str]:
+        if not self.monsters:
+            return []
+        return [wording.monsters, *(seen.line_in(wording) for seen in self.monsters)]
 
     def _destination_lines(self, wording: SceneTexts, names: NamesInScene) -> list[str]:
         here = self.spot.spot_id
@@ -472,6 +533,19 @@ def _listed(heading: DisplayName, entries: tuple[str, ...]) -> list[str]:
     if not entries:
         return []
     return [_letters(heading.text), *(_letters(f"- {entry}") for entry in entries)]
+
+
+def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDesign) -> PresentMonster:
+    return PresentMonster(
+        SeenMonster(
+            monster=monster.monster_id,
+            called=monster.called(facts.nouns()),
+            health=design.monster_health.text_of(monster.health()),
+            doing=design.monster_doing.text_of(monster.state()),
+            dead=monster.is_dead(),
+        ),
+        monster.number(),
+    )
 
 
 def _present(seen: Iterable[SeenPerson | None]) -> tuple[SeenPerson, ...]:

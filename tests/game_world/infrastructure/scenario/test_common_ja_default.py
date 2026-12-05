@@ -12,6 +12,8 @@ from ai_rpg_world.game_world.domain import exception as game_world_exception
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException, WorldRefusal
+from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
+from ai_rpg_world.game_world.domain.monster import Resting
 from ai_rpg_world.game_world.domain.people import Unidentified
 from ai_rpg_world.game_world.domain.people._person_placeholders import person_placeholders_in
 from ai_rpg_world.game_world.domain.perception import NoTarget
@@ -71,11 +73,11 @@ def _common() -> dict[object, object]:
     return document.value
 
 
-def _load_smallest_scenario(tmp_path: Path) -> LoadedScenario:
+def _load_smallest_scenario(tmp_path: Path, text: str = _SMALLEST_SCENARIO) -> LoadedScenario:
     (tmp_path / "common").mkdir()
     shutil.copy(_COMMON, tmp_path / "common" / "ja_default.yaml")
     scenario = tmp_path / "mine.yaml"
-    scenario.write_text(_SMALLEST_SCENARIO, encoding="utf-8")
+    scenario.write_text(text, encoding="utf-8")
     return load_scenario(scenario)
 
 
@@ -124,6 +126,8 @@ class TestCommonJaDefaultReads:
             "search_texts",
             "name_learning_texts",
             "briefing_headings",
+            "monster_health",
+            "monster_doing",
             "perception_defaults",
             "defaults",
         }
@@ -254,6 +258,31 @@ class TestBriefingHeadings:
             "- 概要: {text}",
             "【この場所の造り】",
         )
+
+
+class TestMonsterTexts:
+    """ja_default.yaml の獣の傷の具合としていることの文が、読み込んだ設計図から使えることを保証する。"""
+
+    def test_health_falls_from_healthy_to_wounded_to_dying_at_seven_and_three_tenths(self, tmp_path: Path) -> None:
+        """HP 60 の獣は、42 で「健康」、41 で「傷を負っている」、17 で「瀕死」と描かれる。"""
+        health = _load_smallest_scenario(tmp_path).design.monster_health
+
+        assert [health.text_of(HitPoints(hp, 60)).text for hp in (42, 41, 17)] == ["健康", "傷を負っている", "瀕死"]
+
+    def test_resting_beast_is_sleeping(self, tmp_path: Path) -> None:
+        """休んでいる獣は「眠っている」と描かれる。"""
+        doing = _load_smallest_scenario(tmp_path).design.monster_doing
+
+        assert doing.text_of(Resting()).text == "眠っている"
+
+    def test_health_without_a_tier_from_zero_is_a_design_flaw(self, tmp_path: Path) -> None:
+        """傷の具合に 0 から始まる段を書かないシナリオは、monster_health の DesignFlaw で読み込めない。"""
+        scenario = _SMALLEST_SCENARIO + "monster_health:\n  - { at_least: 0.5, text: 健康 }\n"
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            _load_smallest_scenario(tmp_path, scenario)
+
+        assert [flaw.location.field for flaw in raised.value.flaws] == ["monster_health"]
 
 
 class TestChoiceDescriptions:

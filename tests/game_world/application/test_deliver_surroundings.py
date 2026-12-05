@@ -16,6 +16,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, MonsterId, Perso
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, OccupantEnteredSpotEvent, PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_design_for_tests import (
     character,
     clock_wording,
@@ -42,9 +43,12 @@ class _ObservationsReceived:
 class _World:
     """明るい洞窟に alice・bob・carol、小屋に dave だけがいる。洞窟と小屋が道でつながる。"""
 
-    def __init__(self) -> None:
+    def __init__(self, beasts_in_the_cave: int = 0) -> None:
+        bears = (monster_spawn("bear", "cave", count=beasts_in_the_cave),) if beasts_in_the_cave else ()
         design = compose_world(
             nouns(
+                monster_specs=[monster_spec()],
+                monster_spawns=bears,
                 spots=[spot("cave"), spot("hut")],
                 passages=[passage("cave_hut", ("cave", "hut"))],
                 characters=[
@@ -76,9 +80,12 @@ class _World:
     def delivers_surroundings_to(self, person: PersonId) -> None:
         self.deliver(DeliverSurroundingsCommand(person=person, at=_AT))
 
-    def beast_rests_in_the_cave(self, beast: str) -> None:
-        self._scope.run(
-            lambda session: session.aggregates().whereabouts().place(MonsterBody(MonsterId(beast)), self._cave)
+    def beasts_in_the_cave(self) -> int:
+        return self._scope.run(
+            lambda session: sum(
+                isinstance(occupant, MonsterBody)
+                for occupant in session.facts().whereabouts().sections_of_occupants_at(self._cave)
+            )
         )
 
     def falls(self, person: PersonId) -> None:
@@ -106,11 +113,10 @@ class TestDeliverSurroundings:
         assert (observation.route, observation.time) == (SeenOrHeard(), ObservedTime(display="Day 1 深夜 1:30"))
         assert set(world.received.by_person) == {_ALICE}
 
-    def test_beasts_in_the_cave_are_left_out_of_the_scene(self) -> None:
-        """獣 2 匹もいる洞窟で alice に渡す観測は、獣のいない洞窟と同じ文で、出てくるのは bob と carol だけになる (場面に獣を出すのは #2420)。"""
-        with_beasts, without_beasts = _World(), _World()
-        for beast in ("bear_1", "bear_2"):
-            with_beasts.beast_rests_in_the_cave(beast)
+    def test_beasts_in_the_cave_are_left_out_of_the_look_around(self) -> None:
+        """獣 2 匹もいる洞窟で alice に渡す見渡しの観測は、獣のいない洞窟と同じ文で、出てくるのは bob と carol だけになる。獣は毎ターンの場面にだけ出す (D2420)。"""
+        with_beasts, without_beasts = _World(beasts_in_the_cave=2), _World()
+        assert with_beasts.beasts_in_the_cave() == 2
 
         with_beasts.delivers_surroundings_to(_ALICE)
         without_beasts.delivers_surroundings_to(_ALICE)

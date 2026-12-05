@@ -13,3 +13,7 @@ class MonsterKillAlreadyNotedException(GameWorldDomainException):
 
 class MonsterArrivalNotPerceivedException(GameWorldDomainException):
     error_code = "GAME_WORLD.MONSTER_ARRIVAL_NOT_PERCEIVED"
+
+
+class MonsterHealthTiersException(GameWorldDomainException):
+    error_code = "GAME_WORLD.MONSTER_HEALTH_TIERS"

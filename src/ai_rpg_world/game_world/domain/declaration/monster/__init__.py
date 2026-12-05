@@ -11,11 +11,19 @@ from ai_rpg_world.game_world.domain.declaration.monster.monster_spec_declaration
     Territorial,
     Timid,
 )
+from ai_rpg_world.game_world.domain.declaration.monster.monster_texts import (
+    MonsterDoingTexts,
+    MonsterHealthTexts,
+    MonsterHealthTier,
+)
 
 __all__ = [
     "Hostile",
     "MonsterAttack",
+    "MonsterDoingTexts",
     "MonsterDrop",
+    "MonsterHealthTexts",
+    "MonsterHealthTier",
     "MonsterSenses",
     "MonsterSpawnDeclaration",
     "MonsterSpecDeclaration",

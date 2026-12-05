@@ -360,6 +360,10 @@ surroundings_texts:
     no_objects: "オブジェクト: (ここには何も無い)"
     no_objects_in_dark: "オブジェクト: (暗くて何も見えない。灯りが要る)"
     objects_in_dark: "  (暗い。灯りがなければ、見えるのはこれだけ)"
+    monsters: "同じ場所にいる生き物:"
+    monster: '  - "{monster}" ({health}、{doing})'
+    monster_dead: '  - "{monster}" (死んでいる)'
+    monster_in_the_dark: "  - 暗がりに何かがいる"
     people: "同じ場所にいるプレイヤー:"
     no_people: "同じ場所にいるプレイヤー: (他のプレイヤーはこのスポットにいない)"
     person: '  - "{person}"{condition}{carried}'
@@ -397,6 +401,12 @@ surroundings_texts:
     count_mark: ×
     pitch_dark: 真っ暗で、何も見えない。
 
+monster_health:
+  - { at_least: 0.7, text: 健康 }
+  - { at_least: 0.3, text: 傷を負っている }
+  - { at_least: 0, text: 瀕死 }
+monster_doing:
+  resting: 眠っている
 briefing_headings:
   premises: 世界の前提
   title: "- 舞台のタイトル: {title}"
