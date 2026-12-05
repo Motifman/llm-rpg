@@ -430,7 +430,11 @@ class TestStimulusTranslatorBuiltInActs:
         _, voice = _translated(_acted(SpeechAttempt(_HAL, OrdinaryVoice(), SpeechContent("やあ"))), _acts_design())
 
         assert isinstance(voice, SoundStimulus)
-        assert (voice.clear.template.template, voice.source) == ("{actor}が「やあ」と言った。", Voice(NotWhispered()))
+        assert isinstance(voice.source, Voice)
+        assert (voice.clear.template.template, voice.source.whispered_to) == (
+            "{actor}が「やあ」と言った。",
+            NotWhispered(),
+        )
 
     def test_act_stimuli_carry_where_people_were_before_the_effect(self) -> None:
         """効果の前にミナが井戸にいたと PersonActedEvent が持つとき、ハルが話した見える刺激にも声にも、その居場所が載る (D2216)。"""
@@ -449,7 +453,8 @@ class TestStimulusTranslatorBuiltInActs:
 
         assert isinstance(sight, SightStimulus) and isinstance(sight.target, SightTarget)
         assert isinstance(voice, SoundStimulus)
-        assert (sight.target.person, voice.source, voice.involved) == (_MINA, Voice(_MINA), (_HAL, _MINA))
+        assert isinstance(voice.source, Voice)
+        assert (sight.target.person, voice.source.whispered_to, voice.involved) == (_MINA, _MINA, (_HAL, _MINA))
 
     def test_entering_a_section_uses_its_declared_perception(self) -> None:
         """ハルが籠に乗ると、区画の出入りの宣言の文「{actor}が籠に乗った。」の刺激になる。"""

@@ -126,7 +126,8 @@ class _HandingOver:
         for handed in self._handed:
             if isinstance(handed, Perceived):
                 self._recipient.perceived(handed)
-                handed.name_learned.follow(handed.perceiver, self._recipient)
+                for learned in handed.names_learned:
+                    learned.follow(handed.perceiver, self._recipient)
             else:
                 self._recipient.noticed_later(*handed)
         self._handed.clear()

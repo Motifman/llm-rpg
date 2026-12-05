@@ -364,7 +364,7 @@ class SpeechAttempt(_BuiltInAttempt):
             names={"speech": content},
             target=self.reach.listener(),
             manner=Openly(),
-            source=self.reach.voice_saying(content, design.name_learning_texts.learned),
+            source=self.reach.voice_saying(self.actor, content, design.name_learning_texts.learned),
         )
 
     def can_start_while_busy(self) -> bool:
@@ -418,7 +418,7 @@ class IntroductionAttempt(_BuiltInAttempt):
             names=self._names(design, situation),
             target=NoTarget(),
             manner=Openly(),
-            source=Voice(NotWhispered(), Introduction(self.actor, design.name_learning_texts.learned)),
+            source=Voice(NotWhispered(), (Introduction(self.actor, design.name_learning_texts.learned),)),
         )
 
     def _text_key(self) -> ActionTextKey:

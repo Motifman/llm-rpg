@@ -138,13 +138,13 @@ class _Office:
     def introducers(self) -> list[PersonId]:
         return self.scope.run(
             lambda session: [
-                stimulus.source.reveals_name.speaker
+                revealed.speaker
                 for event in self.events
                 if isinstance(event, PersonActedEvent)
                 for stimulus in StimulusTranslator().stimuli_of(event, self.design, session.facts())
-                if isinstance(stimulus, SoundStimulus)
-                and isinstance(stimulus.source, Voice)
-                and isinstance(stimulus.source.reveals_name, Introduction)
+                if isinstance(stimulus, SoundStimulus) and isinstance(stimulus.source, Voice)
+                for revealed in stimulus.source.reveals_names
+                if isinstance(revealed, Introduction)
             ]
         )
 
