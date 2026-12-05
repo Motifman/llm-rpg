@@ -1,0 +1,165 @@
+---- MODULE TurnRounds ----
+EXTENDS Naturals, FiniteSets
+
+CONSTANTS People, MaxRounds, WakeAfter, MaxObservations, FailuresToGiveUp, RoundsToGiveUp,
+          FailuresBeforeWaiting, AtOnce, StopsMidRound
+
+Readiness == {"free", "middle", "unable"}
+Outcomes == {"acted", "waited", "failed", "no_action"}
+Observations == 1..MaxObservations
+NotWaiting == 0
+
+VARIABLES
+    phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
+    givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
+    calledPending, callMissed, skippedFree
+
+vars == <<phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
+          givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
+          calledPending, callMissed, skippedFree>>
+
+Current == closed + 1
+Order == CHOOSE f \in [1..Cardinality(People) -> People] : \A i, j \in DOMAIN f : i # j => f[i] # f[j]
+FirstRemaining ==
+    Order[CHOOSE i \in DOMAIN Order :
+            Order[i] \in due \ finished /\ \A k \in 1..(i - 1) : Order[k] \notin due \ finished]
+
+Init ==
+    /\ phase = "between"
+    /\ closed = 0
+    /\ due = {}
+    /\ finished = {}
+    /\ choosing = {}
+    /\ held = [p \in People |-> {}]
+    /\ waiting = [p \in People |-> NotWaiting]
+    /\ failures = [p \in People |-> 0]
+    /\ streak = 0
+    /\ streakRounds = {}
+    /\ givenUp = FALSE
+    /\ addressed = {}
+    /\ worldEnded = FALSE
+    /\ nextObservation = 1
+    /\ wakes = [o \in Observations |-> FALSE]
+    /\ calls = [o \in Observations |-> FALSE]
+    /\ passedOn = [o \in Observations |-> 0]
+    /\ calledPending = {}
+    /\ callMissed = FALSE
+    /\ skippedFree = [p \in People |-> 0]
+
+StopBetweenRounds ==
+    /\ phase = "between"
+    /\ worldEnded \/ givenUp \/ closed >= MaxRounds
+    /\ phase' = "stopped"
+    /\ UNCHANGED <<closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
+                   givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
+                   calledPending, callMissed, skippedFree>>
+
+OpenRound ==
+    /\ phase = "between"
+    /\ ~worldEnded /\ ~givenUp /\ closed < MaxRounds
+    /\ \E r \in [People -> Readiness] :
+        LET woken == [p \in People |-> IF waiting[p] # NotWaiting /\ Current - waiting[p] > WakeAfter
+                                       THEN NotWaiting ELSE waiting[p]]
+            d == {p \in People : (r[p] = "free" /\ woken[p] = NotWaiting) \/ (r[p] = "middle" /\ p \in addressed)}
+        IN /\ waiting' = woken
+           /\ due' = d
+           /\ choosing' = IF AtOnce THEN d ELSE {}
+           /\ addressed' = addressed \cap d
+           /\ callMissed' = (callMissed \/ \E p \in calledPending : r[p] = "middle" /\ p \notin d)
+           /\ skippedFree' = [p \in People |-> IF r[p] = "free" /\ p \notin d THEN skippedFree[p] + 1 ELSE 0]
+    /\ finished' = {}
+    /\ held' = [p \in People |-> {}]
+    /\ calledPending' = {}
+    /\ phase' = "open"
+    /\ UNCHANGED <<closed, failures, streak, streakRounds, givenUp, worldEnded, nextObservation,
+                   wakes, calls, passedOn>>
+
+BeginChoosingAlone ==
+    /\ phase = "open"
+    /\ ~AtOnce
+    /\ choosing = {}
+    /\ due \ finished # {}
+    /\ choosing' = {FirstRemaining}
+    /\ UNCHANGED <<phase, closed, due, finished, held, waiting, failures, streak, streakRounds,
+                   givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
+                   calledPending, callMissed, skippedFree>>
+
+TakeTurn ==
+    /\ phase = "open"
+    /\ \E p \in choosing, outcome \in Outcomes, ended \in BOOLEAN,
+          emit \in BOOLEAN, q \in People, wk \in BOOLEAN, cl \in BOOLEAN :
+        /\ emit => (outcome # "failed" /\ nextObservation <= MaxObservations /\ q # p)
+        /\ ~emit => (q = p /\ ~wk /\ ~cl)
+        /\ LET o == nextObservation
+               ch == choosing \ {p}
+               wakes1 == IF emit THEN [wakes EXCEPT ![o] = wk] ELSE wakes
+               calls1 == IF emit THEN [calls EXCEPT ![o] = cl] ELSE calls
+               isHeld == emit /\ q \in ch
+               passedNow == emit /\ ~isHeld
+               held1 == IF isHeld THEN [held EXCEPT ![q] = @ \cup {o}] ELSE held
+               passed1 == IF passedNow THEN [passedOn EXCEPT ![o] = 1] ELSE passedOn
+               waiting1 == IF passedNow /\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting
+               addressed1 == IF passedNow /\ cl THEN addressed \cup {q} ELSE addressed
+               pending1 == IF passedNow /\ cl THEN calledPending \cup {q} ELSE calledPending
+               failedCount == IF outcome = "failed" THEN failures[p] + 1 ELSE 0
+               waitsAfterFailing == outcome = "failed" /\ failedCount >= FailuresBeforeWaiting
+               waiting2 == IF outcome = "waited" \/ waitsAfterFailing THEN [waiting1 EXCEPT ![p] = Current]
+                           ELSE waiting1
+               streak1 == IF outcome = "failed" THEN streak + 1 ELSE 0
+               rounds1 == IF outcome = "failed" THEN streakRounds \cup {Current} ELSE {}
+               givenUp1 == givenUp \/ (outcome = "failed" /\ streak1 >= FailuresToGiveUp
+                                       /\ Cardinality(rounds1) >= RoundsToGiveUp)
+               mine == held1[p]
+               mineWakes == \E x \in mine : wakes1[x]
+               mineCalls == \E x \in mine : calls1[x]
+           IN /\ nextObservation' = IF emit THEN o + 1 ELSE nextObservation
+              /\ wakes' = wakes1
+              /\ calls' = calls1
+              /\ finished' = finished \cup {p}
+              /\ choosing' = ch
+              /\ held' = [held1 EXCEPT ![p] = {}]
+              /\ passedOn' = [x \in Observations |-> IF x \in mine THEN passed1[x] + 1 ELSE passed1[x]]
+              /\ waiting' = IF mineWakes THEN [waiting2 EXCEPT ![p] = NotWaiting] ELSE waiting2
+              /\ addressed' = IF mineCalls THEN (addressed1 \ {p}) \cup {p} ELSE addressed1 \ {p}
+              /\ calledPending' = IF mineCalls THEN (pending1 \ {p}) \cup {p} ELSE pending1 \ {p}
+              /\ failures' = [failures EXCEPT ![p] = IF waitsAfterFailing THEN 0 ELSE failedCount]
+              /\ streak' = streak1
+              /\ streakRounds' = rounds1
+              /\ givenUp' = givenUp1
+              /\ worldEnded' = (worldEnded \/ ended)
+              /\ phase' = IF StopsMidRound /\ (givenUp1 \/ worldEnded \/ ended) THEN "stopped" ELSE "open"
+    /\ UNCHANGED <<closed, due, callMissed, skippedFree>>
+
+CloseRound ==
+    /\ phase = "open"
+    /\ finished = due
+    /\ closed' = closed + 1
+    /\ phase' = "between"
+    /\ UNCHANGED <<due, finished, choosing, held, waiting, failures, streak, streakRounds,
+                   givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
+                   calledPending, callMissed, skippedFree>>
+
+Done ==
+    /\ phase = "stopped"
+    /\ UNCHANGED vars
+
+Next == StopBetweenRounds \/ OpenRound \/ BeginChoosingAlone \/ TakeTurn \/ CloseRound \/ Done
+
+Spec == Init /\ [][Next]_vars
+
+TypeOK ==
+    /\ phase \in {"between", "open", "stopped"}
+    /\ finished \subseteq due
+    /\ choosing \subseteq due \ finished
+    /\ closed <= MaxRounds
+
+NoObservationPassedTwice == \A o \in Observations : passedOn[o] <= 1
+
+NothingHeldBetweenRounds == phase = "between" => \A p \in People : held[p] = {}
+
+WaitingIsBounded == \A p \in People : skippedFree[p] <= WakeAfter
+
+CallGivesTheNextTurn == ~callMissed
+
+NothingHeldWhenStopped == phase = "stopped" => \A p \in People : held[p] = {}
+====
