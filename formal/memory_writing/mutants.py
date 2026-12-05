@@ -6,32 +6,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
-APPLY_IN_ORDER = """    /\\ ready' = Tail(ready)
-    /\\ IF Head(ready).kind = "backstory"
-       THEN ApplyBackstory(Head(ready)) /\\ UNCHANGED <<episodes, writtenUntil>>
-       ELSE ApplyEpisodes(Head(ready)) /\\ UNCHANGED <<mem, recentFrom, awaitedUntil, latestBackstory>>
-"""
-APPLY_ANY = """    /\\ \\E i \\in 1..Len(ready) :
-       /\\ ready' = SubSeq(ready, 1, i - 1) \\o SubSeq(ready, i + 1, Len(ready))
-       /\\ IF ready[i].kind = "backstory"
-          THEN ApplyBackstory(ready[i]) /\\ UNCHANGED <<episodes, writtenUntil>>
-          ELSE ApplyEpisodes(ready[i]) /\\ UNCHANGED <<mem, recentFrom, awaitedUntil, latestBackstory>>
-"""
-
 MUTANTS = [
     (
-        "AddEpisodesToMemory.add が、書いた所の印を見ずに入れる",
-        "    IF writtenUntil # None /\\ j.until <= writtenUntil\n",
+        "AddEpisodesToMemory.add が、書いた範囲を見ずに入れる",
+        "    IF Span(j.from, j.until) \\cap writtenSpans # {}\n",
         "    IF FALSE\n",
         "no_duplicates.cfg",
         "NoEpisodeWrittenTwice",
-    ),
-    (
-        "AsyncEventExecutor が、Being ごとの届いた順でなく、どの結果からでも反映する",
-        APPLY_IN_ORDER,
-        APPLY_ANY,
-        "no_loss_when_leave_waits.cfg",
-        "NoSilentLoss",
     ),
     (
         "ShortTermMemory.end_turn が、上限で外したときに待っているいきさつをやめない",
@@ -52,6 +33,20 @@ MUTANTS = [
         "    /\\ turn' = IF writtenUntil > turn THEN turn + 1 ELSE turn\n",
         "    /\\ turn' = turn\n",
         "no_loss_when_leave_waits.cfg",
+        "NoSilentLoss",
+    ),
+    (
+        "AddEpisodesToMemory.add が、書いた範囲と重なるかでなく、書いた所の印までかで捨てる (D2417 の前の判定)",
+        "    IF Span(j.from, j.until) \\cap writtenSpans # {}\n",
+        "    IF writtenUntil # None /\\ j.until <= writtenUntil\n",
+        "no_loss.cfg",
+        "NoSilentLoss",
+    ),
+    (
+        "ShortTermMemory.mark_written_in_episodes が、離れるときに外れた範囲まで書いたことにする",
+        "          /\\ writtenSpans' = IF rest = {} THEN writtenSpans ELSE writtenSpans \\cup Span(Max(recentFrom, writtenUntil + 1), MaxOf({x[1] : x \\in mem}))\n",
+        "          /\\ writtenSpans' = IF rest = {} THEN writtenSpans ELSE writtenSpans \\cup Span(0, MaxOf({x[1] : x \\in mem}))\n",
+        "no_loss.cfg",
         "NoSilentLoss",
     ),
 ]

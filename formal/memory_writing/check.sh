@@ -8,6 +8,7 @@ TLC_VERSION="TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)"
 SYNC_COMMIT="$(sed -n 's/^sync commit: *//p' "$ROOT/.claude/skills/memory-writing-model/SKILL.md")"
 COVERED=(
   src/ai_rpg_world/being/domain/short_term_memory.py
+  src/ai_rpg_world/being/domain/turns_written_in_episodes.py
   src/ai_rpg_world/being/domain/memory_turn.py
   src/ai_rpg_world/being/application/end_being_turn.py
   src/ai_rpg_world/being/application/choose_action.py
@@ -62,7 +63,7 @@ check no_duplicates.cfg                 holds    NoEpisodeWrittenTwice
 check no_duplicates_long.cfg            holds    NoEpisodeWrittenTwice
 check no_loss_when_leave_waits.cfg      holds    NoSilentLoss
 check no_loss_when_leave_waits_long.cfg holds    NoSilentLoss
-check no_loss.cfg                       violated NoSilentLoss
+check no_loss.cfg                       holds    NoSilentLoss
 
 if [ "${1:-}" = "--mutants" ]; then
   python3 "$HERE/mutants.py" || status=1

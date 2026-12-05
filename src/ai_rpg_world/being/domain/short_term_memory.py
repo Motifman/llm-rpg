@@ -23,6 +23,7 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
 )
 from ai_rpg_world.being.domain.being_id import BeingId
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.domain.being.exception.being_exceptions import (
     ShortTermMemoryStaleBackstoryException,
     ShortTermMemoryUnpairedResultException,
@@ -309,6 +310,7 @@ class _RangeToSummarize(ShortTermMemoryEvent):
     experiences: tuple[Experience, ...]
     backstories: tuple[Backstory, ...]
     written_in_episodes_until: int | None = None
+    range_from: int = 1
 
     @property
     def latest_backstory(self) -> Backstory | None:
@@ -319,6 +321,12 @@ class _RangeToSummarize(ShortTermMemoryEvent):
     def experiences_to_write_in_episodes(self) -> tuple[Experience, ...]:
         """離れたときにエピソードに書いた出来事は除く。いきさつには、自分が続いて生きていることを保つため全部渡す。"""
         return _after_written(self.experiences, self.written_in_episodes_until)
+
+    @property
+    def span_to_write_in_episodes(self) -> TurnSpan:
+        """範囲の始まりから数える。出来事の無いターンで始めると、隣の範囲と離れて、書いた範囲がまとまらない。"""
+        first = max(self.range_from, (self.written_in_episodes_until or 0) + 1)
+        return TurnSpan(first_turn=min(first, self.until_turn), until_turn=self.until_turn)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -361,7 +369,7 @@ class ShortTermMemoryMemento:
     recent_from: int
     awaiting: Attempt | None
     awaited_backstory: AwaitedBackstory | None
-    written_in_episodes_until: int | None
+    written_in_episodes: TurnsWrittenInEpisodes
 
 
 class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
@@ -381,18 +389,18 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         recent_from: int = 1,
         awaiting: Attempt | None = None,
         awaited_backstory: AwaitedBackstory | None = None,
-        written_in_episodes_until: int | None = None,
+        written_in_episodes: TurnsWrittenInEpisodes | None = None,
     ) -> None:
         if not isinstance(being_id, BeingId):
             raise ShortTermMemoryValidationException("being_id must be BeingId")
         super().__init__()
         self._being_id = being_id
         self._become(experiences, backstories, recent_from, awaiting, awaited_backstory)
-        self._written_in_episodes_until = (
-            None
-            if written_in_episodes_until is None
-            else _require_turn(written_in_episodes_until, "written_in_episodes_until")
-        )
+        if written_in_episodes is None:
+            written_in_episodes = TurnsWrittenInEpisodes()
+        if not isinstance(written_in_episodes, TurnsWrittenInEpisodes):
+            raise ShortTermMemoryValidationException("written_in_episodes must be TurnsWrittenInEpisodes")
+        self._written_in_episodes = written_in_episodes
 
     @classmethod
     def empty(cls, being_id: BeingId) -> ShortTermMemory:
@@ -407,7 +415,7 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
             recent_from=memento.recent_from,
             awaiting=memento.awaiting,
             awaited_backstory=memento.awaited_backstory,
-            written_in_episodes_until=memento.written_in_episodes_until,
+            written_in_episodes=memento.written_in_episodes,
         )
 
     def memento(self) -> ShortTermMemoryMemento:
@@ -418,7 +426,7 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
             recent_from=self._recent_from,
             awaiting=self._awaiting,
             awaited_backstory=self._awaited,
-            written_in_episodes_until=self._written_in_episodes_until,
+            written_in_episodes=self._written_in_episodes,
         )
 
     @property
@@ -447,8 +455,12 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         return self._awaited
 
     @property
+    def written_in_episodes(self) -> TurnsWrittenInEpisodes:
+        return self._written_in_episodes
+
+    @property
     def written_in_episodes_until(self) -> int | None:
-        return self._written_in_episodes_until
+        return self._written_in_episodes.until_turn
 
     def is_empty(self) -> bool:
         return (
@@ -457,7 +469,7 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
             and self._recent_from == 1
             and self._awaiting is None
             and self._awaited is None
-            and self._written_in_episodes_until is None
+            and self._written_in_episodes.is_empty()
         )
 
     def perceive(self, observation: Observation, *, current_turn: int) -> None:
@@ -518,23 +530,26 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         範囲が埋まって裏で書いている途中の範囲も含める。裏の書き起こしが終わらないまま離れても、その範囲が抜け落ちないように。
         """
         held = self._experiences if self._awaiting is None else self._with(self._awaiting)
-        return _in_recent_order(_after_written(held, self._written_in_episodes_until))
+        return _in_recent_order(_after_written(held, self.written_in_episodes_until))
 
-    def has_written_in_episodes(self, until_turn: int) -> bool:
-        return self._written_in_episodes_until is not None and until_turn <= self._written_in_episodes_until
+    def has_written_in_episodes(self, span: TurnSpan) -> bool:
+        return self._written_in_episodes.overlaps(span)
 
-    def mark_written_in_episodes(self, until_turn: int | None = None) -> None:
-        """``until_turn`` が None なら、いま持っている出来事の最後のターンまで。離れるときのターンで区切ると、最後の 1 手の
-        あとに届いた観測 (次のターンに入っている) が残り、次に離れたときにもう一度書いてしまう。
+    def span_of_unsummarized(self) -> TurnSpan | None:
+        """まだ書いていない出来事を書いたときに、書いたことになる範囲。最後のターンは、最後の 1 手のあとに届いた観測
+        (次のターンに入っている) まで含める。離れるときのターンで区切ると、それが残って次に離れたときにもう一度書く。
+        いきさつに畳まれて外れた範囲は含めない。その範囲のエピソードは、裏でまだ書いているかもしれない (design_decisions D2417)。
         """
-        if until_turn is None:
-            held = self._experiences if self._awaiting is None else self._with(self._awaiting)
-            if not held:
-                return
-            until_turn = held[-1].turn
-        until_turn = _require_turn(until_turn, "until_turn")
-        if self._written_in_episodes_until is None or until_turn > self._written_in_episodes_until:
-            self._written_in_episodes_until = until_turn
+        if not self.unsummarized():
+            return None
+        held = self._experiences if self._awaiting is None else self._with(self._awaiting)
+        first = max(self._recent_from, (self.written_in_episodes_until or 0) + 1)
+        return TurnSpan(first_turn=first, until_turn=held[-1].turn)
+
+    def mark_written_in_episodes(self, span: TurnSpan) -> None:
+        if not isinstance(span, TurnSpan):
+            raise ShortTermMemoryValidationException("span must be TurnSpan")
+        self._written_in_episodes = self._written_in_episodes.with_span(span)
 
     def end_turn(self, *, turn: int) -> None:
         """ターンの終わりに、直近の範囲の大きさを見る (design_decisions D1824-11、D1824-17)。
@@ -600,7 +615,8 @@ class ShortTermMemory(AggregateRoot[ShortTermMemoryEvent]):
         return {
             "experiences": _in_recent_order(self._up_to(until_turn)),
             "backstories": self._backstories,
-            "written_in_episodes_until": self._written_in_episodes_until,
+            "written_in_episodes_until": self.written_in_episodes_until,
+            "range_from": self._recent_from,
         }
 
     def _up_to(self, until_turn: int) -> tuple[Experience, ...]:

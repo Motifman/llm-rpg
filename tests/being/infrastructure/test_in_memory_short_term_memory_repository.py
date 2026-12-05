@@ -5,6 +5,7 @@ import pytest
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.short_term_memory import AwaitedBackstory, Backstory, ShortTermMemory
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
     InMemoryShortTermMemoryRepository,
 )
@@ -174,6 +175,7 @@ class TestHandoff:
     def test_mark_written_in_episodes_is_kept_through_save_and_get(self) -> None:
         """エピソードに書いた印は、保存して取り出しても残る。写しで落とすと、次に離れたときに同じ出来事を書き直す。"""
         repository = InMemoryShortTermMemoryRepository(handoff=discard_events)
-        repository.save(ShortTermMemory(ADA, written_in_episodes_until=12))
+        written = TurnsWrittenInEpisodes((TurnSpan(first_turn=1, until_turn=4), TurnSpan(first_turn=8, until_turn=12)))
+        repository.save(ShortTermMemory(ADA, written_in_episodes=written))
 
-        assert repository.get(ADA).written_in_episodes_until == 12
+        assert repository.get(ADA).written_in_episodes == written

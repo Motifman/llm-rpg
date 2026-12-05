@@ -13,6 +13,7 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeRepository
 from ai_rpg_world.being.domain.episode_writer import EpisodeContents
 from ai_rpg_world.being.domain.short_term_memory import ShortTermMemoryRepository
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,8 @@ class AddEpisodesToMemoryCommand:
     contents: EpisodeContents
     environment_name: str
     written_turn: int
-    written_until: int | None
+    written_span: TurnSpan | None
+    written_in_background: bool
 
 
 @dataclass(frozen=True)
@@ -61,7 +63,11 @@ class AddEpisodesToMemory:
     def add(self, command: AddEpisodesToMemoryCommand) -> EpisodeWritingResult:
         being_id, contents = command.being_id, command.contents
         memory = self._short_term_memories.get(being_id)
-        if command.written_until is not None and memory.has_written_in_episodes(command.written_until):
+        if (
+            command.written_in_background
+            and command.written_span is not None
+            and memory.has_written_in_episodes(command.written_span)
+        ):
             return EpisodeWritingResult(written=(), already_written=True)
         taken = {e.handle for e in self._repository.list_by_being(being_id)}
         written: list[WrittenEpisode] = []
@@ -81,7 +87,8 @@ class AddEpisodesToMemory:
             written.append(WrittenEpisode(episode=episode, truncated=content.truncated))
         for w in written:
             self._repository.add(w.episode)
-        memory.mark_written_in_episodes(command.written_until)
+        if command.written_span is not None:
+            memory.mark_written_in_episodes(command.written_span)
         self._short_term_memories.save(memory)
         return EpisodeWritingResult(
             written=tuple(written), dropped_count=contents.dropped_count, rewritten=contents.rewritten

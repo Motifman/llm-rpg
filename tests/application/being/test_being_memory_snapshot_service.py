@@ -46,6 +46,7 @@ from ai_rpg_world.being.domain.short_term_memory import (
     Perception,
     ShortTermMemory,
 )
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.in_memory_acquaintance_repository import InMemoryAcquaintanceRepository
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
 from ai_rpg_world.being.infrastructure.in_memory_memo_book_repository import InMemoryMemoBookRepository
@@ -809,7 +810,9 @@ def _every_field_short_term_memory(being: BeingId = BeingId("ada")) -> ShortTerm
         recent_from=11,
         awaiting=awaiting,
         awaited_backstory=awaited,
-        written_in_episodes_until=12,
+        written_in_episodes=TurnsWrittenInEpisodes(
+            (TurnSpan(first_turn=1, until_turn=4), TurnSpan(first_turn=8, until_turn=12))
+        ),
     )
 
 
@@ -821,7 +824,7 @@ def _state(memory: ShortTermMemory) -> tuple[object, ...]:
         memory.recent_from,
         memory.awaiting,
         memory.awaited_backstory,
-        memory.written_in_episodes_until,
+        memory.written_in_episodes,
     )
 
 
@@ -861,7 +864,7 @@ class TestShortTermMemoryPayload:
         being = BeingId("ada")
         src_stores["short_term"].save(_every_field_short_term_memory())
         payload = json.loads(src_svc.capture(being))
-        del payload["being_short_term_memory"][0]["written_in_episodes_until"]
+        del payload["being_short_term_memory"][0]["written_in_episodes"]
         (dst_svc, dst_stores) = _make_service()
 
         dst_svc.restore(being, json.dumps(payload))
@@ -869,6 +872,20 @@ class TestShortTermMemoryPayload:
         restored = dst_stores["short_term"].get(being)
         assert restored.written_in_episodes_until is None
         assert restored.experiences == _every_field_short_term_memory().experiences
+
+    def test_snapshot_saved_with_only_the_mark_reads_every_turn_until_the_mark_as_written(self) -> None:
+        """書いたターンの範囲の欄を足す前に、印 12 だけを持って保存した短期記憶は、ターン 12 までを全部書いたものとして戻る (design_decisions D2417)。"""
+        (src_svc, src_stores) = _make_service()
+        being = BeingId("ada")
+        src_stores["short_term"].save(_every_field_short_term_memory())
+        payload = json.loads(src_svc.capture(being))
+        del payload["being_short_term_memory"][0]["written_in_episodes"]
+        payload["being_short_term_memory"][0]["written_in_episodes_until"] = 12
+        (dst_svc, dst_stores) = _make_service()
+
+        dst_svc.restore(being, json.dumps(payload))
+
+        assert dst_stores["short_term"].get(being).written_in_episodes == TurnsWrittenInEpisodes.up_to(12)
 
     def test_every_field_round_trips(self) -> None:
         """5 つの経路、「不明」の欄、入れ子の引数、出来事と試みの返事のすべての形、範囲の始まり、返事を待つ 1 手、いきさつを持つ短期記憶が、保存して戻すと元と等しい。"""

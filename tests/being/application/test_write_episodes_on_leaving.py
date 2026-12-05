@@ -18,7 +18,8 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeIndex
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents, EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.being.domain.short_term_memory import AttemptTaken, ShortTermMemory
+from ai_rpg_world.being.domain.short_term_memory import AttemptTaken, Backstory, ShortTermMemory
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
 from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository import (
     InMemoryShortTermMemoryRepository,
@@ -84,7 +85,7 @@ class TestWriteEpisodesOnLeaving:
         store = _remembered_turns(21)
         memory = store.get(ADA)
         memory.end_turn(turn=20)
-        memory.mark_written_in_episodes(10)
+        memory.mark_written_in_episodes(TurnSpan(first_turn=1, until_turn=10))
         store.save(memory)
         writer = _Writer()
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
@@ -260,7 +261,12 @@ class TestLeavingBeforeTheBackgroundFinishes:
         ).execute(_command())
         late = add.add(
             AddEpisodesToMemoryCommand(
-                being_id=ADA, contents=CONTENTS, environment_name="廃坑の山村", written_turn=20, written_until=10
+                being_id=ADA,
+                contents=CONTENTS,
+                environment_name="廃坑の山村",
+                written_turn=20,
+                written_span=TurnSpan(first_turn=1, until_turn=10),
+                written_in_background=True,
             )
         )
 
@@ -269,3 +275,48 @@ class TestLeavingBeforeTheBackgroundFinishes:
         assert (outcome.awaited_until_turn, outcome.written_in_episodes_until) == (10, 23)
         assert late.already_written
         assert len(episodes.list_by_being(ADA)) == 1
+
+
+class _WriterWhileBackstoryLands(_Writer):
+    """書いているあいだに、ターン 10 までの範囲のいきさつが短期記憶に反映される書き手。"""
+
+    def __init__(self, store: InMemoryShortTermMemoryRepository) -> None:
+        super().__init__()
+        self._store = store
+
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        memory = self._store.get(ADA)
+        memory.add_backstory(Backstory(flow="坑道を歩いていた", mood="", written_turn=20, until_turn=10))
+        memory.clear_events()
+        self._store.save(memory)
+        return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
+
+
+class TestLeavingMarksWhatItRead:
+    """離れるときの書き起こしが、書いたあとの短期記憶ではなく、読んだ材料の範囲を書いた範囲として残すことを保証する (design_decisions D2417)。"""
+
+    def test_backstory_landing_while_writing_does_not_shrink_the_written_range(self) -> None:
+        """ターン 1〜23 を材料に書いているあいだにターン 10 までのいきさつが反映されても、書いた範囲はターン 1〜23 のまま。遅れて届いたターン 1〜10 のエピソードは重なるので入らない。"""
+        store = _remembered_turns(23)
+        memory = store.get(ADA)
+        memory.end_turn(turn=20)
+        memory.clear_events()
+        store.save(memory)
+        episodes = InMemoryEpisodeRepository(handoff=discard_events)
+
+        WriteEpisodesOnLeaving(
+            in_memory_being_scope(short_term_memories=store, episodes=episodes), _WriterWhileBackstoryLands(store)
+        ).execute(_command())
+        late = AddEpisodesToMemory(episodes, store).add(
+            AddEpisodesToMemoryCommand(
+                being_id=ADA,
+                contents=CONTENTS,
+                environment_name="廃坑の山村",
+                written_turn=20,
+                written_span=TurnSpan(first_turn=1, until_turn=10),
+                written_in_background=True,
+            )
+        )
+
+        assert store.get(ADA).written_in_episodes.spans == (TurnSpan(first_turn=1, until_turn=23),)
+        assert late.already_written

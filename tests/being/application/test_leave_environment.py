@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pytest
 
 from ai_rpg_world.being.application.being_store import BeingScope
-from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
+from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory, AddEpisodesToMemoryCommand
 from ai_rpg_world.being.application.leave_environment import EnvironmentLeft, LeaveEnvironment, LeaveEnvironmentCommand
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingInBackground
 from ai_rpg_world.being.application.write_episodes_on_leaving import WriteEpisodesOnLeaving
@@ -14,9 +14,10 @@ from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, Seen
 from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeContents
+from ai_rpg_world.being.domain.episode import EpisodeIndex
+from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
 from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.being.domain.short_term_memory import ShortTermMemory
+from ai_rpg_world.being.domain.short_term_memory import Backstory, ShortTermMemory, ShortTermMemoryRangeFilledEvent
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
 from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemoryMemoryTurnClock
@@ -276,3 +277,143 @@ class TestLeavingWithTheStore:
         )
         assert writer.in_range == [False]
         assert (attachment, episodes, mark) == (None, 1, 3)
+
+
+class _BackstoryFinishedEpisodesStillWriting(MemoryWritingInBackground):
+    """離れるときの待ちが切れる前に、同じ範囲のいきさつだけが書き終わって反映される裏の書き起こし。"""
+
+    def __init__(self, memories: InMemoryShortTermMemoryRepository, backstory: Backstory) -> None:
+        self._memories = memories
+        self._backstory = backstory
+
+    def take_in_finished(self, being_id: BeingId) -> None:
+        raise AssertionError("離れるときは書きかけを待つ")
+
+    def finish(self, being_id: BeingId) -> bool:
+        memory = self._memories.get(being_id)
+        memory.add_backstory(self._backstory)
+        memory.clear_events()
+        self._memories.save(memory)
+        return False
+
+
+class TestEpisodesFinishedAfterLeaving:
+    """離れるときにまだ書いていた範囲のエピソードが、離れたあとに届いても捨てられずに記憶に入ることを保証する (design_decisions D2417)。"""
+
+    def test_range_folded_into_a_backstory_before_leaving_is_kept_when_its_episodes_arrive_late(self) -> None:
+        """ゲンがターン 1〜20 を過ごし、ターン 10 までの範囲のいきさつだけが離れる前に反映され、エピソードは離れたあとに届く。離れるときは出来事10〜20 を書き、遅れたエピソードは出来事1〜9 を持つまま記憶に入る。"""
+        beings = InMemoryBeingRepository()
+        beings.add_if_absent(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        clock = InMemoryMemoryTurnClock()
+        clock.replace_all_by_being(GEN, turn=20)
+        memory = ShortTermMemory.empty(GEN)
+        for turn in range(1, 21):
+            memory.perceive(_seen(f"出来事{turn}"), current_turn=turn)
+            memory.end_turn(turn=turn)
+        [filled] = [e for e in memory.get_events() if isinstance(e, ShortTermMemoryRangeFilledEvent)]
+        memory.clear_events()
+        memories.save(memory)
+
+        def scope() -> BeingScope:
+            return in_memory_being_scope(
+                beings=beings, short_term_memories=memories, episodes=episodes, memory_turns=clock
+            )
+
+        writer = ScriptedEpisodeWriter()
+        LeaveEnvironment(
+            scope=scope(),
+            writing_in_background=_BackstoryFinishedEpisodesStillWriting(
+                memories, Backstory(flow="坑道を歩いていた", mood="", written_turn=20, until_turn=filled.until_turn)
+            ),
+            write_episodes=WriteEpisodesOnLeaving(scope(), writer),
+        ).execute(LeaveEnvironmentCommand(GEN))
+        late = scope().run(
+            lambda s: AddEpisodesToMemory(s.episodes(), s.short_term_memories()).add(
+                AddEpisodesToMemoryCommand(
+                    being_id=GEN,
+                    contents=EpisodeContents(
+                        contents=(
+                            EpisodeContent(
+                                index=EpisodeIndex(summary="遅れた範囲", recall_when="昔を振り返るとき"),
+                                body="出来事1から9",
+                            ),
+                        )
+                    ),
+                    environment_name="廃坑の山村",
+                    written_turn=20,
+                    written_span=filled.span_to_write_in_episodes,
+                    written_in_background=True,
+                )
+            )
+        )
+
+        [(_, on_leaving)] = writer.written
+        assert "出来事10" in on_leaving and "出来事9" not in on_leaving
+        assert (late.already_written, len(late.written)) == (False, 1)
+        assert "遅れた範囲" in [e.index.summary for e in episodes.list_by_being(GEN)]
+
+    def test_range_dropped_at_the_limit_before_leaving_is_kept_when_its_episodes_arrive_late(self) -> None:
+        """ゲンがターン 1〜40 を過ごし、いきさつが一度も届かないまま上限でターン 10 までが外れる。離れるときは出来事10 以降を書き、ターン 10 までの範囲の遅れたエピソードは捨てられずに記憶に入る (design_decisions D2417)。"""
+        beings = InMemoryBeingRepository()
+        beings.add_if_absent(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        episodes = InMemoryEpisodeRepository(handoff=discard_events)
+        clock = InMemoryMemoryTurnClock()
+        clock.replace_all_by_being(GEN, turn=40)
+        memory = ShortTermMemory.empty(GEN)
+        for turn in range(1, 41):
+            memory.perceive(_seen(f"出来事{turn}"), current_turn=turn)
+            memory.end_turn(turn=turn)
+        first_filled = next(e for e in memory.get_events() if isinstance(e, ShortTermMemoryRangeFilledEvent))
+        memory.clear_events()
+        memories.save(memory)
+        assert first_filled.until_turn == 10 and memory.recent_from == 11
+
+        def scope() -> BeingScope:
+            return in_memory_being_scope(
+                beings=beings, short_term_memories=memories, episodes=episodes, memory_turns=clock
+            )
+
+        writer = ScriptedEpisodeWriter()
+        LeaveEnvironment(
+            scope=scope(),
+            writing_in_background=_Background([], finished=False),
+            write_episodes=WriteEpisodesOnLeaving(scope(), writer),
+        ).execute(LeaveEnvironmentCommand(GEN))
+        late = scope().run(
+            lambda s: AddEpisodesToMemory(s.episodes(), s.short_term_memories()).add(
+                AddEpisodesToMemoryCommand(
+                    being_id=GEN,
+                    contents=EpisodeContents(
+                        contents=(
+                            EpisodeContent(
+                                index=EpisodeIndex(summary="上限で外れた範囲", recall_when="昔を振り返るとき"),
+                                body="出来事1から9",
+                            ),
+                        )
+                    ),
+                    environment_name="廃坑の山村",
+                    written_turn=20,
+                    written_span=first_filled.span_to_write_in_episodes,
+                    written_in_background=True,
+                )
+            )
+        )
+
+        [(_, on_leaving)] = writer.written
+        assert "出来事10" in on_leaving and "出来事9\n" not in on_leaving + "\n"
+        assert (late.already_written, len(late.written)) == (False, 1)

@@ -7,6 +7,7 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeWrittenEvent
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
 from ai_rpg_world.being.domain.short_term_memory import ShortTermMemory
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import (
     InMemoryEpisodeRepository,
 )
@@ -54,7 +55,8 @@ def _add(
             contents=EpisodeContents(contents=contents, dropped_count=dropped_count, rewritten=rewritten),
             environment_name=environment_name,
             written_turn=written_turn,
-            written_until=None,
+            written_span=None,
+            written_in_background=False,
         )
     )
 
@@ -142,21 +144,22 @@ class TestMarkingWrittenRanges:
     """AddEpisodesToMemory が、エピソードを入れるときに短期記憶の印を進め、もう書いた範囲は入れないことを保証する (#2296)。"""
 
     def _parts(
-        self, mark: int | None = None
+        self, written: TurnsWrittenInEpisodes = TurnsWrittenInEpisodes()
     ) -> tuple[AddEpisodesToMemory, InMemoryEpisodeRepository, InMemoryShortTermMemoryRepository]:
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
         memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
-        memories.save(ShortTermMemory(ADA, written_in_episodes_until=mark))
+        memories.save(ShortTermMemory(ADA, written_in_episodes=written))
         ids = _ids()
         return AddEpisodesToMemory(episodes, memories, new_episode_id=lambda: next(ids)), episodes, memories
 
-    def _command(self, until: int) -> AddEpisodesToMemoryCommand:
+    def _command(self, until: int, *, first: int = 1) -> AddEpisodesToMemoryCommand:
         return AddEpisodesToMemoryCommand(
             being_id=ADA,
             contents=EpisodeContents(contents=(_content(),)),
             environment_name="地下の金庫室",
             written_turn=12,
-            written_until=until,
+            written_span=TurnSpan(first_turn=first, until_turn=until),
+            written_in_background=True,
         )
 
     def test_adding_a_range_moves_the_mark_to_its_end(self) -> None:
@@ -169,10 +172,23 @@ class TestMarkingWrittenRanges:
         assert memories.get(ADA).written_in_episodes_until == 10
 
     def test_range_already_written_is_not_added(self) -> None:
-        """印が 15 のとき、ターン 10 までの範囲のエピソードは入れず、already_written を返し、印は 15 のまま。"""
-        add, episodes, memories = self._parts(mark=15)
+        """ターン 15 まで書いたとき、ターン 1〜10 の範囲のエピソードは入れず、already_written を返し、印は 15 のまま。"""
+        add, episodes, memories = self._parts(TurnsWrittenInEpisodes.up_to(15))
 
         result = add.add(self._command(10))
 
         assert (episodes.list_by_being(ADA), result.already_written) == ((), True)
         assert memories.get(ADA).written_in_episodes_until == 15
+
+    def test_range_left_out_of_a_later_written_range_is_added(self) -> None:
+        """離れるときにターン 11〜20 だけを書いていれば、遅れて届いたターン 1〜10 の範囲のエピソードは入り、印は 20 のまま、ターン 1〜20 を書いたことになる (design_decisions D2417)。"""
+        add, episodes, memories = self._parts(
+            TurnsWrittenInEpisodes().with_span(TurnSpan(first_turn=11, until_turn=20))
+        )
+
+        result = add.add(self._command(10))
+
+        assert (len(episodes.list_by_being(ADA)), result.already_written) == (1, False)
+        memory = memories.get(ADA)
+        assert memory.written_in_episodes_until == 20
+        assert memory.written_in_episodes.spans == (TurnSpan(first_turn=1, until_turn=20),)

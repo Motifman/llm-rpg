@@ -319,19 +319,19 @@ name|background|attachment_type
 ハル|山の測量を請け負ってきた測量士。|null
 ```
 
-記憶のターンと、短期記憶のうちエピソードに書き終えた所 (どちらも記憶のターンの数):
+記憶のターンと、短期記憶のうちエピソードに書いたターンの範囲 (どちらも記憶のターンの数。design_decisions D2417):
 
 ```sql
 -- beings.sqlite
 select json_extract(turn.state, '$.turn') as memory_turn,
-       json_extract(short.state, '$.written_in_episodes_until') as written_in_episodes_until
+       json_extract(short.state, '$.written_in_episodes') as written_in_episodes
 from being_state as turn join being_state as short on short.being_id = turn.being_id
 where turn.kind = 'memory_turn' and short.kind = 'short_term_memory' and turn.being_id = 'haru';
 ```
 
 ```
-memory_turn|written_in_episodes_until
-4|4
+memory_turn|written_in_episodes
+4|[{"first_turn":1,"until_turn":4}]
 ```
 
 エピソード (書いた記憶のターン、目次、本文):
