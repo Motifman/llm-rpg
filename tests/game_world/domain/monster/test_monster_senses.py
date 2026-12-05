@@ -19,6 +19,9 @@ _WAYS = {_EAST: path("den_east", "den", "east", ticks=1), _WEST: path("den_west"
 @final
 class _WaysFromTheDen:
     def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+        # WorldDesign.route と同じく、出発した場所へも、隣を回って戻る道を返す
+        if destination == _DEN:
+            return Route(start=start, passages=(_WAYS[_EAST], _WAYS[_EAST]))
         if destination not in _WAYS:
             return NoRoute()
         return Route(start=start, passages=(_WAYS[destination],))
