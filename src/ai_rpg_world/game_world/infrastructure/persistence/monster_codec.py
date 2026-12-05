@@ -62,7 +62,8 @@ def _chasing_from_json(raw: object) -> Chasing:
 
 
 def _fleeing_from_json(raw: object) -> Fleeing:
-    return Fleeing(threat=person_id_from_json(exact_fields(raw, ("threat",))["threat"]))
+    fields = exact_fields(raw, ("threat", "last_seen"))
+    return Fleeing(threat=person_id_from_json(fields["threat"]), last_seen=world_tick_from_json(fields["last_seen"]))
 
 
 _STATE: JsonUnion[MonsterState] = JsonUnion(
@@ -84,7 +85,7 @@ _STATE: JsonUnion[MonsterState] = JsonUnion(
     JsonUnionMember(
         "fleeing",
         Fleeing,
-        lambda state: {"threat": state.threat.value},
+        lambda state: {"threat": state.threat.value, "last_seen": state.last_seen.value},
         _fleeing_from_json,
     ),
 )

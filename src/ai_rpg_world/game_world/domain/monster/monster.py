@@ -214,7 +214,7 @@ class Monster(AggregateRoot[MonsterEvent]):
             )
         )
         if not self.is_dead():
-            self._change_state(self._after_struck(by), now)
+            self._change_state(self._after_struck(by, now), now)
             return
         self.add_event(
             MonsterDiedEvent(
@@ -249,9 +249,9 @@ class Monster(AggregateRoot[MonsterEvent]):
             )
         )
 
-    def _after_struck(self, by: PersonId) -> MonsterState:
+    def _after_struck(self, by: PersonId, now: WorldTick) -> MonsterState:
         if self._spec.flees_at(self._hp) or self._spec.temperament.flees_when_struck():
-            return Fleeing(threat=by)
+            return Fleeing(threat=by, last_seen=now)
         return self._state.chasing(by)
 
     def _change_state(self, after: MonsterState, now: WorldTick) -> None:

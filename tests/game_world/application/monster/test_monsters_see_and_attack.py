@@ -200,7 +200,7 @@ def test_badly_wounded_beast_turns_and_its_turn_is_seen(tmp_path: Path) -> None:
 
     mine.gen_strikes(_FIRST)
 
-    assert mine.state_of(_FIRST) == Fleeing(threat=_GEN)
+    assert mine.state_of(_FIRST) == Fleeing(threat=_GEN, last_seen=WorldTick(0))
     assert "坑道の獣 (1)が身を翻した。" in mine.observations.texts_of(_SAYO)
 
 
@@ -227,3 +227,21 @@ def test_only_beasts_with_night_vision_see_people_in_pitch_dark(
     mine.pass_time()
 
     assert isinstance(mine.state_of(_FIRST), Chasing) is chases
+
+
+def test_timid_beast_turns_away_from_someone_staying_in_its_den_every_five_ticks(tmp_path: Path) -> None:
+    """臆病な坑道の獣のねぐらにゲンが立ち続けると (サヨは倒れている)、獣 (1) は逃げた先に gives_up_after (4) のあいだとどまってから戻るので、ゲンに「坑道の獣 (1)が身を翻した。」が届くのは tick 1・6・11 の 5 tick ごとになる。"""
+    mine = _Mine(
+        mine_with_beasts(tmp_path / "scenarios", BEASTS.replace("temperament: hostile", "temperament: timid")),
+        tmp_path / "world.sqlite",
+    )
+    mine.knock_down(_SAYO)
+
+    turned_at = []
+    for tick in range(1, 13):
+        mine.observations.by_person.clear()
+        mine.pass_time()
+        if "坑道の獣 (1)が身を翻した。" in mine.observations.texts_of(_GEN):
+            turned_at.append(tick)
+
+    assert turned_at == [1, 6, 11]

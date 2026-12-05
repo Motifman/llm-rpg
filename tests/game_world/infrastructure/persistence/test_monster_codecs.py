@@ -78,7 +78,7 @@ class TestRoundTrip:
             Chasing(prey=PersonId("haru"), following=SpotId("rest")),
             Searching(spot=SpotId("rest"), since=WorldTick(5)),
             Returning(),
-            Fleeing(threat=PersonId("mio")),
+            Fleeing(threat=PersonId("mio"), last_seen=WorldTick(3)),
         ],
     )
     def test_every_monster_state_survives_a_round_trip(self, state: MonsterState) -> None:

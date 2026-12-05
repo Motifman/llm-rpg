@@ -222,7 +222,7 @@ class TestOtherTemperaments:
         senses = _senses({_DEN: (_HARU,)}, fractions=(0.0,))
         beast = _sensed(_beast(spec=_spec(Timid())), _DEN, senses, 1)
 
-        assert beast.state() == Fleeing(threat=_HARU)
+        assert beast.state() == Fleeing(threat=_HARU, last_seen=WorldTick(1))
         assert beast.next_move(_DEN, senses, WorldTick(1)) == _move_to(_DEN, _EAST)
 
 
@@ -235,27 +235,37 @@ class TestFleeing:
 
         beast.take_damage(Damage(31), _HARU, WorldTick(1))
 
-        assert beast.state() == Fleeing(threat=_HARU)
+        assert beast.state() == Fleeing(threat=_HARU, last_seen=WorldTick(1))
 
     def test_wounded_beast_flees_from_who_it_sees(self) -> None:
         """HP 20/60 で flees_below 0.5 の獣は、haru を見ると追わずに逃げる。"""
         beast = _sensed(_beast(spec=_spec(flees_below=Rate(0.5)), hp=20), _DEN, _senses({_DEN: (_HARU,)}), 1)
 
-        assert beast.state() == Fleeing(threat=_HARU)
+        assert beast.state() == Fleeing(threat=_HARU, last_seen=WorldTick(1))
 
     def test_fleeing_beast_keeps_fleeing_while_the_threat_is_in_sight(self) -> None:
-        """haru から逃げる獣は、haru がまだ同じ場所に立っていれば逃げたまま。"""
-        beast = _sensed(_beast(Fleeing(threat=_HARU)), _EAST, _senses({_EAST: (_HARU,)}), 2)
+        """tick 1 に haru から逃げた獣は、tick 2 も haru が同じ場所に立っていれば、最後に見たのを tick 2 として逃げ続け、離れる。"""
+        senses = _senses({_EAST: (_HARU,)})
+        beast = _sensed(_beast(Fleeing(threat=_HARU, last_seen=WorldTick(1))), _EAST, senses, 2)
 
-        assert beast.state() == Fleeing(threat=_HARU)
+        assert beast.state() == Fleeing(threat=_HARU, last_seen=WorldTick(2))
+        assert beast.next_move(_EAST, senses, WorldTick(2)) == _move_to(_EAST, _DEN)
 
-    def test_fleeing_beast_goes_home_once_the_threat_is_out_of_sight(self) -> None:
-        """haru から逃げて east にいる獣は、haru が見えなければ帰りはじめ、ねぐらへ歩き出す。"""
+    def test_fleeing_beast_stays_put_while_the_threat_has_been_out_of_sight_for_less_than_four_ticks(self) -> None:
+        """tick 1 に最後に haru を見て east へ逃げた獣は、tick 4 まで haru が見えなくても、逃げたまま east にとどまる。"""
         senses = _senses()
-        beast = _sensed(_beast(Fleeing(threat=_HARU)), _EAST, senses, 2)
+        beast = _sensed(_beast(Fleeing(threat=_HARU, last_seen=WorldTick(1))), _EAST, senses, 4)
+
+        assert beast.state() == Fleeing(threat=_HARU, last_seen=WorldTick(1))
+        assert beast.next_move(_EAST, senses, WorldTick(4)) == StayPut()
+
+    def test_fleeing_beast_goes_home_four_ticks_after_it_last_saw_the_threat(self) -> None:
+        """tick 1 に最後に haru を見た獣は、tick 5 (gives_up_after 4 のあと) に帰りはじめ、ねぐらへ歩き出す。"""
+        senses = _senses()
+        beast = _sensed(_beast(Fleeing(threat=_HARU, last_seen=WorldTick(1))), _EAST, senses, 5)
 
         assert beast.state() == Returning()
-        assert beast.next_move(_EAST, senses, WorldTick(2)) == _move_to(_EAST, _DEN)
+        assert beast.next_move(_EAST, senses, WorldTick(5)) == _move_to(_EAST, _DEN)
 
 
 class TestNightVision:

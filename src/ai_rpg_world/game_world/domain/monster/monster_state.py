@@ -122,7 +122,7 @@ class MonsterSurroundings:
         if not self.standing:
             return None
         if self.hurt_enough_to_flee or self.temperament.flees_on_sight():
-            return Fleeing(threat=self._one_of(self.standing))
+            return Fleeing(threat=self._one_of(self.standing), last_seen=self.now)
         if self.temperament.chases_on_sight(self.here in self.territory):
             return Chasing(prey=self._one_of(self.standing))
         return None
@@ -298,14 +298,20 @@ class Returning:
 @dataclass(frozen=True)
 class Fleeing:
     threat: PersonId
+    last_seen: WorldTick
 
     def after_sensing(self, around: MonsterSurroundings) -> MonsterState:
         if around.sees_standing(self.threat):
-            return self
-        return Returning().after_sensing(around)
+            return replace(self, last_seen=around.now)
+        # 見えなくなってすぐ帰ると、ねぐらに人が立ち続けたとき 2 tick ごとに逃げては戻る (D2421-3)
+        if self.last_seen.has_passed(around.gives_up_after, around.now):
+            return Returning().after_sensing(around)
+        return self
 
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
-        return around.move_away()
+        if around.sees_standing(self.threat):
+            return around.move_away()
+        return StayPut()
 
     def chasing(self, person: PersonId) -> MonsterState:
         return Chasing(prey=person)
