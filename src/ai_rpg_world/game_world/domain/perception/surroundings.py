@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
     DisplayName,
     MonsterId,
+    MonsterNumber,
     PersonId,
     SpotId,
     SpotSectionId,
@@ -181,6 +182,10 @@ class MonsterInTheDark:
 @dataclass(frozen=True)
 class PresentMonster:
     seen: SeenMonster
+    number: MonsterNumber
+
+    def listed_order(self) -> tuple[int, str]:
+        return (self.number.value, self.seen.called.text)
 
     def seen_with(self, sight: SightQuality) -> SeenMonster | MonsterInTheDark | None:
         rule = _RULES[sight]
@@ -303,13 +308,7 @@ class SpotContents:
             ground_items=facts.ground_items(spot.spot_id).items(),
             people=tuple(people),
             bodies=tuple(bodies),
-            # 居場所の並びは移動のたびに変わる。場面の並びが変わらないように、番号順に並べる
-            monsters=tuple(
-                _present_monster(monster, facts, design)
-                for monster in sorted(
-                    monsters, key=lambda monster: (monster.number().value, monster.called(facts.nouns()).text)
-                )
-            ),
+            monsters=tuple(_present_monster(monster, facts, design) for monster in monsters),
         )
 
 
@@ -376,8 +375,13 @@ class VisibleSurroundings:
             people=_present(person.seen_awake_with(sight) for person in contents.people),
             bodies=_present(body.seen_down_with(sight) for body in contents.bodies),
             conditions=conditions,
+            # 居場所の並びは保存から読み直すたびに変わる。場面の文が揺れないように番号の順に並べる
             monsters=tuple(
-                seen for seen in (monster.seen_with(sight) for monster in contents.monsters) if seen is not None
+                seen
+                for seen in (
+                    monster.seen_with(sight) for monster in sorted(contents.monsters, key=PresentMonster.listed_order)
+                )
+                if seen is not None
             ),
         )
 
@@ -539,7 +543,8 @@ def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDe
             health=design.monster_health.text_of(monster.health()),
             doing=design.monster_doing.text_of(monster.state()),
             dead=monster.is_dead(),
-        )
+        ),
+        monster.number(),
     )
 
 

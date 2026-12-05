@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SurroundingsTexts
 from ai_rpg_world.game_world.domain.declaration.verb import NoLook
 from ai_rpg_world.game_world.domain.lighting import SeesClearly, SeesNothing, SeesShapes
@@ -21,6 +23,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
     DisplayName,
     MonsterId,
+    MonsterNumber,
     PersonId,
     SpotSectionId,
     WorldTick,
@@ -364,7 +367,7 @@ class TestMonstersAreSeenLikePeople:
     def test_clear_sight_shows_the_beast_by_name(self) -> None:
         """明るいとき、獣は呼び名・傷の具合・していることを持ったまま場面に出る。"""
         surroundings = VisibleSurroundings.seen_with(
-            SeesClearly(), contents(monsters=(PresentMonster(self._BEAST),)), conditions()
+            SeesClearly(), contents(monsters=(PresentMonster(self._BEAST, MonsterNumber(1)),)), conditions()
         )
 
         assert surroundings.monsters == (self._BEAST,)
@@ -372,7 +375,7 @@ class TestMonstersAreSeenLikePeople:
     def test_shapes_show_only_that_something_is_there(self) -> None:
         """暗くて形しか見えないとき、獣は呼び名の無い「何か」(MonsterInTheDark) としてだけ出る。"""
         surroundings = VisibleSurroundings.seen_with(
-            SeesShapes(), contents(monsters=(PresentMonster(self._BEAST),)), conditions()
+            SeesShapes(), contents(monsters=(PresentMonster(self._BEAST, MonsterNumber(1)),)), conditions()
         )
 
         assert surroundings.monsters == (MonsterInTheDark(),)
@@ -380,7 +383,20 @@ class TestMonstersAreSeenLikePeople:
     def test_seeing_nothing_leaves_the_beast_out(self) -> None:
         """真っ暗で何も見えないとき、獣は場面に出ない。"""
         surroundings = VisibleSurroundings.seen_with(
-            SeesNothing(), contents(monsters=(PresentMonster(self._BEAST),)), conditions()
+            SeesNothing(), contents(monsters=(PresentMonster(self._BEAST, MonsterNumber(1)),)), conditions()
         )
 
         assert surroundings.monsters == ()
+
+    def test_beasts_are_listed_by_number_whatever_order_they_stand_in(self) -> None:
+        """場所の中で (2) が (1) より先に並んでいても、場面には番号の順 (1)・(2) で出る。"""
+        first = replace(self._BEAST, called=DisplayName("坑道の獣 (1)"))
+        second = replace(self._BEAST, monster=MonsterId("north_beast_2"), called=DisplayName("坑道の獣 (2)"))
+
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(monsters=(PresentMonster(second, MonsterNumber(2)), PresentMonster(first, MonsterNumber(1)))),
+            conditions(),
+        )
+
+        assert surroundings.monsters == (first, second)
