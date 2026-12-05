@@ -53,10 +53,11 @@ from tests.game_world.support.world_design_for_tests import clock_wording, half_
 _MINE_VILLAGE_V2 = Path(__file__).parents[4] / "data" / "scenarios" / "mine_village_v2.yaml"
 _WORLD = WorldId("world")
 _GEN, _SAYO = PersonId("gen"), PersonId("sayo")
-_SHAFT_BOTTOM, _SHAFT_HEAD, _NORTH_TUNNEL = (
+_SHAFT_BOTTOM, _SHAFT_HEAD, _NORTH_TUNNEL, _MINERS_REST = (
     SpotId("north_shaft_bottom"),
     SpotId("north_shaft_head"),
     SpotId("north_tunnel"),
+    SpotId("miners_rest"),
 )
 _NORTH_BEAST = MonsterId("north_beast_1")
 
@@ -138,7 +139,10 @@ class _Mine:
         AttackMonster(CarryOutAction(self.scope, self.design))(AttackMonsterCommand(attempt))
 
     def gen_climbs_the_ladder(self) -> None:
-        attempt = TravelAttempt(_GEN, self.design.nouns.spot_of(_SHAFT_HEAD))
+        self.gen_travels_to(_SHAFT_HEAD)
+
+    def gen_travels_to(self, spot: SpotId) -> None:
+        attempt = TravelAttempt(_GEN, self.design.nouns.spot_of(spot))
         StartTravel(CarryOutAction(self.scope, self.design), self.design)(StartTravelCommand(attempt))
 
     def pass_time(self) -> None:
@@ -216,3 +220,17 @@ def test_beast_does_not_follow_up_the_ladder_and_goes_home(design: WorldDesign, 
     assert (came_and_attacked, still_after_gen) == ((_SHAFT_BOTTOM, True), True)
     assert _SHAFT_HEAD not in where_the_beast_was
     assert (mine.beast_spot(), mine.beast_state()) == (_NORTH_TUNNEL, Resting())
+
+
+def test_passing_through_the_den_wakes_the_beast_which_follows(design: WorldDesign, tmp_path: Path) -> None:
+    """物音を立てずに北の竪坑の底から北の坑道 (ねぐら) へ入ったゲンは、着いたその tick に眠る獣に見られて 15 を受ける。すぐ坑夫の詰所へ抜けても、獣は追ってきて詰所で襲う。ねぐらは立ち止まらずに通り抜けられない (D2422)。"""
+    mine = _Mine(design, tmp_path / "world.sqlite", (_GEN,))
+    mine.gen_travels_to(_NORTH_TUNNEL)
+    mine.pass_time()
+    seen_on_arrival = (mine.beast_state(), mine.hp_of(_GEN))
+    mine.gen_travels_to(_MINERS_REST)
+    mine.pass_time()
+    mine.pass_time()
+
+    assert seen_on_arrival == (Chasing(prey=_GEN), 85)
+    assert (mine.beast_spot(), mine.hp_of(_GEN)) == (_MINERS_REST, 70)
