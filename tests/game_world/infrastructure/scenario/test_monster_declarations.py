@@ -208,6 +208,21 @@ class TestMonsterDeclarationFlaws:
 
         assert locations == [_mine("monster_kind", "mine_beast", "drops[0]")]
 
+    def test_kind_dropping_an_unreadable_item_adds_no_flaw_of_its_own(self, tmp_path: Path) -> None:
+        """落とす物の鍵が読めない宣言のとき、誤りは鍵の欄の 1 件だけで、それを落とす坑道の獣の誤りは重ねない。"""
+        beasts = _MINE_BEAST.replace(
+            "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lift_key, count: 1 }]\n", 1
+        )
+        text = _with_beasts(beasts).replace(
+            "  lift_key: { name: 昇降機の鍵, description: 小さな真鍮の鍵。 }",
+            "  lift_key: { name: 昇降機の鍵, description: 小さな真鍮の鍵。, hands_needed: many }",
+            1,
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, text)]
+
+        assert [location.declaration for location in locations] == ["item_spec"]
+
     def test_spawn_of_zero_is_a_flaw_at_the_spawn(self, tmp_path: Path) -> None:
         """north_beast の count を 0 にすると、湧きが 1 匹もいない宣言として north_beast の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(
