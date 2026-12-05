@@ -1,6 +1,6 @@
 # 古い世界の run と fuzz
 
-古い世界 (profile に `"world"` が無い) の run です。`trace.jsonl` に細かいイベントが入り、HTML ビューアと Being の snapshot が出ます。`make fuzz-scenario` は、でたらめに行動するスタブを多数のシードで回し、例外や内部の番号の漏れを探します。
+古い世界 (profile に `"world"` が無い) の run です。`trace.jsonl` に細かいイベントが入り、HTML ビューアと Being の snapshot が出ます。`make fuzz-scenario` に JSON のシナリオを渡すと、古い世界で、でたらめに行動するスタブを多数のシードで回し、例外や内部の番号の漏れを探します。新しい世界の fuzz は [新しい世界の run](./game-world-run.md) にあります。
 
 ## Sub-features
 
@@ -31,6 +31,6 @@ Preconditions:
 ## Gotchas
 
 - `smoke_stub` の結末は、上限の tick で止まると `TIMEOUT` になる。新しい世界の `ROUND_LIMIT_REACHED` とは名前が違う
-- fuzz は古い世界の JSON シナリオしか読めない。新しい世界の `mine_village_v2.yaml` を渡すと `JSONDecodeError` で落ちる。新しい世界の確かめには使わない
+- fuzz はシナリオの形式で世界を選ぶ (D2431)。JSON なら古い世界、YAML と `SCENARIO` を省いたときは新しい世界で回る。古い世界で回すときは JSON を明示する
 - fuzz の既定は 20 シード × 40 tick で時間がかかる。手元で試すときはシードと tick を絞る
 - 古い世界のコードは削除が進んでいる (`docs/game/world_architecture.md`)。新しい機能の確かめは新しい世界で行う
