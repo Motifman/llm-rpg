@@ -71,10 +71,7 @@ class MonsterPerceptions:
     def attacked_at(
         self, where: SpotId, person: PersonId, monster: MonsterId, called: DisplayName, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        # 襲われた人は、ほかの文と重なっても襲われたことを知る。HP が減ったことはこの文でしか伝わらない
-        return _delivered_even_with_others(
-            self.attacked.seen_without_person_at(where, {"monster": called}, at, monster, target=person)
-        )
+        return self.attacked.seen_without_person_at(where, {"monster": called}, at, monster, target=person)
 
     def fled_at(self, where: SpotId, monster: MonsterId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
         # 打たれて逃げると決めたときは、打ちかかった文と同じまとまりで届く。重ねて届けないと、逃げたことが伝わらない
