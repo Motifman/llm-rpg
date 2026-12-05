@@ -80,6 +80,14 @@ class _World:
     def delivers_surroundings_to(self, person: PersonId) -> None:
         self.deliver(DeliverSurroundingsCommand(person=person, at=_AT))
 
+    def beasts_in_the_cave(self) -> int:
+        return self._scope.run(
+            lambda session: sum(
+                isinstance(occupant, MonsterBody)
+                for occupant in session.facts().whereabouts().sections_of_occupants_at(self._cave)
+            )
+        )
+
     def falls(self, person: PersonId) -> None:
         self._scope.run(
             lambda session: session.aggregates().vitals(person).take_damage(Damage(999), _AT, WorldHappening())
@@ -105,9 +113,10 @@ class TestDeliverSurroundings:
         assert (observation.route, observation.time) == (SeenOrHeard(), ObservedTime(display="Day 1 深夜 1:30"))
         assert set(world.received.by_person) == {_ALICE}
 
-    def test_beasts_in_the_cave_are_left_out_of_the_scene(self) -> None:
+    def test_beasts_in_the_cave_are_left_out_of_the_look_around(self) -> None:
         """獣 2 匹もいる洞窟で alice に渡す見渡しの観測は、獣のいない洞窟と同じ文で、出てくるのは bob と carol だけになる。獣は毎ターンの場面にだけ出す (D2420)。"""
         with_beasts, without_beasts = _World(beasts_in_the_cave=2), _World()
+        assert with_beasts.beasts_in_the_cave() == 2
 
         with_beasts.delivers_surroundings_to(_ALICE)
         without_beasts.delivers_surroundings_to(_ALICE)

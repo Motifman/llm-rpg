@@ -208,7 +208,7 @@ class Monster(AggregateRoot[MonsterEvent]):
         return self._number
 
     def called(self, nouns: DeclaredNouns) -> DisplayName:
-        # 同じ種類の獣が世界に 1 匹だけなら番号は要らない。2 匹以上なら、居合わせた獣を名前で選び分けられるように番号を付ける
+        # 居合わせた数でなく世界の数で決める。場所によって同じ獣の呼び名が変わらないように (D2420)
         same_kind = sum(spawn.count.value for spawn in nouns.all_monster_spawns() if spawn.spec == self._spawn.spec)
         if same_kind == 1:
             return self._spec.name

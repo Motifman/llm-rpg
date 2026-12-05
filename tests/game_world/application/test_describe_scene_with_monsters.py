@@ -24,7 +24,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldId,
     WorldTick,
 )
-from ai_rpg_world.game_world.domain.whereabouts import PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
@@ -106,6 +106,23 @@ def test_two_resting_beasts_in_a_dusky_tunnel_are_listed_by_number(mine_with_bea
 
     assert _monster_lines(lines) == [
         "同じ場所にいる生き物:",
+        '  - "坑道の獣 (1)" (健康、眠っている)',
+        '  - "坑道の獣 (2)" (健康、眠っている)',
+    ]
+
+
+def test_beasts_keep_their_number_order_after_one_comes_back(mine_with_beasts: WorldDesign) -> None:
+    """坑道の獣 (1) が事務所へ行って北の坑道へ戻り、居場所の並びで (2) より後になっても、場面には (1)・(2) の順で出る。"""
+
+    def first_beast_leaves_and_returns(session: WorldSession) -> None:
+        whereabouts = session.aggregates().whereabouts()
+        first = MonsterBody(MonsterId("tunnel_beasts_1"))
+        whereabouts.teleport(first, mine_with_beasts.nouns.spot_of(SpotId("company_office")), WorldTick(0))
+        whereabouts.teleport(first, mine_with_beasts.nouns.spot_of(_DUSKY_TUNNEL), WorldTick(0))
+
+    lines = _scene_lines_of_gen_at(mine_with_beasts, _DUSKY_TUNNEL, first_beast_leaves_and_returns)
+
+    assert [line for line in _monster_lines(lines) if "坑道の獣" in line] == [
         '  - "坑道の獣 (1)" (健康、眠っている)',
         '  - "坑道の獣 (2)" (健康、眠っている)',
     ]

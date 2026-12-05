@@ -164,11 +164,17 @@ class SeenMonster:
     doing: DescriptionText
     dead: bool
 
+    def line_in(self, wording: SceneTexts) -> str:
+        if self.dead:
+            return wording.monster_dead.format(monster=self.called.text)
+        return wording.monster.format(monster=self.called.text, health=self.health.text, doing=self.doing.text)
+
 
 @final
 @dataclass(frozen=True)
 class MonsterInTheDark:
-    pass
+    def line_in(self, wording: SceneTexts) -> str:
+        return wording.monster_in_the_dark
 
 
 @final
@@ -462,7 +468,7 @@ class VisibleSurroundings:
     def _monster_lines(self, wording: SceneTexts) -> list[str]:
         if not self.monsters:
             return []
-        return [wording.monsters, *(_monster_line(seen, wording) for seen in self.monsters)]
+        return [wording.monsters, *(seen.line_in(wording) for seen in self.monsters)]
 
     def _destination_lines(self, wording: SceneTexts, names: NamesInScene) -> list[str]:
         here = self.spot.spot_id
@@ -535,14 +541,6 @@ def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDe
             dead=monster.is_dead(),
         )
     )
-
-
-def _monster_line(seen: SeenMonster | MonsterInTheDark, wording: SceneTexts) -> str:
-    if isinstance(seen, MonsterInTheDark):
-        return wording.monster_in_the_dark
-    if seen.dead:
-        return wording.monster_dead.format(monster=seen.called.text)
-    return wording.monster.format(monster=seen.called.text, health=seen.health.text, doing=seen.doing.text)
 
 
 def _present(seen: Iterable[SeenPerson | None]) -> tuple[SeenPerson, ...]:

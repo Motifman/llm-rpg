@@ -183,6 +183,16 @@ class TestMonsterDeclarationFlaws:
 
         assert locations == [_mine("monster_kind", "mine_beast", "drops[0].item_spec")]
 
+    def test_second_kind_named_the_same_is_a_flaw_at_its_name(self, tmp_path: Path) -> None:
+        """坑道の獣と同じ呼び名「坑道の獣」の種類 cave_beast を足すと、あとに書いた cave_beast の name の DesignFlaw になる。"""
+        kinds, spawns = _MINE_BEAST.split("monster_spawns:")
+        cave_beast = kinds.removeprefix("monster_kinds:\n").replace("  mine_beast:", "  cave_beast:", 1)
+        beasts = kinds + cave_beast + "monster_spawns:" + spawns
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, _with_beasts(beasts))]
+
+        assert locations == [_mine("monster_kind", "cave_beast", "name")]
+
     @pytest.mark.parametrize(
         ("old", "new", "field"),
         [

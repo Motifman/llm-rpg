@@ -447,13 +447,26 @@ class DeclaredNouns:
         return flaws
 
     def _monster_spec_flaws(self) -> list[DesignFlaw]:
-        return [
+        unknown_drops = [
             flaw
             for spec in self._monster_specs
             for index, drop in enumerate(spec.drops)
             for flaw in self._item_specs.flaws_if_unknown(
                 drop.item_spec.value, self._monster_specs.location(spec, f"drops[{index}].item_spec")
             )
+        ]
+        return unknown_drops + self._monster_specs_named_alike_flaws()
+
+    def _monster_specs_named_alike_flaws(self) -> list[DesignFlaw]:
+        # 番号は種類ごとに数えるので、呼び名の重なる種類が居合わせると同じ呼び名が並び、選び分けられない (D2420)
+        first_named: dict[str, MonsterSpecId] = {}
+        return [
+            DesignFlaw(
+                self._monster_specs.location(spec, "name"),
+                f"monster kind {spec.name.text!r} is named the same as {first_named[spec.name.text].value!r}",
+            )
+            for spec in self._monster_specs
+            if first_named.setdefault(spec.name.text, spec.monster_spec_id) != spec.monster_spec_id
         ]
 
     def _monster_spawn_flaws(self) -> list[DesignFlaw]:
