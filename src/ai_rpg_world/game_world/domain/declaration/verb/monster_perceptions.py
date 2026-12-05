@@ -71,15 +71,14 @@ class MonsterPerceptions:
     def attacked_at(
         self, where: SpotId, person: PersonId, monster: MonsterId, called: DisplayName, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        stimuli = self.attacked.seen_without_person_at(where, {"monster": called}, at, monster, target=person)
         # 襲われた人は、ほかの文と重なっても襲われたことを知る。HP が減ったことはこの文でしか伝わらない
-        return tuple(
-            replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
-            for stimulus in stimuli
+        return _delivered_even_with_others(
+            self.attacked.seen_without_person_at(where, {"monster": called}, at, monster, target=person)
         )
 
     def fled_at(self, where: SpotId, monster: MonsterId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
-        return self.fled.seen_without_person_at(where, {"monster": called}, at, monster)
+        # 打たれて逃げると決めたときは、打ちかかった文と同じまとまりで届く。重ねて届けないと、逃げたことが伝わらない
+        return _delivered_even_with_others(self.fled.seen_without_person_at(where, {"monster": called}, at, monster))
 
     def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
         # とどめの一撃と同じまとまりで届くので、打ちかかった文と重なっても届ける (D2268-20 の、重ねて届けるものの扱い)。
@@ -94,10 +93,14 @@ class MonsterPerceptions:
             source=Noise(),
             present=WhoeverIsThere(),
         )
-        return tuple(
-            replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
-            for stimulus in stimuli
-        )
+        return _delivered_even_with_others(stimuli)
+
+
+def _delivered_even_with_others(stimuli: tuple[Stimulus, ...]) -> tuple[Stimulus, ...]:
+    return tuple(
+        replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
+        for stimulus in stimuli
+    )
 
 
 @final
