@@ -210,7 +210,7 @@ class _World:
         StartTravel(self._carry_out, self.design)(StartTravelCommand(TravelAttempt(actor, _SQUARE)))
 
     def passes_one_tick(self) -> None:
-        PassWorldTime(self.scope)(PassWorldTimeCommand())
+        PassWorldTime(self.scope, self.design)(PassWorldTimeCommand())
 
     def settles(self) -> None:
         SettleWorldConditions(self.scope, self.design)(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))

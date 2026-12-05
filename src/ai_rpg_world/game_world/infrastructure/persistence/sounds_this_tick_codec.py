@@ -2,10 +2,16 @@ from __future__ import annotations
 
 from typing import final
 
-from ai_rpg_world.game_world.domain.sound import NotedSound, SoundLevel, SoundReach, SoundsThisTickMemento
-from ai_rpg_world.game_world.domain.value_object import SpotId
+from ai_rpg_world.game_world.domain.sound import (
+    MadeByNoMonster,
+    NotedSound,
+    SoundLevel,
+    SoundReach,
+    SoundsThisTickMemento,
+)
+from ai_rpg_world.game_world.domain.value_object import MonsterId, SpotId
 from ai_rpg_world.game_world.infrastructure.persistence.json_parts import world_id_from_json, world_tick_from_json
-from ai_rpg_world.persistence.json_parts import exact_fields, json_int, json_str, ordered_items
+from ai_rpg_world.persistence.json_parts import exact_fields, json_int, json_str, optional_from_json, ordered_items
 
 
 def _sound_to_json(sound: NotedSound) -> object:
@@ -17,6 +23,7 @@ def _sound_to_json(sound: NotedSound) -> object:
             for spot, level in sorted(sound.reach.levels.items(), key=lambda item: item[0].value)
         ],
         "at": sound.at.value,
+        "made_by": None if isinstance(sound.made_by, MadeByNoMonster) else sound.made_by.value,
     }
 
 
@@ -26,11 +33,13 @@ def _level_from_json(raw: object) -> tuple[SpotId, SoundLevel]:
 
 
 def _sound_from_json(raw: object) -> NotedSound:
-    fields = exact_fields(raw, ("origin", "reach", "at"))
+    fields = exact_fields(raw, ("origin", "reach", "at", "made_by"))
+    made_by = optional_from_json(fields["made_by"], lambda raw_id: MonsterId(json_str(raw_id)))
     return NotedSound(
         origin=SpotId(json_str(fields["origin"])),
         reach=SoundReach(levels=dict(ordered_items(fields["reach"], _level_from_json))),
         at=world_tick_from_json(fields["at"]),
+        made_by=MadeByNoMonster() if made_by is None else made_by,
     )
 
 

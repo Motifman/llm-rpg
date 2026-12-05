@@ -25,7 +25,7 @@ import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
+from typing import Any, final
 
 import pytest
 from tests.game_world.domain.whereabouts._builders import CLOSED, OPEN, atmosphere, door, path, section, spot
@@ -33,6 +33,7 @@ from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTe
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_in_memory import FractionsInOrder
+from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
 from ai_rpg_world.game_world.domain.action.action_attempt import UsesBody
@@ -121,6 +122,7 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerRule,
     NoStarvationDamage,
 )
+from ai_rpg_world.game_world.domain.sound import MadeByNoMonster, SoundLevel, SoundReach, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Count,
@@ -143,6 +145,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     PersonId,
     Rate,
+    SpotId,
     StateKeyId,
     Ticks,
     WorldId,
@@ -157,6 +160,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     SpotAtmospheres,
     Whereabouts,
 )
+from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute
 from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecision,
     VoteFor,
@@ -383,6 +387,18 @@ def _monster() -> Monster:
     return monster
 
 
+@final
+class _StreetToWell:
+    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+        return Route(start=start, passages=(_STREET,))
+
+
+def _shout_from_the_well() -> SoundsThisTick:
+    sounds = SoundsThisTick.start(_WORLD)
+    sounds.note(_WELL.spot_id, SoundReach(levels={_PLAZA.spot_id: SoundLevel(90)}), _NOW, MadeByNoMonster())
+    return sounds
+
+
 def _item(lasts: Lasts | LastsIndefinitely = LastsIndefinitely()) -> Item:
     item = Item.come_into_world(
         _LANTERN,
@@ -527,6 +543,16 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _vitals(), lambda v: v.take_damage(Damage(3), _NOW, StruckByPerson(_BOB))
     ),
     "Monster.take_damage": lambda: _with(_monster(), lambda m: m.take_damage(Damage(15), _ALICE, _NOW)),
+    "Monster.sense": lambda: _with(
+        _monster(),
+        lambda m: m.sense(
+            _PLAZA.spot_id,
+            _shout_from_the_well(),
+            world_rules_for_tests().hearing,
+            _StreetToWell(),
+            WorldTick(1),
+        ),
+    ),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。

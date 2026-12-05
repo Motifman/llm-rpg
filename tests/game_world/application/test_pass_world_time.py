@@ -182,7 +182,7 @@ class _World:
 
     def pass_ticks(self, ticks: int) -> None:
         for _ in range(ticks):
-            PassWorldTime(self.scope)(PassWorldTimeCommand())
+            PassWorldTime(self.scope, self.design)(PassWorldTimeCommand())
 
     def read(self, reading: Callable[[WorldSession], _Read]) -> _Read:
         session = self.store.session()

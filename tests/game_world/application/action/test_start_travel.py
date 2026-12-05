@@ -133,7 +133,7 @@ class TestWhileOnTheWay:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        PassWorldTime(world.scope)(PassWorldTimeCommand())
+        PassWorldTime(world.scope, world.design)(PassWorldTimeCommand())
 
         assert isinstance(world.enter_cage(ALICE), ActionDone)
 
@@ -154,6 +154,6 @@ class TestWhileOnTheWay:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        PassWorldTime(world.scope)(PassWorldTimeCommand())
+        PassWorldTime(world.scope, world.design)(PassWorldTimeCommand())
 
         assert Oneself.of(ALICE, world.read().facts(), world.design.action_texts).doing == NotDoingAnything()

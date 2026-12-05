@@ -586,11 +586,19 @@ def monster_health_texts() -> MonsterHealthTexts:
 
 
 def monster_perceptions() -> MonsterPerceptions:
-    return MonsterPerceptions(died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")))
+    return MonsterPerceptions(
+        appeared=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が{origin}から現れた。")),
+        left=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が{destination}へ去った。")),
+        died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")),
+    )
 
 
 def monster_doing_texts() -> MonsterDoingTexts:
-    return MonsterDoingTexts(resting=DescriptionText("眠っている"))
+    return MonsterDoingTexts(
+        resting=DescriptionText("眠っている"),
+        investigating=DescriptionText("辺りを嗅ぎ回っている"),
+        returning=DescriptionText("去ろうとしている"),
+    )
 
 
 def flaws_of_composing(**declarations: object) -> tuple[DesignFlaw, ...]:

@@ -4,16 +4,20 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
-from ai_rpg_world.game_world.domain.declaration.monster import (
-    MonsterDoingTexts,
-    MonsterSpawnDeclaration,
-    MonsterSpecDeclaration,
-)
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
 from ai_rpg_world.game_world.domain.exception.game_world_exception import MementoDoesNotMatchDesignException
 from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterAlreadyDeadException
+from ai_rpg_world.game_world.domain.monster.monster_state import (
+    MonsterMove,
+    MonsterState,
+    MonsterSurroundings,
+    MonsterWays,
+    Resting,
+    StayPut,
+)
+from ai_rpg_world.game_world.domain.sound import HeardSound, HearingValues, NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     HitPoints,
     MonsterId,
@@ -24,20 +28,11 @@ from ai_rpg_world.game_world.domain.value_object import (
     SpotId,
     WorldTick,
 )
+from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
-
-
-@final
-@dataclass(frozen=True)
-class Resting:
-    def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
-        return texts.resting
-
-
-MonsterState = Resting
 
 
 @final
@@ -70,7 +65,16 @@ class MonsterDiedEvent(DomainEvent):
     at: WorldTick
 
 
-MonsterEvent = MonsterSpawnedEvent | MonsterDamagedEvent | MonsterDiedEvent
+@final
+@dataclass(frozen=True, kw_only=True)
+class MonsterStateChangedEvent(DomainEvent):
+    monster: MonsterId
+    before: MonsterState
+    after: MonsterState
+    at: WorldTick
+
+
+MonsterEvent = MonsterSpawnedEvent | MonsterDamagedEvent | MonsterDiedEvent | MonsterStateChangedEvent
 
 
 @final
@@ -131,19 +135,16 @@ class Monster(AggregateRoot[MonsterEvent]):
     def all_at_world_start(cls, nouns: DeclaredNouns, now: WorldTick) -> tuple[Monster, ...]:
         numbers: dict[MonsterSpecId, int] = {}
         monsters: list[Monster] = []
-        for spawn in nouns.all_monster_spawns():
-            for index in range(1, spawn.count.value + 1):
-                numbers[spawn.spec] = numbers.get(spawn.spec, 0) + 1
-                monsters.append(
-                    cls.spawn(
-                        MonsterId(f"{spawn.spawn_id.value}_{index}"),
-                        spawn,
-                        nouns.monster_spec_of(spawn.spec),
-                        MonsterNumber(numbers[spawn.spec]),
-                        now,
-                    )
-                )
+        for spawn, monster_id in _ids_by_spawn(nouns):
+            numbers[spawn.spec] = numbers.get(spawn.spec, 0) + 1
+            monsters.append(
+                cls.spawn(monster_id, spawn, nouns.monster_spec_of(spawn.spec), MonsterNumber(numbers[spawn.spec]), now)
+            )
         return tuple(monsters)
+
+    @staticmethod
+    def ids_in_spawn_order(nouns: DeclaredNouns) -> tuple[MonsterId, ...]:
+        return tuple(monster_id for _, monster_id in _ids_by_spawn(nouns))
 
     @classmethod
     def from_memento(cls, memento: MonsterMemento, nouns: DeclaredNouns) -> Monster:
@@ -198,8 +199,44 @@ class Monster(AggregateRoot[MonsterEvent]):
                 )
             )
 
+    def sense(
+        self,
+        here: SpotId | NotAtSpot,
+        sounds: SoundsThisTick | NoMonsterListening,
+        hearing: HearingValues,
+        ways: MonsterWays,
+        now: WorldTick,
+    ) -> None:
+        # 移動の途中は着くまで決め直さない (人の「行っているあいだ」と同じ)
+        if self.is_dead() or isinstance(here, NotAtSpot):
+            return
+        heard = sounds.heard_at(here, hearing.level_of(self._spec.senses.hears_from), self._monster_id)
+        around = self._surroundings(here, heard, ways, now)
+        after = self._state.after_sensing(around)
+        if after == self._state:
+            return
+        before, self._state = self._state, after
+        self.add_event(
+            MonsterStateChangedEvent(**new_event_stamp(), monster=self._monster_id, before=before, after=after, at=now)
+        )
+
+    def next_move(self, here: SpotId | NotAtSpot, ways: MonsterWays, now: WorldTick) -> MonsterMove:
+        if self.is_dead() or isinstance(here, NotAtSpot):
+            return StayPut()
+        return self._state.next_move(self._surroundings(here, (), ways, now))
+
+    def _surroundings(
+        self, here: SpotId, heard: tuple[HeardSound, ...], ways: MonsterWays, now: WorldTick
+    ) -> MonsterSurroundings:
+        return MonsterSurroundings(
+            here=here, home=self._spawn.home, heard=heard, ways=ways, now=now, gives_up_after=self._spec.gives_up_after
+        )
+
     def body(self) -> MonsterBody:
         return MonsterBody(self._monster_id)
+
+    def spec_id(self) -> MonsterSpecId:
+        return self._spec.monster_spec_id
 
     def home(self) -> SpotId:
         return self._spawn.home
@@ -222,3 +259,11 @@ class Monster(AggregateRoot[MonsterEvent]):
 
     def state(self) -> MonsterState:
         return self._state
+
+
+def _ids_by_spawn(nouns: DeclaredNouns) -> tuple[tuple[MonsterSpawnDeclaration, MonsterId], ...]:
+    return tuple(
+        (spawn, MonsterId(f"{spawn.spawn_id.value}_{index}"))
+        for spawn in nouns.all_monster_spawns()
+        for index in range(1, spawn.count.value + 1)
+    )

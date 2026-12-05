@@ -5,6 +5,8 @@ from typing import final
 
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.monster import Monster
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
 
 
@@ -16,14 +18,15 @@ class PassWorldTimeCommand:
 
 @final
 class PassWorldTime:
-    def __init__(self, scope: CommandScope) -> None:
+    def __init__(self, scope: CommandScope, design: WorldDesign) -> None:
         self._scope = scope
+        self._design = design
 
     def __call__(self, command: PassWorldTimeCommand) -> None:
-        self._scope.run(pass_one_tick)
+        self._scope.run(lambda session: pass_one_tick(session, self._design))
 
 
-def pass_one_tick(session: WorldSession) -> None:
+def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     session.ending().admit_change()
     facts = session.facts()
     world = session.aggregates()
@@ -41,4 +44,12 @@ def pass_one_tick(session: WorldSession) -> None:
     for spot in facts.nouns().all_spots():
         items.run_out_lying_at(spot.spot_id, now)
     facts.weather_declaration().pass_time_in(world, now, facts.random())
-    world.sounds_heard_by_monsters().clear()
+    sounds = world.sounds_heard_by_monsters()
+    ways = design.ways_for_monsters(facts)
+    whereabouts = world.whereabouts()
+    for monster_id in Monster.ids_in_spawn_order(facts.nouns()):
+        monster = world.monster(monster_id)
+        here = whereabouts.spot_of(monster.body())
+        monster.sense(here, sounds, rules.hearing, ways, now)
+        monster.next_move(here, ways, now).carry_out(monster.body(), whereabouts)
+    sounds.clear()

@@ -12,12 +12,16 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     Silent,
     SoundFrom,
 )
-from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptions
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import (
+    MonsterPerceptions,
+    MonsterPerceptionsDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignWarning
 from ai_rpg_world.game_world.domain.perception import NoTarget, NotNoticedLater, NotSeenInDim, NotSeenWithoutActor
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
+from ai_rpg_world.game_world.domain.value_object import MonsterSpecId
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import split_kind
@@ -30,6 +34,7 @@ _WITNESS = "witness"
 _TARGET = "target"
 _SOUND = "sound"
 _PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "announcement", "on_failure", "salience")
+_MONSTER_PERCEPTION_ROWS = ("appeared", "left", "died")
 _NOTICE_KINDS = ("sight_at", "sound_from", "announcement_to")
 
 
@@ -65,9 +70,18 @@ class PerceptionReader:
         )
 
     def monster_perceptions(self, node: YamlNode) -> MonsterPerceptions:
-        fields = node.fields("died")
-        died = self.perception(fields.required("died"), has_target=False)
-        return node.build(lambda: MonsterPerceptions(died=died))
+        fields = node.fields(*_MONSTER_PERCEPTION_ROWS)
+        rows = {row: self.perception(fields.required(row), has_target=False) for row in _MONSTER_PERCEPTION_ROWS}
+        return node.build(lambda: MonsterPerceptions(**rows))
+
+    def monster_perceptions_of_kind(self, spec: MonsterSpecId, node: YamlNode) -> MonsterPerceptionsDeclaration:
+        fields = node.fields(*_MONSTER_PERCEPTION_ROWS)
+        written = {
+            row: self.perception(perception, has_target=False)
+            for row in _MONSTER_PERCEPTION_ROWS
+            if (perception := fields.optional(row)) is not None
+        }
+        return node.build(lambda: MonsterPerceptionsDeclaration(spec=spec, **written))
 
     def sight_texts(self, node: YamlNode) -> SightTextsDeclaration:
         fields = self._defaults.fill("sight_texts", node).fields("clear", "dim", "unseen_actor", "noticed_later")

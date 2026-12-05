@@ -331,8 +331,14 @@ def _monster_health_tier(node: YamlNode) -> MonsterHealthTier:
 
 
 def monster_doing(node: YamlNode) -> MonsterDoingTexts:
-    fields = node.fields("resting")
-    return node.build(lambda: MonsterDoingTexts(resting=DescriptionText(fields.required("resting").text())))
+    fields = node.fields("resting", "investigating", "returning")
+    return node.build(
+        lambda: MonsterDoingTexts(
+            resting=DescriptionText(fields.required("resting").text()),
+            investigating=DescriptionText(fields.required("investigating").text()),
+            returning=DescriptionText(fields.required("returning").text()),
+        )
+    )
 
 
 _SCENE_LINES = tuple(SCENE_LINE_NAMES)

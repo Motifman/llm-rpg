@@ -6,10 +6,16 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel
 from ai_rpg_world.game_world.domain.sound.sound_network import NotReached, SoundReach
-from ai_rpg_world.game_world.domain.value_object import SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, SpotId, WorldId, WorldTick
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+
+
+@final
+@dataclass(frozen=True)
+class MadeByNoMonster:
+    pass
 
 
 @final
@@ -18,6 +24,7 @@ class NotedSound:
     origin: SpotId
     reach: SoundReach
     at: WorldTick
+    made_by: MonsterId | MadeByNoMonster
 
 
 @final
@@ -69,12 +76,15 @@ class SoundsThisTick:
     def memento(self) -> SoundsThisTickMemento:
         return SoundsThisTickMemento(world_id=self._world_id, sounds=tuple(self._sounds))
 
-    def note(self, origin: SpotId, reach: SoundReach, at: WorldTick) -> None:
-        self._sounds.append(NotedSound(origin=origin, reach=reach, at=at))
+    def note(self, origin: SpotId, reach: SoundReach, at: WorldTick, made_by: MonsterId | MadeByNoMonster) -> None:
+        self._sounds.append(NotedSound(origin=origin, reach=reach, at=at, made_by=made_by))
 
-    def heard_at(self, spot: SpotId, from_level: SoundLevel) -> tuple[HeardSound, ...]:
+    def heard_at(self, spot: SpotId, from_level: SoundLevel, listener: MonsterId) -> tuple[HeardSound, ...]:
         heard = []
         for sound in self._sounds:
+            # 自分の鳴らした音 (歩き去った場所の足音) を聞くと、元いた場所へ戻り続ける (D2421)
+            if sound.made_by == listener:
+                continue
             level = sound.reach.level_at(spot)
             if not isinstance(level, NotReached) and not level.is_below(from_level):
                 heard.append(HeardSound(origin=sound.origin, level=level, at=sound.at))
@@ -86,10 +96,10 @@ class SoundsThisTick:
 
 @final
 class NoMonsterListening:
-    def note(self, origin: SpotId, reach: SoundReach, at: WorldTick) -> None:
+    def note(self, origin: SpotId, reach: SoundReach, at: WorldTick, made_by: MonsterId | MadeByNoMonster) -> None:
         pass
 
-    def heard_at(self, spot: SpotId, from_level: SoundLevel) -> tuple[HeardSound, ...]:
+    def heard_at(self, spot: SpotId, from_level: SoundLevel, listener: MonsterId) -> tuple[HeardSound, ...]:
         return ()
 
     def clear(self) -> None:

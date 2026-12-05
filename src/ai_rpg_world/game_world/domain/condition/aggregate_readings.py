@@ -43,6 +43,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterId,
     MonsterNumber,
     MonsterSpawnId,
+    MonsterSpecId,
     PassageId,
     PersonId,
     SpotId,
@@ -70,7 +71,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
     from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
     from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
-    from ai_rpg_world.game_world.domain.monster.monster import MonsterState
+    from ai_rpg_world.game_world.domain.monster.monster_state import MonsterState
     from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
     from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
     from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -248,6 +249,8 @@ class MonsterReading(Protocol):
     def monster_id(self) -> MonsterId: ...
 
     def number(self) -> MonsterNumber: ...
+
+    def spec_id(self) -> MonsterSpecId: ...
 
     def called(self, nouns: DeclaredNouns) -> DisplayName: ...
 
