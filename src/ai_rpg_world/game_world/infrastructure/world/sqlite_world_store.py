@@ -57,6 +57,12 @@ from ai_rpg_world.game_world.domain.exception.world_contents_exception import (
     AggregateOwnedTwiceException,
     WorldAlreadyStartedException,
 )
+from ai_rpg_world.game_world.domain.monster import (
+    Monster,
+    MonsterMemento,
+    MonsterSpawnRecords,
+    MonsterSpawnRecordsMemento,
+)
 from ai_rpg_world.game_world.domain.objects_and_items import (
     GroundItems,
     GroundItemsMemento,
@@ -83,7 +89,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonVitalsMemento,
 )
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
-from ai_rpg_world.game_world.domain.value_object import ObjectId, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import (
     PassageStates,
     PassageStatesMemento,
@@ -348,6 +354,7 @@ _OWNER_OF_MEMENTO: dict[type, Callable[[Any], str]] = {
     GroundItemsMemento: lambda memento: memento.spot_id.value,
     SpotSearchProgressMemento: lambda memento: memento.spot_id.value,
     GroupDecisionMemento: lambda memento: memento.decision_id.value,
+    MonsterMemento: lambda memento: memento.monster_id.value,
 }
 
 _ONE_PER_WORLD: frozenset[type] = frozenset(
@@ -366,6 +373,7 @@ _ONE_PER_WORLD: frozenset[type] = frozenset(
         WeatherMemento,
         WorldStageMemento,
         ItemSerialCounterMemento,
+        MonsterSpawnRecordsMemento,
     }
 )
 
@@ -721,6 +729,14 @@ class _SqliteWorldAggregates(WorldAggregates):
     def group_decision(self, decision: GroupDecisionDeclaration) -> GroupDecision:
         return self._session.held_aggregate(
             GroupDecisionMemento, decision.decision_id.value, self._world.with_nouns(GroupDecision.from_memento)
+        )
+
+    def monster(self, monster: MonsterId) -> Monster:
+        return self._session.held_aggregate(MonsterMemento, monster.value, self._world.with_nouns(Monster.from_memento))
+
+    def monster_spawn_records(self) -> MonsterSpawnRecords:
+        return self._session.held_aggregate(
+            MonsterSpawnRecordsMemento, self._world.key, self._world.with_nouns(MonsterSpawnRecords.from_memento)
         )
 
     def bring_item_into_world(self, spec: ItemSpecDeclaration, now: WorldTick) -> ItemInstanceId:

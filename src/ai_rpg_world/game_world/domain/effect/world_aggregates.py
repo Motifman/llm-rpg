@@ -5,6 +5,7 @@ from typing import Protocol
 
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration
+from ai_rpg_world.game_world.domain.monster import Monster, MonsterSpawnRecords
 from ai_rpg_world.game_world.domain.objects_and_items import (
     GroundItems,
     Item,
@@ -15,7 +16,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.person import GroupMembership, PersonOutcomes, PersonVitals
-from ai_rpg_world.game_world.domain.value_object import ObjectId, PersonId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, SpotAtmospheres, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, Weather, WorldStage
 from ai_rpg_world.game_world.domain.world_records import MissedNotices, WorldFlags
@@ -55,6 +56,10 @@ class WorldAggregates(Protocol):
     def group_decision(self, decision: GroupDecisionDeclaration) -> GroupDecision: ...
 
     def weather(self) -> Weather: ...
+
+    def monster(self, monster: MonsterId) -> Monster: ...
+
+    def monster_spawn_records(self) -> MonsterSpawnRecords: ...
 
     def bring_item_into_world(self, spec: ItemSpecDeclaration, now: WorldTick) -> ItemInstanceId: ...
 

@@ -8,6 +8,8 @@ from ai_rpg_world.game_world.infrastructure.persistence.item_codec import ItemCo
 from ai_rpg_world.game_world.infrastructure.persistence.item_serial_counter_codec import ItemSerialCounterCodec
 from ai_rpg_world.game_world.infrastructure.persistence.latest_actions_codec import LatestActionsCodec
 from ai_rpg_world.game_world.infrastructure.persistence.missed_notices_codec import MissedNoticesCodec
+from ai_rpg_world.game_world.infrastructure.persistence.monster_codec import MonsterCodec
+from ai_rpg_world.game_world.infrastructure.persistence.monster_spawn_records_codec import MonsterSpawnRecordsCodec
 from ai_rpg_world.game_world.infrastructure.persistence.names_known_by_person_codec import NamesKnownByPersonCodec
 from ai_rpg_world.game_world.infrastructure.persistence.object_state_codec import ObjectStateCodec
 from ai_rpg_world.game_world.infrastructure.persistence.passage_states_codec import PassageStatesCodec
@@ -51,6 +53,8 @@ GAME_WORLD_CODECS = AggregateCodecs(
         MissedNoticesCodec(),
         NamesKnownByPersonCodec(),
         ScenarioProgressCodec(),
+        MonsterCodec(),
+        MonsterSpawnRecordsCodec(),
     ],
     readable_errors=(GameWorldDomainException,),
 )

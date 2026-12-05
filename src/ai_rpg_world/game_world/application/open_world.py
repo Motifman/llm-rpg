@@ -6,6 +6,7 @@ from typing import final
 from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldStore
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.monster import Monster, MonsterSpawnRecords
 from ai_rpg_world.game_world.domain.objects_and_items import (
     GroundItems,
     Item,
@@ -58,6 +59,9 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
             MissedNotices.start(person.person),
             NamesKnownByPerson.start(person.person, known_at_start),
         ]
+    monsters = Monster.all_at_world_start(nouns, now)
+    for monster in monsters:
+        whereabouts.place(monster.body(), nouns.spot_of(monster.home()))
     spots = nouns.all_spots()
     return (
         clock,
@@ -74,7 +78,9 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
         serial_counter,
         *Weather.at_start(world, design.weather),
         *WorldStage.at_start(world, initial.stage, now),
+        MonsterSpawnRecords.start(world),
         *people,
+        *monsters,
         *(ObjectState.from_declaration(declared, now) for declared in nouns.all_objects()),
         *(GroundItems.start(declared.spot_id) for declared in spots),
         *(SpotSearchProgress.start(declared.spot_id) for declared in spots),

@@ -3,5 +3,13 @@ from __future__ import annotations
 from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException
 
 
+class MonsterAlreadyDeadException(GameWorldDomainException):
+    error_code = "GAME_WORLD.MONSTER_ALREADY_DEAD"
+
+
+class MonsterKillAlreadyNotedException(GameWorldDomainException):
+    error_code = "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED"
+
+
 class MonsterArrivalNotPerceivedException(GameWorldDomainException):
     error_code = "GAME_WORLD.MONSTER_ARRIVAL_NOT_PERCEIVED"

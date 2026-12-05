@@ -16,20 +16,28 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.changes_every i
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import WorldAlreadyStartedException
+from ai_rpg_world.game_world.domain.monster import Resting
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
+    Damage,
+    HitPoints,
     ItemSpecId,
+    MonsterId,
+    MonsterSpawnId,
     PersonId,
     SpotId,
     WorldId,
     WorldStageId,
     WorldTick,
 )
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody
 from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.infrastructure.scenario.test_monster_declarations import _with_beasts
+from tests.game_world.infrastructure.scenario.test_scenario_loader import _load
+from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     character,
@@ -105,6 +113,8 @@ def _everything_declared() -> WorldDesign:
             characters=(_with_lamp(character("haru", "hall"), held=True), character("mio", "yard")),
             world_stages=(dawn,),
             group_decisions=(meeting,),
+            monster_specs=(monster_spec(),),
+            monster_spawns=(monster_spawn("yard_beast", "yard"),),
         ),
         group_decision_rules=(everyone_votes_on(meeting),),
         weather=WeatherDeclaration(
@@ -187,7 +197,7 @@ class TestOpenWorldWritesEveryKind:
     """OpenWorld が、変換を登録したすべての種類の集約を、宣言の分だけ書くことを保証する。"""
 
     def test_every_registered_kind_is_written_when_everything_is_declared(self, tmp_path: Path) -> None:
-        """天候・段階・物・品物・集団の決定をすべて宣言した世界を開くと、GAME_WORLD_CODECS に登録したどの種類の行も書かれる。"""
+        """天候・段階・物・品物・集団の決定・獣をすべて宣言した世界を開くと、GAME_WORLD_CODECS に登録したどの種類の行も書かれる。"""
         path = tmp_path / "world.db"
 
         _opened(path, _everything_declared())
@@ -234,6 +244,63 @@ class TestOpenWorldWritesEveryKind:
         later = session.aggregates().bring_item_into_world(design.nouns.item_spec_of(ItemSpecId("lamp")), WorldTick(0))
 
         assert later not in starting
+
+
+class TestOpenWorldPlacesMonsters:
+    """OpenWorld が湧きの数だけ獣をねぐらに置き、その個体と居場所を保存して開き直せることを保証する。"""
+
+    def test_three_mine_beasts_rest_in_their_own_lairs(self, tmp_path: Path) -> None:
+        """坑道の獣の湧きを 3 つ (北の坑道・南の坑道・中層の分岐) 宣言した世界を開くと、3 匹がそれぞれのねぐらに、HP 60/60 で休んでいる。"""
+        design = _load(tmp_path, _with_beasts()).design
+        session = _opened(tmp_path / "world.db", design).session()
+        aggregates = session.aggregates()
+
+        beasts = {
+            name: aggregates.monster(MonsterId(f"{name}_1")) for name in ("north_beast", "south_beast", "deep_beast")
+        }
+
+        assert {
+            name: (aggregates.whereabouts().location_of(beast.body()), beast.health(), beast.state())
+            for name, beast in beasts.items()
+        } == {
+            "north_beast": (AtSpot(SpotId("north_shaft"), OpenArea()), HitPoints(60, 60), Resting()),
+            "south_beast": (AtSpot(SpotId("south_shaft"), OpenArea()), HitPoints(60, 60), Resting()),
+            "deep_beast": (AtSpot(SpotId("middle_fork"), OpenArea()), HitPoints(60, 60), Resting()),
+        }
+
+    def test_world_without_spawns_holds_no_monster_rows(self, tmp_path: Path, mine_village: WorldDesign) -> None:
+        """獣を宣言していない廃坑の山村 v2 を開くと、獣の個体の行は 1 つも書かれず、湧きの帳簿の行だけが 1 つ書かれる。"""
+        path = tmp_path / "world.db"
+
+        _opened(path, mine_village)
+
+        rows = _rows_by_kind(path)
+        assert (rows["monster"], rows["monster_spawn_records"]) == (0, 1)
+
+    def test_reopened_world_restores_monster_hp_state_place_and_kills(self, tmp_path: Path) -> None:
+        """北の獣に 15 の痛手を与え、南の獣を倒した記録を書いて確定し、ファイルを開き直すと、北の獣は HP 45/60 で休んだまま北の坑道にいて、南の湧きは倒されたと答える。"""
+        path = tmp_path / "world.db"
+        design = _load(tmp_path, _with_beasts()).design
+        north = MonsterId("north_beast_1")
+        store = _opened(path, design)
+        session = store.session()
+        session.aggregates().monster(north).take_damage(Damage(15), PersonId("haru"), WorldTick(2))
+        session.aggregates().monster_spawn_records().note_kill(
+            MonsterId("south_beast_1"), MonsterSpawnId("south_beast"), PersonId("mio"), WorldTick(3)
+        )
+        session.commit()
+        store.close()
+
+        reopened = SqliteWorldStore.open(path, scenario_hash="hash", design=design, random=SeedableRandomSource(0))
+        aggregates = reopened.session().aggregates()
+        beast = aggregates.monster(north)
+
+        assert (
+            beast.health(),
+            beast.state(),
+            aggregates.whereabouts().location_of(beast.body()),
+            aggregates.monster_spawn_records().was_killed(MonsterSpawnId("south_beast")),
+        ) == (HitPoints(45, 60), Resting(), AtSpot(SpotId("north_shaft"), OpenArea()), True)
 
 
 class TestOpenWorldEvents:
