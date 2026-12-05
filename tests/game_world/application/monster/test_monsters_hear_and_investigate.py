@@ -42,7 +42,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, NoRoute, NotAtSpot, PersonBody, Route
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
-from tests.game_world.support.mine_with_beasts import BEASTS, mine_with_beasts
+from tests.game_world.support.mine_with_beasts import BEASTS, UNDERGROUND, UNDERGROUND_TERRITORY, mine_with_beasts
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
@@ -147,7 +147,10 @@ class _Mine:
         return travel.route
 
     def monster_route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
-        return self.scope.run(lambda session: self.design.ways_for_monsters(session.facts()).route(start, destination))
+        underground = frozenset(SpotId(spot) for spot in UNDERGROUND)
+        return self.scope.run(
+            lambda session: self.design.ways_for_monsters(session.facts()).route(start, destination, underground)
+        )
 
     def scene_lines_of(self, person: PersonId) -> list[str]:
         here = DescribeScene(self.scope, self.design)(DescribeSceneCommand(person)).here
@@ -285,8 +288,8 @@ monster_kinds:
     gives_up_after: 4
     wander_chance: 0
 monster_spawns:
-  tunnel_beasts: { kind: mine_beast, count: 1, home: north_tunnel, territory: [north_tunnel] }
-"""
+  tunnel_beasts: { kind: mine_beast, count: 1, home: north_tunnel, territory: UNDERGROUND }
+""".replace("UNDERGROUND", UNDERGROUND_TERRITORY)
 
 
 def test_beast_hearing_whispers_does_not_turn_back_on_its_own_footsteps(tmp_path: Path) -> None:

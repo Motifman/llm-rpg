@@ -20,7 +20,9 @@ _WAYS = {_EAST: path("den_east", "den", "east", ticks=1), _WEST: path("den_west"
 
 @final
 class _WaysFromTheDen:
-    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
+    def route(self, start: SpotId, destination: SpotId, within: frozenset[SpotId]) -> Route | NoRoute:
+        if not {start, destination} <= within:
+            return NoRoute()
         # 本物の WorldDesign.route は出発した場所へ NoRoute を返す。自分の場所の音を道に頼らず退けることを確かめるため、わざと戻る道を返す
         if destination == _DEN:
             return Route(start=start, passages=(_WAYS[_EAST], _WAYS[_EAST]))
@@ -28,13 +30,17 @@ class _WaysFromTheDen:
             return NoRoute()
         return Route(start=start, passages=(_WAYS[destination],))
 
-    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
-        return (_EAST, _WEST) if spot == _DEN else (_DEN,)
+    def neighbours(self, spot: SpotId, within: frozenset[SpotId]) -> tuple[SpotId, ...]:
+        return tuple(end for end in ((_EAST, _WEST) if spot == _DEN else (_DEN,)) if end in within)
 
 
 def _sleeping_beast() -> Monster:
     return Monster.spawn(
-        MonsterId("beast_1"), monster_spawn("beast", "den"), monster_spec(), MonsterNumber(1), WorldTick(0)
+        MonsterId("beast_1"),
+        monster_spawn("beast", "den", territory=("den", "east", "west")),
+        monster_spec(),
+        MonsterNumber(1),
+        WorldTick(0),
     )
 
 
@@ -42,7 +48,7 @@ def _beast(state: MonsterState, hp: int = 60) -> Monster:
     return Monster(
         MonsterId("beast_1"),
         monster_spec(),
-        monster_spawn("beast", "den"),
+        monster_spawn("beast", "den", territory=("den", "east", "west")),
         MonsterNumber(1),
         HitPoints(hp, 60),
         state,
@@ -144,7 +150,7 @@ class TestFootstepsOfOtherBeasts:
         sounds.note(_EAST, SoundReach(levels={_DEN: SoundLevel(45)}), WorldTick(0), MonsterId("beast_2"))
         beast = Monster.spawn(
             MonsterId("beast_1"),
-            monster_spawn("beast", "den"),
+            monster_spawn("beast", "den", territory=("den", "east", "west")),
             replace(monster_spec(), senses=MonsterSenses(sees_in_dark=True, hears_from=Loudness.WHISPER)),
             MonsterNumber(1),
             WorldTick(0),
@@ -160,3 +166,24 @@ class TestFootstepsOfOtherBeasts:
         sounds.note(_EAST, SoundReach(levels={_DEN: SoundLevel(90)}), WorldTick(0), MonsterId("beast_1"))
 
         assert _sense(_sleeping_beast(), _DEN, sounds, 1).state() == Resting()
+
+
+def _beast_in_den_and_east() -> Monster:
+    return Monster.spawn(
+        MonsterId("beast_1"),
+        monster_spawn("beast", "den", territory=("den", "east")),
+        monster_spec(),
+        MonsterNumber(1),
+        WorldTick(0),
+    )
+
+
+class TestBeastHearsOnlyWithinItsTerritory:
+    """縄張りの外で鳴った音には、届いても調べに行かないことを保証する。"""
+
+    def test_sound_outside_the_territory_does_not_wake_it(self) -> None:
+        """縄張りがねぐらと east の獣は、縄張りの外の west から 90 で届いても眠ったままで、east から 80 で届けば east を調べに行く。"""
+        outside = _sense(_beast_in_den_and_east(), _DEN, _sounds((_WEST, 90)), 1)
+        inside = _sense(_beast_in_den_and_east(), _DEN, _sounds((_EAST, 80)), 1)
+
+        assert (outside.state(), inside.state()) == (Resting(), Investigating(spot=_EAST, since=WorldTick(1)))

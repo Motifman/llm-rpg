@@ -818,17 +818,24 @@ class _WaysForMonsters:
         self._facts = facts
         self._passable: frozenset[PassageId] | None = None
 
-    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute:
-        return self._design.route(start, destination, self._passable_now())
+    def route(self, start: SpotId, destination: SpotId, within: frozenset[SpotId]) -> Route | NoRoute:
+        return self._design.route(start, destination, self._passable_within(within))
 
-    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]:
-        passable = self._passable_now()
+    def neighbours(self, spot: SpotId, within: frozenset[SpotId]) -> tuple[SpotId, ...]:
+        passable = self._passable_within(within)
         ends = (
             passage.far_end_from(spot)
             for passage in self._design.nouns.all_passages()
             if passage.passage_id in passable
         )
         return tuple(sorted({end for end in ends if end is not None and end != spot}, key=lambda end: end.value))
+
+    def _passable_within(self, within: frozenset[SpotId]) -> frozenset[PassageId]:
+        return frozenset(
+            passage.passage_id
+            for passage in self._design.nouns.all_passages()
+            if passage.passage_id in self._passable_now() and set(passage.ends) <= within
+        )
 
     def _passable_now(self) -> frozenset[PassageId]:
         # 獣が道を探すときに初めて通れる通路を確かめる。獣のいない世界や動かない tick では条件を読まない

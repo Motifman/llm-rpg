@@ -33,9 +33,9 @@ _Choice = TypeVar("_Choice", SpotId, PersonId)
 
 
 class MonsterWays(Protocol):
-    def route(self, start: SpotId, destination: SpotId) -> Route | NoRoute: ...
+    def route(self, start: SpotId, destination: SpotId, within: frozenset[SpotId]) -> Route | NoRoute: ...
 
-    def neighbours(self, spot: SpotId) -> tuple[SpotId, ...]: ...
+    def neighbours(self, spot: SpotId, within: frozenset[SpotId]) -> tuple[SpotId, ...]: ...
 
 
 class WhatMonstersSense(Protocol):
@@ -134,12 +134,12 @@ class MonsterSurroundings:
         return next((leaving for leaving in self.leaving if leaving.person == person), None)
 
     def can_reach(self, spot: SpotId) -> bool:
-        return isinstance(self.ways.route(self.here, spot), Route)
+        return isinstance(self.ways.route(self.here, spot, self._within()), Route)
 
     def move_to(self, spot: SpotId) -> MonsterMove:
         if spot == self.here:
             return StayPut()
-        route = self.ways.route(self.here, spot)
+        route = self.ways.route(self.here, spot, self._within())
         if isinstance(route, NoRoute):
             return StayPut()
         return MoveAlong(route)
@@ -147,10 +147,14 @@ class MonsterSurroundings:
     def move_away(self) -> MonsterMove:
         if self.here != self.home:
             return self.move_to(self.home)
-        neighbours = self.ways.neighbours(self.here)
+        neighbours = self.ways.neighbours(self.here, self._within())
         if not neighbours:
             return StayPut()
         return self.move_to(self._one_of(neighbours))
+
+    def _within(self) -> frozenset[SpotId]:
+        # どの気性の獣も縄張りの外へは道を選ばない。縄張りの外は、その獣には無いのと同じ (D2453)
+        return frozenset(self.territory)
 
     def _one_of(self, choices: tuple[_Choice, ...]) -> _Choice:
         # 1 つしか無いときはくじを引かない。獣のそばに人が 1 人しかいない run で乱数の並びを変えない

@@ -28,7 +28,7 @@ from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import AttackMonsterAttempt, TravelAttempt
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.lighting import Lighting
-from ai_rpg_world.game_world.domain.monster import Chasing, Fleeing, MonsterState, Resting
+from ai_rpg_world.game_world.domain.monster import Chasing, Fleeing, MonsterState, Resting, Searching
 from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
@@ -42,7 +42,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
-from tests.game_world.support.mine_with_beasts import BEASTS, mine_with_beasts
+from tests.game_world.support.mine_with_beasts import BEASTS, UNDERGROUND_TERRITORY, mine_with_beasts
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
@@ -139,6 +139,9 @@ class _Mine:
     def state_of(self, monster: MonsterId) -> MonsterState:
         return self.scope.run(lambda session: session.facts().monster(monster).state())
 
+    def is_travelling(self, monster: MonsterId) -> bool:
+        return self.scope.run(lambda session: session.facts().whereabouts().travel_of(MonsterBody(monster))) is not None
+
     def heading_of(self, monster: MonsterId) -> SpotId:
         travel = self.scope.run(lambda session: session.facts().whereabouts().travel_of(MonsterBody(monster)))
         assert travel is not None
@@ -191,6 +194,24 @@ def test_beast_follows_the_one_it_saw_leave(design: WorldDesign, tmp_path: Path)
 
     assert mine.state_of(_FIRST) == Chasing(_GEN, following=_REST)
     assert mine.heading_of(_FIRST) == _REST
+
+
+def test_beast_whose_territory_is_its_den_stops_at_the_edge_and_searches(tmp_path: Path) -> None:
+    """縄張りが北の坑道だけの獣は、ゲンが坑夫の詰所へ出ていくのを見ても歩き出さず、次の tick に北の坑道でゲンを探す。"""
+    den_only = BEASTS.replace(
+        f"home: north_tunnel, territory: {UNDERGROUND_TERRITORY}", "home: north_tunnel, territory: [north_tunnel]"
+    )
+    mine = _Mine(mine_with_beasts(tmp_path / "scenarios", den_only), tmp_path / "world.sqlite")
+    mine.knock_down(_SAYO)
+    mine.pass_time()
+
+    mine.set_off_to_the_rest(_GEN)
+    mine.pass_time()
+    walked_off = mine.is_travelling(_FIRST)
+    mine.pass_time()
+
+    assert walked_off is False
+    assert mine.state_of(_FIRST) == Searching(spot=_DEN, since=WorldTick(3))
 
 
 def test_badly_wounded_beast_turns_and_its_turn_is_seen(tmp_path: Path) -> None:

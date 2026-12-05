@@ -85,7 +85,7 @@ precondition:
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
 | `groupings.<名前>` | `name`, `visibility`, `changes`, `groups` (`<集まり>: { name, members_know_each_other, shared_description }`) |
 | `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
-| `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない)。獣は世界の始まりからねぐらにいる |
+| `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない。ねぐらと縄張りの中の通路で行き来できる場所だけ)。獣は世界の始まりからねぐらにいて、縄張りの外へは出ない |
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
 | `world_stages.<名前>` | `name`, `description`, `allowed_actions` (`all` か一覧), `when_entered`, `when_left` |
@@ -308,7 +308,7 @@ monster_spawns:
   north_beast: { kind: mine_beast, count: 1, home: north_shaft, territory: [north_shaft, middle_fork] }
 ```
 
-- ねぐらが縄張りに無い、縄張りが空、縄張りの場所・湧きの種類・落とす物の品物の種類が宣言に無い、は `DesignFlaw`
+- ねぐらが縄張りに無い、縄張りが空、縄張りの場所・湧きの種類・落とす物の品物の種類が宣言に無い、縄張りの場所がねぐらと縄張りの中の通路で行き来できない、は `DesignFlaw`。例では北の坑道と中層の分岐をつなぐ通路が要る
 - 湧く・消える条件 (`present_while`) と、種類ごとの知覚の文 (`perceptions`) はまだ書けない (D2418)
 
 ## 例: 登場人物
