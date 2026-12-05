@@ -607,6 +607,33 @@ class TestCallTextOfTheChosenMove:
         assert isinstance(attempt, Attempt) and attempt.call_text == 'speak(reach="ささやく", to="サヨ", content=本文)'
 
 
+class TestDetailsWarningsOfTheChosenMove:
+    """ChooseAction が、details に書いたのに世界に渡さない値の警告を、選んだ行動に添えて返すことを保証する (#2459)。"""
+
+    def test_target_written_twice_comes_back_with_the_chosen_move(self) -> None:
+        """金庫の操作で target を details の中 (事務机) と外 (金庫) に書くと、選んだ行動は外の金庫で世界に渡り、details の中の target を使わなかったという警告が添う。"""
+        chosen, _ = _choose(
+            _reply(
+                "interact",
+                {"target": "金庫", "how": "番号を合わせて開ける", "details": {"target": "事務机", "code": "1907"}},
+            )
+        )
+
+        assert isinstance(chosen, ActionChosen)
+        assert (chosen.move.arguments["target"], chosen.warnings) == (
+            "金庫",
+            ("「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",),
+        )
+
+    def test_move_without_unused_details_comes_back_without_warnings(self) -> None:
+        """details を辞書で書き、外と重ならなければ、選んだ行動に警告は添わない。"""
+        chosen, _ = _choose(
+            _reply("interact", {"target": "金庫", "how": "番号を合わせて開ける", "details": {"code": "1907"}})
+        )
+
+        assert isinstance(chosen, ActionChosen) and chosen.warnings == ()
+
+
 class TestMemoOperationsThatCouldNotBeWritten:
     """ChooseAction が、書けなかったメモの操作の理由を、世界の結果を待つ試みに添えることを保証する。"""
 

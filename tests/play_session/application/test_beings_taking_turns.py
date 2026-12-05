@@ -431,6 +431,33 @@ class TestRefusalsReadAsPastEvents:
         )
 
 
+class TestWarningsAboutUnusedArguments:
+    """BeingTurnSteps が、Being が世界に渡さなかった引数の警告と世界が使わなかった引数の警告を、行動の行のすぐ後に、この順で結果より先に並べることを保証する (#2459)。"""
+
+    def test_details_warning_comes_before_the_worlds_warning_and_the_result(self) -> None:
+        """事務所のゲンが、details の中に「事務机」、外に「金庫」と target を書き、余計な reason も添えて金庫を 1907 で開けると、行動の行のすぐ後に details の警告、reason の警告、開いた結果の順に並ぶ。"""
+        session = MineVillageSession(round_limit=1).started()
+        session.scope.run(_gen_in_the_office)
+        open_safe = {
+            "target": "金庫",
+            "how": "番号を合わせて金庫を開ける",
+            "code": "1907",
+            "reason": "鍵を探す",
+            "details": {"target": "事務机"},
+        }
+        answers = _AnswersByPerson(session, {_GEN: [_reply("interact", "open", **open_safe)]})
+
+        session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
+
+        lines = _gens_recent_lines(session)
+        own = lines.index("[行動] 「金庫」で番号を合わせて金庫を開ける")
+        assert lines[own + 2 : own + 4] == [
+            "「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+            "「操作する」の「番号を合わせて金庫を開ける」では「reason」を指定できないので、使わなかった。",
+        ]
+        assert lines[own + 1].startswith("  呼び出し: ") and lines[own + 4].startswith("ダイヤルが噛み合う音がして")
+
+
 class TestArrivalComesBackAsOwnAction:
     """移動して着いたことが、着いた本人には目撃の文ではなく、自分の行為について知った観測として届くことを保証する。"""
 

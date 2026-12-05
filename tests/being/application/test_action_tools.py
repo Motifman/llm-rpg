@@ -560,6 +560,77 @@ class TestMoveFrom:
 
         assert move is not None and move.inner_thought is None and "inner_thought" not in move.arguments
 
+    def test_details_written_as_a_json_object_text_is_read_as_details(self) -> None:
+        """details に JSON の辞書として読める文字 '{"code": "1907"}' を書くと、辞書に書いたのと同じく code が世界に渡る (#2459)。"""
+        move = _tools(ActionChoices((_interact(SAFE),))).move_from(
+            call_id="c1", tool_name="interact", arguments={"target": "金庫", "details": '{"code": "1907"}'}
+        )
+
+        assert move is not None and dict(move.arguments) == {"target": "金庫", "code": "1907"}
+
+    @pytest.mark.parametrize("written", ["1907", '["1907"]', "{code: 1907"])
+    def test_details_not_readable_as_an_object_is_not_passed(self, written: str) -> None:
+        """details に JSON の辞書として読めない文字を書くと、details は世界に渡らない (#2459)。"""
+        move = _tools(ActionChoices((_interact(SAFE),))).move_from(
+            call_id="c1", tool_name="interact", arguments={"target": "金庫", "details": written}
+        )
+
+        assert move is not None and dict(move.arguments) == {"target": "金庫"}
+
+
+class TestDetailsWarnings:
+    """ActionTools.details_warnings が、details に書いたのに行為に使わない値を、本人に知らせる文にすることを保証する (#2459)。"""
+
+    def _warnings(self, arguments: Mapping[str, object]) -> tuple[str, ...]:
+        return _tools(ActionChoices((_interact(SAFE),))).details_warnings("interact", arguments)
+
+    @pytest.mark.parametrize("written", ["1907", '["1907"]', "{code: 1907", 1907, ["1907"]])
+    def test_details_not_readable_as_an_object_is_warned(self, written: object) -> None:
+        """details に辞書として読めない値 (ただの文字・配列の JSON・崩れた JSON・数・配列) を書くと、「details を {名前: 値} の形で書かなかったので、使わなかった。」と知らせる。"""
+        assert self._warnings({"target": "金庫", "details": written}) == (
+            "details を {名前: 値} の形で書かなかったので、使わなかった。",
+        )
+
+    def test_details_readable_as_an_object_is_not_warned(self) -> None:
+        """details に JSON の辞書として読める文字を書いたときは、値を使うので知らせない。"""
+        assert self._warnings({"target": "金庫", "details": '{"code": "1907"}'}) == ()
+
+    @pytest.mark.parametrize("written", [None, "", "  ", {}])
+    def test_blank_details_is_not_warned(self, written: object) -> None:
+        """details が無い・空・空白だけ・空の辞書なら、書かなかったのと同じなので知らせない。"""
+        assert self._warnings({"target": "金庫", "details": written}) == ()
+
+    def test_name_written_both_in_and_out_of_details_is_warned(self) -> None:
+        """target を details の中 (事務机) と外 (金庫) に書くと、「「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。」と知らせる。"""
+        assert self._warnings({"target": "金庫", "details": {"target": "事務机", "code": "1907"}}) == (
+            "「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+        )
+
+    def test_several_names_written_twice_are_listed_in_name_order(self) -> None:
+        """details の中と外で重なる名前が複数あれば、名前の順に並べて 1 つの文で知らせる。"""
+        arguments = {"target": "金庫", "how": "開ける", "details": {"target": "事務机", "how": "壊す"}}
+
+        assert self._warnings(arguments) == (
+            "「how」「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+        )
+
+    def test_name_written_twice_in_a_json_text_is_warned(self) -> None:
+        """JSON の文字で書いた details の中の名前が外と重なるときも、同じく知らせる。"""
+        assert self._warnings({"target": "金庫", "details": '{"target": "事務机"}'}) == (
+            "「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+        )
+
+    @pytest.mark.parametrize("inside", ["金庫", "", "  "])
+    def test_same_or_blank_value_in_details_is_not_warned(self, inside: str) -> None:
+        """details の中の値が外と同じか空白だけなら、使わなかった値は無いので知らせない。"""
+        assert self._warnings({"target": "金庫", "details": {"target": inside}}) == ()
+
+    def test_details_of_a_choice_without_details_is_not_warned_here(self) -> None:
+        """details を受けない行動の details は外さずに世界に渡り、世界が使わなかったと知らせるので、ここでは知らせない。"""
+        tools = _tools(_gen_in_the_office())
+
+        assert tools.details_warnings("travel_to", {"destination": "井戸", "details": "急ぐ"}) == ()
+
 
 class TestCallText:
     """ActionTools.call_text が、行動を選んだ時点の呼び方で、写せる値だけを引用した呼び出しの文を作ることを保証する。"""
@@ -793,6 +864,16 @@ class TestNamesMatched:
 
         assert matched["how"] == "番号を合わせて開ける"
         assert [asked[0] for asked in rechoose.asked] == ["open"]
+
+    def test_operation_in_details_written_as_json_text_is_matched_there(self) -> None:
+        """details を JSON の文字で書いたときも、辞書として読み、中の操作の名前を選び直して置き換える (#2459)。"""
+        rechoose = _Rechoose({"open": "番号を合わせて開ける"})
+
+        matched = _tools(ActionChoices((_interact_without_how(),))).with_names_matched(
+            "interact", {"target": "金庫", "details": '{"how": "open"}'}, rechoose
+        )
+
+        assert matched == {"target": "金庫", "details": {"how": "番号を合わせて開ける"}}
 
     def test_details_of_an_action_without_details_are_not_asked(self) -> None:
         """details を取らない行動では、details に書いた操作は行為に渡らないので、選び直しに回さない。"""

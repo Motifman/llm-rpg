@@ -115,6 +115,7 @@ class ActionChosen:
     move: AgentMove
     exchange: LlmExchange
     name_rechoices: tuple[NameRechoice, ...] = ()
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -373,7 +374,12 @@ class ChooseAction:
             memo_rejections=memo_rejections,
             call_text=tools.call_text(call.tool_name, matched.arguments),
         )
-        return ActionChosen(move=move, exchange=turn.exchange, name_rechoices=matched.rechoices)
+        return ActionChosen(
+            move=move,
+            exchange=turn.exchange,
+            name_rechoices=matched.rechoices,
+            warnings=tools.details_warnings(call.tool_name, call.arguments),
+        )
 
     def _names_matched(self, call: ToolCallReply, command: ChooseActionCommand, tools: ActionTools) -> NamesMatched:
         if self._rechoose_name is None:

@@ -19,7 +19,6 @@ class OfferedValue:
     listed: bool = False
     fixed_values: tuple[str, ...] = ()
     optional: bool = False
-    words_of_the_act: bool = False
     listing_note: str = ""
 
 
@@ -54,7 +53,6 @@ INTRODUCTION_WORDS = OfferedValue(
     hidden_as="発言",
     max_length=200,
     optional=True,
-    words_of_the_act=True,
 )
 
 
@@ -101,10 +99,6 @@ class ActionChoiceKind(Enum):
     @property
     def takes_inline_speech(self) -> bool:
         return SAY_INLINE in self.outline
-
-    @property
-    def says_its_own_words(self) -> bool:
-        return any(value.words_of_the_act for value in self.outline)
 
 
 @final
