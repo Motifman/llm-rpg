@@ -7,8 +7,14 @@ from dataclasses import replace
 
 import pytest
 
-from ai_rpg_world.game_world.domain.sound import NotedSound, SoundLevel, SoundReach, SoundsThisTickMemento
-from ai_rpg_world.game_world.domain.value_object import SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.sound import (
+    MadeByNoMonster,
+    NotedSound,
+    SoundLevel,
+    SoundReach,
+    SoundsThisTickMemento,
+)
+from ai_rpg_world.game_world.domain.value_object import MonsterId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.persistence.aggregate_codecs import StoredMementoUnreadableException
 
@@ -19,8 +25,14 @@ _TWO_SOUNDS = SoundsThisTickMemento(
             origin=SpotId("tunnel"),
             reach=SoundReach(levels={SpotId("tunnel"): SoundLevel(8), SpotId("den"): SoundLevel(6)}),
             at=WorldTick(3),
+            made_by=MadeByNoMonster(),
         ),
-        NotedSound(origin=SpotId("shaft"), reach=SoundReach(levels={SpotId("shaft"): SoundLevel(4)}), at=WorldTick(4)),
+        NotedSound(
+            origin=SpotId("shaft"),
+            reach=SoundReach(levels={SpotId("shaft"): SoundLevel(4)}),
+            at=WorldTick(4),
+            made_by=MonsterId("north_beast_1"),
+        ),
     ),
 )
 
@@ -29,7 +41,7 @@ class TestSoundsThisTickCodec:
     """音の帳簿の行の書き方と読み戻しを保証する。"""
 
     def test_noted_sounds_survive_a_round_trip(self) -> None:
-        """音 2 つ (届いた範囲が 2 か所と 1 か所) の帳簿は sounds_this_tick の行になり、読み戻すと同じ memento になる。"""
+        """人の鳴らした音と獣の鳴らした音 (届いた範囲が 2 か所と 1 か所) の帳簿は sounds_this_tick の行になり、読み戻すと同じ memento になる。"""
         stored = GAME_WORLD_CODECS.stored(_TWO_SOUNDS)
 
         assert (stored.kind, GAME_WORLD_CODECS.memento(stored, SoundsThisTickMemento)) == (

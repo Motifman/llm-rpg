@@ -93,7 +93,9 @@ class _Mine:
 
     def heard_at(self, spot: SpotId, from_level: SoundLevel = SoundLevel(0)) -> tuple[HeardSound, ...]:
         return self.scope.run(
-            lambda session: session.aggregates().sounds_heard_by_monsters().heard_at(spot, from_level)
+            lambda session: (
+                session.aggregates().sounds_heard_by_monsters().heard_at(spot, from_level, MonsterId("tunnel_beasts_1"))
+            )
         )
 
     def level_people_hear_at(self, spot: SpotId, origin: SpotId, loudness: Loudness) -> object:

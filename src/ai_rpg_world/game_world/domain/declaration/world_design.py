@@ -590,7 +590,7 @@ class WorldDesign:
             return ()
         monster = facts.monster(arriving.monster)
         return self.monster_perceptions_of(monster.spec_id()).appeared_at(
-            where, self._nouns.spot_of(origin.spot).name, monster.called(self._nouns), at
+            where, self._nouns.spot_of(origin.spot).name, arriving.monster, monster.called(self._nouns), at
         )
 
     def departure_stimuli(
@@ -601,7 +601,11 @@ class WorldDesign:
             return ()
         monster = facts.monster(leaving.monster)
         return self.monster_perceptions_of(monster.spec_id()).left_from(
-            route.start, self._nouns.spot_of(route.end_of_passage(0)).name, monster.called(self._nouns), at
+            route.start,
+            self._nouns.spot_of(route.end_of_passage(0)).name,
+            leaving.monster,
+            monster.called(self._nouns),
+            at,
         )
 
     def ways_for_monsters(self, facts: WorldFacts) -> MonsterWays:

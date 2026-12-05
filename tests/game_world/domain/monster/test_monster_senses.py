@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import final
 
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterSenses
 from ai_rpg_world.game_world.domain.monster import Investigating, Monster, MonsterState, Resting, Returning, StayPut
-from ai_rpg_world.game_world.domain.sound import SoundLevel, SoundReach, SoundsThisTick
+from ai_rpg_world.game_world.domain.sound import Loudness, MadeByNoMonster, SoundLevel, SoundReach, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import HitPoints, MonsterId, MonsterNumber, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import NoRoute, NotAtSpot, Route
 from tests.game_world.domain.whereabouts._builders import path
@@ -52,7 +54,7 @@ def _sense(beast: Monster, here: SpotId | NotAtSpot, sounds: SoundsThisTick, now
 def _sounds(*heard: tuple[SpotId, int]) -> SoundsThisTick:
     sounds = SoundsThisTick.start(WorldId("w"))
     for origin, level_at_den in heard:
-        sounds.note(origin, SoundReach(levels={_DEN: SoundLevel(level_at_den)}), WorldTick(0))
+        sounds.note(origin, SoundReach(levels={_DEN: SoundLevel(level_at_den)}), WorldTick(0), MadeByNoMonster())
     return sounds
 
 
@@ -122,3 +124,30 @@ class TestStateChangesWhileAwake:
         beast = _sense(_beast(Resting(), hp=0), _DEN, _sounds((_WEST, 90)), 1)
 
         assert (beast.state(), beast.next_move(_DEN, _WaysFromTheDen(), WorldTick(1))) == (Resting(), StayPut())
+
+
+class TestFootstepsOfOtherBeasts:
+    """獣は自分の鳴らした音を聞かないが、ほかの獣の足音は聞いて調べに行くことを保証する。"""
+
+    def test_whisper_hearing_beast_follows_another_beasts_footsteps(self) -> None:
+        """囁きまで聞く眠る獣は、ほかの獣 (beast_2) が east で鳴らし den に 45 で届いた足音で east を調べに行く。"""
+        sounds = SoundsThisTick.start(WorldId("w"))
+        sounds.note(_EAST, SoundReach(levels={_DEN: SoundLevel(45)}), WorldTick(0), MonsterId("beast_2"))
+        beast = Monster.spawn(
+            MonsterId("beast_1"),
+            monster_spawn("beast", "den"),
+            replace(monster_spec(), senses=MonsterSenses(sees_in_dark=True, hears_from=Loudness.WHISPER)),
+            MonsterNumber(1),
+            WorldTick(0),
+        )
+
+        _sense(beast, _DEN, sounds, 1)
+
+        assert beast.state() == Investigating(spot=_EAST, since=WorldTick(1))
+
+    def test_beast_does_not_follow_its_own_footsteps(self) -> None:
+        """同じ足音を鳴らしたのが聞く獣 (beast_1) 自身なら、眠ったまま。"""
+        sounds = SoundsThisTick.start(WorldId("w"))
+        sounds.note(_EAST, SoundReach(levels={_DEN: SoundLevel(90)}), WorldTick(0), MonsterId("beast_1"))
+
+        assert _sense(_sleeping_beast(), _DEN, sounds, 1).state() == Resting()

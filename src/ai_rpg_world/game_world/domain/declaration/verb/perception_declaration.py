@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.domain.perception import (
     Stimulus,
 )
 from ai_rpg_world.game_world.domain.perception.people_present import PeoplePresent
-from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonOccupant
 
 
@@ -87,7 +87,7 @@ class PerceptionDeclaration:
         return (sight, replace(heard, present=present, withheld_from=withheld_from, addressee=target))
 
     def seen_without_person_at(
-        self, where: SpotId, names: Mapping[str, NameInText], at: WorldTick
+        self, where: SpotId, names: Mapping[str, NameInText], at: WorldTick, made_by: MonsterId
     ) -> tuple[Stimulus, ...]:
         sight = SightStimulus(
             where=where,
@@ -103,7 +103,7 @@ class PerceptionDeclaration:
         )
         if isinstance(self.sound, Silent):
             return (sight,)
-        return (sight, self.sound.heard_at(where, {}, names, Noise(), self.salience, at))
+        return (sight, replace(self.sound.heard_at(where, {}, names, Noise(), self.salience, at), made_by=made_by))
 
     def failure_seen_at(
         self,

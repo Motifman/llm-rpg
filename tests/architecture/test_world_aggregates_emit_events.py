@@ -122,7 +122,7 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerRule,
     NoStarvationDamage,
 )
-from ai_rpg_world.game_world.domain.sound import SoundLevel, SoundReach, SoundsThisTick
+from ai_rpg_world.game_world.domain.sound import MadeByNoMonster, SoundLevel, SoundReach, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Count,
@@ -395,7 +395,7 @@ class _StreetToWell:
 
 def _shout_from_the_well() -> SoundsThisTick:
     sounds = SoundsThisTick.start(_WORLD)
-    sounds.note(_WELL.spot_id, SoundReach(levels={_PLAZA.spot_id: SoundLevel(90)}), _NOW)
+    sounds.note(_WELL.spot_id, SoundReach(levels={_PLAZA.spot_id: SoundLevel(90)}), _NOW, MadeByNoMonster())
     return sounds
 
 

@@ -210,7 +210,7 @@ class Monster(AggregateRoot[MonsterEvent]):
         # 移動の途中は着くまで決め直さない (人の「行っているあいだ」と同じ)
         if self.is_dead() or isinstance(here, NotAtSpot):
             return
-        heard = sounds.heard_at(here, hearing.level_of(self._spec.senses.hears_from))
+        heard = sounds.heard_at(here, hearing.level_of(self._spec.senses.hears_from), self._monster_id)
         around = self._surroundings(here, heard, ways, now)
         after = self._state.after_sensing(around)
         if after == self._state:

@@ -50,6 +50,7 @@ _WORLD = WorldId("world")
 _GEN, _SAYO = PersonId("gen"), PersonId("sayo")
 _DEN, _REST, _SOUTH = SpotId("north_tunnel"), SpotId("miners_rest"), SpotId("south_tunnel")
 _FIRST, _SECOND = MonsterId("tunnel_beasts_1"), MonsterId("tunnel_beasts_2")
+_LANDING = MonsterId("landing_beast_1")
 
 
 @pytest.fixture(scope="module")
@@ -234,7 +235,7 @@ def test_footsteps_after_time_passes_are_heard_on_the_next_tick(design: WorldDes
     mine.pass_time()
 
     heard = mine.scope.run(
-        lambda session: session.aggregates().sounds_heard_by_monsters().heard_at(_DEN, SoundLevel(0))
+        lambda session: session.aggregates().sounds_heard_by_monsters().heard_at(_DEN, SoundLevel(0), _LANDING)
     )
     assert _DEN in {sound.origin for sound in heard}
 
@@ -258,3 +259,32 @@ def test_people_see_the_beasts_leave_and_arrive(design: WorldDesign, tmp_path: P
         "暗がりから、何か大きなものが近づいてきた。",
     ]
     assert mine.scene_lines_of(_GEN).count("  - 暗がりに何かがいる") == 2
+
+
+_WHISPER_HEARING_BEAST = """
+monster_kinds:
+  mine_beast:
+    name: 坑道の獣
+    description: 坑道の闇に棲みついた、熊ほどの大きさの獣。
+    max_hp: 60
+    attack: { damage: 15, every: 1 }
+    senses: { sees_in_dark: true, hears_from: whisper }
+    temperament: hostile
+    flees_below: never
+    gives_up_after: 4
+    wander_chance: 0
+monster_spawns:
+  tunnel_beasts: { kind: mine_beast, count: 1, home: north_tunnel, territory: [north_tunnel] }
+"""
+
+
+def test_beast_hearing_whispers_does_not_turn_back_on_its_own_footsteps(tmp_path: Path) -> None:
+    """囁きまで聞く獣が叫び声で北の坑道から詰所へ歩くと、詰所に着いた tick に北の坑道に残した自分の足音を聞いても戻らず、詰所を調べ続ける。"""
+    design = mine_with_beasts(tmp_path / "scenarios", beasts=_WHISPER_HEARING_BEAST)
+    mine = _Mine(design, tmp_path / "world.sqlite")
+    mine.gen_says(Shout())
+    mine.pass_time()
+
+    mine.pass_time()
+
+    assert (mine.state_of(_FIRST), mine.spot_of(_FIRST)) == (Investigating(spot=_REST, since=WorldTick(1)), _REST)
