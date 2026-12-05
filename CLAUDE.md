@@ -199,6 +199,7 @@ Bounded Context として境界を守れているのは Being だけです。経
 - ハンドラは、元の変更が確定したあとに、自分の巻き戻しの範囲で動く。原因と同時に確定しなければならない反応は、ハンドラにしない。同じ集約の操作か、同じユースケースの手順に入れる。確定の前にハンドラを動かしたくなったら、1 つの事実が別々の集約に分かれていないかを疑う (#1964)
 - 同じイベントを受けるハンドラは、互いの順番に頼らない。順番が要るなら 1 つにまとめるか、前のハンドラが出すイベントを次が受ける
 - ハンドラは `eventing` の `EventHandler` を継承し、`handlers/` に置く (ゲームは `application/<領域>/handlers/`、Being は `being/application/handlers/`)
+- ハンドラは、作った PR で run の配線 (`src/ai_rpg_world/experiment/infrastructure/game_world_play.py` の `GameWorldPlay`) に登録する。登録しないハンドラは作らない。登録は `tests/experiment/infrastructure/test_game_world_play_registers_every_handler.py` が見張る (D2440)
 
 ### ドメイン層では組み込み例外ではなくドメイン例外を投げる
 
