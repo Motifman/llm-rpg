@@ -7,6 +7,7 @@ from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.monster import MonsterDamagedEvent, MonsterDiedEvent, MonsterSpawnedEvent
 from ai_rpg_world.game_world.domain.objects_and_items.ground_items import (
     GroundItemPlacedEvent,
     GroundItemTakenEvent,
@@ -213,6 +214,9 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemLeftWorldEvent,
         ItemPutAwayEvent,
         ItemStateChangedEvent,
+        MonsterDamagedEvent,
+        MonsterDiedEvent,
+        MonsterSpawnedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,
         OccupantEnteredSectionEvent,

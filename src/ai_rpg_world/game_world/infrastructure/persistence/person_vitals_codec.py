@@ -17,7 +17,12 @@ from ai_rpg_world.game_world.domain.person.person_vitals import Busy, NotBusy, P
 from ai_rpg_world.game_world.domain.person.shown_body import LastShownBody, NothingShownYet, ShownBody
 from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect, StatusEffectType
 from ai_rpg_world.game_world.domain.value_object import FatigueAmount, HitPoints, HungerAmount, WorldTick
-from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person_id_from_json, world_tick_from_json
+from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
+    hit_points_from_json,
+    hit_points_to_json,
+    person_id_from_json,
+    world_tick_from_json,
+)
 from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
@@ -94,14 +99,10 @@ _BUSY: JsonUnion[Busy | NotBusy] = JsonUnion(
 def _shown_body_from_json(raw: object) -> ShownBody:
     fields = exact_fields(raw, ("hp", "hunger", "fatigue"))
     return ShownBody(
-        hp=_hit_points_from_json(fields["hp"]),
+        hp=hit_points_from_json(fields["hp"]),
         hunger=HungerAmount(json_int(fields["hunger"])),
         fatigue=FatigueAmount(json_int(fields["fatigue"])),
     )
-
-
-def _hit_points_to_json(hp: HitPoints) -> object:
-    return {"current": hp.current, "maximum": hp.maximum}
 
 
 _LAST_SHOWN: JsonUnion[LastShownBody] = JsonUnion(
@@ -109,7 +110,7 @@ _LAST_SHOWN: JsonUnion[LastShownBody] = JsonUnion(
         "shown",
         ShownBody,
         lambda shown: {
-            "hp": _hit_points_to_json(shown.hp),
+            "hp": hit_points_to_json(shown.hp),
             "hunger": shown.hunger.value,
             "fatigue": shown.fatigue.value,
         },
@@ -117,11 +118,6 @@ _LAST_SHOWN: JsonUnion[LastShownBody] = JsonUnion(
     ),
     JsonUnionMember.fieldless("nothing_shown_yet", NothingShownYet()),
 )
-
-
-def _hit_points_from_json(raw: object) -> HitPoints:
-    fields = exact_fields(raw, ("current", "maximum"))
-    return HitPoints(current=json_int(fields["current"]), maximum=json_int(fields["maximum"]))
 
 
 def _status_effect_from_json(raw: object) -> StatusEffect:
@@ -138,7 +134,7 @@ class PersonVitalsCodec:
     def to_json(self, memento: PersonVitalsMemento) -> object:
         return {
             "person": memento.person.value,
-            "hp": _hit_points_to_json(memento.hp),
+            "hp": hit_points_to_json(memento.hp),
             "life_state": _LIFE_STATE.to_json(memento.life_state),
             "hunger": memento.hunger.value,
             "fatigue": memento.fatigue.value,
@@ -156,7 +152,7 @@ class PersonVitalsCodec:
         )
         return PersonVitalsMemento(
             person=person_id_from_json(fields["person"]),
-            hp=_hit_points_from_json(fields["hp"]),
+            hp=hit_points_from_json(fields["hp"]),
             life_state=_LIFE_STATE.from_json(fields["life_state"]),
             hunger=HungerAmount(json_int(fields["hunger"])),
             fatigue=FatigueAmount(json_int(fields["fatigue"])),

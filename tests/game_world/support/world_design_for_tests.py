@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.domain.declaration.character import (
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -242,6 +243,8 @@ def nouns(
     group_decisions: Iterable[GroupDecisionDeclaration] = (),
     sections: Iterable[SpotSectionDeclaration] = (),
     outcomes: Iterable[OutcomeDeclaration] = (),
+    monster_specs: Iterable[MonsterSpecDeclaration] = (),
+    monster_spawns: Iterable[MonsterSpawnDeclaration] = (),
 ) -> DeclaredNouns:
     return DeclaredNouns(
         flags=flags,
@@ -256,6 +259,8 @@ def nouns(
         group_decisions=group_decisions,
         sections=sections,
         outcomes=outcomes,
+        monster_specs=monster_specs,
+        monster_spawns=monster_spawns,
     )
 
 

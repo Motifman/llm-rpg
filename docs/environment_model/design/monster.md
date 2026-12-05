@@ -92,7 +92,7 @@ class MonsterPerceptions:                   # モンスターのしたことが�
 ## 個体 (集約)
 
 ```python
-class Monster:                                    # 個体ごと。MonsterId は湧いたときに世界が決める
+class Monster:                                    # 個体ごと。MonsterId は湧きと湧きの中の番号から決める (north_beast_1、D2419-2)
     @classmethod
     def spawn(cls, monster_id: MonsterId, spawn: MonsterSpawnDeclaration, spec: MonsterSpecDeclaration, number: MonsterNumber, now: WorldTick) -> "Monster": ...
         # MonsterSpawnedEvent。number は同じ種類の中で湧いた順の番号で、ずっと変わらない (野犬 (2))
@@ -105,7 +105,7 @@ class Monster:                                    # 個体ごと。MonsterId は
     def leave_world(self) -> None: ...
 
     def next_move(self, facts: WorldFacts, here: SpotId) -> MonsterMove: ...   # 問い合わせ。状態と覚えていることから、この tick にすることを返す
-    def health(self) -> HpRatio: ...
+    def health(self) -> HitPoints: ...                                       # 人の傷の具合と同じ形 (D2419-2)
     def is_dead(self) -> bool: ...
     def state(self) -> MonsterState: ...
 

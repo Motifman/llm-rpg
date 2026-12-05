@@ -31,6 +31,7 @@ import pytest
 from tests.game_world.domain.whereabouts._builders import CLOSED, OPEN, atmosphere, door, path, section, spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests, situation_for_tests
 from tests.game_world.support.busy_for_tests import busy_until
+from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
@@ -89,6 +90,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration im
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
 from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
 from ai_rpg_world.game_world.domain.lighting import Lighting
+from ai_rpg_world.game_world.domain.monster import Monster
 from ai_rpg_world.game_world.domain.objects_and_items import (
     CarriedBy,
     GroundItems,
@@ -136,6 +138,8 @@ from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     HungerAmount,
     ItemSpecId,
+    MonsterId,
+    MonsterNumber,
     ObjectId,
     PersonId,
     Rate,
@@ -371,6 +375,14 @@ _WICK = ItemStateKeyDeclaration(
 )
 
 
+def _monster() -> Monster:
+    monster = Monster.spawn(
+        MonsterId("north_beast_1"), monster_spawn("north_beast", "plaza"), monster_spec(), MonsterNumber(1), _NOW
+    )
+    monster.clear_events()
+    return monster
+
+
 def _item(lasts: Lasts | LastsIndefinitely = LastsIndefinitely()) -> Item:
     item = Item.come_into_world(
         _LANTERN,
@@ -514,6 +526,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.take_damage": lambda: _with(
         _vitals(), lambda v: v.take_damage(Damage(3), _NOW, StruckByPerson(_BOB))
     ),
+    "Monster.take_damage": lambda: _with(_monster(), lambda m: m.take_damage(Damage(15), _ALICE, _NOW)),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。

@@ -1,0 +1,83 @@
+"""獣の個体 (Monster) と湧きの帳簿 (MonsterSpawnRecords) の memento が JSON を行き来し、知らない形の行を止めることを保証する。"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import pytest
+
+from ai_rpg_world.game_world.domain.monster import MonsterKill, MonsterMemento, MonsterSpawnRecordsMemento, Resting
+from ai_rpg_world.game_world.domain.value_object import (
+    HitPoints,
+    MonsterId,
+    MonsterNumber,
+    MonsterSpawnId,
+    MonsterSpecId,
+    PersonId,
+    WorldId,
+    WorldTick,
+)
+from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
+from ai_rpg_world.persistence.aggregate_codecs import StoredMemento, StoredMementoUnreadableException
+
+_DAMAGED_BEAST = MonsterMemento(
+    monster_id=MonsterId("south_beast_2"),
+    spec=MonsterSpecId("mine_beast"),
+    spawn=MonsterSpawnId("south_beast"),
+    number=MonsterNumber(3),
+    hp=HitPoints(current=45, maximum=60),
+    state=Resting(),
+)
+_TWO_KILLS = MonsterSpawnRecordsMemento(
+    world_id=WorldId("mine"),
+    kills=(
+        MonsterKill(MonsterId("south_beast_2"), MonsterSpawnId("south_beast"), PersonId("haru"), WorldTick(7)),
+        MonsterKill(MonsterId("north_beast_1"), MonsterSpawnId("north_beast"), PersonId("mio"), WorldTick(9)),
+    ),
+)
+_MEMENTOS: dict[str, object] = {"monster": _DAMAGED_BEAST, "monster_spawn_records": _TWO_KILLS}
+
+
+def _with_state(stored: StoredMemento, change: dict[str, object]) -> StoredMemento:
+    state = json.loads(stored.state)
+    state.update(change)
+    return replace(stored, state=json.dumps(state))
+
+
+class TestRoundTrip:
+    """獣の memento を行にして読み戻すと、同じ memento になることを保証する。"""
+
+    @pytest.mark.parametrize("kind", sorted(_MEMENTOS))
+    def test_changed_memento_survives_a_round_trip(self, kind: str) -> None:
+        """痛手を受けた個体 (HP 45/60、番号 3) も、倒された記録 2 件の帳簿も、その種類の行になり、読み戻すと同じ memento になる。"""
+        memento = _MEMENTOS[kind]
+
+        stored = GAME_WORLD_CODECS.stored(memento)
+
+        assert (stored.kind, GAME_WORLD_CODECS.memento(stored, type(memento))) == (kind, memento)
+
+    def test_monster_hp_and_state_are_written_under_their_keys(self) -> None:
+        """個体の HP は current と maximum で、状態は休んでいる印 resting で書く。"""
+        state = json.loads(GAME_WORLD_CODECS.stored(_DAMAGED_BEAST).state)
+
+        assert (state["hp"], state["state"]) == ({"current": 45, "maximum": 60}, {"resting": {}})
+
+
+class TestUnreadableRows:
+    """獣の行のうち知らない形のものを、読み捨てずに止めることを保証する。"""
+
+    @pytest.mark.parametrize("kind", sorted(_MEMENTOS))
+    def test_row_with_an_unknown_key_is_refused(self, kind: str) -> None:
+        """知らないキーのある行は、そのキーの名前を添えて止まる。"""
+        stored = _with_state(GAME_WORLD_CODECS.stored(_MEMENTOS[kind]), {"mood": "calm"})
+
+        with pytest.raises(StoredMementoUnreadableException, match="mood"):
+            GAME_WORLD_CODECS.memento(stored, type(_MEMENTOS[kind]))
+
+    def test_unknown_monster_state_is_refused(self) -> None:
+        """知らない印の状態 (sleepwalking) の行は、その印を添えて止まる。"""
+        stored = _with_state(GAME_WORLD_CODECS.stored(_DAMAGED_BEAST), {"state": {"sleepwalking": {}}})
+
+        with pytest.raises(StoredMementoUnreadableException, match="sleepwalking"):
+            GAME_WORLD_CODECS.memento(stored, MonsterMemento)
