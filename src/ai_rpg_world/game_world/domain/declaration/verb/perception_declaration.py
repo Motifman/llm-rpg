@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.domain.perception import (
 )
 from ai_rpg_world.game_world.domain.perception.people_present import PeoplePresent
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import Occupant
+from ai_rpg_world.game_world.domain.whereabouts import PersonOccupant
 
 
 @final
@@ -52,7 +52,7 @@ class PerceptionDeclaration:
     def seen_at(
         self,
         where: SpotId,
-        actor: Occupant,
+        actor: PersonOccupant,
         names: Mapping[str, NameInText],
         at: WorldTick,
         *,
@@ -88,7 +88,7 @@ class PerceptionDeclaration:
     def failure_seen_at(
         self,
         where: SpotId,
-        actor: Occupant,
+        actor: PersonOccupant,
         names: Mapping[str, NameInText],
         at: WorldTick,
         *,

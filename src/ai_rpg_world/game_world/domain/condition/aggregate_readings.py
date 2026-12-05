@@ -56,6 +56,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     Occupant,
     OpenArea,
     PassageInState,
+    PersonOccupant,
     TravelInProgress,
 )
 
@@ -182,7 +183,7 @@ class PersonVitalsReading(Protocol):
 
     def is_down(self) -> bool: ...
 
-    def occupant_in_world(self, departed_persons_act: bool) -> Occupant: ...
+    def occupant_in_world(self, departed_persons_act: bool) -> PersonOccupant: ...
 
     def perceiver_at(self, location: Location, departed_persons_act: bool, attentive: bool) -> Perceiver: ...
 

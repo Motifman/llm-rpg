@@ -12,7 +12,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import InteractionId, ItemSpecId, PersonId, SpotId, WorldId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, Occupant
+from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
@@ -33,7 +33,7 @@ class PersonActedEvent(DomainEvent):
     world_id: WorldId
     attempt: ActionAttempt
     at_spot: SpotId | NotAtSpot
-    actor_as: Occupant
+    actor_as: PersonOccupant
     item_specs: Mapping[ItemInstanceId, ItemSpecId]
     present: PeopleWhoWereThere
     at: WorldTick
@@ -45,7 +45,7 @@ class ActionAttemptFailedEvent(DomainEvent):
     world_id: WorldId
     refusal: ActionRefusal
     at_spot: SpotId | NotAtSpot
-    actor_as: Occupant
+    actor_as: PersonOccupant
     item_specs: Mapping[ItemInstanceId, ItemSpecId]
     at: WorldTick
 

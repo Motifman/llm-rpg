@@ -77,8 +77,8 @@ def _light_source_held_at(spot: SpotDeclaration, facts: WorldFacts) -> bool:
     return any(
         facts.item(item).gives_light()
         for occupant in facts.whereabouts().occupants_at(spot)
-        if occupant.can_hold_items()
-        for item in facts.inventory(occupant.person).held_items()
+        for person in occupant.people_holding_items()
+        for item in facts.inventory(person).held_items()
     )
 
 

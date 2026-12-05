@@ -13,14 +13,14 @@ from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, Spo
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person import Died, Outcome
 from ai_rpg_world.game_world.domain.value_object import Count, FatigueAmount, Gold, HungerAmount, PersonId
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, DepartedPerson, Occupant, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, DepartedPerson, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 
 
-def _occupant_of(person: PersonId, facts: WorldFacts) -> Occupant:
+def _occupant_of(person: PersonId, facts: WorldFacts) -> PersonOccupant:
     return facts.vitals(person).occupant_in_world(facts.rules().departed_persons_act)
 
 

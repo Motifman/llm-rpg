@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
     DisplayName,
     GroupDecisionId,
+    MonsterId,
     PassageId,
     PassageStateName,
     PersonId,
@@ -35,6 +36,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     AtmosphereAtSpot,
     AtSpot,
     DepartedPerson,
+    MonsterBody,
     OccupantLocation,
     OpenArea,
     PassageCondition,
@@ -207,14 +209,42 @@ class TestRoundTrip:
                     departed_from=SpotId("cave"),
                 ),
             ),
+            OccupantLocation(MonsterBody(MonsterId("north_beast_1")), AtSpot(SpotId("cave"), OpenArea())),
         ],
-        ids=["person_body_in_open_area", "person_body_in_section", "departed_person_travelling"],
+        ids=[
+            "person_body_in_open_area",
+            "person_body_in_section",
+            "departed_person_travelling",
+            "monster_body_at_spot",
+        ],
     )
     def test_every_occupant_and_location_survives_a_round_trip(self, entry: OccupantLocation) -> None:
-        """体のある人・去った人、開けた場所・区画・移動中の、どの組み合わせも読み戻すと同じになる。"""
+        """体のある人・去った人・獣の体、開けた場所・区画・移動中の、どの組み合わせも読み戻すと同じになる。"""
         memento = WhereaboutsMemento(_WORLD, frozenset({entry}))
 
         assert _round_trip(memento) == memento
+
+    def test_monster_body_is_written_under_its_tag_among_people_in_id_order(self) -> None:
+        """人 2 人と獣 1 匹の居場所は、獣を monster_body の印で書き、人の ID と獣の ID を合わせた順 (alice、bear_1、carol) に並べる。"""
+        here = AtSpot(SpotId("cave"), OpenArea())
+        memento = WhereaboutsMemento(
+            _WORLD,
+            frozenset(
+                {
+                    OccupantLocation(PersonBody(PersonId("carol")), here),
+                    OccupantLocation(MonsterBody(MonsterId("bear_1")), here),
+                    OccupantLocation(PersonBody(_ALICE), here),
+                }
+            ),
+        )
+
+        state = json.loads(GAME_WORLD_CODECS.stored(memento).state)
+
+        assert [location["occupant"] for location in state["locations"]] == [
+            {"person_body": {"person": "alice"}},
+            {"monster_body": {"monster": "bear_1"}},
+            {"person_body": {"person": "carol"}},
+        ]
 
     def test_travel_keeps_the_order_of_passages(self) -> None:
         """移動中の通路の列は、道順 (shore, tunnel) のまま書いて読む。"""

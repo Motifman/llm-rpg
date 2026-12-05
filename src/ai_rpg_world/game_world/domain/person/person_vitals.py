@@ -65,7 +65,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     TravellingBetweenSpots,
     UnableToAct,
 )
-from ai_rpg_world.game_world.domain.whereabouts.occupant import DepartedPerson, Occupant, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts.occupant import DepartedPerson, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_attempt import Exertion
@@ -293,7 +293,7 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     def is_down(self) -> bool:
         return isinstance(self._life_state, Down)
 
-    def occupant_in_world(self, departed_persons_act: bool) -> Occupant:
+    def occupant_in_world(self, departed_persons_act: bool) -> PersonOccupant:
         if departed_persons_act and self.is_dead():
             return DepartedPerson(self._person)
         return PersonBody(self._person)

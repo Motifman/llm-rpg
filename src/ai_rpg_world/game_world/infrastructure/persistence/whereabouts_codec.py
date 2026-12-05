@@ -2,10 +2,11 @@ from __future__ import annotations
 
 from typing import final
 
-from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, SpotSectionId, Ticks
+from ai_rpg_world.game_world.domain.value_object import MonsterId, PassageId, SpotId, SpotSectionId, Ticks
 from ai_rpg_world.game_world.domain.whereabouts import (
     AtSpot,
     DepartedPerson,
+    MonsterBody,
     Occupant,
     OccupantLocation,
     OpenArea,
@@ -41,6 +42,12 @@ _OCCUPANT: JsonUnion[Occupant] = JsonUnion(
         DepartedPerson,
         lambda departed: {"person": departed.person.value},
         lambda raw: DepartedPerson(person_id_from_json(exact_fields(raw, ("person",))["person"])),
+    ),
+    JsonUnionMember(
+        "monster_body",
+        MonsterBody,
+        lambda body: {"monster": body.monster.value},
+        lambda raw: MonsterBody(MonsterId(json_str(exact_fields(raw, ("monster",))["monster"]))),
     ),
 )
 
@@ -97,7 +104,10 @@ def _occupant_location_from_json(raw: object) -> OccupantLocation:
 
 
 def _occupant_order(entry: OccupantLocation) -> tuple[str, str]:
-    return (entry.occupant.person.value, type(entry.occupant).__name__)
+    occupant = entry.occupant
+    if isinstance(occupant, MonsterBody):
+        return (occupant.monster.value, type(occupant).__name__)
+    return (occupant.person.value, type(occupant).__name__)
 
 
 @final

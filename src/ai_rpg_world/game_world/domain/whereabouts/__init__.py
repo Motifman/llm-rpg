@@ -6,7 +6,13 @@ from ai_rpg_world.game_world.domain.whereabouts.location import (
     TravelInProgress,
     TravelPosition,
 )
-from ai_rpg_world.game_world.domain.whereabouts.occupant import DepartedPerson, Occupant, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts.occupant import (
+    DepartedPerson,
+    MonsterBody,
+    Occupant,
+    PersonBody,
+    PersonOccupant,
+)
 from ai_rpg_world.game_world.domain.whereabouts.passage_in_state import PassageInState
 from ai_rpg_world.game_world.domain.whereabouts.passage_state_events import (
     PassageRemovedEvent,
@@ -55,6 +61,7 @@ __all__ = [
     "DepartedPerson",
     "Location",
     "NoRoute",
+    "MonsterBody",
     "Occupant",
     "OccupantEnteredSectionEvent",
     "OccupantEnteredSpotEvent",
@@ -77,6 +84,7 @@ __all__ = [
     "PassageStatesEvent",
     "PassageStatesMemento",
     "PersonBody",
+    "PersonOccupant",
     "Route",
     "SpotAtmosphereChangedEvent",
     "SpotAtmospheres",

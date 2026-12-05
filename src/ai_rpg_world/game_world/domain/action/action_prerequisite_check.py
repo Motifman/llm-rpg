@@ -19,7 +19,7 @@ from ai_rpg_world.game_world.domain.condition.condition import FailureReason, Hi
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
 from ai_rpg_world.game_world.domain.exception.action_exception import ActionRefusedException
-from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, Occupant, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, PersonOccupant
 
 _Attempt = TypeVar("_Attempt", bound=ActionAttempt)
 _CheckedAttempt = TypeVar("_CheckedAttempt", bound=ActionAttempt, contravariant=True)
@@ -128,7 +128,7 @@ class ActionPrerequisiteCheck:
         return None
 
 
-def _acting_occupant(attempt: ActionAttempt, facts: WorldFacts) -> Occupant | None:
+def _acting_occupant(attempt: ActionAttempt, facts: WorldFacts) -> PersonOccupant | None:
     vitals = facts.vitals(attempt.actor)
     if vitals.acts_in_living_body(facts.outcomes().is_undecided(attempt.actor)):
         return PersonBody(attempt.actor)

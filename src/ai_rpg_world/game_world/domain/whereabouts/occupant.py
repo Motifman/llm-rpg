@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.game_world.domain.value_object import PersonId
+from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId
 
 
 @final
@@ -14,8 +14,11 @@ class PersonBody:
     def is_departed(self) -> bool:
         return False
 
-    def can_hold_items(self) -> bool:
-        return True
+    def people_holding_items(self) -> tuple[PersonId, ...]:
+        return (self.person,)
+
+    def people_shown_surroundings_on_arrival(self) -> tuple[PersonId, ...]:
+        return (self.person,)
 
 
 @final
@@ -26,8 +29,24 @@ class DepartedPerson:
     def is_departed(self) -> bool:
         return True
 
-    def can_hold_items(self) -> bool:
-        return False
+    def people_holding_items(self) -> tuple[PersonId, ...]:
+        return ()
+
+    def people_shown_surroundings_on_arrival(self) -> tuple[PersonId, ...]:
+        return (self.person,)
 
 
-Occupant = PersonBody | DepartedPerson
+@final
+@dataclass(frozen=True)
+class MonsterBody:
+    monster: MonsterId
+
+    def people_holding_items(self) -> tuple[PersonId, ...]:
+        return ()
+
+    def people_shown_surroundings_on_arrival(self) -> tuple[PersonId, ...]:
+        return ()
+
+
+PersonOccupant = PersonBody | DepartedPerson
+Occupant = PersonBody | DepartedPerson | MonsterBody

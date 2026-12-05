@@ -12,8 +12,8 @@ from ai_rpg_world.game_world.application.perception.handlers.deliver_surrounding
     DeliverSurroundingsOnArrivalHandler,
 )
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
-from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, SpotId, WorldId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import OccupantEnteredSpotEvent, PersonBody
+from ai_rpg_world.game_world.domain.value_object import Damage, MonsterId, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, OccupantEnteredSpotEvent, PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.world_design_for_tests import (
@@ -66,6 +66,7 @@ class _World:
         OpenWorld(store)(OpenWorldCommand(world_id=_WORLD, design=design))
         self._scope = CommandScope(store, CommittedEventsDistributor())
         self.received = _ObservationsReceived()
+        self._cave = design.nouns.spot_of(SpotId("cave"))
         self.deliver = DeliverSurroundings(
             LookAround(self._scope, design),
             design,
@@ -74,6 +75,11 @@ class _World:
 
     def delivers_surroundings_to(self, person: PersonId) -> None:
         self.deliver(DeliverSurroundingsCommand(person=person, at=_AT))
+
+    def beast_rests_in_the_cave(self, beast: str) -> None:
+        self._scope.run(
+            lambda session: session.aggregates().whereabouts().place(MonsterBody(MonsterId(beast)), self._cave)
+        )
 
     def falls(self, person: PersonId) -> None:
         self._scope.run(
@@ -99,6 +105,27 @@ class TestDeliverSurroundings:
         assert observation.body.template == "ここには{person_1}がいる。{person_2}が倒れている。"
         assert (observation.route, observation.time) == (SeenOrHeard(), ObservedTime(display="Day 1 深夜 1:30"))
         assert set(world.received.by_person) == {_ALICE}
+
+    def test_beasts_in_the_cave_are_left_out_of_the_scene(self) -> None:
+        """獣 2 匹もいる洞窟で alice に渡す観測は、獣のいない洞窟と同じ文で、出てくるのは bob と carol だけになる (場面に獣を出すのは #2420)。"""
+        with_beasts, without_beasts = _World(), _World()
+        for beast in ("bear_1", "bear_2"):
+            with_beasts.beast_rests_in_the_cave(beast)
+
+        with_beasts.delivers_surroundings_to(_ALICE)
+        without_beasts.delivers_surroundings_to(_ALICE)
+
+        [seen_with_beasts] = with_beasts.received.by_person[_ALICE]
+        [seen_without_beasts] = without_beasts.received.by_person[_ALICE]
+        assert isinstance(seen_with_beasts.body, TextWithPeople)
+        assert isinstance(seen_without_beasts.body, TextWithPeople)
+        assert (
+            seen_with_beasts.body.template,
+            sorted(person.appearance for person in seen_with_beasts.body.people.values()),
+        ) == (
+            seen_without_beasts.body.template,
+            sorted(person.appearance for person in seen_without_beasts.body.people.values()),
+        )
 
     def test_no_observation_when_no_one_else_is_there(self) -> None:
         """小屋に 1 人きりの dave には、観測が届かない。"""
@@ -139,3 +166,19 @@ class TestDeliverSurroundingsOnArrivalHandler:
         assert [observation.time for observation in world.received.by_person[_BOB]] == [
             ObservedTime(display="Day 1 深夜 2:30")
         ]
+
+    def test_arriving_monster_brings_no_surroundings_to_anyone(self) -> None:
+        """獣 (MonsterBody) が洞窟に着いても、洞窟にいる alice・bob・carol を含め、誰にも場面は届かない。"""
+        world = _World()
+        arrived = OccupantEnteredSpotEvent(
+            **new_event_stamp(),
+            world_id=_WORLD,
+            occupant=MonsterBody(MonsterId("bear_1")),
+            spot=SpotId("cave"),
+            origin=SpotId("hut"),
+            at=WorldTick(5),
+        )
+
+        DeliverSurroundingsOnArrivalHandler(world.deliver).handle(arrived)
+
+        assert world.received.by_person == {}

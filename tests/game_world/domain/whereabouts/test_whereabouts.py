@@ -20,11 +20,20 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     TravelNotDepartedFromPassageStartException,
     TravelPositionOutsideRouteException,
 )
-from ai_rpg_world.game_world.domain.value_object import PassageId, PersonId, SpotId, SpotSectionId, Ticks, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    MonsterId,
+    PassageId,
+    PersonId,
+    SpotId,
+    SpotSectionId,
+    Ticks,
+    WorldTick,
+)
 from ai_rpg_world.game_world.domain.whereabouts import (
     AtSpot,
     CameThrough,
     DepartedPerson,
+    MonsterBody,
     NotAtSpot,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
@@ -240,6 +249,15 @@ class TestWhereaboutsEnterSection:
 
         with pytest.raises(SectionFullException):
             whereabouts.enter_section(BOB, LIFT, frozenset({PersonId("alice")}))
+
+    def test_monster_is_counted_toward_capacity(self) -> None:
+        """定員 1 の籠に獣 (MonsterBody) がいると、籠は満員で、次の人の enter_section は SectionFullException を投げる。"""
+        beast = MonsterBody(MonsterId("bear_1"))
+        whereabouts = _whereabouts((beast, "plaza"), (BOB, "plaza"))
+        whereabouts.enter_section(beast, LIFT, NOBODY_DOWN)
+
+        with pytest.raises(SectionFullException):
+            whereabouts.enter_section(BOB, LIFT, NOBODY_DOWN)
 
     def test_section_without_capacity_takes_anyone(self) -> None:
         """定員の無い区画 (NoCapacity) には何人でも入れる。"""

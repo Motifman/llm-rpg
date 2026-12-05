@@ -29,7 +29,7 @@ from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsTh
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import CameThrough, Occupant, Teleported
+from ai_rpg_world.game_world.domain.whereabouts import CameThrough, PersonOccupant, Teleported
 
 _NAMEABLE_TO_ARRIVER = frozenset({"actor", "destination"})
 
@@ -108,7 +108,12 @@ class BuiltInActionPerceptions:
         assert_never(reach)
 
     def arrival_seen_at(
-        self, where: SpotId, arriving: Occupant, origin: CameThrough | Teleported, nouns: DeclaredNouns, at: WorldTick
+        self,
+        where: SpotId,
+        arriving: PersonOccupant,
+        origin: CameThrough | Teleported,
+        nouns: DeclaredNouns,
+        at: WorldTick,
     ) -> tuple[Stimulus, ...]:
         if isinstance(origin, Teleported):
             return ()
