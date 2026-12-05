@@ -188,6 +188,22 @@ class TestMonsterDeclarationFlaws:
 
         assert locations == [_mine("monster_spawn", "south_beast", "territory[1]")]
 
+    def test_territory_spot_left_only_one_way_is_a_flaw_for_each_beast_that_cannot_go_and_come_back(
+        self, tmp_path: Path
+    ) -> None:
+        """北の坑道から分岐への通路を一方通行にすると、ねぐらへ戻れない分岐を縄張りに持つ north_beast の territory[1] と、ねぐらの分岐から行けない北の坑道を縄張りに持つ deep_beast の territory[1] が DesignFlaw になる。"""
+        one_way = _with_beasts().replace(
+            "ends: [north_shaft, middle_fork], travel_ticks: 1 }",
+            "ends: [north_shaft, middle_fork], travel_ticks: 1, two_way: false }",
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, one_way)]
+
+        assert locations == [
+            _mine("monster_spawn", "north_beast", "territory[1]"),
+            _mine("monster_spawn", "deep_beast", "territory[1]"),
+        ]
+
     def test_undeclared_kind_is_a_flaw_at_kind(self, tmp_path: Path) -> None:
         """north_beast の種類を宣言に無い cave_bear にすると、north_beast の kind の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(tmp_path, "kind: mine_beast", "kind: cave_bear")
