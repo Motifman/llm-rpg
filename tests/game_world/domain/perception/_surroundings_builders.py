@@ -27,6 +27,7 @@ from ai_rpg_world.game_world.domain.perception.surroundings import (
     ContainedObject,
     ContainedPassage,
     PersonCondition,
+    PresentMonster,
     PresentPerson,
     SeenObject,
     SpotContents,
@@ -163,6 +164,7 @@ def contents(
     ground_items: tuple[ItemInstanceId, ...] = (),
     people: tuple[PresentPerson, ...] = (),
     bodies: tuple[PresentPerson, ...] = (),
+    monsters: tuple[PresentMonster, ...] = (),
 ) -> SpotContents:
     return SpotContents(
         spot=spot(),
@@ -172,6 +174,7 @@ def contents(
         ground_items=ground_items,
         people=people,
         bodies=bodies,
+        monsters=monsters,
     )
 
 

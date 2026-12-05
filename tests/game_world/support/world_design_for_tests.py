@@ -18,7 +18,13 @@ from ai_rpg_world.game_world.domain.declaration.character import (
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
-from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    MonsterDoingTexts,
+    MonsterHealthTexts,
+    MonsterHealthTier,
+    MonsterSpawnDeclaration,
+    MonsterSpecDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -100,6 +106,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     PassageId,
     PersonId,
+    Rate,
     SpotId,
     SpotSectionId,
     Ticks,
@@ -415,6 +422,10 @@ def scene_texts() -> SceneTexts:
         no_objects="オブジェクト: (ここには何も無い)",
         no_objects_in_dark="オブジェクト: (暗くて何も見えない。灯りが要る)",
         objects_in_dark="  (暗い。灯りがなければ、見えるのはこれだけ)",
+        monsters="同じ場所にいる生き物:",
+        monster='  - "{monster}" ({health}、{doing})',
+        monster_dead='  - "{monster}" (死んでいる)',
+        monster_in_the_dark="  - 暗がりに何かがいる",
         people="同じ場所にいるプレイヤー:",
         no_people="同じ場所にいるプレイヤー: (他のプレイヤーはこのスポットにいない)",
         person='  - "{person}"{condition}{carried}',
@@ -557,7 +568,23 @@ def compose_world(
         initial_stage=initial_stage,
         introduction=introduction_ if introduction_ is not None else introduction(),
         briefing_headings=briefing_headings(),
+        monster_health=monster_health_texts(),
+        monster_doing=monster_doing_texts(),
     )
+
+
+def monster_health_texts() -> MonsterHealthTexts:
+    return MonsterHealthTexts(
+        (
+            MonsterHealthTier(Rate(0.7), DescriptionText("健康")),
+            MonsterHealthTier(Rate(0.3), DescriptionText("傷を負っている")),
+            MonsterHealthTier(Rate(0.0), DescriptionText("瀕死")),
+        )
+    )
+
+
+def monster_doing_texts() -> MonsterDoingTexts:
+    return MonsterDoingTexts(resting=DescriptionText("眠っている"))
 
 
 def flaws_of_composing(**declarations: object) -> tuple[DesignFlaw, ...]:

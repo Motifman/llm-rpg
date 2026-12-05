@@ -170,6 +170,38 @@ class TestAllAtWorldStart:
         ]
 
 
+class TestCalled:
+    """Monster.called が、同じ種類の獣が世界に何匹いるかで、呼び名に番号を付けるかを決めることを保証する。"""
+
+    def test_only_one_of_its_kind_is_called_by_the_kind_name(self) -> None:
+        """種類の獣が世界に 1 匹だけなら、番号を付けず種類の呼び名で呼ぶ。"""
+        declared = _declared()
+        (beast,) = Monster.all_at_world_start(declared, WorldTick(0))
+
+        assert beast.called(declared).text == "mine_beast の呼び名"
+
+    def test_one_of_several_of_its_kind_is_called_with_its_number(self) -> None:
+        """同じ種類の湧きが 1 匹と 2 匹で計 3 匹なら、どの個体も「呼び名 (番号)」で呼び、1 匹だけの別の種類は番号を付けない。"""
+        declared = nouns(
+            spots=(spot("north_shaft"), spot("south_shaft")),
+            monster_specs=(monster_spec(), monster_spec("wild_dog")),
+            monster_spawns=(
+                _NORTH,
+                monster_spawn("dogs", "north_shaft", spec="wild_dog"),
+                monster_spawn("south_beast", "south_shaft", count=2),
+            ),
+        )
+
+        monsters = Monster.all_at_world_start(declared, WorldTick(0))
+
+        assert [monster.called(declared).text for monster in monsters] == [
+            "mine_beast の呼び名 (1)",
+            "wild_dog の呼び名",
+            "mine_beast の呼び名 (2)",
+            "mine_beast の呼び名 (3)",
+        ]
+
+
 class TestFromMemento:
     """Monster.from_memento が保存した個体を作り直し、宣言と食い違う memento を断ることを保証する。"""
 

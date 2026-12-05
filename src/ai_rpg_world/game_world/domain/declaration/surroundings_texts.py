@@ -41,6 +41,10 @@ SCENE_LINE_NAMES = {
     "no_objects": (),
     "no_objects_in_dark": (),
     "objects_in_dark": (),
+    "monsters": (),
+    "monster": ("monster", "health", "doing"),
+    "monster_dead": ("monster",),
+    "monster_in_the_dark": (),
     "people": (),
     "no_people": (),
     "person": ("person", "condition", "carried"),
@@ -91,6 +95,10 @@ class SceneTexts:
     no_objects: str
     no_objects_in_dark: str
     objects_in_dark: str
+    monsters: str
+    monster: str
+    monster_dead: str
+    monster_in_the_dark: str
     people: str
     no_people: str
     person: str

@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.belongings_texts import Belongin
 from ai_rpg_world.game_world.domain.declaration.body_tiers import HitPointsTier, HitPointsTiers, NeedTier, NeedTiers
 from ai_rpg_world.game_world.domain.declaration.briefing_headings import BriefingHeadings
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterDoingTexts, MonsterHealthTexts, MonsterHealthTier
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
@@ -74,6 +75,7 @@ from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel, SoundLo
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Damage,
+    DescriptionText,
     DisplayName,
     FatigueAmount,
     HitPoints,
@@ -313,6 +315,22 @@ def surroundings_texts(node: YamlNode) -> SurroundingsTexts:
             scene=scene_texts(fields.required("scene")),
         )
     )
+
+
+def monster_health(node: YamlNode) -> MonsterHealthTexts:
+    tiers = tuple(_monster_health_tier(tier) for tier in node.items())
+    return node.build(lambda: MonsterHealthTexts(tiers))
+
+
+def _monster_health_tier(node: YamlNode) -> MonsterHealthTier:
+    fields = node.fields("at_least", "text")
+    at_least, text = fields.required("at_least"), fields.required("text")
+    return node.build(lambda: MonsterHealthTier(Rate(at_least.number()), DescriptionText(text.text())))
+
+
+def monster_doing(node: YamlNode) -> MonsterDoingTexts:
+    fields = node.fields("resting")
+    return node.build(lambda: MonsterDoingTexts(resting=DescriptionText(fields.required("resting").text())))
 
 
 _SCENE_LINES = tuple(SCENE_LINE_NAMES)

@@ -40,6 +40,8 @@ from ai_rpg_world.game_world.domain.value_object import (
     HungerAmount,
     InteractionId,
     ItemSpecId,
+    MonsterId,
+    MonsterNumber,
     PassageId,
     PersonId,
     SpotId,
@@ -67,6 +69,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
     from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
     from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
+    from ai_rpg_world.game_world.domain.monster.monster import MonsterState
     from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
     from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
     from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -235,6 +238,21 @@ class GroundItemsReading(Protocol):
     def items(self) -> tuple[ItemInstanceId, ...]: ...
 
     def contains(self, item: ItemInstanceId) -> bool: ...
+
+
+class MonsterReading(Protocol):
+    @property
+    def monster_id(self) -> MonsterId: ...
+
+    def number(self) -> MonsterNumber: ...
+
+    def called(self, nouns: DeclaredNouns) -> DisplayName: ...
+
+    def health(self) -> HitPoints: ...
+
+    def is_dead(self) -> bool: ...
+
+    def state(self) -> MonsterState: ...
 
 
 class SpotSearchProgressReading(Protocol):

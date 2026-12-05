@@ -7,9 +7,24 @@ from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople, Unid
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived
-from ai_rpg_world.game_world.domain.perception.surroundings import SeenObject, SeenPerson, Up, VisibleSurroundings
+from ai_rpg_world.game_world.domain.perception.surroundings import (
+    MonsterInTheDark,
+    PresentMonster,
+    SeenMonster,
+    SeenObject,
+    SeenPerson,
+    Up,
+    VisibleSurroundings,
+)
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, PersonId, SpotSectionId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    DescriptionText,
+    DisplayName,
+    MonsterId,
+    PersonId,
+    SpotSectionId,
+    WorldTick,
+)
 from tests.game_world.domain.perception._surroundings_builders import (
     conditions,
     contents,
@@ -333,3 +348,39 @@ class TestSurroundingsPerceivedAsOneObservation:
     def test_nothing_in_view_is_not_perceived(self) -> None:
         """場面が無い人 (移動中・倒れている人など) には知覚にならない。"""
         assert NothingInView().perceived_by(_VIEWER, _surroundings_texts(), _NOW) == ()
+
+
+class TestMonstersAreSeenLikePeople:
+    """VisibleSurroundings.seen_with が、場所にいる獣を人と同じ明るさの扱いで場面に出すことを保証する。"""
+
+    _BEAST = SeenMonster(
+        monster=MonsterId("north_beast_1"),
+        called=DisplayName("坑道の獣"),
+        health=DescriptionText("健康"),
+        doing=DescriptionText("眠っている"),
+        dead=False,
+    )
+
+    def test_clear_sight_shows_the_beast_by_name(self) -> None:
+        """明るいとき、獣は呼び名・傷の具合・していることを持ったまま場面に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(monsters=(PresentMonster(self._BEAST),)), conditions()
+        )
+
+        assert surroundings.monsters == (self._BEAST,)
+
+    def test_shapes_show_only_that_something_is_there(self) -> None:
+        """暗くて形しか見えないとき、獣は呼び名の無い「何か」(MonsterInTheDark) としてだけ出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesShapes(), contents(monsters=(PresentMonster(self._BEAST),)), conditions()
+        )
+
+        assert surroundings.monsters == (MonsterInTheDark(),)
+
+    def test_seeing_nothing_leaves_the_beast_out(self) -> None:
+        """真っ暗で何も見えないとき、獣は場面に出ない。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(monsters=(PresentMonster(self._BEAST),)), conditions()
+        )
+
+        assert surroundings.monsters == ()

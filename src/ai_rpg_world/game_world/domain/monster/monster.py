@@ -4,11 +4,17 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
-from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    MonsterDoingTexts,
+    MonsterSpawnDeclaration,
+    MonsterSpecDeclaration,
+)
 from ai_rpg_world.game_world.domain.exception.game_world_exception import MementoDoesNotMatchDesignException
 from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterAlreadyDeadException
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
+    DescriptionText,
+    DisplayName,
     HitPoints,
     MonsterId,
     MonsterNumber,
@@ -27,7 +33,8 @@ if TYPE_CHECKING:
 @final
 @dataclass(frozen=True)
 class Resting:
-    pass
+    def doing_in(self, texts: MonsterDoingTexts) -> DescriptionText:
+        return texts.resting
 
 
 MonsterState = Resting
@@ -196,6 +203,16 @@ class Monster(AggregateRoot[MonsterEvent]):
 
     def home(self) -> SpotId:
         return self._spawn.home
+
+    def number(self) -> MonsterNumber:
+        return self._number
+
+    def called(self, nouns: DeclaredNouns) -> DisplayName:
+        # 同じ種類の獣が世界に 1 匹だけなら番号は要らない。2 匹以上なら、居合わせた獣を名前で選び分けられるように番号を付ける
+        same_kind = sum(spawn.count.value for spawn in nouns.all_monster_spawns() if spawn.spec == self._spawn.spec)
+        if same_kind == 1:
+            return self._spec.name
+        return DisplayName(f"{self._spec.name.text} ({self._number.value})")
 
     def health(self) -> HitPoints:
         return self._hp
