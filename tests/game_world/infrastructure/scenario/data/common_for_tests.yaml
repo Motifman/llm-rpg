@@ -42,6 +42,7 @@ rules:
     interact_with_person: 2
   person_max_hp: 100
   pack_capacity: 20
+  person_attack_damage: 10
 
 refusal_texts:
   common_rules:
@@ -137,6 +138,9 @@ action_texts:
   interact_with_someone_in_the_dark:
     summary: 暗がりで誰かに対して{how}
     ongoing: 暗がりで誰かに対して「{how}」
+  attack_monster:
+    summary: 「{monster}」に打ちかかった
+    ongoing: 「{monster}」に打ちかかっている
 
 built_in_action_perceptions:
   item_joiner: と
@@ -159,6 +163,7 @@ built_in_action_perceptions:
   hold: *quiet
   put_away: *quiet
   cast_ballot: *quiet
+  attack_monster: *quiet
 
 world_words:
   lighting: { bright: 明るい, dusky: 薄暗い, dark: 暗い, pitch_dark: 真っ暗 }

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -25,40 +24,18 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
-from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.mine_with_beasts import mine_with_beasts as mine_with_beasts_design
 
-_SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 _WORLD = WorldId("world")
 _GEN, _SAYO = PersonId("gen"), PersonId("sayo")
 _DUSKY_TUNNEL, _DARK_LANDING = SpotId("north_tunnel"), SpotId("lift_landing")
 
-_BEASTS = """
-monster_kinds:
-  mine_beast:
-    name: 坑道の獣
-    description: 坑道の闇に棲みついた、熊ほどの大きさの獣。
-    max_hp: 60
-    attack: { damage: 15, every: 1 }
-    senses: { sees_in_dark: true, hears_from: loud }
-    temperament: hostile
-    flees_below: never
-    gives_up_after: 4
-    wander_chance: 0
-monster_spawns:
-  tunnel_beasts: { kind: mine_beast, count: 2, home: north_tunnel, territory: [north_tunnel] }
-  landing_beast: { kind: mine_beast, count: 1, home: lift_landing, territory: [lift_landing] }
-"""
-
 
 @pytest.fixture(scope="module")
 def mine_with_beasts(tmp_path_factory: pytest.TempPathFactory) -> WorldDesign:
-    root = tmp_path_factory.mktemp("scenarios")
-    shutil.copytree(_SCENARIOS / "common", root / "common")
-    scenario = root / "mine_with_beasts.yaml"
-    scenario.write_text((_SCENARIOS / "mine_village_v2.yaml").read_text(encoding="utf-8") + _BEASTS, encoding="utf-8")
-    return load_scenario(scenario).design
+    return mine_with_beasts_design(tmp_path_factory.mktemp("scenarios"))
 
 
 def _scene_lines_of_gen_at(

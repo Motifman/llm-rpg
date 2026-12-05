@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeVar, final
 
+from ai_rpg_world.game_world.application.action.attack_monster import AttackMonster
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.drop_item import DropItem
 from ai_rpg_world.game_world.application.action.enter_section import EnterSection
@@ -68,6 +69,7 @@ class ListAvailableActions:
         self._interact_with_object = InteractWithObject(carry_out, design)
         self._interact_with_carried_item = InteractWithCarriedItem(carry_out, design)
         self._interact_with_person = InteractWithPerson(carry_out, design)
+        self._attack_monster = AttackMonster(carry_out)
 
     def __call__(self, command: ListAvailableActionsCommand) -> AvailableActions:
         return self._scope.run(lambda session: self.available_in(session, command.person))
@@ -96,6 +98,7 @@ class ListAvailableActions:
                 *judge(candidates.object_interactions(), self._interact_with_object),
                 *judge(candidates.carried_item_interactions(), self._interact_with_carried_item),
                 *judge(candidates.person_interactions(), self._interact_with_person),
+                *judge(candidates.monster_attacks(), self._attack_monster),
                 *judge.ballots(candidates.ballots()),
                 # 相手を選ぶとくじが進むので選ばない。相手の決まらない前提は確かめようがない。
                 *judge(candidates.interactions_in_the_dark(), CommonRulesOnly()),
