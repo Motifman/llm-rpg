@@ -163,6 +163,7 @@ MONSTER_KIND_FIELDS = (
     "gives_up_after",
     "wander_chance",
     "drops",
+    "perceptions",
 )
 MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory")
 _TEMPERAMENTS: dict[str, Temperament] = {

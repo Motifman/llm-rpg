@@ -416,6 +416,11 @@ monster_health:
   - { at_least: 0, text: 瀕死 }
 monster_doing:
   resting: 眠っている
+monster_perceptions:
+  died:
+    witness: { clear: "{monster}が地に崩れ落ち、動かなくなった。", dim: 暗がりで、何か大きなものが倒れた。 }
+    sound: null
+    salience: notable
 briefing_headings:
   premises: 世界の前提
   title: "- 舞台のタイトル: {title}"

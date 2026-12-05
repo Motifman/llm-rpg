@@ -43,7 +43,7 @@ built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (�
 surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking・darkening の知らせの文
 briefing_headings: { ... }            # BriefingHeadings。入るときの案内の見出し (introduction、premises、known_facts)。ふつうは includes から取り込む
 shop_texts: { ... }                   # ShopTexts。店の呼び名と、持ち主への知らせの文。ふつうは includes から取り込む (D2224)
-monster_perceptions: { ... }          # モンスターのしたこと (現れた、去った、襲った、逃げた、死んだ) の知覚の既定。ふつうは includes から取り込む (まだ書けない。書くと DesignFlaw。#2420 の 3 本目か #2421)
+monster_perceptions: { ... }          # モンスターのしたことの知覚の既定。いまは死んだ (died、{actor} は倒した人、{monster} は呼び名) だけ。現れた・去った・襲った・逃げたは #2421。ふつうは includes から取り込む (D2420-3)
 monster_health: [ ... ]               # 獣の傷の具合の境と文 ({ at_least, text } を高い順に。最後は at_least: 0)。ふつうは includes から取り込む (D2420)
 monster_doing: { ... }                # 獣の状態ごとの、いましていることの文。第 1 段は resting だけ (ほかの状態は #2421)。ふつうは includes から取り込む (D2420)
 defaults: { ... }                     # 書かなかった欄の既定。下の「書かなかった欄」
@@ -84,7 +84,7 @@ precondition:
 | `passages.<名前>` | `name`, `description`, `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss }`), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
 | `groupings.<名前>` | `name`, `visibility`, `changes`, `groups` (`<集まり>: { name, members_know_each_other, shared_description }`) |
-| `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし) |
+| `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ died }`。その種類だけ共通の部品の `monster_perceptions` を書き換える。D2420-3) |
 | `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない)。獣は世界の始まりからねぐらにいる |
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |

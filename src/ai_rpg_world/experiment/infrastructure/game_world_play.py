@@ -54,6 +54,10 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 from ai_rpg_world.game_world.application.describe_action_taken import DescribeActionTaken
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene
 from ai_rpg_world.game_world.application.mark_body_as_shown import MarkBodyAsShown
+from ai_rpg_world.game_world.application.monster.drop_monster_loot import DropMonsterLoot
+from ai_rpg_world.game_world.application.monster.handlers.drop_monster_loot_handler import DropMonsterLootHandler
+from ai_rpg_world.game_world.application.monster.handlers.note_monster_kill_handler import NoteMonsterKillHandler
+from ai_rpg_world.game_world.application.monster.note_monster_kill import NoteMonsterKill
 from ai_rpg_world.game_world.application.name_person import NamePerson
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
@@ -63,6 +67,7 @@ from ai_rpg_world.game_world.application.settle_world_conditions import SettleWo
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
+from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
@@ -277,6 +282,8 @@ class GameWorldPlay:
             PersonLearnedNameEvent,
             TellNameLearnedHandler(HandLearnedNameToBeing(world, play_scope, LearnNameOfAcquaintance(being_scope))),
         )
+        distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
+        distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
 
         self._start = StartPlaySession(
             open_world=OpenWorld(self._store),

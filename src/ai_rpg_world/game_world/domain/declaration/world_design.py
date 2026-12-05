@@ -13,7 +13,10 @@ from ai_rpg_world.game_world.domain.declaration.briefing_headings import Briefin
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 from ai_rpg_world.game_world.domain.declaration.initial_world import InitialWorld
-from ai_rpg_world.game_world.domain.declaration.monster import MonsterDoingTexts, MonsterHealthTexts
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    MonsterDoingTexts,
+    MonsterHealthTexts,
+)
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
@@ -47,6 +50,10 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import (
+    MonsterPerceptions,
+    MonsterPerceptionsDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design_review import (
     DeclaredWorldTime,
@@ -73,6 +80,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     GroupDecisionId,
     InteractionId,
     ItemSpecId,
+    MonsterSpecId,
     ObjectId,
     PassageId,
     SpotId,
@@ -91,6 +99,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
+    from ai_rpg_world.game_world.domain.monster.monster import MonsterDiedEvent
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
 
@@ -147,6 +156,8 @@ class WorldDesign:
         briefing_headings: BriefingHeadings,
         monster_health: MonsterHealthTexts,
         monster_doing: MonsterDoingTexts,
+        monster_perceptions: MonsterPerceptions,
+        monster_perceptions_by_spec: tuple[MonsterPerceptionsDeclaration, ...],
         warnings: tuple[DesignWarning, ...],
     ) -> None:
         self._nouns = nouns
@@ -190,6 +201,10 @@ class WorldDesign:
         self._briefing_headings = briefing_headings
         self._monster_health = monster_health
         self._monster_doing = monster_doing
+        self._monster_perceptions = monster_perceptions
+        self._monster_perceptions_by_spec = {
+            declared.spec: declared.perceptions for declared in monster_perceptions_by_spec
+        }
         self._warnings = warnings
 
     @classmethod
@@ -230,6 +245,8 @@ class WorldDesign:
         briefing_headings: BriefingHeadings,
         monster_health: MonsterHealthTexts,
         monster_doing: MonsterDoingTexts,
+        monster_perceptions: MonsterPerceptions,
+        monster_perceptions_by_spec: Iterable[MonsterPerceptionsDeclaration] = (),
     ) -> WorldDesign:
         object_interactions = tuple(object_interactions)
         item_interactions = tuple(item_interactions)
@@ -488,6 +505,8 @@ class WorldDesign:
             briefing_headings=briefing_headings,
             monster_health=monster_health,
             monster_doing=monster_doing,
+            monster_perceptions=monster_perceptions,
+            monster_perceptions_by_spec=tuple(monster_perceptions_by_spec),
             warnings=tuple(review.warnings),
         )
 
@@ -534,6 +553,14 @@ class WorldDesign:
     @property
     def monster_doing(self) -> MonsterDoingTexts:
         return self._monster_doing
+
+    def monster_perceptions_of(self, spec: MonsterSpecId) -> MonsterPerceptions:
+        return self._monster_perceptions_by_spec.get(spec, self._monster_perceptions)
+
+    def monster_died_stimuli(self, died: MonsterDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))
+        called = facts.monster(died.monster).called(self._nouns)
+        return self.monster_perceptions_of(died.spec).died_at(where, died.killed_by, called, died.at)
 
     def orientation(self) -> Orientation:
         return self._briefing_headings.orientation(self._introduction, self.world_map_text(), self._ending)

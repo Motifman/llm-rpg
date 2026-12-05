@@ -166,6 +166,10 @@ def _time_of_day_changed(event: TimeOfDayChangedEvent, design: WorldDesign, fact
     return design.day_night.phase_named(event.after).stimuli_when_entered(facts, event.at)
 
 
+def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.monster_died_stimuli(event, facts)
+
+
 def _ran_out(event: ItemRanOutEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
     text = design.nouns.item_spec_of(event.spec_id).lasts.ended_notice()
     return (event.where.read(ItemRanOutNotice(text, event.at)),)
@@ -191,6 +195,7 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     type[DomainEvent], Callable[[Any, WorldDesign, WorldFacts], tuple[Stimulus, ...]]
 ] = {
     TimeOfDayChangedEvent: _time_of_day_changed,
+    MonsterDiedEvent: _monster_died,
 }
 
 NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
@@ -215,7 +220,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemPutAwayEvent,
         ItemStateChangedEvent,
         MonsterDamagedEvent,
-        MonsterDiedEvent,
         MonsterSpawnedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,

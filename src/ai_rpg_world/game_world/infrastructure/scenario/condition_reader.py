@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.domain.condition.latest_action_conditions import (
     TicksSinceLastActionAtLeastCondition,
 )
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
+from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.condition.object_state_conditions import (
     ObjectCountAtLeastCondition,
     ObjectCountGreaterThanCondition,
@@ -108,6 +109,7 @@ class ConditionReader:
             "flags_raised_at_least": self._flags_raised_at_least,
             "ticks_since_last_action_at_least": self._ticks_since_last_action_at_least,
             "happening_has_fired": self._happening_has_fired,
+            "monster_killed": self._monster_killed,
             "ticks_since_happening_at_least": self._ticks_since_happening_at_least,
             "object_value_is": self._object_value_is,
             "object_count_at_least": self._object_count_at_least,
@@ -223,6 +225,9 @@ class ConditionReader:
 
     def _happening_has_fired(self, node: KindedNode, text: _Text) -> Condition:
         return HappeningHasFiredCondition(happening=self._happening(node.single("happening")), failure_text=text)
+
+    def _monster_killed(self, node: KindedNode, text: _Text) -> Condition:
+        return MonsterKilledCondition(spawn=self._names.monster_spawn(node.single("spawn")), failure_text=text)
 
     def _ticks_since_happening_at_least(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("happening", "ticks")

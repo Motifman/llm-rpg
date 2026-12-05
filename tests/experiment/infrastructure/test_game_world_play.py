@@ -11,9 +11,11 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
-from ai_rpg_world.game_world.domain.value_object import PersonId
+from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.value_object import Damage, MonsterId, MonsterSpawnId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.play_session.domain.turn_rounds import RoundLimitReached
+from tests.game_world.support.mine_with_beasts import BEASTS, mine_with_beasts
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 
@@ -32,11 +34,11 @@ class _RecordingMurmurs(MurmuringActionChoosing):
         return super().choose_action(messages, tools, reasoning_off=reasoning_off)
 
 
-def _play(completion: MurmuringActionChoosing, *, round_limit: int) -> GameWorldPlay:
+def _play(completion: MurmuringActionChoosing, *, round_limit: int, scenario: Path = _MINE_VILLAGE_V2) -> GameWorldPlay:
     return GameWorldPlay(
-        scenario_path=_MINE_VILLAGE_V2,
-        scenario=load_scenario(_MINE_VILLAGE_V2),
-        scenario_hash=hashlib.sha256(_MINE_VILLAGE_V2.read_bytes()).hexdigest(),
+        scenario_path=scenario,
+        scenario=load_scenario(scenario),
+        scenario_hash=hashlib.sha256(scenario.read_bytes()).hexdigest(),
         settings=GameWorldPlaySettings(),
         writers=GameWorldWriters(
             action_choosing=completion,
@@ -88,3 +90,31 @@ class TestGameWorldPlay:
         assert [(known.name, known.knows_name) for known in roster.acquaintances if known.name == "ゲン"] == [
             ("ゲン", True)
         ]
+
+    def test_beast_killed_in_the_world_is_noted_and_its_loot_left(self, tmp_path: Path) -> None:
+        """本番の部品で組んだ、坑道の獣がカンテラの油を 1 つ落とす世界で、獣 (1) が死んで確定すると、湧きの帳簿に倒した記録が書かれ、死んだ北の坑道の地面に油が置かれる。"""
+        mine_with_beasts(
+            tmp_path,
+            BEASTS.replace(
+                "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 1 }]\n", 1
+            ),
+        )
+        play = _play(MurmuringActionChoosing(), round_limit=1, scenario=tmp_path / "mine_with_beasts.yaml")
+        play._start(play._start_command)
+
+        play._scope.run(
+            lambda world: (
+                world.aggregates()
+                .monster(MonsterId("tunnel_beasts_1"))
+                .take_damage(Damage(60), PersonId("haru"), WorldTick(0))
+            )
+        )
+
+        def killed_and_dropped(world: WorldSession) -> tuple[bool, int]:
+            facts = world.facts()
+            return (
+                facts.monster_spawn_records().was_killed(MonsterSpawnId("tunnel_beasts")),
+                len(facts.ground_items(SpotId("north_tunnel")).items()),
+            )
+
+        assert play._scope.run(killed_and_dropped) == (True, 1)

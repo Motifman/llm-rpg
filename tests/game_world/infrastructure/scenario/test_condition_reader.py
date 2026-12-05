@@ -7,6 +7,7 @@ import pytest
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition, NotCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
+from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.condition.person_conditions import HasItemCondition, IsInSectionCondition
 from ai_rpg_world.game_world.domain.condition.subject import Actor, EachPerson, NamedPerson
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -18,14 +19,23 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
+from ai_rpg_world.game_world.domain.exception.world_design_exception import UnknownNameFlaw
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.value_object import Count, DescriptionText, FlagId, ObjectId, StateKeyId
+from ai_rpg_world.game_world.domain.value_object import (
+    Count,
+    DescriptionText,
+    FlagId,
+    MonsterSpawnId,
+    ObjectId,
+    StateKeyId,
+)
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_layout import YamlPath
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import ScenarioOrigins
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import Unreadable, YamlNode
+from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_design_for_tests import character, item_spec, nouns, obj, section, spot
 
 GENERATOR = FlagDeclaration(FlagId("generator_running"), DescriptionText("発電機が動いている"), initially_raised=False)
@@ -151,3 +161,30 @@ class TestConditionsOnStateKeysOfAnotherKind:
             _read(text)
 
         assert raised.value.flaw.location.field == f"interactions.start_lift.precondition.{kind}"
+
+
+class TestMonsterKilled:
+    """ConditionReader が「倒されたら」(monster_killed) を、宣言された湧きを指す MonsterKilledCondition に読むことを保証する。"""
+
+    _BEAST_NOUNS = nouns(
+        spots=(spot("north_shaft"),),
+        monster_specs=(monster_spec(),),
+        monster_spawns=(monster_spawn("north_beast", "north_shaft"),),
+    )
+
+    def _read(self, text: str) -> object:
+        reader = ConditionReader(DeclaredNames(self._BEAST_NOUNS, frozenset(), ScenarioOrigins()))
+        return reader.read(YamlNode(read_yaml_document(text).value, AT / "precondition"))
+
+    def test_spawn_written_by_name_is_read(self) -> None:
+        """monster_killed: north_beast は、north_beast の湧きが倒されたかを見る条件になる。"""
+        condition = self._read("monster_killed: north_beast\n")
+
+        assert condition == MonsterKilledCondition(
+            spawn=self._BEAST_NOUNS.monster_spawn_of(MonsterSpawnId("north_beast")), failure_text=NoText()
+        )
+
+    def test_undeclared_spawn_is_unreadable(self) -> None:
+        """宣言に無い湧き south_beast を書くと、名前の無い宣言 (UnknownNameFlaw) として断る。"""
+        with pytest.raises(UnknownNameFlaw):
+            self._read("monster_killed: south_beast\n")

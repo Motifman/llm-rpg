@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     LatestActionsReading,
     MissedNoticesReading,
     MonsterReading,
+    MonsterSpawnRecordsReading,
     NamesKnownReading,
     ObjectStateReading,
     PassageStatesReading,
@@ -93,6 +94,8 @@ class WorldFacts(Protocol):
     def search_progress(self, spot: SpotId) -> SpotSearchProgressReading: ...
 
     def monster(self, monster: MonsterId) -> MonsterReading: ...
+
+    def monster_spawn_records(self) -> MonsterSpawnRecordsReading: ...
 
     def missed_notices(self, person: PersonId) -> MissedNoticesReading: ...
 

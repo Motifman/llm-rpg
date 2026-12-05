@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterAttackIntervalBelowOneException,
@@ -18,8 +18,13 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterSpecId,
     Probability,
     Rate,
+    SpotId,
     Ticks,
 )
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+    from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
 
 
 @final
@@ -80,6 +85,13 @@ class MonsterDrop:
     count: Count
     chance: Probability
 
+    def fall_at(self, spot: SpotId, facts: WorldFacts, world: WorldAggregates) -> None:
+        if facts.random().next_fraction() >= self.chance.value:
+            return
+        spec = facts.nouns().item_spec_of(self.item_spec)
+        for _ in range(self.count.value):
+            world.ground_items(spot).place(world.bring_item_into_world(spec, facts.now()))
+
     def __post_init__(self) -> None:
         if self.count.value < 1:
             raise MonsterDropCountBelowOneException(f"MonsterDrop.count must be >= 1, got {self.count.value}")
@@ -99,3 +111,7 @@ class MonsterSpecDeclaration:
     gives_up_after: Ticks
     wander_chance: Probability
     drops: tuple[MonsterDrop, ...]
+
+    def leave_loot_at(self, spot: SpotId, facts: WorldFacts, world: WorldAggregates) -> None:
+        for drop in self.drops:
+            drop.fall_at(spot, facts, world)

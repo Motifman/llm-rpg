@@ -22,6 +22,7 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     LatestActionsReading,
     MissedNoticesReading,
     MonsterReading,
+    MonsterSpawnRecordsReading,
     NamesKnownReading,
     ObjectStateReading,
     PassageStatesReading,
@@ -641,6 +642,9 @@ class _SqliteWorldFacts(WorldFacts):
 
     def monster(self, monster: MonsterId) -> MonsterReading:
         return self._aggregates.monster(monster)
+
+    def monster_spawn_records(self) -> MonsterSpawnRecordsReading:
+        return self._aggregates.monster_spawn_records()
 
     def names_known_by(self, person: PersonId) -> NamesKnownReading:
         return self._aggregates.names_known_by(person)

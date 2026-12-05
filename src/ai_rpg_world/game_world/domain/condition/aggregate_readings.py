@@ -42,6 +42,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ItemSpecId,
     MonsterId,
     MonsterNumber,
+    MonsterSpawnId,
     PassageId,
     PersonId,
     SpotId,
@@ -83,6 +84,8 @@ class WhereaboutsReading(Protocol):
     def sections_of_occupants_at(self, spot: SpotDeclaration) -> Mapping[Occupant, SpotSectionId | OpenArea]: ...
 
     def spot_of(self, occupant: Occupant) -> SpotId | NotAtSpot: ...
+
+    def spot_standing_on(self, occupant: Occupant) -> SpotId: ...
 
     def occupants_at(self, spot: SpotDeclaration) -> tuple[Occupant, ...]: ...
 
@@ -253,6 +256,10 @@ class MonsterReading(Protocol):
     def is_dead(self) -> bool: ...
 
     def state(self) -> MonsterState: ...
+
+
+class MonsterSpawnRecordsReading(Protocol):
+    def was_killed(self, spawn: MonsterSpawnId) -> bool: ...
 
 
 class SpotSearchProgressReading(Protocol):

@@ -290,6 +290,9 @@ class DeclaredNouns:
     def monster_spec_of(self, spec_id: MonsterSpecId) -> MonsterSpecDeclaration:
         return self._monster_specs.with_id(spec_id)
 
+    def monster_spawn(self, name: str, at: DesignLocation) -> MonsterSpawnDeclaration:
+        return self._monster_spawns.get(name, at)
+
     def monster_spawn_of(self, spawn_id: MonsterSpawnId) -> MonsterSpawnDeclaration:
         return self._monster_spawns.with_id(spawn_id)
 

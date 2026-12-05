@@ -204,6 +204,7 @@ MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が、一
 ## 知覚
 
 - モンスターがしたこと (現れた、去った、襲った、逃げた、死んだ) は、それぞれのドメインイベントから、刺激に変える役が刺激を作る。現れた・去ったは `Whereabouts` の `OccupantEnteredSpotEvent` / `OccupantLeftSpotEvent` (居場所は `MonsterBody`) から作る
+- 第 1 段でいま書けるのは死んだ (`died`) だけで、`{actor}` に倒した人を書け、とどめの一撃と重なっても届く (D2420-3)。現れた・去った・襲った・逃げたは #2421
 - 文は世界の既定の `MonsterPerceptions` (共通の部品の `monster_perceptions`) に置き、種類ごとに `MonsterPerceptionsDeclaration` で書き換えられる。文には `{monster}` (呼び名) と、行ごとの呼び名 (`{origin}`、`{destination}`、`{target}` (襲われた人)) を書ける。刺激に変える役が `{monster}` を先に呼び名で埋める
 - 襲われた人には本人の体の刺激が届く (「坑道の獣に襲われた」)。暗くて見えなければ、見える刺激の `dim` の文 (「暗闇から何かに襲われた」)
 - モンスターの足音や唸り声は、聞こえる刺激として通路をまたいで届く (「重い足音が近づいてくる」)
