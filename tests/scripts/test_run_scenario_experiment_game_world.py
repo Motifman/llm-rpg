@@ -234,10 +234,17 @@ class TestGameWorldStopsAtTheEntrance:
 
 class _PlayStoppingWith:
     def __init__(
-        self, stopped: PlayStopped | Exception, refused_handlers: dict[tuple[str, str], int] | None = None
+        self,
+        stopped: PlayStopped | Exception,
+        refused_handlers: dict[tuple[str, str], int] | None = None,
+        *,
+        refused_actions: dict[tuple[str, str], int] | None = None,
+        misfit_choices: dict[str, int] | None = None,
     ) -> None:
         self._stopped = stopped
         self._refused_handlers = refused_handlers or {}
+        self._refused_actions = refused_actions or {}
+        self._misfit_choices = misfit_choices or {}
 
     def forward_aux_calls(self, forward: object) -> None:
         pass
@@ -252,6 +259,8 @@ class _PlayStoppingWith:
             failed_choices=(),
             writing_failures={},
             refused_handlers=self._refused_handlers,
+            refused_actions=self._refused_actions,
+            misfit_choices=self._misfit_choices,
         )
 
 
@@ -382,6 +391,66 @@ class TestRefusedHandlersInTheRunRecord:
 
         assert _run_end(resumed)["refused_handlers"] == {"total": 0, "counts": []}
         assert "- handlers refused by the world: 0\n" in (resumed / "report.md").read_text()
+
+
+class TestRefusedActionsInTheRunRecord:
+    """run の入口が、世界に断られた行為を行為の種類と理由ごとに、選べなかった選択をツールの名前ごとに、run_end と report.md に別々の欄で残すことを保証する。"""
+
+    def test_refused_actions_and_misfit_choices_are_listed_apart(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """遊びの結果に、移動が NOT_TOGETHER で 3 回・NO_ROUTE で 1 回、持ち物への操作が前提条件で 2 回断られ、travel_to が 2 回・fly が 1 回選べなかったとあると、run_end の 2 つの欄に合計と行為の種類・理由 (ツールの名前) の順に並んだ内訳が、report.md に 1 行ずつが残る。"""
+        refused = {
+            ("TRAVEL", "NOT_TOGETHER"): 3,
+            ("INTERACT_WITH_CARRIED_ITEM", "PRECONDITION"): 2,
+            ("TRAVEL", "GAME_WORLD.WHEREABOUTS.NO_ROUTE"): 1,
+        }
+        misfits = {"travel_to": 2, "fly": 1}
+        monkeypatch.setattr(
+            game_world_run,
+            "prepare_game_world_play",
+            lambda **_: _PlayStoppingWith(
+                PlayStopped(RoundLimitReached()), refused_actions=refused, misfit_choices=misfits
+            ),
+        )
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        end = _run_end(out)
+        assert end["refused_actions"] == {
+            "total": 6,
+            "counts": [
+                {"action": "INTERACT_WITH_CARRIED_ITEM", "reason": "PRECONDITION", "count": 2},
+                {"action": "TRAVEL", "reason": "GAME_WORLD.WHEREABOUTS.NO_ROUTE", "count": 1},
+                {"action": "TRAVEL", "reason": "NOT_TOGETHER", "count": 3},
+            ],
+        }
+        assert end["misfit_choices"] == {
+            "total": 3,
+            "counts": [{"tool": "fly", "count": 1}, {"tool": "travel_to", "count": 2}],
+        }
+        report = (out / "report.md").read_text()
+        assert (
+            "- actions refused by the world: 6 (INTERACT_WITH_CARRIED_ITEM PRECONDITION: 2, "
+            "TRAVEL GAME_WORLD.WHEREABOUTS.NO_ROUTE: 1, TRAVEL NOT_TOGETHER: 3)\n"
+        ) in report
+        assert "- choices that fit no offered action: 3 (fly: 1, travel_to: 2)\n" in report
+
+    def test_run_without_refusals_records_zero_in_both(self, tmp_path: Path) -> None:
+        """smoke_stub_game_world で 1 tick 回して行為が断られず選び損ねも無いと、run_end の 2 つの欄に合計 0 と空の内訳が、report.md に 0 の行が 1 行ずつ残る。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out), "--max-world-ticks", "1"])
+
+        end = _run_end(out)
+        assert (end["refused_actions"], end["misfit_choices"]) == (
+            {"total": 0, "counts": []},
+            {"total": 0, "counts": []},
+        )
+        report = (out / "report.md").read_text()
+        assert "- actions refused by the world: 0\n" in report
+        assert "- choices that fit no offered action: 0\n" in report
 
 
 class TestMemoSourcesInTheGameWorld:

@@ -52,18 +52,8 @@ class TestCommandScopeRefusal:
         assert receiver.batches == []
         assert handler.handled == 0
 
-    def test_refused_scope_is_counted(self) -> None:
-        """集約が断った範囲は、refusals に断った例外の error_code ごとに 1 つ数えられる。"""
-        store = store_holding(WorldEnding(WORLD, True))
-        scope = CommandScope(store, CommittedEventsDistributor())
-
-        with pytest.raises(WorldAlreadyEndedException):
-            scope.run(end_world)
-
-        assert scope.refusals == {"GAME_WORLD.WORLD_ALREADY_ENDED": 1}
-
-    def test_domain_exception_without_world_refusal_mark_is_not_counted(self) -> None:
-        """世界の断りの印の無いドメイン例外 (CountBelowZeroException) は、範囲を巻き戻して呼び出し元に届き、refusals には数えない。"""
+    def test_domain_exception_without_world_refusal_mark_rolls_back_and_reaches_caller(self) -> None:
+        """世界の断りの印の無いドメイン例外 (CountBelowZeroException) も、範囲を巻き戻して呼び出し元に届く。"""
         store = store_holding(WorldFlags.start(WORLD))
         scope = CommandScope(store, CommittedEventsDistributor())
 
@@ -75,10 +65,9 @@ class TestCommandScopeRefusal:
             scope.run(raise_bell_then_break)
 
         assert raised(store, BELL) is False
-        assert scope.refusals == {}
 
-    def test_non_domain_exception_rolls_back_reaches_caller_and_is_not_counted_as_refusal(self) -> None:
-        """ドメイン例外でない例外は、範囲を巻き戻して呼び出し元に届くが、refusals には数えない。"""
+    def test_non_domain_exception_rolls_back_and_reaches_caller(self) -> None:
+        """ドメイン例外でない例外は、範囲を巻き戻して呼び出し元に届く。"""
         store = store_holding(WorldFlags.start(WORLD))
         scope = CommandScope(store, CommittedEventsDistributor())
 
@@ -90,7 +79,6 @@ class TestCommandScopeRefusal:
             scope.run(raise_bell_then_fail)
 
         assert raised(store, BELL) is False
-        assert scope.refusals == {}
 
 
 class TestCommandScopeCommit:

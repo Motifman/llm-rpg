@@ -54,7 +54,7 @@ class TestHandlerRefusal:
         assert (raised(store, BELL), raised(store, DOOR), raised(store, GATE)) == (True, False, True)
 
     def test_refused_handler_is_counted(self) -> None:
-        """断られたハンドラは、refused_handlers にハンドラの型の名前と error_code の組で 1 つ数えられ、その範囲も refusals に数えられる。"""
+        """断られたハンドラは、refused_handlers にハンドラの型の名前と error_code の組で 1 つ数えられる。"""
         store = store_holding(WorldFlags.start(WORLD), WorldEnding(WORLD, True))
         scope, distributor = _wired(store)
         distributor.register_handler(WorldFlagRaisedEvent, OnFlagRaised(scope, BELL, end_world))
@@ -62,7 +62,6 @@ class TestHandlerRefusal:
         scope.run(raise_flag(BELL))
 
         assert distributor.refused_handlers == {("OnFlagRaised", "GAME_WORLD.WORLD_ALREADY_ENDED"): 1}
-        assert scope.refusals == {"GAME_WORLD.WORLD_ALREADY_ENDED": 1}
 
     def test_handler_failing_without_domain_exception_reaches_the_caller(self) -> None:
         """ドメイン例外でない例外を投げたハンドラは、断られたハンドラに数えず、例外を最初の run の呼び出し元に届ける。"""
