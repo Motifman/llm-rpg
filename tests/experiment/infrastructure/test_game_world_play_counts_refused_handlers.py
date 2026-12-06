@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -19,22 +20,28 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 HARU = PersonId("haru")
+MIO = PersonId("mio")
 _OUTCOME_ALREADY_DECIDED = ("DecideDeathOutcomeHandler", "GAME_WORLD.OUTCOME_ALREADY_DECIDED")
 
 
-def _haru_decided_dead_and_dies_in_one_commit(session: WorldSession) -> None:
-    """#2444 の場面: 作者の反応が結末を決めたのと同じ確定でハルが死ぬと、あとから動く DecideDeathOutcomeHandler は断られる。"""
-    aggregates = session.aggregates()
-    now = session.facts().now()
-    aggregates.outcomes().decide(HARU, Died(), now)
-    vitals = aggregates.vitals(HARU)
-    vitals.take_damage(Damage(10_000), now, WorldHappening())
-    vitals.pass_time(now, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
+def _decided_dead_and_dies_in_one_commit(person: PersonId) -> Callable[[WorldSession], None]:
+    """#2444 の場面: 作者の反応が結末を決めたのと同じ確定で人が死ぬと、あとから動く DecideDeathOutcomeHandler は断られる。"""
+
+    def work(session: WorldSession) -> None:
+        aggregates = session.aggregates()
+        now = session.facts().now()
+        aggregates.outcomes().decide(person, Died(), now)
+        vitals = aggregates.vitals(person)
+        vitals.take_damage(Damage(10_000), now, WorldHappening())
+        vitals.pass_time(now, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
+
+    return work
 
 
-class _ChoosingThatFirstKillsHaru(ActionChoosingCompletion):
-    def __init__(self) -> None:
+class _ChoosingThatFirstKills(ActionChoosingCompletion):
+    def __init__(self, person: PersonId) -> None:
         self._murmuring = MurmuringActionChoosing()
+        self._person = person
         self.play: GameWorldPlay | None = None
 
     def choose_action(
@@ -42,7 +49,7 @@ class _ChoosingThatFirstKillsHaru(ActionChoosingCompletion):
     ) -> ActionChoosingReply:
         if self.play is not None:
             play, self.play = self.play, None
-            play._scope.run(_haru_decided_dead_and_dies_in_one_commit)
+            play._scope.run(_decided_dead_and_dies_in_one_commit(self._person))
         return self._murmuring.choose_action(messages, tools, reasoning_off=reasoning_off)
 
 
@@ -70,9 +77,9 @@ def _play(
     )
 
 
-def _play_where_haru_is_decided_dead_and_dies(root: Path) -> GameWorldPlay:
-    choosing = _ChoosingThatFirstKillsHaru()
-    play = _play(root, choosing)
+def _play_where_decided_dead_and_dies(root: Path, person: PersonId, *, resuming: bool = False) -> GameWorldPlay:
+    choosing = _ChoosingThatFirstKills(person)
+    play = _play(root, choosing, resuming=resuming)
     choosing.play = play
     return play
 
@@ -82,7 +89,7 @@ class TestGameWorldPlayCountsRefusedHandlers:
 
     def test_handler_refused_during_the_run_is_counted_by_name_and_error_code(self, tmp_path: Path) -> None:
         """廃坑の山村 v2 の run の最初の選択の最中に、ハルの結末を Died に決めたのと同じ確定でハルが死ぬと、遊びの結果に DecideDeathOutcomeHandler が GAME_WORLD.OUTCOME_ALREADY_DECIDED で 1 回断られたと残る。"""
-        play = _play_where_haru_is_decided_dead_and_dies(tmp_path)
+        play = _play_where_decided_dead_and_dies(tmp_path, HARU)
 
         result = play.play()
 
@@ -97,9 +104,12 @@ class TestGameWorldPlayCountsRefusedHandlers:
         assert result.refused_handlers == {}
 
     def test_resumed_run_counts_only_its_own_refusals(self, tmp_path: Path) -> None:
-        """ハンドラが 1 回断られた run を止めたあと、同じ world.sqlite と beings.sqlite から続けた run の結果には、前の run で断られた分が入らない。"""
-        _play_where_haru_is_decided_dead_and_dies(tmp_path).play()
+        """ハルの死で DecideDeathOutcomeHandler が 1 回断られた run を止め、同じ world.sqlite と beings.sqlite から続けた run でミオの死で 1 回断られると、続けた run の結果には 2 回ではなく 1 回と残る。"""
+        first = _play_where_decided_dead_and_dies(tmp_path, HARU).play()
 
-        resumed = _play(tmp_path, MurmuringActionChoosing(), resuming=True)
+        resumed = _play_where_decided_dead_and_dies(tmp_path, MIO, resuming=True).play()
 
-        assert resumed.play().refused_handlers == {}
+        assert (first.refused_handlers, resumed.refused_handlers) == (
+            {_OUTCOME_ALREADY_DECIDED: 1},
+            {_OUTCOME_ALREADY_DECIDED: 1},
+        )
