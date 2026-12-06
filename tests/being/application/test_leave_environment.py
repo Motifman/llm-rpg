@@ -13,6 +13,7 @@ from ai_rpg_world.being.application.writing_circumstances import CircumstancesOf
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard
 from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
+from ai_rpg_world.being.domain.being_exceptions import BeingNotAttachedException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeIndex
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
@@ -26,7 +27,6 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
 )
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 from tests.event_handoff_helpers import discard_events
 from tests.support.being_scope import in_memory_being_scope
 

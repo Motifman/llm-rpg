@@ -4,10 +4,10 @@ import pytest
 
 from ai_rpg_world.being.application.prepare_being import PrepareBeing, PrepareBeingCommand
 from ai_rpg_world.being.domain.being import Being
+from ai_rpg_world.being.domain.being_exceptions import BeingNotFoundException, PersonaValidationException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotFoundException, PersonaValidationException
 from tests.support.being_scope import in_memory_being_scope
 
 GEN = BeingId("gen")

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.memory_turn import MemoryTurn, MemoryTurnMemento
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     BeingValidationException,
     MemoryTurnValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
+from ai_rpg_world.being.domain.memory_turn import MemoryTurn, MemoryTurnMemento
 
 GEN = BeingId("being_gen")
 

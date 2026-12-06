@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 
 from ai_rpg_world.being.contract import Description, Orientation, Scene
-from ai_rpg_world.domain.being.exception.being_exceptions import WorkingMemoryOrderException
+from ai_rpg_world.being.domain.being_exceptions import WorkingMemoryOrderException
 
 #: システムプロンプトの冒頭の一文。
 OPENING = "あなたは【ペルソナ】に書かれた人物として行動するキャラクターである。"

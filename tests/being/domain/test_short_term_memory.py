@@ -20,6 +20,11 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
     ToldOrWritten,
 )
+from ai_rpg_world.being.domain.being_exceptions import (
+    ShortTermMemoryStaleBackstoryException,
+    ShortTermMemoryUnpairedResultException,
+    ShortTermMemoryValidationException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.old_world_preformatted_line import OldWorldPreformattedLine
 from ai_rpg_world.being.domain.short_term_memory import (
@@ -42,11 +47,6 @@ from ai_rpg_world.being.domain.short_term_memory import (
     ShortTermMemoryRangeFilledEvent,
 )
 from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    ShortTermMemoryStaleBackstoryException,
-    ShortTermMemoryUnpairedResultException,
-    ShortTermMemoryValidationException,
-)
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 
 ADA = BeingId("being_p1")

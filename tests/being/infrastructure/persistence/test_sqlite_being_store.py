@@ -16,6 +16,12 @@ from ai_rpg_world.being.application.being_store import BeingScope
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard
 from ai_rpg_world.being.domain.acquaintance import AcquaintanceMetEvent
 from ai_rpg_world.being.domain.being import Being
+from ai_rpg_world.being.domain.being_exceptions import (
+    BeingAlreadyStoredException,
+    BeingNotFoundException,
+    EpisodeConflictException,
+    EpisodeNotFoundException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
 from ai_rpg_world.being.domain.memo_book import MemoBook, MemoKind
@@ -25,12 +31,6 @@ from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import (
     BeingSessionStillOpenException,
     SqliteBeingStore,
     StoredBeingsMismatchException,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    BeingAlreadyStoredException,
-    BeingNotFoundException,
-    EpisodeConflictException,
-    EpisodeNotFoundException,
 )
 from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException

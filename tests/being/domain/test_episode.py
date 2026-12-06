@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import (
+    EpisodeValidationException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import (
     Episode,
@@ -10,9 +13,6 @@ from ai_rpg_world.being.domain.episode import (
     EpisodeRecalledEvent,
     EpisodeWrittenEvent,
     IndexRevision,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    EpisodeValidationException,
 )
 
 ADA = BeingId("being_ada")

@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from ai_rpg_world.being.contract import ObservedTime, OccurrenceOrder
+from ai_rpg_world.being.domain.being_exceptions import ShortTermMemoryValidationException
 from ai_rpg_world.being.domain.short_term_memory import Attempt, AttemptResponse, ExperienceReader
-from ai_rpg_world.domain.being.exception.being_exceptions import ShortTermMemoryValidationException
 
 _T_co = TypeVar("_T_co", covariant=True)
 

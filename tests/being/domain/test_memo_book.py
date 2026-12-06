@@ -4,6 +4,19 @@ import dataclasses
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import (
+    MemoEpisodeSourceFromMissingException,
+    MemoHeardSourceFromMissingException,
+    MemoLimitReachedException,
+    MemoNotFoundException,
+    MemoProvenanceMissingException,
+    MemoProvenanceOutsideFactException,
+    MemoSourceEpisodeUnknownException,
+    MemoSourceFromNotNeededException,
+    MemoSourceNotEpisodeHandleException,
+    MemoTextTooLongException,
+    MemoValidationException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.memo_book import (
     KIND_LIMITS,
@@ -19,19 +32,6 @@ from ai_rpg_world.being.domain.memo_book import (
     MemoRemovedEvent,
     MemoRevision,
     MemoSource,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    MemoEpisodeSourceFromMissingException,
-    MemoHeardSourceFromMissingException,
-    MemoLimitReachedException,
-    MemoNotFoundException,
-    MemoProvenanceMissingException,
-    MemoProvenanceOutsideFactException,
-    MemoSourceEpisodeUnknownException,
-    MemoSourceFromNotNeededException,
-    MemoSourceNotEpisodeHandleException,
-    MemoTextTooLongException,
-    MemoValidationException,
 )
 
 ADA = BeingId("being-ada")

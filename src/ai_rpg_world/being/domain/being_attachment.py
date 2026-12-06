@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingAttachmentValidationException
+from ai_rpg_world.being.domain.being_exceptions import BeingAttachmentValidationException
 
 
 def _require_text(field_name: str, value: object) -> None:

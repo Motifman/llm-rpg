@@ -10,10 +10,10 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import final
 
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     EpisodeValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 
 INDEX_TEXT_MAX_LENGTH = 40

@@ -8,13 +8,13 @@ from typing import final
 from ai_rpg_world.being.application.being_store import BeingSession, BeingStore
 from ai_rpg_world.being.domain.acquaintance import AcquaintanceRepository
 from ai_rpg_world.being.domain.being import Being
+from ai_rpg_world.being.domain.being_exceptions import BeingAlreadyStoredException, BeingNotFoundException
 from ai_rpg_world.being.domain.being_repository import BeingRepository
 from ai_rpg_world.being.domain.episode import EpisodeRepository
 from ai_rpg_world.being.domain.memo_book import MemoBookRepository
 from ai_rpg_world.being.domain.memory_turn_clock import MemoryTurnClock
 from ai_rpg_world.being.domain.short_term_memory import ShortTermMemoryRepository
 from ai_rpg_world.being.domain.visited_places import VisitedPlacesRepository
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingAlreadyStoredException, BeingNotFoundException
 from ai_rpg_world.eventing import DomainEvent
 
 
