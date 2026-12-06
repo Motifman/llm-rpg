@@ -233,8 +233,11 @@ class TestGameWorldStopsAtTheEntrance:
 
 
 class _PlayStoppingWith:
-    def __init__(self, stopped: PlayStopped | Exception) -> None:
+    def __init__(
+        self, stopped: PlayStopped | Exception, refused_handlers: dict[tuple[str, str], int] | None = None
+    ) -> None:
         self._stopped = stopped
+        self._refused_handlers = refused_handlers or {}
 
     def forward_aux_calls(self, forward: object) -> None:
         pass
@@ -243,7 +246,12 @@ class _PlayStoppingWith:
         if isinstance(self._stopped, Exception):
             raise self._stopped
         return GameWorldPlayResult(
-            stopped=self._stopped, last_tick=WorldTick(4), finished_turns=9, failed_choices=(), writing_failures={}
+            stopped=self._stopped,
+            last_tick=WorldTick(4),
+            finished_turns=9,
+            failed_choices=(),
+            writing_failures={},
+            refused_handlers=self._refused_handlers,
         )
 
 
@@ -311,6 +319,69 @@ class TestGameWorldRunResult:
 
         end = _run_end(out)
         assert (end["outcome"], end["stop_reasons"], end["discarded_choices"]) == expected
+
+
+class TestRefusedHandlersInTheRunRecord:
+    """run の入口が、世界に断られたハンドラの数を、run_end と report.md にハンドラの名前と error_code ごとに残すことを保証する。"""
+
+    def test_refused_handlers_are_listed_by_name_and_error_code(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """遊びの結果に DecideDeathOutcomeHandler が OUTCOME_ALREADY_DECIDED で 2 回、NoteMonsterKillHandler が別の error_code で 1 回断られたとあると、run_end には合計 3 と名前の順に並んだ 2 行が、report.md には合計と内訳の 1 行が残る。"""
+        refused = {
+            ("NoteMonsterKillHandler", "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED"): 1,
+            ("DecideDeathOutcomeHandler", "GAME_WORLD.OUTCOME_ALREADY_DECIDED"): 2,
+        }
+        monkeypatch.setattr(
+            game_world_run,
+            "prepare_game_world_play",
+            lambda **_: _PlayStoppingWith(PlayStopped(RoundLimitReached()), refused),
+        )
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert _run_end(out)["refused_handlers"] == {
+            "total": 3,
+            "counts": [
+                {
+                    "handler": "DecideDeathOutcomeHandler",
+                    "error_code": "GAME_WORLD.OUTCOME_ALREADY_DECIDED",
+                    "count": 2,
+                },
+                {
+                    "handler": "NoteMonsterKillHandler",
+                    "error_code": "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED",
+                    "count": 1,
+                },
+            ],
+        }
+        assert (
+            "- handlers refused by the world: 3 (DecideDeathOutcomeHandler GAME_WORLD.OUTCOME_ALREADY_DECIDED: 2, "
+            "NoteMonsterKillHandler GAME_WORLD.MONSTER_KILL_ALREADY_NOTED: 1)\n"
+        ) in (out / "report.md").read_text()
+
+    def test_run_without_refusals_records_zero(self, tmp_path: Path) -> None:
+        """smoke_stub_game_world で 1 tick 回してハンドラがどれも断られないと、run_end には合計 0 と空の内訳が、report.md には 0 の 1 行が残る。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out), "--max-world-ticks", "1"])
+
+        assert _run_end(out)["refused_handlers"] == {"total": 0, "counts": []}
+        assert "- handlers refused by the world: 0\n" in (out / "report.md").read_text()
+
+    def test_resumed_run_records_its_own_count(self, tmp_path: Path) -> None:
+        """止めた run から続けた run の run_end と report.md にも、断られたハンドラの欄が 0 件で残る。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first), "--max-world-ticks", "1"])
+
+        main(
+            ["--profile", "smoke_stub_game_world", "--out", str(resumed), "--max-world-ticks", "1"]
+            + ["--resume-from", str(first)]
+        )
+
+        assert _run_end(resumed)["refused_handlers"] == {"total": 0, "counts": []}
+        assert "- handlers refused by the world: 0\n" in (resumed / "report.md").read_text()
 
 
 class TestMemoSourcesInTheGameWorld:

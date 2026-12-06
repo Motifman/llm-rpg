@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +96,7 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "choices_resent_without_thinking": result.choices_resent_without_thinking,
         "resent_choices_still_without_a_move": result.resent_choices_still_without_a_move,
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
+        "refused_handlers": _refused_handlers(result.refused_handlers),
         "stopped_as": result.stopped_as.value,
         "closed_rounds_at_start": result.closed_rounds_at_start,
         "left_environment": [
@@ -106,6 +108,16 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
                 "late_ranges_dropped": result.late_ranges_dropped.get(left.person, 0),
             }
             for left in result.left_environment
+        ],
+    }
+
+
+def _refused_handlers(refused: Mapping[tuple[str, str], int]) -> dict[str, Any]:
+    return {
+        "total": sum(refused.values()),
+        "counts": [
+            {"handler": handler, "error_code": error_code, "count": count}
+            for (handler, error_code), count in sorted(refused.items())
         ],
     }
 

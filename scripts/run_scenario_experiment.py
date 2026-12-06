@@ -1923,6 +1923,14 @@ def _prepared_without_leaving_a_world(out_dir: Path, prepare: Callable[[], Any])
         raise
 
 
+def _refused_handlers_line(refused: Mapping[str, Any]) -> str:
+    line = f"- handlers refused by the world: {refused['total']}"
+    if not refused["counts"]:
+        return line
+    counts = ", ".join(f"{c['handler']} {c['error_code']}: {c['count']}" for c in refused["counts"])
+    return f"{line} ({counts})"
+
+
 def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
     failures = summary["memory_writing_failures"]
     lines = [
@@ -1937,6 +1945,7 @@ def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
         f"- elapsed: {_format_duration(summary['elapsed_sec'])}",
         f"- discarded choices: {summary['discarded_choices']}",
         f"- memory writing failures: {failures if failures else 'none'}",
+        _refused_handlers_line(summary["refused_handlers"]),
     ]
     if summary["stop_reasons"]:
         lines += ["", "## stop reasons", "", *(f"- {reason}" for reason in summary["stop_reasons"])]
