@@ -6,6 +6,10 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.being.contract import AgentMove, JsonValue, OccurrenceOrder, OwnAction, TextWithPeople
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.describe_action_taken import (
@@ -15,7 +19,6 @@ from ai_rpg_world.game_world.application.describe_action_taken import (
 )
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction, TakeChosenActionCommand
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime, TellCurrentTimeCommand
@@ -59,7 +62,7 @@ class _GenAndSayoAt:
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
         self.describe = DescribeActionTaken(_WORLD, self.scope, design, design.day_night_declaration())
         self.tell_time = TellCurrentTime(self.scope, design.day_night, design.clock_wording)
-        self._pass_time = PassWorldTime(self.scope, design)
+        self._pass_time = AcceptWorldTimePassage(self.scope, design)
         self._design = design
 
     def _move_to_office(self, session: WorldSession, design: WorldDesign) -> None:
@@ -76,7 +79,7 @@ class _GenAndSayoAt:
 
     def pass_ticks(self, count: int) -> None:
         for _ in range(count):
-            self._pass_time(PassWorldTimeCommand())
+            self._pass_time(AcceptWorldTimePassageCommand())
 
     def doing_lines(self) -> list[str]:
         here = DescribeScene(self.scope, self._design)(DescribeSceneCommand(_GEN)).here

@@ -3,6 +3,10 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ai_rpg_world.being.contract import Observation, TextWithPeople
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.interact_with_object import (
     InteractWithObject,
@@ -19,7 +23,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_leaving_handler import (
     DeliverNoticesOnLeavingHandler,
 )
@@ -210,7 +213,7 @@ class _World:
         StartTravel(self._carry_out, self.design)(StartTravelCommand(TravelAttempt(actor, _SQUARE)))
 
     def passes_one_tick(self) -> None:
-        PassWorldTime(self.scope, self.design)(PassWorldTimeCommand())
+        AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand())
 
     def settles(self) -> None:
         SettleWorldConditions(self.scope, self.design)(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))
@@ -258,7 +261,7 @@ class TestStimuliOfOneActionAreDeliveredTogether:
         world.says(_SAYO, "何の音?")
 
         assert world.observations.templates_of(_GEN) == ["扉が壊れる音がした。", "話し声がした。"]
-        assert [report.cause for report in world.reports.reports] == [
+        assert [report.cause for report in world.reports.reports[-4:]] == [
             ActionTaken(actor=_HARU, kind=ActionKind.INTERACT_WITH_OBJECT),
             ActionTaken(actor=_SAYO, kind=ActionKind.SPEAK),
         ]
@@ -331,7 +334,7 @@ class TestStimuliOfOneFiringAreDeliveredTogether:
 
         world.settles()
 
-        assert [report.cause for report in world.reports.reports] == [
+        assert [report.cause for report in world.reports.reports[-4:]] == [
             HappeningFiring(HappeningId("bell")),
             HappeningFiring(HappeningId("gong")),
         ]
@@ -353,15 +356,25 @@ class TestArrivalsInOneTickAreDeliveredApart:
     """時の経過では、刺激になるイベント 1 つずつを別のまとまりにすることを保証する。"""
 
     def test_two_people_arriving_in_the_same_tick_both_reach_sayo(self) -> None:
-        """同じ tick に広場へ着いたナツとフユは、広場のサヨにどちらも届く。"""
+        """同じ tick に広場へ着いたナツとフユは、広場のサヨにどちらも届く。着いた知らせは、同じ tick の落ち着かせで鳴る鐘と銅鑼より先に、別々のまとまりで届く。"""
         world = _World()
         world.walks_to_the_square(_NATSU)
         world.walks_to_the_square(_FUYU)
 
         world.passes_one_tick()
 
-        assert world.observations.templates_of(_SAYO) == ["{actor}が着いた。", "{actor}が着いた。"]
-        assert [report.cause for report in world.reports.reports[-2:]] == [TimePassed(), TimePassed()]
+        assert world.observations.templates_of(_SAYO) == [
+            "{actor}が着いた。",
+            "{actor}が着いた。",
+            "鐘が鳴った。",
+            "銅鑼が鳴った。",
+        ]
+        assert [report.cause for report in world.reports.reports[-4:]] == [
+            TimePassed(),
+            TimePassed(),
+            HappeningFiring(HappeningId("bell")),
+            HappeningFiring(HappeningId("gong")),
+        ]
 
 
 class TestPersonLeavingWhileFainted:

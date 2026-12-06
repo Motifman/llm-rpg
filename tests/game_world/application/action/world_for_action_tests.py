@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPat
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import NoEnding
 from ai_rpg_world.game_world.domain.declaration.verb.passage_traversal_declaration import (
     PassageTraversalDeclaration,
 )
@@ -139,4 +140,5 @@ def _design(rules: WorldRules | None) -> WorldDesign:
         section_accesses=[access_to(CAGE), replace(access_to(LOFT), entry_condition=GateIsShut())],
         passage_traversals=[PassageTraversalDeclaration(passage=GATE, condition=GateIsShut())],
         world_rules=rules,
+        ending=NoEnding(),
     )

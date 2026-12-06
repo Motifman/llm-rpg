@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.check_readiness_to_act import (
     CheckReadinessToAct,
     CheckReadinessToActCommand,
 )
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.person import Died
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
@@ -73,7 +76,7 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         for _ in range(3):
-            PassWorldTime(world.scope, world.design)(PassWorldTimeCommand())
+            AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand())
 
         assert _readiness(world, ALICE) == FreeToAct()
 
@@ -82,7 +85,7 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        PassWorldTime(world.scope, world.design)(PassWorldTimeCommand())
+        AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand())
 
         assert _readiness(world, ALICE) == FreeToAct()
 

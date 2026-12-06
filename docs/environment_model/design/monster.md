@@ -83,7 +83,7 @@ class MonsterPerceptions:                   # モンスターのしたことが�
 - `MonsterPresenceDeclaration` (`present_while`) は第 1 段に入れない。第 1 段の獣は世界の始まりからねぐらにいる (`AlwaysPresent`)。無人島を移すときに足す (#1971 の 2026-12-05)
 - YAML では、`present_while` は `monster_spawns.<名前>` の下に、種類ごとの `perceptions` は `monster_kinds.<名前>` の下に書く。読み込みが動詞として取り出す (`looks:` と同じ)
 - `present_while` が真になったら、HP が満たされた個体が `count` だけ `home` に湧く。偽になったら、死骸も含めて世界から外れる。書かなければ (`AlwaysPresent`) 世界の始まりからいて、死んだら死骸が残る。時間で湧き直す仕組みは持たない
-- `present_while` は、時間が進むとき (`PassWorldTime`) だけ確かめる。行為が確定するたびに確かめると、湧くか消えるかが行為の数に左右されるため (#1978 の D2 と同じ考え)。きっかけは `WorldTimePassing`。真偽が変わったときだけ湧かせ・外す (反応と同じ数え方)。世界の始まりに真なら、`OpenWorld` が湧かせる
+- `present_while` は、時間が進むとき (`pass_one_tick`) だけ確かめる。行為が確定するたびに確かめると、湧くか消えるかが行為の数に左右されるため (#1978 の D2 と同じ考え)。きっかけは `WorldTimePassing`。真偽が変わったときだけ湧かせ・外す (反応と同じ数え方)。世界の始まりに真なら、`OpenWorld` が湧かせる
 - `present_while` の条件は、物の見え方と同じく世界の状態だけで決まるものに限る。きっかけから人を引く主語・`chance`・引数を読めば `DesignFlaw`
 - `home` が `territory` に無い、`territory` が空、`territory` の場所が宣言に無い、`territory` の場所が縄張りの中の通路で `home` と行き来できない、は `DesignFlaw`
 - 落とす物の `chance` は、死んだときに 1 つずつ `facts.random()` から引く
@@ -135,7 +135,7 @@ class SensedThisTick:
 
 ## 1 tick の流れ
 
-`PassWorldTime` の最後 (時計 → 移動 → 体 → 品物の時間 → 天候 → モンスター) で、次を順に行う。
+`pass_one_tick` の最後 (時計 → 移動 → 体 → 品物の時間 → 天候 → モンスター) で、次を順に行う。
 
 1. **湧きを確かめる**: `present_while` の真偽が変わった湧きについて、個体を湧かせるか外す
 2. **個体ごとに (湧いた順に) 感じて動く**。移動の途中の個体は、着くまで決め直さない (人の「行っているあいだ」と同じ)

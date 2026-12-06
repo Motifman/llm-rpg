@@ -8,6 +8,10 @@ import pytest
 
 from ai_rpg_world.being.contract import Observation, TextWithPeople
 from ai_rpg_world.eventing import DomainEvent
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
@@ -16,7 +20,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
 from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import (
     DecideDeathOutcomeHandler,
@@ -47,6 +50,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_transitions import WeatherTransitions
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
+from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import NoEnding
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import AggregateNotInWorldException
 from ai_rpg_world.game_world.domain.objects_and_items import ItemGivenUpEvent, ItemRanOutEvent
@@ -139,6 +143,7 @@ class _World:
             world_rules=rules,
             weather=weather,
             day_night=day_night,
+            ending=NoEnding(),
         )
         self.design = design
         self.store = SqliteWorldStore.create(
@@ -183,7 +188,7 @@ class _World:
 
     def pass_ticks(self, ticks: int) -> None:
         for _ in range(ticks):
-            PassWorldTime(self.scope, self.design)(PassWorldTimeCommand())
+            AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand())
 
     def read(self, reading: Callable[[WorldSession], _Read]) -> _Read:
         session = self.store.session()
@@ -224,8 +229,8 @@ def _now(session: WorldSession) -> WorldTick:
     return session.facts().now()
 
 
-class TestPassWorldTimeClock:
-    """PassWorldTime が、1 回で世界の時計を 1 tick 進めることを保証する。"""
+class TestAcceptWorldTimePassageClock:
+    """AcceptWorldTimePassage が、1 回で世界の時計を 1 tick 進めることを保証する。"""
 
     def test_one_pass_advances_the_clock_by_one_tick(self) -> None:
         """時刻 0 の世界で 1 回呼ぶと、時刻は 1 になる。"""
@@ -236,8 +241,8 @@ class TestPassWorldTimeClock:
         assert world.read(_now) == WorldTick(1)
 
 
-class TestPassWorldTimeTravels:
-    """PassWorldTime が、移動中の人を Whereabouts.advance_travels のとおりに進めることを保証する。"""
+class TestAcceptWorldTimePassageTravels:
+    """AcceptWorldTimePassage が、移動中の人を Whereabouts.advance_travels のとおりに進めることを保証する。"""
 
     def test_traveller_arrives_after_the_ticks_of_the_passage(self) -> None:
         """広場から坑道まで 2 tick かかる通路を歩き出した人は、2 tick 進めると坑道に着く。"""
@@ -278,8 +283,8 @@ class TestPassWorldTimeTravels:
         assert len(world.events_of(TravelBlockedEvent)) == 1
 
 
-class TestPassWorldTimeVitals:
-    """PassWorldTime が、全員の体の時間を、時計が進んだあとの時刻で進めることを保証する。"""
+class TestAcceptWorldTimePassageVitals:
+    """AcceptWorldTimePassage が、全員の体の時間を、時計が進んだあとの時刻で進めることを保証する。"""
 
     def test_starving_person_dies_once_the_grace_after_falling_has_passed(self) -> None:
         """空腹の限界 1 で飢えると倒れる世界で、倒れてから 1 tick の猶予を過ぎる 2 tick 目に死に、PersonDiedEvent が出る。"""
@@ -313,8 +318,8 @@ def _aki_and_haru(*, rules: WorldRules) -> _World:
     return _World(characters=(character("aki", "mine"), character("haru", "plaza")), rules=rules)
 
 
-class TestPassWorldTimeStopsTheBodyOfPersonWhoLeft:
-    """PassWorldTime が、作者の結末が決まって世界から外れた人の体の時間を進めず、世界に残る人の体の時間だけを進めることを保証する。
+class TestAcceptWorldTimePassageStopsTheBodyOfPersonWhoLeft:
+    """AcceptWorldTimePassage が、作者の結末が決まって世界から外れた人の体の時間を進めず、世界に残る人の体の時間だけを進めることを保証する。
 
     どの世界も、1 tick で空腹が限界 1 に達して飢えで倒れ、倒れてから 1 tick で死ぬ値にしてある。
     """
@@ -366,8 +371,8 @@ class TestPassWorldTimeStopsTheBodyOfPersonWhoLeft:
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
 
 
-class TestPassWorldTimeItems:
-    """PassWorldTime が、持つ時間が過ぎた品物を、持ち主の荷か置かれた地面から外して世界から出すことを保証する。"""
+class TestAcceptWorldTimePassageItems:
+    """AcceptWorldTimePassage が、持つ時間が過ぎた品物を、持ち主の荷か置かれた地面から外して世界から出すことを保証する。"""
 
     def test_carried_item_past_its_time_leaves_the_pack_and_runs_out(self) -> None:
         """油が 5 tick 持つランプを持った人がいて、5 tick 進めると、ランプは荷から外れ、ItemRanOutEvent が持ち主の名で出る。"""
@@ -448,8 +453,8 @@ class TestPassWorldTimeItems:
         assert world.carried_by_haru() == ()
 
 
-class TestPassWorldTimeStopsTheItemsOfPersonWhoLeft:
-    """PassWorldTime が、世界から外れた人の荷の品物の時間を進めず、世界に残る人の品物だけを切らすことを保証する。"""
+class TestAcceptWorldTimePassageStopsTheItemsOfPersonWhoLeft:
+    """AcceptWorldTimePassage が、世界から外れた人の荷の品物の時間を進めず、世界に残る人の品物だけを切らすことを保証する。"""
 
     def test_lamp_carried_out_of_the_world_never_runs_out(self) -> None:
         """油が 5 tick もつランプを持ったまま救出の結末で外れたハルは、6 tick 進めてもランプを持ったままで、ItemRanOutEvent は出ない。"""
@@ -474,8 +479,8 @@ class TestPassWorldTimeStopsTheItemsOfPersonWhoLeft:
         assert [(event.where, event.at) for event in ran_out] == [(CarriedBy(_HARU), WorldTick(5))]
 
 
-class TestPassWorldTimeWeather:
-    """PassWorldTime が、天候を宣言の移り変わりに従って変えることを保証する。
+class TestAcceptWorldTimePassageWeather:
+    """AcceptWorldTimePassage が、天候を宣言の移り変わりに従って変えることを保証する。
 
     ChangesEvery(ticks=N) の世界では、時計が進んだあとの時刻が N の倍数 (tick 0 から数えて N, 2N, ...) のときだけ
     facts.random() から 1 回引いて次の天候を選ぶ。NoChange の世界と、天候を宣言しない世界では引かない。
@@ -535,8 +540,8 @@ _DAWN_AT_TICK_1 = DayNightDeclaration(
 _AKI = PersonId("aki")
 
 
-class TestPassWorldTimeDayPhase:
-    """PassWorldTime で時間帯が変わると、その tick を進め終えた世界で起きている人にだけ、時間帯の知らせが届くことを保証する。"""
+class TestAcceptWorldTimePassageDayPhase:
+    """AcceptWorldTimePassage で時間帯が変わると、その tick を進め終えた世界で起きている人にだけ、時間帯の知らせが届くことを保証する。"""
 
     def _dawn(self, world: _World) -> tuple[_ObservationsReceived, PerceptionReportsReceived]:
         received = _ObservationsReceived()
