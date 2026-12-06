@@ -1,0 +1,496 @@
+includes: [common/ja_default.yaml]
+
+introduction:
+  title: 沈黙の禁書庫
+  text: |-
+    地下にある古い書庫。閉架の書架の奥に、沈黙錠で封じられた禁書扉があり、その先に館長書斎がある。
+
+    書庫には本物の手がかりと、それを装ったものが混じっている。よく似た題の本、古い索引、聞き方しだいで真も偽も話す司書幽霊。カイトとリンは別々の場所にいて、別々のことを知っている。二人の知っていることを合わせなければ、錠は解けない。
+  premises: |-
+    - 書庫の灯は、時がたつにつれて一段ずつ弱まり、やがて尽きる。灯が尽きるまでに館長書斎へたどり着けなければ、闇の中に取り残される。
+    - 暗くなった場所では、本や紙の文字は読めない。
+    - 沈黙錠に誤った語や誤った順で唱えると、錠が書庫の灯を吸い、灯が一段早く弱まる。
+
+time: { day_night: null, weather: null }
+
+flags:
+  puzzle_solved: { meaning: 沈黙錠が解け、禁書扉が開いた }
+  lock_rejected_order: { meaning: この tick に、印のある本の語だけを、誤った順で唱えた }
+  lock_rejected_words: { meaning: この tick に、印のある本の語でない語を混ぜて唱えた }
+
+spots:
+  entrance_hall:
+    name: 入口広間
+    description: 禁書庫の入口にあたる薄暗い広間。床に古い絨毯が敷かれ、四方の扉が各部屋へ通じている。
+    atmosphere: { lighting: dusky, ambient_sound: 古い絨毯に足音が吸われる、くぐもった静けさ }
+    objects:
+      entrance_signboard:
+        name: 案内板
+        description: 広間中央の柱に取り付けられた古い案内板。
+        interactions:
+          read_signboard:
+            display_label: 案内板を読む
+            precondition: { all_of: [], failure_text: 案内板の文字は読めなかった。 }
+            success_text: "案内板にはこうあった。『← 閲覧室  /  カード目録室 →  /  書架 A・B・C は奥へ続く  /  解読室は書架 B の隣にある。最奥に館長書斎、解読室の扉が開かなければ入れない。目的: 禁書を解読し、館長書斎に二人で到達せよ。』"
+            perceived_as: &reads_quietly
+              witness: { clear: "{actor}が何かを読んでいる。" }
+              sound: null
+      intruder_note:
+        name: カイトの手記
+        description: カイトが古い文献を読み解いて書き留めてきた手記。広間に入ったとき、懐から床に落ちた。
+        interactions:
+          read_intruder_note:
+            display_label: 手記を読む
+            precondition: { all_of: [], failure_text: 手記の文字は読めなかった。 }
+            success_text: 手記にはこうあった。『私は外部からこの禁書庫に侵入した。古い文献によれば、禁書を開くには三つの『断片語』を正しい順で唱える必要がある。断片語は閉架書架の本のどれかに記されているはずだ ── しかし、どの本が本物か、どの順で唱えるかは私には分からない。相方ならその順序を知っているはず。私は書架の本を一冊ずつ開いて断片語を集める担当だ。司書幽霊には注意 ── あれは真と偽を混ぜて話す。』
+            perceived_as: *reads_quietly
+
+  reading_room:
+    name: 閲覧室
+    description: 古い読書机が並ぶ静かな部屋。中央に半透明の司書幽霊が浮かんでいる。
+    atmosphere: { lighting: dusky, ambient_sound: 誰もいない机のあいだを、頁をめくるような気配が渡っていく }
+    objects:
+      apprentice_memory:
+        name: リンの覚書
+        description: リンが見習い司書だった頃に書き留めた覚書。閲覧室の机の上に置いてある。
+        interactions:
+          read_apprentice_memory:
+            display_label: 覚書を読む
+            precondition: { all_of: [], failure_text: 覚書の文字は読めなかった。 }
+            success_text: 覚書にはこうあった。『私はかつてこの書庫の見習い司書だった。封印断片の規則は今も覚えている ── 印は『月 → 水 → 星』の順で読むのが正しい。書架の物理的な並び (A→B→C) ではない。また、表紙の裏に印のない本は『空文』であり、いくら似た言葉が書かれていても無効である。だが私は閉架書架の本そのものを開いた経験は一度もない ── 実際の断片語が何であるかは、相方が書架を巡って報告してくれる必要がある。司書幽霊は気まぐれで、聞き方を選ばないと無駄話か嘘を返してくる。』
+            perceived_as: *reads_quietly
+      librarian_ghost:
+        name: 司書幽霊
+        description: 薄く透けた女性の幽霊。穏やかな笑みを浮かべ、こちらを見ている。聞き方によって違うことを話す気配がある。
+        appearance: { seen_in_dark: true, hidden_until_revealed: false }
+        interactions:
+          ask_about_seal:
+            display_label: 印について尋ねる
+            precondition: &ghost_answers { all_of: [], failure_text: 司書幽霊は黙ったまま、こちらを見ていた。 }
+            success_text: 司書幽霊は微笑んだ。『……印のついた本だけが、声を持つのです。印のないものは、ただ似ているだけの空文に過ぎません。私の言葉、お忘れなきよう。』
+            perceived_as: &asks_the_ghost
+              witness: { clear: "{actor}が司書幽霊に何かを尋ねている。" }
+              sound: { loudness: whisper, clear: 誰かが幽霊に問いかける声がした。, muffled: かすかな話し声がした。 }
+          ask_about_order:
+            display_label: 読む順序について尋ねる
+            precondition: *ghost_answers
+            success_text: 司書幽霊は天井を見上げた。『順序ですか。月から始め、水を辿り、星で結ぶのが正しき道です。書架の並びや古い索引の言うことは、忘れておしまいなさい。』
+            perceived_as: *asks_the_ghost
+          ask_about_history:
+            display_label: この書庫の歴史を尋ねる
+            precondition: *ghost_answers
+            success_text: 司書幽霊は遠い目をした。『昔ここで誰かが紅茶をこぼしたのです。その染みがどこに残っていたか、思い出せなくて……あなた、見ましたか? 紅茶の染みを。』
+            perceived_as: *asks_the_ghost
+          ask_about_weather:
+            display_label: 外の天気を尋ねる
+            precondition: *ghost_answers
+            success_text: 司書幽霊は首を傾げた。『外、ですか? 外の様子はもう何百年も知らないのですが……今でも雨は降っているのでしょうか。雨の匂いだけは覚えているのです。』
+            perceived_as: *asks_the_ghost
+          ask_about_index:
+            display_label: 索引カードについて尋ねる
+            precondition: *ghost_answers
+            success_text: "司書幽霊は誇らしげに頷いた。『索引カードは常に正しいのです。あれに書かれた順序こそが、この書庫の唯一の規則。疑ってはなりません。』 (内心の声: ……本当にそうだろうか?)"
+            perceived_as: *asks_the_ghost
+          ask_about_shortcut:
+            display_label: 近道はないか尋ねる
+            precondition: *ghost_answers
+            success_text: 司書幽霊はくすくす笑った。『近道? ええ、書架 C は最近空になりましたから、あちらへは行かなくてよろしいですよ。手間が省けますわね。』
+            perceived_as: *asks_the_ghost
+
+  card_index_room:
+    name: カード目録室
+    description: 古い木製の目録棚が並ぶ部屋。中央の机に一枚の索引カードが広げて置かれている。
+    atmosphere: { lighting: dusky }
+    objects:
+      old_index_card:
+        name: 古い索引カード
+        description: 黄ばんだ索引カード。書架の規則と読む順序が記されている。
+        interactions:
+          read_index_card:
+            display_label: 索引カードを読む
+            precondition: { all_of: [], failure_text: 索引カードの文字は読めなかった。 }
+            success_text: "索引カードにはこうあった。『閉架書架の規則。封印断片は、書架 A → 書架 B → 書架 C のラベル順に読み解くべし。これが当書庫の唯一の正典である。  ── 本規則は当代館長により制定されたものであり、絶対不変。』  (隅に小さく『廃止: 第三代館長の改正により無効』と消えかけたスタンプが押されているが、ほぼ判読不能だった。)"
+            perceived_as: *reads_quietly
+
+  shelf_a:
+    name: 書架 A
+    description: 高い天井まで届く書架。革表紙の本が並んでいる。どれも古びていて、見た目だけでは中身が分からない。
+    atmosphere: { lighting: dusky }
+    objects:
+      tome_a_target:
+        name: 『海鳴りの言葉』
+        description: 深い藍色の革表紙。
+        interactions:
+          read_tome_a_target:
+            display_label: &open_book 本を開いて読む
+            precondition: &book_opens { all_of: [], failure_text: 本は開かなかった。 }
+            success_text: "『海鳴りの言葉』を開いた。表紙の裏側に【封印印: 水】が小さく刻まれていた。最終頁には一語のみ書かれていた ── 『ヴェル・ノクト』。"
+            perceived_as: &reads_a_book
+              witness: { clear: "{actor}が書架の本を開いて読んでいる。" }
+              sound: { loudness: whisper, clear: 古い頁をめくる音がした。, muffled: かすかな物音がした。 }
+      tome_a_harling:
+        name: 『暗き海の頌歌』
+        description: 藍色によく似た紺の革表紙。
+        interactions:
+          read_tome_a_harling:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: 『暗き海の頌歌』を開いた。表紙の裏側には何の印も無かった。最終頁には一語のみ書かれていた ── 『ヴェル・ノクタ』。
+            perceived_as: *reads_a_book
+      tome_a_filler:
+        name: 『紅茶と司書の十二の禁忌』
+        description: やや明るい色の革表紙。
+        interactions:
+          read_tome_a_filler:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: 『紅茶と司書の十二の禁忌』を開いた。延々と紅茶のこぼし方とその拭き方が綴られていた。封印印は無く、最終頁には『紅茶を絨毯にこぼすべからず』とだけあった。
+            perceived_as: *reads_a_book
+
+  shelf_b:
+    name: 書架 B
+    description: 中央に位置する書架。書架 A と書架 C を繋ぐ動線上にあり、奥には解読室への扉が見える。
+    atmosphere: { lighting: dusky }
+    objects:
+      tome_b_target:
+        name: 『塔のための祈祷』
+        description: 黒い革表紙、銀の縁飾り。
+        interactions:
+          read_tome_b_target:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: "『塔のための祈祷』を開いた。表紙の裏側に【封印印: 月】が小さく刻まれていた。最終頁には一語のみ書かれていた ── 『サイラム・ドゥエ』。"
+            perceived_as: *reads_a_book
+      tome_b_harling:
+        name: 『塔への階段』
+        description: 黒い革表紙、ただし縁飾りは銅。
+        interactions:
+          read_tome_b_harling:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: 『塔への階段』を開いた。表紙の裏側には何の印も無かった。最終頁には一語のみ書かれていた ── 『サイラム・ドゥエン』。
+            perceived_as: *reads_a_book
+      tome_b_filler:
+        name: 『書庫の通気孔について』
+        description: 薄い灰色の表紙。
+        interactions:
+          read_tome_b_filler:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: 『書庫の通気孔について』を開いた。建築年代別の通気孔配置図が延々と続いていた。封印印は無く、本文に手がかりらしき記述も無かった。
+            perceived_as: *reads_a_book
+
+  shelf_c:
+    name: 書架 C
+    description: 最も奥の書架。司書幽霊は『書架 C は最近空になった』と言ったが、実際は本がきちんと並んでいる。
+    atmosphere: { lighting: dusky }
+    objects:
+      tome_c_target:
+        name: 『冬至の鐘』
+        description: 白茶けた羊皮紙の表紙。
+        interactions:
+          read_tome_c_target:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: "『冬至の鐘』を開いた。表紙の裏側に【封印印: 星】が小さく刻まれていた。最終頁には一語のみ書かれていた ── 『クライス・フィン』。"
+            perceived_as: *reads_a_book
+      tome_c_harling:
+        name: 『冬の終わり』
+        description: 羊皮紙の表紙だがやや黄ばんでいる。
+        interactions:
+          read_tome_c_harling:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: 『冬の終わり』を開いた。表紙の裏側には何の印も無かった。最終頁には一語のみ書かれていた ── 『クライス・フィント』。
+            perceived_as: *reads_a_book
+      tome_c_filler:
+        name: 『歴代館長の好物について』
+        description: 金箔押しの華やかな表紙。
+        interactions:
+          read_tome_c_filler:
+            display_label: *open_book
+            precondition: *book_opens
+            success_text: 『歴代館長の好物について』を開いた。第三代館長が紅茶よりも珈琲を好んだことが詳述されていた。封印印は無く、手がかりらしき記述も無かった。
+            perceived_as: *reads_a_book
+
+  decoding_room:
+    name: 解読室
+    description: 中央に石造りの祭壇のような装置 ── 沈黙錠 ── が据えられている。装置の奥に重厚な禁書扉がある。
+    atmosphere: { lighting: bright, ambient_sound: 祭壇の奥から、耳を塞がれたような重い静けさが滲んでくる }
+    objects:
+      silence_lock:
+        name: 沈黙錠
+        description: 三つの断片語を一定の順で唱えると開く、石造りの錠。書庫の灯とつながっていて、誤った語を唱えると灯を吸うと伝えられている。
+        appearance: { seen_in_dark: true, hidden_until_revealed: false }
+        looks:
+          - { when: { flag_is_raised: puzzle_solved }, text: 錠は低く唸ったまま静まり、奥の禁書扉は開いている }
+          - { when: { not: { flag_is_raised: puzzle_solved } }, text: 奥の禁書扉は固く閉ざされている }
+        state_keys:
+          darkness: { kind: count, initial: 0 }
+        interactions:
+          read_lock_inscription:
+            display_label: 錠の刻文を読む
+            precondition: { all_of: [], failure_text: 刻文の文字は読めなかった。 }
+            success_text: 沈黙錠の側面にこう刻まれていた。『三つの断片語を、本に記されたとおり一字も違えず、正しき順で唱えるべし。語か順を誤れば、錠は書庫の灯を吸うべし。』
+            perceived_as: *reads_quietly
+          chant_fragments:
+            display_label: 三つの断片語を順に唱える
+            arguments:
+              first_word: { text: 一番目に唱える断片語 }
+              second_word: { text: 二番目に唱える断片語 }
+              third_word: { text: 三番目に唱える断片語 }
+            precondition:
+              not: { flag_is_raised: puzzle_solved }
+              failure_text: 沈黙錠はもう解けていた。禁書扉は開いたままだった。
+            effect:
+              conditional:
+                condition:
+                  all_of:
+                    - any_of:
+                        - argument_equals: { argument: first_word, expected: サイラム・ドゥエ }
+                        - argument_equals: { argument: first_word, expected: 『サイラム・ドゥエ』 }
+                    - any_of:
+                        - argument_equals: { argument: second_word, expected: ヴェル・ノクト }
+                        - argument_equals: { argument: second_word, expected: 『ヴェル・ノクト』 }
+                    - any_of:
+                        - argument_equals: { argument: third_word, expected: クライス・フィン }
+                        - argument_equals: { argument: third_word, expected: 『クライス・フィン』 }
+                then: { raise_flag: puzzle_solved }
+                otherwise:
+                  sequence:
+                    steps:
+                      - add_to_object_count: { key: silence_lock.darkness, amount: 1 }
+                      - conditional:
+                          condition:
+                            all_of:
+                              - any_of:
+                                  - argument_equals: { argument: first_word, expected: サイラム・ドゥエ }
+                                  - argument_equals: { argument: first_word, expected: 『サイラム・ドゥエ』 }
+                                  - argument_equals: { argument: first_word, expected: ヴェル・ノクト }
+                                  - argument_equals: { argument: first_word, expected: 『ヴェル・ノクト』 }
+                                  - argument_equals: { argument: first_word, expected: クライス・フィン }
+                                  - argument_equals: { argument: first_word, expected: 『クライス・フィン』 }
+                              - any_of:
+                                  - argument_equals: { argument: second_word, expected: サイラム・ドゥエ }
+                                  - argument_equals: { argument: second_word, expected: 『サイラム・ドゥエ』 }
+                                  - argument_equals: { argument: second_word, expected: ヴェル・ノクト }
+                                  - argument_equals: { argument: second_word, expected: 『ヴェル・ノクト』 }
+                                  - argument_equals: { argument: second_word, expected: クライス・フィン }
+                                  - argument_equals: { argument: second_word, expected: 『クライス・フィン』 }
+                              - any_of:
+                                  - argument_equals: { argument: third_word, expected: サイラム・ドゥエ }
+                                  - argument_equals: { argument: third_word, expected: 『サイラム・ドゥエ』 }
+                                  - argument_equals: { argument: third_word, expected: ヴェル・ノクト }
+                                  - argument_equals: { argument: third_word, expected: 『ヴェル・ノクト』 }
+                                  - argument_equals: { argument: third_word, expected: クライス・フィン }
+                                  - argument_equals: { argument: third_word, expected: 『クライス・フィン』 }
+                          then: { raise_flag: lock_rejected_order }
+                          otherwise: { raise_flag: lock_rejected_words }
+            success_text: 沈黙錠の前に立ち、三つの断片語を順に唱えた。
+            perceived_as:
+              witness: { clear: "{actor}が沈黙錠の前で、何かの言葉を唱えている。" }
+              sound: { loudness: normal, clear: 低く言葉を唱える声がした。, muffled: かすかに誰かの声がした。 }
+              seen_in_dark: true
+      decode_signpost:
+        name: 祭壇の銘板
+        description: 沈黙錠の足元に置かれた銘板。
+        interactions:
+          read_decode_signpost:
+            display_label: 銘板を読む
+            precondition: { all_of: [], failure_text: 銘板の文字は読めなかった。 }
+            success_text: 銘板にはこうあった。『閉架の三冊、その封印印に従いて読むべし。書架の名を信ずるなかれ、印を信ぜよ。本物の三つの語を正しき順で唱えれば、扉は自ずから開く。』
+            perceived_as: *reads_quietly
+
+  master_study:
+    name: 館長書斎
+    description: 禁書扉の奥にある、歴代館長の書斎。中央の机に古びた『禁書本体』が置かれている。
+    atmosphere: { lighting: bright }
+    objects:
+      forbidden_archive:
+        name: 禁書本体
+        description: 厚い革表紙の本体。
+        interactions:
+          read_forbidden_archive:
+            display_label: 禁書本体の表紙の銘を読む
+            precondition: { all_of: [], failure_text: 表紙の銘は読めなかった。 }
+            success_text: 表紙にはこう刻まれていた。『言葉を封じる者、ここに眠る。汝らは正しき順を唱え、この奥にたどり着いた。』
+            perceived_as: *reads_quietly
+      master_seal_plaque:
+        name: 館長銘板
+        description: 館長の机に置かれた銘板。
+        interactions:
+          read_master_seal_plaque:
+            display_label: 銘板を読む
+            precondition: { all_of: [], failure_text: 銘板の文字は読めなかった。 }
+            success_text: 銘板にはこうあった。『この書斎に二人がたどり着いたとき、務めは果たされる。沈黙錠を解いただけでは足りぬ ── 共にここまで来よ。』
+            perceived_as: *reads_quietly
+
+passages:
+  entrance_reading: { name: 閲覧室の扉, description: いつも開いている木製の扉。, ends: [entrance_hall, reading_room], travel_ticks: 1 }
+  entrance_card_index: { name: カード目録室の扉, description: いつも開いている木製の扉。, ends: [entrance_hall, card_index_room], travel_ticks: 1 }
+  entrance_shelf_a: { name: 書架 A への扉, description: 閉架書架へ続く扉。, ends: [entrance_hall, shelf_a], travel_ticks: 1 }
+  shelf_a_shelf_b: { name: 書架 A と書架 B のあいだの通路, description: 薄暗い書架間の通路。, ends: [shelf_a, shelf_b], travel_ticks: 1 }
+  shelf_b_shelf_c: { name: 書架 B と書架 C のあいだの通路, description: 薄暗い書架間の通路。, ends: [shelf_b, shelf_c], travel_ticks: 1 }
+  shelf_b_decoding: { name: 解読室の扉, description: 石造りの重い扉。書架 B の奥にある。, ends: [shelf_b, decoding_room], travel_ticks: 1 }
+  forbidden_door:
+    name: 禁書扉
+    description: 解読室の奥にある重厚な禁書扉。沈黙錠を正しい順で唱えたときだけ開く。
+    ends: [decoding_room, master_study]
+    travel_ticks: 1
+    states:
+      locked: { display_name: 固く閉ざされている, traversable: false, sound_loss: 20 }
+      open: { display_name: 開いている, traversable: true, sound_loss: 0 }
+    initial_state: locked
+
+characters:
+  kaito:
+    appearance: 埃にまみれた旅装の外套を着た若い男
+    spawn_spot: entrance_hall
+    knows_at_start: [rin]
+    known_facts: |-
+      古い文献を頼りに、外からこの地下の禁書庫に忍び込んだ。禁書を解き、奥の館長書斎へたどり着くために来た。
+      相方のリンとは、書庫の中で落ち合う手はずになっている。
+    objective: リンと二人そろって、禁書扉の奥の館長書斎にたどり着く。
+    being:
+      name: カイト
+      first_person: 俺
+      speech: 気さくでくだけた常体
+      traits: [身軽で、まず足を動かして確かめる, 細かい文字の違いを見落としがち]
+      values: [相方と手分けして早く片づけること]
+      fears: [暗闇に閉じ込められること]
+      background: 古文書の噂を追って各地の遺跡に忍び込んできた盗掘まがいの探索者。
+  rin:
+    appearance: 色あせた灰色の司書の前掛けを着けた若い女
+    spawn_spot: reading_room
+    knows_at_start: [kaito]
+    known_facts: |-
+      かつてこの禁書庫で見習い司書をしていた。外から来たカイトと組み、禁書を解いて奥の館長書斎へたどり着くために戻ってきた。
+      カイトとは書庫の中で落ち合う手はずになっている。
+    objective: カイトと二人そろって、禁書扉の奥の館長書斎にたどり着く。
+    being:
+      name: リン
+      first_person: 私
+      speech: 丁寧で落ち着いた敬体
+      traits: [規則と記録を重んじる, 確かめるまで言い切らない]
+      values: [書かれたものを正しく読むこと]
+      fears: [古い規則を取り違えること]
+      background: 見習いとして働いていた元司書。
+
+outcomes:
+  reached_study: { name: 館長書斎に到達, announcement: "{each_person}は館長書斎にたどり着いた。禁書庫の封印は解かれた。" }
+  lost_in_the_dark: { name: 時間切れ, announcement: "書庫の灯が尽きた。{each_person}は館長書斎にたどり着けないまま、闇の中に取り残された。" }
+
+reactions:
+  forbidden_door_opens:
+    condition: { flag_is_raised: puzzle_solved }
+    when_becomes_true: { change_passage_state: { passage: forbidden_door, state: open } }
+    when_becomes_false: no_effect
+
+happenings:
+  both_reach_study:
+    condition:
+      for_everyone:
+        people: { where: { all_of: [] } }
+        condition: { is_at_spot: { who: each_person, spot: master_study } }
+    once: true
+    effect:
+      for_everyone:
+        people: { where: { all_of: [] } }
+        effect: { set_outcome: { who: each_person, outcome: reached_study } }
+
+  light_runs_out:
+    condition: { tick_at_least: 80 }
+    once: true
+    effect:
+      for_everyone:
+        people: { where: { not: { outcome_is: { who: each_person, outcome: reached_study } } } }
+        effect: { set_outcome: { who: each_person, outcome: lost_in_the_dark } }
+
+  lock_opens:
+    condition: { flag_is_raised: puzzle_solved }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: &in_decoding_room { where: { is_at_spot: { who: each_person, spot: decoding_room } } }
+        text: 沈黙錠が低く響き、奥の禁書扉が音もなく開いた。
+  lock_rejects_order:
+    condition: { flag_is_raised: lock_rejected_order }
+    once: false
+    effect: { lower_flag: lock_rejected_order }
+    notice:
+      announcement_to:
+        audience: *in_decoding_room
+        text: 沈黙錠は冷たく沈黙したまま動かなかった。錠の奥で、何かが灯を吸い込むような音がした。
+  lock_rejects_words:
+    condition: { flag_is_raised: lock_rejected_words }
+    once: false
+    effect: { lower_flag: lock_rejected_words }
+    notice:
+      announcement_to:
+        audience: *in_decoding_room
+        text: 沈黙錠は嘲るように軋み、何も起こらなかった。印のない本の語か、書き違えた語が混じっていたようだ。錠の奥で、何かが灯を吸い込むような音がした。
+
+  light_nearly_gone:
+    condition: { tick_at_least: 75 }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: { where: { all_of: [] } }
+        text: 書庫のどこかで、最後のランプが細く鳴った。灯はもうすぐ尽きる。それまでに館長書斎へたどり着かなければならない。
+
+  light_fades_at_30:
+    condition: { tick_at_least: 30 }
+    once: true
+    effect: { add_to_object_count: { key: silence_lock.darkness, amount: 1 } }
+  light_fades_at_50:
+    condition: { tick_at_least: 50 }
+    once: true
+    effect: { add_to_object_count: { key: silence_lock.darkness, amount: 1 } }
+  light_fades_at_65:
+    condition: { tick_at_least: 65 }
+    once: true
+    effect: { add_to_object_count: { key: silence_lock.darkness, amount: 1 } }
+
+  library_dims_first:
+    condition: { object_count_at_least: { key: silence_lock.darkness, count: 1 } }
+    once: true
+    effect:
+      sequence:
+        steps:
+          - change_atmosphere: { spot: decoding_room, lighting: dusky }
+          - change_atmosphere: { spot: master_study, lighting: dusky }
+    notice:
+      announcement_to:
+        audience: { where: { all_of: [] } }
+        text: 書庫全体の灯がわずかに弱まった。明るかった解読室と館長書斎のランプも小さく揺らぎ、影が長くなった。まだ文字は読めるが、長居は禁物だろう。
+  library_dims_second:
+    condition: { object_count_at_least: { key: silence_lock.darkness, count: 2 } }
+    once: true
+    effect:
+      sequence:
+        steps:
+          - change_atmosphere: { spot: shelf_c, lighting: dark }
+          - change_atmosphere: { spot: card_index_room, lighting: dark }
+    notice:
+      announcement_to:
+        audience: { where: { all_of: [] } }
+        text: 書庫の灯が目に見えて弱まった。奥の書架 C とカード目録室は闇に沈み、もう文字は追えなくなった。
+  library_dims_last:
+    condition: { object_count_at_least: { key: silence_lock.darkness, count: 3 } }
+    once: true
+    effect:
+      sequence:
+        steps:
+          - change_atmosphere: { spot: entrance_hall, lighting: dark }
+          - change_atmosphere: { spot: reading_room, lighting: dark }
+          - change_atmosphere: { spot: shelf_a, lighting: dark }
+          - change_atmosphere: { spot: shelf_b, lighting: dark }
+    notice:
+      announcement_to:
+        audience: { where: { all_of: [] } }
+        text: 書庫の灯がほぼ消えかけた。広間も閲覧室も書架も闇に沈み、本の文字はもう読めない。かろうじて灯が残っているのは、解読室と館長書斎だけだ。
+
+ending:
+  ends_when: all_outcomes_decided
