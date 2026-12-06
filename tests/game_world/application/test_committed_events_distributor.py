@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.eventing import EventHandler
+from ai_rpg_world.eventing import DomainEvent, EventHandler
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.exception.game_world_exception import CountBelowZeroException
 from ai_rpg_world.game_world.domain.value_object import FlagId
 from ai_rpg_world.game_world.domain.world_progress import WorldEnding
@@ -176,3 +177,90 @@ class TestReceiverBeforeHandlers:
         scope.run(raise_flag(BELL))
 
         assert received_when_handled == [[[BELL.flag_id]]]
+
+
+class _ReceiverFailingOn:
+    def __init__(self, *flags: FlagDeclaration) -> None:
+        self._flag_ids = {flag.flag_id for flag in flags}
+        self.failures: list[RuntimeError] = []
+
+    def receive(self, events: tuple[DomainEvent, ...]) -> None:
+        if any(isinstance(event, WorldFlagRaisedEvent) and event.flag_id in self._flag_ids for event in events):
+            failure = RuntimeError(f"bug in a receiver #{len(self.failures)}")
+            self.failures.append(failure)
+            raise failure
+
+
+class TestReceiverFailure:
+    """受け口が例外を投げても、その回のほかの受け口・ハンドラ・待っているまとまりを配り終えてから、最初の例外を投げ直すことを保証する。"""
+
+    def test_handler_of_the_same_batch_runs_and_the_failure_is_raised_again(self) -> None:
+        """鐘のまとまりで受け口が例外を投げても、鐘で扉の旗を立てるハンドラは動いて扉の旗が立ち、受け口の例外は run の呼び出し元に届く。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        scope, distributor = _wired(store)
+        failing = _ReceiverFailingOn(BELL)
+        distributor.register_receiver(failing)
+        distributor.register_handler(WorldFlagRaisedEvent, OnFlagRaised(scope, BELL, raise_flag(DOOR)))
+
+        with pytest.raises(RuntimeError) as raised_again:
+            scope.run(raise_flag(BELL))
+
+        assert (raised(store, DOOR), raised_again.value) == (True, failing.failures[0])
+
+    def test_receivers_after_the_failing_one_get_the_batch(self) -> None:
+        """鐘のまとまりで先に登録した受け口が例外を投げても、あとに登録した受け口は鐘のまとまりを受け取る。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        scope, distributor = _wired(store)
+        distributor.register_receiver(_ReceiverFailingOn(BELL))
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+
+        with pytest.raises(RuntimeError):
+            scope.run(raise_flag(BELL))
+
+        assert receiver.raised_flags() == [[BELL.flag_id]]
+
+    def test_batches_waiting_from_handlers_are_distributed(self) -> None:
+        """鐘で扉の旗を立てるハンドラと、扉で門の旗を立てるハンドラがあるとき、鐘のまとまりで受け口が例外を投げても、ハンドラの確定が出した扉と門のまとまりは受け口とハンドラに配られ、門の旗が立つ。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        scope, distributor = _wired(store)
+        distributor.register_receiver(_ReceiverFailingOn(BELL))
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+        distributor.register_handler(WorldFlagRaisedEvent, OnFlagRaised(scope, BELL, raise_flag(DOOR)))
+        distributor.register_handler(WorldFlagRaisedEvent, OnFlagRaised(scope, DOOR, raise_flag(GATE)))
+
+        with pytest.raises(RuntimeError):
+            scope.run(raise_flag(BELL))
+
+        assert (receiver.raised_flags(), raised(store, GATE)) == (
+            [[BELL.flag_id], [DOOR.flag_id], [GATE.flag_id]],
+            True,
+        )
+
+    def test_only_the_first_failure_is_raised_again(self) -> None:
+        """鐘のまとまりでも、ハンドラが出した扉のまとまりでも受け口が例外を投げると、呼び出し元に届くのは鐘のまとまりで投げた最初の例外。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        scope, distributor = _wired(store)
+        failing = _ReceiverFailingOn(BELL, DOOR)
+        distributor.register_receiver(failing)
+        distributor.register_handler(WorldFlagRaisedEvent, OnFlagRaised(scope, BELL, raise_flag(DOOR)))
+
+        with pytest.raises(RuntimeError) as raised_again:
+            scope.run(raise_flag(BELL))
+
+        assert (len(failing.failures), raised_again.value) == (2, failing.failures[0])
+
+    def test_failure_of_one_scope_is_not_raised_by_the_next(self) -> None:
+        """鐘のまとまりで受け口が例外を投げた次に、受け口が投げない扉の旗の範囲を確定すると、例外は出ずに扉のまとまりが配られる。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        scope, distributor = _wired(store)
+        distributor.register_receiver(_ReceiverFailingOn(BELL))
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+        with pytest.raises(RuntimeError):
+            scope.run(raise_flag(BELL))
+
+        scope.run(raise_flag(DOOR))
+
+        assert receiver.raised_flags() == [[BELL.flag_id], [DOOR.flag_id]]
