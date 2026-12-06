@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol, final
 from uuid import uuid4
 
 from ai_rpg_world.being.application.action_tools import ActionTools
@@ -144,6 +144,19 @@ class ActionNotChosen:
     exchange: LlmExchange
 
 
+class UnofferedToolsReceiver(Protocol):
+    def receive(self, tool_name: str) -> None: ...
+
+
+@final
+class _UnofferedToolsNotCounted:
+    def receive(self, tool_name: str) -> None:
+        pass
+
+
+UNOFFERED_TOOLS_NOT_COUNTED: UnofferedToolsReceiver = _UnofferedToolsNotCounted()
+
+
 @dataclass(frozen=True)
 class _RangeParts:
     """1 つの範囲の中で使う部品。範囲のリポジトリから、範囲ごとに組み立てる。"""
@@ -174,8 +187,10 @@ class ChooseAction:
         recall_limit: int,
         rechoose_name: RechooseName | None = None,
         writing_in_background: MemoryWritingInBackground | None = None,
+        unoffered_tools: UnofferedToolsReceiver = UNOFFERED_TOOLS_NOT_COUNTED,
     ) -> None:
         self._scope = scope
+        self._unoffered_tools = unoffered_tools
         self._completion = completion
         self._episode_index_limit = episode_index_limit
         self._recall_limit = recall_limit
@@ -263,7 +278,11 @@ class ChooseAction:
             if call.tool_name in (command.being_tools.episode_index_revision, command.being_tools.episode_recall)
             else self._names_matched(call, command, thought.prompt.tools)
         )
-        return self._scope.run(lambda session: self._settle(self._parts(session), thought, call, matched))
+        outcome = self._scope.run(lambda session: self._settle(self._parts(session), thought, call, matched))
+        # 範囲が巻き戻ると選択の失敗として数えるので、選べなかった数には確定してから入れる
+        if matched is not None and not thought.prompt.tools.offers(call.tool_name):
+            self._unoffered_tools.receive(call.tool_name)
+        return outcome
 
     def _settle(
         self, parts: _RangeParts, thought: ActionThought, call: ToolCallReply, matched: NamesMatched | None

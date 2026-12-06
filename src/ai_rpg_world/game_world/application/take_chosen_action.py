@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import final
+from typing import Protocol, final
 
 from typing_extensions import Self
 
@@ -113,6 +113,19 @@ class TurnGuidance:
         return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
 
 
+class MisfitChoicesReceiver(Protocol):
+    def receive(self, tool_name: str) -> None: ...
+
+
+@final
+class _MisfitChoicesNotCounted:
+    def receive(self, tool_name: str) -> None:
+        pass
+
+
+MISFIT_CHOICES_NOT_COUNTED: MisfitChoicesReceiver = _MisfitChoicesNotCounted()
+
+
 @final
 @dataclass(frozen=True)
 class TakeChosenActionCommand:
@@ -122,8 +135,16 @@ class TakeChosenActionCommand:
 
 @final
 class TakeChosenAction:
-    def __init__(self, scope: CommandScope, design: WorldDesign, settle: SettleWorldConditions) -> None:
+    def __init__(
+        self,
+        scope: CommandScope,
+        design: WorldDesign,
+        settle: SettleWorldConditions,
+        *,
+        misfits: MisfitChoicesReceiver = MISFIT_CHOICES_NOT_COUNTED,
+    ) -> None:
         self._scope = scope
+        self._misfits = misfits
         self._design = design
         self._list = ListAvailableActions(scope, design)
         self._settle = settle
@@ -131,7 +152,7 @@ class TakeChosenAction:
 
     def __call__(self, command: TakeChosenActionCommand) -> ActionReply | TurnGuidance:
         chosen, now = self._scope.run(lambda session: self._read(session, command))
-        entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command.person, now)
+        entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command, now, self._misfits)
         return chosen.entered_through(entrances).warned(chosen.warnings)
 
     def _read(
@@ -149,12 +170,15 @@ class _ActionEntrancesOf:
         settle: SettleWorldConditions,
         carry_out: CarryOutAction,
         design: WorldDesign,
-        person: PersonId,
+        command: TakeChosenActionCommand,
         now: WorldTick,
+        misfits: MisfitChoicesReceiver,
     ) -> None:
         self._settle = settle
-        self._person = person
+        self._person = command.person
+        self._tool_name = command.move.tool_name
         self._now = now
+        self._misfits = misfits
         self._start_travel = StartTravel(carry_out, design)
         self._speak = Speak(carry_out)
         self._introduce_self = IntroduceSelf(carry_out)
@@ -182,6 +206,7 @@ class _ActionEntrancesOf:
         return reply
 
     def misfit(self, text: str | TextWithPeople, summary: str) -> ActionReply | TurnGuidance:
+        self._misfits.receive(self._tool_name)
         return TurnGuidance(self._person, text, summary, self._now)
 
     def travel(self, attempt: TravelAttempt) -> ActionReply | TurnGuidance:

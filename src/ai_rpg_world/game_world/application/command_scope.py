@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession, WorldStore
-from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
 
 _Result = TypeVar("_Result")
 
@@ -47,11 +45,6 @@ class CommandScope:
     def __init__(self, store: WorldStore, distributor: CommittedEventsDistributor) -> None:
         self._store = store
         self._distributor = distributor
-        self._refusals: Counter[str] = Counter()
-
-    @property
-    def refusals(self) -> Mapping[str, int]:
-        return dict(self._refusals)
 
     def run(
         self,
@@ -63,11 +56,6 @@ class CommandScope:
         try:
             result = work(session)
             with_changes.write()
-        except WorldRefusal as refusal:
-            session.roll_back()
-            with_changes.discard()
-            self._refusals[refusal.error_code] += 1
-            raise
         except BaseException:
             session.roll_back()
             with_changes.discard()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +29,7 @@ from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.working_memory import Closing
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
-from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
+from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher, EventHandler
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import (
     STOP_AT_ROUND_LIMIT_BY_INTERRUPTING,
     GameWorldPlaySettings,
@@ -123,6 +124,7 @@ from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecisionUnresolvedEvent,
     WorldStageChangedEvent,
 )
+from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
@@ -206,6 +208,8 @@ class GameWorldPlayResult:
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
     closed_rounds_at_start: int | None = None
     refused_handlers: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    refused_actions: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    misfit_choices: Mapping[str, int] = field(default_factory=dict)
 
 
 class _PerceptionReportsCounted:
@@ -215,6 +219,22 @@ class _PerceptionReportsCounted:
 
     def receive(self, report: PerceptionDeliveryReport) -> None:
         self.count += 1
+
+
+class _RefusedActionsCounted(EventHandler[ActionAttemptFailedEvent]):
+    def __init__(self) -> None:
+        self.counts: Counter[tuple[str, str]] = Counter()
+
+    def handle(self, event: ActionAttemptFailedEvent) -> None:
+        self.counts[(event.refusal.attempt.kind().value, event.refusal.reason_code())] += 1
+
+
+class _MisfitChoicesCounted:
+    def __init__(self) -> None:
+        self.counts: Counter[str] = Counter()
+
+    def receive(self, tool_name: str) -> None:
+        self.counts[tool_name] += 1
 
 
 class ResumeRefusedError(ValueError):
@@ -377,6 +397,9 @@ class GameWorldPlay:
             TellNameLearnedHandler(HandLearnedNameToBeing(world, play_scope, LearnNameOfAcquaintance(being_scope))),
         )
         _register_world_reactions(distributor, scope, design)
+        self._refused_actions = _RefusedActionsCounted()
+        distributor.register_handler(ActionAttemptFailedEvent, self._refused_actions)
+        self._misfit_choices = _MisfitChoicesCounted()
 
         self._start = StartPlaySession(
             open_world=OpenWorld(self._store),
@@ -419,10 +442,13 @@ class GameWorldPlay:
                     episode_index_limit=settings.episode_index_limit,
                     recall_limit=settings.episode_recall_max_handles,
                     writing_in_background=self.memory_writing,
+                    unoffered_tools=self._misfit_choices,
                 ),
                 label_for=self._label_for_being,
             ),
-            take_chosen_action=TakeChosenAction(scope, design, SettleWorldConditions(scope, design)),
+            take_chosen_action=TakeChosenAction(
+                scope, design, SettleWorldConditions(scope, design), misfits=self._misfit_choices
+            ),
             describe_taken=DescribeActionTaken(world, scope, design, day_night),
             receive_taken=ReceiveActionTaken(being_scope),
             end_being_turn=EndBeingTurn(being_scope),
@@ -512,6 +538,8 @@ class GameWorldPlay:
             stopped_as=stopped_as,
             closed_rounds_at_start=self._closed_rounds_at_start,
             refused_handlers=self._distributor.refused_handlers,
+            refused_actions=dict(self._refused_actions.counts),
+            misfit_choices=dict(self._misfit_choices.counts),
         )
 
     def _resumable_from(self) -> int:

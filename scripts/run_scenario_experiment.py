@@ -1931,6 +1931,22 @@ def _refused_handlers_line(refused: Mapping[str, Any]) -> str:
     return f"{line} ({counts})"
 
 
+def _refused_actions_line(refused: Mapping[str, Any]) -> str:
+    line = f"- actions refused by the world: {refused['total']}"
+    if not refused["counts"]:
+        return line
+    counts = ", ".join(f"{c['action']} {c['reason']}: {c['count']}" for c in refused["counts"])
+    return f"{line} ({counts})"
+
+
+def _misfit_choices_line(misfits: Mapping[str, Any]) -> str:
+    line = f"- choices that fit no offered action: {misfits['total']}"
+    if not misfits["counts"]:
+        return line
+    counts = ", ".join(f"{c['tool']}: {c['count']}" for c in misfits["counts"])
+    return f"{line} ({counts})"
+
+
 def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
     failures = summary["memory_writing_failures"]
     lines = [
@@ -1946,6 +1962,8 @@ def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
         f"- discarded choices: {summary['discarded_choices']}",
         f"- memory writing failures: {failures if failures else 'none'}",
         _refused_handlers_line(summary["refused_handlers"]),
+        _refused_actions_line(summary["refused_actions"]),
+        _misfit_choices_line(summary["misfit_choices"]),
     ]
     if summary["stop_reasons"]:
         lines += ["", "## stop reasons", "", *(f"- {reason}" for reason in summary["stop_reasons"])]
