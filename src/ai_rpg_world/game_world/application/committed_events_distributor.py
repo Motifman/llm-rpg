@@ -50,16 +50,23 @@ class CommittedEventsDistributor:
         if self._distributing:
             return
         self._distributing = True
+        receiver_failures: list[Exception] = []
         try:
             while self._waiting:
-                self._hand_over(self._waiting.popleft())
+                self._hand_over(self._waiting.popleft(), receiver_failures)
         finally:
             self._distributing = False
             self._waiting.clear()
+        # 世界はもう確定しているので、受け口の失敗で反応を飛ばすと、反応の抜けた世界のまま先へ進む (D2465)
+        if receiver_failures:
+            raise receiver_failures[0]
 
-    def _hand_over(self, batch: tuple[DomainEvent, ...]) -> None:
+    def _hand_over(self, batch: tuple[DomainEvent, ...], receiver_failures: list[Exception]) -> None:
         for receiver in self._receivers:
-            receiver.receive(batch)
+            try:
+                receiver.receive(batch)
+            except Exception as failure:
+                receiver_failures.append(failure)
         for event in batch:
             for registration in self._registrations:
                 if isinstance(event, registration.event_type):
