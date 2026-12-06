@@ -107,6 +107,9 @@ class ActionTools:
         own = (self._being_tools.episode_recall, self._being_tools.episode_index_revision)
         return tuple(choice.name for choice in self._choices.choices) + tuple(name for name in own if name is not None)
 
+    def offers(self, tool_name: str) -> bool:
+        return any(choice.name == tool_name for choice in self._choices.choices)
+
     def move_from(self, *, call_id: str, tool_name: str, arguments: Mapping[str, object]) -> AgentMove | None:
         """出していないツールの名前なら None。
 

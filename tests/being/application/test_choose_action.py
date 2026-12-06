@@ -180,6 +180,14 @@ class _FailingToSave(InMemoryShortTermMemoryRepository):
         raise OSError("disk is full")
 
 
+class _UnofferedToolsHeard:
+    def __init__(self) -> None:
+        self.heard: list[str] = []
+
+    def receive(self, tool_name: str) -> None:
+        self.heard.append(tool_name)
+
+
 def _choose(
     *replies: ActionChoosingReply,
     command: ChooseActionCommand | None = None,
@@ -191,6 +199,7 @@ def _choose(
     visited_places: VisitedPlacesRepository | None = None,
     name_choosing: ScriptedNameChoosing | None = None,
     writing_in_background: MemoryWritingInBackground | None = None,
+    unoffered_tools: _UnofferedToolsHeard | None = None,
 ) -> tuple[ActionChosen | ActionNotChosen | TurnSpentRecalling, ScriptedActionChoosing]:
     short_term_memories = memories or InMemoryShortTermMemoryRepository()
     clock = clock or InMemoryMemoryTurnClock()
@@ -212,6 +221,7 @@ def _choose(
         recall_limit=2,
         rechoose_name=None if name_choosing is None else RechooseName(name_choosing, min_confidence=0.85),
         writing_in_background=writing_in_background,
+        unoffered_tools=unoffered_tools or _UnofferedToolsHeard(),
     )
     return choose.execute(command or _command(being_tools)), completion
 
@@ -454,6 +464,36 @@ class TestChooseAction:
         assert isinstance(outcome, ActionNotChosen) and outcome.suggestion is None
         assert isinstance(attempt.response, AttemptTaken)
         assert noticed.body == "未対応のツールです: gather。 現在使える tool: [interact, pickup_item, speak]"
+
+
+class TestUnofferedToolsAreTold:
+    """ChooseAction が、出していないツールを呼ばれた選択だけを、記憶に残したあとで受け口にツールの名前で知らせることを保証する。"""
+
+    def test_unknown_tool_is_told_by_its_name(self) -> None:
+        """出していないツール (pickup) を呼ばれると、受け口に pickup が 1 回届く。"""
+        heard = _UnofferedToolsHeard()
+
+        _choose(_reply("pickup", {"item": "ランプ"}), unoffered_tools=heard)
+
+        assert heard.heard == ["pickup"]
+
+    def test_offered_tool_or_no_tool_is_not_told(self) -> None:
+        """出したツール (pickup_item) を呼ばれたときも、ツールを 1 つも呼ばれなかったときも、受け口には何も届かない。"""
+        heard = _UnofferedToolsHeard()
+
+        _choose(_reply("pickup_item", {"item": "ランプ"}), unoffered_tools=heard)
+        _choose(ActionChoosingReply(tool_call=None), unoffered_tools=heard)
+
+        assert heard.heard == []
+
+    def test_unknown_tool_is_not_told_when_the_range_rolls_back(self) -> None:
+        """出していないツールを呼ばれても、短期記憶を保存できずに範囲が巻き戻ると、例外が呼び出し元に届き、受け口には何も届かない。"""
+        heard = _UnofferedToolsHeard()
+
+        with pytest.raises(OSError):
+            _choose(_reply("pickup", {"item": "ランプ"}), memories=_FailingToSave(), unoffered_tools=heard)
+
+        assert heard.heard == []
 
 
 class TestChoosingInThreeSteps:

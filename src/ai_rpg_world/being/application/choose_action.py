@@ -278,7 +278,11 @@ class ChooseAction:
             if call.tool_name in (command.being_tools.episode_index_revision, command.being_tools.episode_recall)
             else self._names_matched(call, command, thought.prompt.tools)
         )
-        return self._scope.run(lambda session: self._settle(self._parts(session), thought, call, matched))
+        outcome = self._scope.run(lambda session: self._settle(self._parts(session), thought, call, matched))
+        # 範囲が巻き戻ると選択の失敗として数えるので、選べなかった数には確定してから入れる
+        if matched is not None and not thought.prompt.tools.offers(call.tool_name):
+            self._unoffered_tools.receive(call.tool_name)
+        return outcome
 
     def _settle(
         self, parts: _RangeParts, thought: ActionThought, call: ToolCallReply, matched: NamesMatched | None
@@ -366,7 +370,6 @@ class ChooseAction:
         call = turn.call
         move = tools.move_from(call_id=turn.call_id, tool_name=call.tool_name, arguments=matched.arguments)
         if move is None:
-            self._unoffered_tools.receive(call.tool_name)
             failure = unsupported_tool_failure(
                 requested=call.tool_name,
                 valid_tools=tools.tool_names(),
