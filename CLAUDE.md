@@ -200,6 +200,8 @@ Bounded Context として境界を守れているのは Being だけです。経
 - 同じイベントを受けるハンドラは、互いの順番に頼らない。順番が要るなら 1 つにまとめるか、前のハンドラが出すイベントを次が受ける
 - ハンドラは `eventing` の `EventHandler` を継承し、`handlers/` に置く (ゲームは `application/<領域>/handlers/`、Being は `being/application/handlers/`)
 - ハンドラは、作った PR で run の配線 (`src/ai_rpg_world/experiment/infrastructure/game_world_play.py` の `GameWorldPlay`) に登録する。登録しないハンドラは作らない。登録は `tests/experiment/infrastructure/test_game_world_play_registers_every_handler.py` が見張る (D2440)
+- 外から呼ぶユースケースは、作った PR で run から使う。試験からしか呼ばないユースケースは作らない。game_world・being・play_session の application で同じファイルに `X` と `XCommand` があるクラス `X` は、`src` の自分のモジュールの外のコードに名前が出ることを `tests/architecture/test_every_use_case_is_used_outside_its_module.py` が見張る (D2449)
+- 確定した出来事の受け手 (`CommittedEventsReceiver` の形の `receive` を持つクラス) は、作った PR で `GameWorldPlay` の `CommittedEventsDistributor.register_receiver` に渡す。`tests/experiment/infrastructure/test_game_world_play_registers_every_receiver.py` が見張る (D2449)
 
 ### ドメイン層では組み込み例外ではなくドメイン例外を投げる
 

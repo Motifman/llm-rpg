@@ -89,7 +89,7 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None: ...
         # 倒れてから death.grace が過ぎたら Dead (Down.fell_at から数える。別のタイマーは持たない)
         # 起きているあいだだけ空腹を進め、限界のあいだは飢えの痛手 (PersonDamagedEvent)。段階が変わったら HungerLevelChangedEvent
-        # 世界から外れた人には呼ばない (PassWorldTime が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
+        # 世界から外れた人には呼ばない (pass_one_tick が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
     def add_status_effect(self, effect: StatusEffect) -> None: ...
     def remove_expired_status_effects(self, now: WorldTick) -> None: ...
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
@@ -247,7 +247,7 @@ class Item:                                       # 品物ごと。ItemInstanceI
         # どこにあったかは Item が知らないので、手放させたユースケースが渡す (CarriedBy(person) / LyingAt(spot) / KeptInShop(shop))
         # 店に預けた品も時間が進む。持ち主が世界から外れた店の品は、外れた人の荷と同じく時間が止まる (D2211、D2224)
 
-    def has_run_out(self, now: WorldTick) -> bool: ...     # 世界にいて、宣言の Lasts の時間が過ぎたか。PassWorldTime が手放させる品物を選ぶのに使う
+    def has_run_out(self, now: WorldTick) -> bool: ...     # 世界にいて、宣言の Lasts の時間が過ぎたか。pass_one_tick が手放させる品物を選ぶのに使う
     def value_of(self, key: ItemStateKeyDeclaration) -> StateValue: ...
     def age(self, now: WorldTick) -> Ticks: ...
     def gives_light(self) -> bool: ...
@@ -290,7 +290,7 @@ class Shop(AggregateRoot[ShopEvent]):             # 店ごと (D2224)
         # 人の店は、品を受け取った品 (received) にため、預けたお金から代金を出す。作者の店は、品を世界から出すよう ShopBoughtItemsEvent に載せ、自分のお金から代金を出す (足りなければ SHOP.NOT_ENOUGH_WANTED)
     def let_run_out(self, items: tuple[ItemInstanceId, ...]) -> None: ...
         # 時間で消える品を、預けた品と受け取った品から外す。在庫はその分減り、品目は残る。ShopItemsRanOutEvent (人の店なら持ち主を載せる)
-        # PassWorldTime が 1 tick に店ごと 1 回呼ぶので、同じ tick に傷んだ分は 1 つのイベントにまとまり、知らせは品物の種類ごとに 1 つになる
+        # pass_one_tick が 1 tick に店ごと 1 回呼ぶので、同じ tick に傷んだ分は 1 つのイベントにまとまり、知らせは品物の種類ごとに 1 つになる
     def hand_over_received(self) -> None: ...     # 受け取った品を全部外し、ShopReceivedItemsCollectedEvent に載せる。無ければ SHOP.NOTHING_TO_COLLECT
     def close_for_gone_owner(self) -> None: ...   # 持ち主が死んだ・世界から外れた。閉じて、以後は開けない。ShopClosedEvent(reason=OWNER_GONE)
 
@@ -299,7 +299,7 @@ class Shop(AggregateRoot[ShopEvent]):             # 店ごと (D2224)
     def is_open(self) -> bool: ...
     def look(self) -> ShopLook: ...
     def lines(self, side: ShopLineSide) -> tuple[ShopLine, ...]: ...   # 品物の種類の宣言の順
-    def kept_items(self) -> tuple[ItemInstanceId, ...]: ...           # 預けた品と受け取った品。品物の時間 (PassWorldTime) が使う
+    def kept_items(self) -> tuple[ItemInstanceId, ...]: ...           # 預けた品と受け取った品。品物の時間 (pass_one_tick) が使う
     def is_kept_by(self, person: PersonId) -> bool: ...                # 人の店で、その人が持ち主か
 
 @final

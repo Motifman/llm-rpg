@@ -6,21 +6,21 @@ class OpenWorld:
 
 class AdvanceWorldTick:
     def __call__(self, command: AdvanceWorldTickCommand) -> None:
-        # 1. PassWorldTime                → ハンドラを全部済ませる
+        # 1. pass_one_tick                → ハンドラを全部済ませる
         #    時間帯が変わったら TimeOfDayChangedEvent をためる。知らせの相手は、刺激に変えるときに tick の終わりの世界から選ぶ (D2330)
         # 2. SettleWorldConditions        → ハンドラを全部済ませる
         # 1 tick が現実の何秒かは実行の設定で決める
         ...
 
-class PassWorldTime:
-    def __call__(self, command: PassWorldTimeCommand) -> None:
-        # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger) (世界にいる人。PersonOutcomes.people_in_world)
-        # → 品物の時間 (Lasts の時間が過ぎた品物を、持っている人の PersonInventory か置かれた場所の GroundItems から手放させ、Item.run_out)
-        #   荷の品物は、世界にいる人の分だけ。結末が決まって世界から外れた人は、体も荷の品物も時間が止まる (D2211)
-        #   店に預けた品と受け取った品も進める (Shop.let_run_out)。持ち主が世界から外れた店は止める (D2224)
-        # → 天候 (Weather.pass_time。ChangesEvery の N の倍数の時刻だけ facts.random() から 1 回引く) → モンスター (湧きを確かめ、個体ごとに感じて動き、SoundsThisTick を空にする。monster.md)
-        # 状態効果は #2014 で決めてから足す
-        ...
+def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
+    # 単独のユースケースは持たない。AcceptWorldTimePassage が落ち着かせと 1 つの確定にして呼ぶ (#2346、D2449)
+    # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger) (世界にいる人。PersonOutcomes.people_in_world)
+    # → 品物の時間 (Lasts の時間が過ぎた品物を、持っている人の PersonInventory か置かれた場所の GroundItems から手放させ、Item.run_out)
+    #   荷の品物は、世界にいる人の分だけ。結末が決まって世界から外れた人は、体も荷の品物も時間が止まる (D2211)
+    #   店に預けた品と受け取った品も進める (Shop.let_run_out)。持ち主が世界から外れた店は止める (D2224)
+    # → 天候 (Weather.pass_time。ChangesEvery の N の倍数の時刻だけ facts.random() から 1 回引く) → モンスター (湧きを確かめ、個体ごとに感じて動き、SoundsThisTick を空にする。monster.md)
+    # 状態効果は #2014 で決めてから足す
+    ...
 
 class SettleWorldConditions:
     def __call__(self, command: SettleWorldConditionsCommand) -> None:

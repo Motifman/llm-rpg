@@ -69,7 +69,7 @@ class WorldStageChanged:                    # 段階が変わったこと。出�
 
 @final
 @dataclass(frozen=True)
-class WorldTimePassing:                     # 時間が進んだことがきっかけ (PassWorldTime の中の空腹、死の猶予など)
+class WorldTimePassing:                     # 時間が進んだことがきっかけ (pass_one_tick の中の空腹、死の猶予など)
     tick: WorldTick
 
 @final
