@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
@@ -205,6 +205,7 @@ class GameWorldPlayResult:
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
     closed_rounds_at_start: int | None = None
+    refused_handlers: Mapping[tuple[str, str], int] = field(default_factory=dict)
 
 
 class _PerceptionReportsCounted:
@@ -328,7 +329,7 @@ class GameWorldPlay:
         except BaseException:
             self._world_file.close()
             raise
-        distributor = CommittedEventsDistributor()
+        self._distributor = distributor = CommittedEventsDistributor()
         scope = CommandScope(self._store, distributor)
         self._scope = scope
 
@@ -510,6 +511,7 @@ class GameWorldPlay:
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,
             closed_rounds_at_start=self._closed_rounds_at_start,
+            refused_handlers=self._distributor.refused_handlers,
         )
 
     def _resumable_from(self) -> int:
