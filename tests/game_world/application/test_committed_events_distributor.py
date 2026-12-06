@@ -264,3 +264,13 @@ class TestReceiverFailure:
         scope.run(raise_flag(DOOR))
 
         assert receiver.raised_flags() == [[BELL.flag_id], [DOOR.flag_id]]
+
+    def test_handler_failure_reaches_the_caller_instead_of_the_receiver_failure(self) -> None:
+        """鐘のまとまりで受け口が例外を投げたあと、鐘のハンドラがドメイン例外でない例外を投げると、呼び出し元に届くのはハンドラの例外。"""
+        store = store_holding(WorldFlags.start(WORLD))
+        scope, distributor = _wired(store)
+        distributor.register_receiver(_ReceiverFailingOn(BELL))
+        distributor.register_handler(WorldFlagRaisedEvent, OnFlagRaised(scope, BELL, _fail))
+
+        with pytest.raises(RuntimeError, match="bug in a handler"):
+            scope.run(raise_flag(BELL))
