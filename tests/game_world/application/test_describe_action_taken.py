@@ -9,6 +9,7 @@ from ai_rpg_world.being.contract import AgentMove, JsonValue, OccurrenceOrder, O
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
+    WorldTimePassed,
 )
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
@@ -79,7 +80,7 @@ class _GenAndSayoAt:
 
     def pass_ticks(self, count: int) -> None:
         for _ in range(count):
-            self._pass_time(AcceptWorldTimePassageCommand())
+            assert isinstance(self._pass_time(AcceptWorldTimePassageCommand()), WorldTimePassed)
 
     def doing_lines(self) -> list[str]:
         here = DescribeScene(self.scope, self._design)(DescribeSceneCommand(_GEN)).here

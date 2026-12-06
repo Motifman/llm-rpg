@@ -3,6 +3,7 @@ from __future__ import annotations
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
+    WorldTimePassed,
 )
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused
 from ai_rpg_world.game_world.domain.action.action_refusal import PreconditionRefusal, WorldStateRefusal
@@ -136,7 +137,9 @@ class TestWhileOnTheWay:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand())
+        assert isinstance(
+            AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+        )
 
         assert isinstance(world.enter_cage(ALICE), ActionDone)
 
@@ -157,6 +160,8 @@ class TestWhileOnTheWay:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand())
+        assert isinstance(
+            AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+        )
 
         assert Oneself.of(ALICE, world.read().facts(), world.design.action_texts).doing == NotDoingAnything()

@@ -5,6 +5,7 @@ from dataclasses import replace
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
+    WorldTimePassed,
 )
 from ai_rpg_world.game_world.application.check_readiness_to_act import (
     CheckReadinessToAct,
@@ -76,7 +77,9 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         for _ in range(3):
-            AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand())
+            assert isinstance(
+                AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+            )
 
         assert _readiness(world, ALICE) == FreeToAct()
 
@@ -85,7 +88,9 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand())
+        assert isinstance(
+            AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+        )
 
         assert _readiness(world, ALICE) == FreeToAct()
 

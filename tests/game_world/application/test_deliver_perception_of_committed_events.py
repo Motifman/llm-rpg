@@ -6,6 +6,7 @@ from ai_rpg_world.being.contract import Observation, TextWithPeople
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
+    WorldTimePassed,
 )
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.interact_with_object import (
@@ -213,7 +214,9 @@ class _World:
         StartTravel(self._carry_out, self.design)(StartTravelCommand(TravelAttempt(actor, _SQUARE)))
 
     def passes_one_tick(self) -> None:
-        AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand())
+        assert isinstance(
+            AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+        )
 
     def settles(self) -> None:
         SettleWorldConditions(self.scope, self.design)(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))
@@ -261,7 +264,7 @@ class TestStimuliOfOneActionAreDeliveredTogether:
         world.says(_SAYO, "何の音?")
 
         assert world.observations.templates_of(_GEN) == ["扉が壊れる音がした。", "話し声がした。"]
-        assert [report.cause for report in world.reports.reports[-4:]] == [
+        assert [report.cause for report in world.reports.reports] == [
             ActionTaken(actor=_HARU, kind=ActionKind.INTERACT_WITH_OBJECT),
             ActionTaken(actor=_SAYO, kind=ActionKind.SPEAK),
         ]
@@ -334,7 +337,7 @@ class TestStimuliOfOneFiringAreDeliveredTogether:
 
         world.settles()
 
-        assert [report.cause for report in world.reports.reports[-4:]] == [
+        assert [report.cause for report in world.reports.reports] == [
             HappeningFiring(HappeningId("bell")),
             HappeningFiring(HappeningId("gong")),
         ]

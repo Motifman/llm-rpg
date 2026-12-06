@@ -11,6 +11,7 @@ from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
+    WorldTimePassed,
 )
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
@@ -188,7 +189,9 @@ class _World:
 
     def pass_ticks(self, ticks: int) -> None:
         for _ in range(ticks):
-            AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand())
+            assert isinstance(
+                AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+            )
 
     def read(self, reading: Callable[[WorldSession], _Read]) -> _Read:
         session = self.store.session()

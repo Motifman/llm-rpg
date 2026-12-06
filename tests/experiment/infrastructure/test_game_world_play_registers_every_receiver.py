@@ -94,7 +94,7 @@ class TestGameWorldPlayRegistersEveryReceiver:
     """古い世界のパッケージの外で定義した、確定した出来事の受け手 (CommittedEventsReceiver と同じ形の receive を持つクラス) が、run の配線 (GameWorldPlay) に登録されていることを保証する。"""
 
     def test_every_receiver_of_committed_events_is_registered(self, receivers_registered_in_the_run: set[type]) -> None:
-        """application・domain・infrastructure・presentation 以外のパッケージで、receive が CommittedEventsReceiver.receive と同じ型の引数と戻り値を持つクラスは、廃坑の山村 v2 で組んだ GameWorldPlay で CommittedEventsDistributor.register_receiver に渡される。"""
+        """ai_rpg_world 直下の application・domain・infrastructure・presentation (古い世界) 以外のパッケージで、receive が CommittedEventsReceiver.receive と同じ型の引数と戻り値を持つクラスは、廃坑の山村 v2 で組んだ GameWorldPlay で CommittedEventsDistributor.register_receiver に渡される。"""
         missing = {
             receiver.__name__
             for receiver in _receivers_of_the_new_world() - receivers_registered_in_the_run
