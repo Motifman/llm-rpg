@@ -1396,6 +1396,20 @@ class TestArgumentsToWrite:
         [argument] = interaction.arguments
         assert argument.kind == ItemArgument(writes=DisplayName("差す鍵の名前"))
 
+    @pytest.mark.parametrize("written", ["{ text: 合図の言葉(古い言い方) }", "{ item: 差す鍵(真鍮) }"])
+    def test_what_to_write_with_an_ascii_bracket_is_refused_at_that_argument(
+        self, tmp_path: Path, written: str
+    ) -> None:
+        """何を書くかに半角の括弧を書いた引数は、その操作のその引数の場所を指し、「(」を名指す誤りになる (#2476)。"""
+        text = _LIFT_LANDING.replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            f"            display_label: 鍵を差して昇降機を動かす\n            arguments: {{ key: {written} }}\n",
+        )
+
+        [flaw] = _flaws(tmp_path, text)
+
+        assert flaw.location.field == "interactions.start_lift.arguments.key" and "'('" in flaw.reason
+
     @pytest.mark.parametrize("written", ["item", "{ item: 鍵, text: 合図 }", "{}"])
     def test_item_argument_without_exactly_one_kind_and_words_is_refused(self, tmp_path: Path, written: str) -> None:
         """item とだけ書いた引数、item と text を両方書いた引数、何も書かない引数は、その引数の場所を指す誤りになる。"""
@@ -1405,3 +1419,12 @@ class TestArgumentsToWrite:
         )
 
         assert [flaw.location.field for flaw in _flaws(tmp_path, text)] == ["interactions.start_lift.arguments.key"]
+
+
+_SCENARIOS = Path(__file__).parents[4] / "data" / "scenarios"
+
+
+@pytest.mark.parametrize("scenario", sorted(_SCENARIOS.glob("*.yaml")), ids=lambda path: path.name)
+def test_every_scenario_in_data_loads(scenario: Path) -> None:
+    """data/scenarios の YAML のシナリオ (廃坑の山村 v2・禁書庫 v2 など) は、どれも誤りなく読み込める (#2476)。"""
+    assert load_scenario(scenario).design is not None
