@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import Nothi
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     ClockWording,
     DayNightDeclaration,
+    NoDayNight,
 )
 from ai_rpg_world.game_world.domain.people import NoVisibleName, PersonRef, TextAboutPeople, Unidentified
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
@@ -34,7 +35,11 @@ class ObservationReceiver(Protocol):
 @final
 class ObservationExit:
     def __init__(
-        self, world: WorldId, day_night: DayNightDeclaration, clock: ClockWording, receiver: ObservationReceiver
+        self,
+        world: WorldId,
+        day_night: DayNightDeclaration | NoDayNight,
+        clock: ClockWording,
+        receiver: ObservationReceiver,
     ) -> None:
         self._world = world
         self._day_night = day_night

@@ -3,12 +3,12 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.being.contract import ObservedTime
-from ai_rpg_world.game_world.domain.declaration.time_and_weather import ClockWording, DayAndClockTime
+from ai_rpg_world.game_world.domain.declaration.time_and_weather import ClockWording, DayAndClockTime, NoDayNight
 from ai_rpg_world.game_world.domain.exception.game_world_exception import ValueOutOfRangeException
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from tests.game_world.support.world_design_for_tests import half_hour_ticks_from_midnight
 
-_CLOCK = ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6)
+_CLOCK = ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6, turn="{turn} ターン目")
 
 
 class TestClockWording:
@@ -32,13 +32,19 @@ class TestClockWording:
     def test_day_wording_that_cannot_write_the_day_is_refused(self, day: str) -> None:
         """日の書き方に {day} が無いか、{day} 以外の名前や閉じない括弧があると、作るときに ValueOutOfRangeException を投げる。"""
         with pytest.raises(ValueOutOfRangeException):
-            ClockWording(day=day, late_night="深夜 ", late_night_before_hour=6)
+            ClockWording(day=day, late_night="深夜 ", late_night_before_hour=6, turn="{turn} ターン目")
 
     def test_day_wording_with_a_format_spec_is_allowed(self) -> None:
         """日の書き方に書式つきの {day:02d} を書くと、2 桁で書く。"""
-        clock = ClockWording(day="Day {day:02d}", late_night="深夜 ", late_night_before_hour=6)
+        clock = ClockWording(day="Day {day:02d}", late_night="深夜 ", late_night_before_hour=6, turn="{turn} ターン目")
 
         assert clock.display(DayAndClockTime(day=3, hour=7, minute=0)) == "Day 03 7:00"
+
+    @pytest.mark.parametrize("turn", ["ターン目", "{turn} {day}", "{turn"], ids=["no_turn", "other_name", "unclosed"])
+    def test_turn_wording_that_cannot_write_the_turn_is_refused(self, turn: str) -> None:
+        """ターンの書き方に {turn} が無いか、{turn} 以外の名前や閉じない括弧があると、作るときに ValueOutOfRangeException を投げる。"""
+        with pytest.raises(ValueOutOfRangeException):
+            ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6, turn=turn)
 
 
 class TestClockWordingObservedTimeAt:
@@ -55,3 +61,8 @@ class TestClockWordingObservedTimeAt:
         observed = _CLOCK.observed_time_at(WorldTick(3), half_hour_ticks_from_midnight())
 
         assert observed == ObservedTime(display="Day 1 深夜 1:30")
+
+    def test_world_without_day_and_night_writes_the_turn_counting_tick_zero_as_the_first(self) -> None:
+        """昼夜の無い世界では、tick 0 を 1 ターン目とし、tick 2 は「3 ターン目」と書く。何日目や時:分は書かない。"""
+        assert _CLOCK.observed_time_at(WorldTick(0), NoDayNight()) == ObservedTime(display="1 ターン目")
+        assert _CLOCK.observed_time_at(WorldTick(2), NoDayNight()) == ObservedTime(display="3 ターン目")

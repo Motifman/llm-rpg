@@ -13,7 +13,7 @@ from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.take_chosen_action import TurnGuidance
 from ai_rpg_world.game_world.application.world_perception_senses import WorldPerceptionSenses
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayNightDeclaration
+from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayNightDeclaration, NoDayNight
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.value_object import WorldId
 
@@ -38,7 +38,7 @@ class ActionTakenForActor:
 @final
 class DescribeActionTaken:
     def __init__(
-        self, world: WorldId, scope: CommandScope, design: WorldDesign, day_night: DayNightDeclaration
+        self, world: WorldId, scope: CommandScope, design: WorldDesign, day_night: DayNightDeclaration | NoDayNight
     ) -> None:
         self._world = world
         self._scope = scope
