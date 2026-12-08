@@ -48,7 +48,7 @@ class TestClockWording:
 
 
 class TestClockWordingObservedTimeAt:
-    """ClockWording.observed_time_at が、世界の時刻を昼夜の宣言で何日目と時:分にして、観測の時刻として書くことを保証する。"""
+    """ClockWording.observed_time_at が、昼夜のある世界では何日目と時:分、昼夜の無い世界では何ターン目として、観測の時刻を書くことを保証する。"""
 
     def test_world_tick_is_written_as_the_day_and_the_clock(self) -> None:
         """1 日 48 tick で真夜中から始まる世界の tick 61 は、2 日目の 6:30 と書く。"""

@@ -121,10 +121,17 @@ class TestGameWorldPlayWithoutDayNight:
         assert [("現在時刻:" in prompt, "時刻帯:" in prompt) for prompt in prompts] == [(False, False)] * 4
 
     def test_recent_events_are_stamped_with_the_turn_counting_from_one(self, tmp_path: Path) -> None:
-        """1 巡り目に言ったことは、3 巡り目のプロンプトの【直近の出来事】に「[1 ターン目]」、2 巡り目のことは「[2 ターン目]」の札で並び、何日目や時:分の札は出ない。"""
+        """1 巡り目に自分が言ったことも聞いたことも、3 巡り目のプロンプトの【直近の出来事】に「[1 ターン目]」、2 巡り目のことは「[2 ターン目]」の札で並び、「Day 」で始まる何日目の札は出ない。"""
         prompts = _play_rounds(tmp_path, rounds=3)
 
         third_round = prompts[4:]
         assert ["- [1 ターン目] [行動] あなたは言った: 「ふむ」" in prompt for prompt in third_round] == [True] * 2
         assert ["- [2 ターン目] [行動] あなたは言った: 「ふむ」" in prompt for prompt in third_round] == [True] * 2
+        heard = {
+            name
+            for prompt in third_round
+            for name in ("アキ", "レン")
+            if f"- [1 ターン目] {name}が「ふむ」と言った。" in prompt
+        }
+        assert heard == {"アキ", "レン"}
         assert ["Day " in prompt for prompt in prompts] == [False] * 6
