@@ -110,6 +110,18 @@ class TestGameWorldSmokeRun:
         assert resolved["scenario_sha256"] == hashlib.sha256(_MINE_VILLAGE_V2.read_bytes()).hexdigest()
         assert resolved["runtime_config"]["wake_waiting_after_rounds"] == 3
 
+    def test_scenario_without_day_and_night_plays_to_the_round_limit(self, tmp_path: Path) -> None:
+        """昼夜を宣言していない廃坑の山村を smoke_stub_game_world で 3 tick 回すと、入口で止まらずに 4 人が毎巡りターンを終え (12 ターン)、決めた巡りの数で止まったと run_end に残る (#2473)。"""
+        out = tmp_path / "run"
+
+        code = main(
+            ["--profile", "smoke_stub_game_world", "--scenario", str(_without_day_night(tmp_path)), "--out", str(out)]
+        )
+
+        assert code == 0
+        end = _run_end(out)
+        assert (end["outcome"], end["last_tick"], end["finished_turns"]) == ("ROUND_LIMIT_REACHED", 3, 12)
+
 
 class TestGameWorldThroughMake:
     """make experiment が付ける引数のまま、新しい世界の smoke が回ることを保証する。"""
@@ -139,28 +151,6 @@ class TestGameWorldThroughMake:
 
 class TestGameWorldStopsAtTheEntrance:
     """run の入口が、新しい世界で回せない条件を、世界を開く前に止めて知らせることを保証する。"""
-
-    def test_scenario_without_day_and_night_is_stopped_before_anything_is_written(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """昼夜を宣言していないシナリオを渡すと、昼夜が要ると知らせて終了し、出力の場所に何も作らない。"""
-        out = tmp_path / "run"
-
-        with pytest.raises(SystemExit) as stopped:
-            main(
-                [
-                    "--profile",
-                    "smoke_stub_game_world",
-                    "--scenario",
-                    str(_without_day_night(tmp_path)),
-                    "--out",
-                    str(out),
-                ]
-            )
-
-        assert stopped.value.code == 2
-        assert not out.exists()
-        assert "declares no day and night" in capsys.readouterr().err
 
     def test_key_the_game_world_does_not_read_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]

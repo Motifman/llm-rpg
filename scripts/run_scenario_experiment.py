@@ -1772,7 +1772,6 @@ def _run_game_world(
         run_summary,
     )
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
-    from ai_rpg_world.game_world.domain.exception.condition_exception import NotDeclaredInThisWorldException
     from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
     from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import StoredWorldMismatchException
     from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import (
@@ -1818,8 +1817,6 @@ def _run_game_world(
                 resume_from=resume_from,
             ),
         )
-    except NotDeclaredInThisWorldException:
-        parser.error(f"{args.scenario} declares no day and night. The game world needs time.day_night (D2222)")
     except WorldDesignFlawsException as flaws:
         parser.error(f"{args.scenario} has design flaws: {flaws}")
     except (
