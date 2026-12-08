@@ -4,6 +4,9 @@ from typing import Any
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import (
+    EpisodeWritingResponseException,
+)
 from ai_rpg_world.being.domain.episode import EpisodeIndex
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
 from ai_rpg_world.being.domain.persona import Persona
@@ -12,9 +15,6 @@ from ai_rpg_world.being.infrastructure.llm_episode_writer import (
     SYSTEM_PROMPT,
     EpisodeWritingCompletion,
     LlmEpisodeWriter,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    EpisodeWritingResponseException,
 )
 
 EVENTS = "- 深夜 0:01 [行動] 棚を調べた → 紙を見つけた。\n- 深夜 0:02 金庫が開いた。"

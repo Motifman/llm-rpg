@@ -649,6 +649,36 @@ class TestRestoreValidation:
         with pytest.raises(BeingMemoryPayloadFormatError, match=r"being_episodes.*invalid being episode payload"):
             svc.restore(being, json.dumps(payload))
 
+    def test_invalid_being_memo_raises_format_error(self) -> None:
+        """being_memo_book の要素の文が空白だけでメモの検証に弾かれると、Being の例外のままではなく FormatError に wrap される。"""
+        (src_svc, src_stores) = _make_service()
+        being = BeingId("ada")
+        memo_book = MemoBook.empty(being)
+        memo_book.add(
+            memo_id="3f2a7b9c-1d2e-4f00-8a00-000000000001",
+            kind=MemoKind.TODO,
+            text="井戸を見に行く",
+            provenance=None,
+            turn=1,
+            environment_name="島",
+        )
+        src_stores["being_memo"].save(memo_book)
+        payload = json.loads(src_svc.capture(being))
+        payload["being_memo_book"][0]["text"] = "   "
+        (svc, _) = _make_service()
+        with pytest.raises(BeingMemoryPayloadFormatError, match=r"being_memo_book.*invalid being memo payload"):
+            svc.restore(being, json.dumps(payload))
+
+    def test_invalid_visited_place_raises_format_error(self) -> None:
+        """being_visited_places の要素の場所が空で訪れた場所の検証に弾かれると、Being の例外のままではなく FormatError に wrap される。"""
+        (src_svc, _) = _make_service()
+        being = BeingId("ada")
+        payload = json.loads(src_svc.capture(being))
+        payload["being_visited_places"] = [{"environment_name": "廃坑の山村", "place": ""}]
+        (svc, _) = _make_service()
+        with pytest.raises(BeingMemoryPayloadFormatError, match=r"being_visited_places.*invalid visited place payload"):
+            svc.restore(being, json.dumps(payload))
+
     def test_required_key_list_raises_format_error(self) -> None:
         """required key の値が list でないと FormatError。"""
         (svc, _) = _make_service()

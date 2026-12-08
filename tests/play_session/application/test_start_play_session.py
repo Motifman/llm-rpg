@@ -6,8 +6,8 @@ import pytest
 
 from ai_rpg_world.being.contract import Introduction
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
+from ai_rpg_world.being.domain.being_exceptions import BeingNotFoundException
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotFoundException
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.value_object.readiness_to_act import FreeToAct
 from ai_rpg_world.play_session.domain.cast import Casting

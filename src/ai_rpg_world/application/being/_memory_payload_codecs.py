@@ -1,13 +1,4 @@
-"""Being の memory store の VO ↔ JSON dict 変換ヘルパ。
-
-Phase 4 Step 4-2b (Issue #470): ``BeingMemorySnapshotService`` が `BeingSnapshot`
-の ``memory_payload_json`` に詰める JSON の **内部 schema を版管理する** ための
-serializer 群。
-
-各 ``_<vo>_to_dict`` / ``_dict_to_<vo>`` は 1:1 の VO ↔ dict 変換を提供する。
-**Enum は ``.value``** で表現する (= JSON 標準型のみ)。
-これにより snapshot JSON は他言語 / 外部ツールでも読みやすい。
-"""
+"""Enum は ``.value`` で書き、snapshot の JSON を他言語や外部ツールでも読めるようにする。"""
 
 from __future__ import annotations
 
@@ -28,6 +19,7 @@ from ai_rpg_world.being.contract import (
     ToldOrWritten,
 )
 from ai_rpg_world.being.domain.acquaintance import Acquaintance, HowKnown
+from ai_rpg_world.being.domain.being_exceptions import BeingDomainException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, IndexRevision
 from ai_rpg_world.being.domain.memo_book import (
@@ -51,7 +43,6 @@ from ai_rpg_world.being.domain.short_term_memory import (
 )
 from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.being.domain.visited_places import VisitedPlace
-from ai_rpg_world.domain.common.exception import DomainException
 
 
 def acquaintance_to_dict(acquaintance: Acquaintance) -> dict[str, Any]:
@@ -134,7 +125,7 @@ def dict_to_being_episode(data: dict[str, Any], *, being_id: BeingId) -> Episode
                 for revision in data["index_history"]
             ),
         )
-    except DomainException as exc:
+    except BeingDomainException as exc:
         raise ValueError(f"invalid being episode payload: {exc}") from exc
 
 
@@ -178,7 +169,7 @@ def dict_to_being_memo(data: dict[str, Any]) -> Memo:
             edited_turn=data["edited_turn"],
             environment_name=data["environment_name"],
         )
-    except DomainException as exc:
+    except BeingDomainException as exc:
         raise ValueError(f"invalid being memo payload: {exc}") from exc
 
 
@@ -469,7 +460,7 @@ def dict_to_being_short_term_memory(data: dict[str, Any], *, being_id: BeingId) 
             awaited_backstory=awaited,
             written_in_episodes=_dict_to_written_in_episodes(data),
         )
-    except DomainException as exc:
+    except BeingDomainException as exc:
         raise ValueError(f"invalid being short-term memory payload: {exc}") from exc
 
 
@@ -480,5 +471,5 @@ def visited_place_to_dict(place: VisitedPlace) -> dict[str, Any]:
 def dict_to_visited_place(data: dict[str, Any]) -> VisitedPlace:
     try:
         return VisitedPlace(environment_name=data["environment_name"], place=data["place"])
-    except DomainException as exc:
+    except BeingDomainException as exc:
         raise ValueError(f"invalid visited place payload: {exc}") from exc

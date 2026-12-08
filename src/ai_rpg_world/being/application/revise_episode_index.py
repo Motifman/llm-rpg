@@ -14,9 +14,9 @@ from ai_rpg_world.being.application.episode_index_revision_tool import (
     read_index_revision,
     unknown_handle_text,
 )
+from ai_rpg_world.being.domain.being_exceptions import EpisodeValidationException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeRepository
-from ai_rpg_world.domain.being.exception.being_exceptions import EpisodeValidationException
 
 
 @dataclass(frozen=True, kw_only=True)

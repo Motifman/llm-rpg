@@ -7,15 +7,15 @@ from ai_rpg_world.being.contract import EnvironmentEntry, Introduction
 from ai_rpg_world.being.domain.acquaintance import AcquaintanceRoster, HowKnown
 from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
+from ai_rpg_world.being.domain.being_exceptions import (
+    BeingIntroducedToItselfException,
+    BeingNotFoundException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.in_memory_acquaintance_repository import InMemoryAcquaintanceRepository
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
 from ai_rpg_world.being.infrastructure.in_memory_memory_turn_clock import InMemoryMemoryTurnClock
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    BeingIntroducedToItselfException,
-    BeingNotFoundException,
-)
 from tests.event_handoff_helpers import discard_events
 from tests.support.being_scope import in_memory_being_scope
 

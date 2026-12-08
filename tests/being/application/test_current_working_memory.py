@@ -23,6 +23,7 @@ from ai_rpg_world.being.contract import (
 from ai_rpg_world.being.domain.acquaintance import Acquaintance
 from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
+from ai_rpg_world.being.domain.being_exceptions import BeingNotAttachedException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.working_memory import Closing, Steadiness, WorkingMemory
@@ -33,7 +34,6 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
     InMemoryShortTermMemoryRepository,
 )
 from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository import InMemoryVisitedPlacesRepository
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 from tests.event_handoff_helpers import discard_events
 from tests.support.acquaintance_roster import introduce
 

@@ -47,6 +47,7 @@ from ai_rpg_world.being.contract import (
 )
 from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
+from ai_rpg_world.being.domain.being_exceptions import BeingNotAttachedException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeRepository
 from ai_rpg_world.being.domain.memo_book import (
@@ -78,7 +79,6 @@ from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository impor
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.being.infrastructure.scripted_action_choosing import ScriptedActionChoosing
 from ai_rpg_world.being.infrastructure.scripted_name_choosing import ScriptedNameChoosing
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 from tests.event_handoff_helpers import discard_events
 from tests.support.being_scope import in_memory_being_scope
 

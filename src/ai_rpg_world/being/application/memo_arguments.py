@@ -15,6 +15,18 @@ from ai_rpg_world.being.application.memo_argument import (
     MEMO_FIELD_NAME,
 )
 from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
+from ai_rpg_world.being.domain.being_exceptions import (
+    MemoEpisodeSourceFromMissingException,
+    MemoHeardSourceFromMissingException,
+    MemoLimitReachedException,
+    MemoNotFoundException,
+    MemoProvenanceMissingException,
+    MemoSourceEpisodeUnknownException,
+    MemoSourceFromNotNeededException,
+    MemoSourceNotEpisodeHandleException,
+    MemoTextTooLongException,
+    MemoValidationException,
+)
 from ai_rpg_world.being.domain.memo_book import (
     KIND_LIMITS,
     MEMO_TEXT_MAX_LENGTH,
@@ -26,18 +38,6 @@ from ai_rpg_world.being.domain.memo_book import (
     MemoRemoval,
     MemoRevision,
     MemoSource,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    MemoEpisodeSourceFromMissingException,
-    MemoHeardSourceFromMissingException,
-    MemoLimitReachedException,
-    MemoNotFoundException,
-    MemoProvenanceMissingException,
-    MemoSourceEpisodeUnknownException,
-    MemoSourceFromNotNeededException,
-    MemoSourceNotEpisodeHandleException,
-    MemoTextTooLongException,
-    MemoValidationException,
 )
 
 REJECTED_NOT_A_LIST = "not_a_list"

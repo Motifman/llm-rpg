@@ -146,6 +146,18 @@ class TestRecallingEpisodes:
         stored = repository.find_by_handle(ADA, episode.handle)
         assert stored is not None and stored.recall_count == 1
 
+    def test_a_turn_before_the_episode_was_written_is_reported_as_a_failure(self) -> None:
+        """書いたターンより前のターンで思い出そうとして Being の決まりに断られたら、手番を止めずに INVALID_STATE を返し、回数を数えず、失敗の型を trace に残す。"""
+        episode = _episode(1)
+        executor, repository, recorder = _executor(episode, turn=0)
+
+        result = _run(executor, {"handles": [episode.handle]})
+
+        assert (result.success, result.error_code) == (False, "INVALID_STATE")
+        assert all(e.recall_count == 0 for e in repository.list_by_being(ADA))
+        [payload] = _recall_traces(recorder)
+        assert (payload["outcome"], payload["error_type"]) == ("failed", "EpisodeValidationException")
+
     @pytest.mark.parametrize(
         "arguments",
         [

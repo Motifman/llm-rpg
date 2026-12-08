@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ai_rpg_world.domain.being.exception.being_exceptions import ShortTermMemoryValidationException
+from ai_rpg_world.being.domain.being_exceptions import ShortTermMemoryValidationException
 
 
 def _turn(value: object, name: str) -> int:

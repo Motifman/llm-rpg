@@ -1,5 +1,3 @@
-"""【思い出せる出来事】の目次を、本人が直す (#1623)。"""
-
 from __future__ import annotations
 
 import logging
@@ -20,9 +18,9 @@ from ai_rpg_world.being.application.episode_index_revision_tool import (
     read_index_revision,
     unknown_handle_text,
 )
+from ai_rpg_world.being.domain.being_exceptions import BeingDomainException
 from ai_rpg_world.being.domain.episode import EpisodeIndex, EpisodeRepository
 from ai_rpg_world.being.domain.memory_turn_clock import MemoryTurnReader
-from ai_rpg_world.domain.common.exception import DomainException
 
 _logger = logging.getLogger(__name__)
 
@@ -72,7 +70,7 @@ class BeingEpisodeIndexRevisionToolExecutor:
             previous = episode.index
             episode.revise_index(index, turn=turn)
             self.repository.save(episode)
-        except DomainException as exc:
+        except BeingDomainException as exc:
             _logger.warning("episode index revision failed (being_id=%s): %s", acting.being_id.value, exc)
             self._record(
                 acting,

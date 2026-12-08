@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     BeingIdValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
 
 
 class TestBeingIdValidation:
@@ -34,7 +34,7 @@ class TestBeingIdValidation:
         assert being_id.value == "ada"
 
     def test_being_id_raises_validation_exception(self) -> None:
-        """型違反は ValidationException として扱う。"""
+        """文字列でない値を渡すと BeingIdValidationException を投げる。"""
         with pytest.raises(BeingIdValidationException):
             BeingId(123)  # type: ignore[arg-type]
 
