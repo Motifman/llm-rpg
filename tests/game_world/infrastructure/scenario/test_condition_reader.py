@@ -4,6 +4,8 @@ from dataclasses import replace
 
 import pytest
 
+from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
+from ai_rpg_world.game_world.domain.condition.argument_condition import ArgumentEqualsCondition
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition, NotCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
@@ -92,6 +94,14 @@ class TestConditionNode:
     def test_single_field_may_be_written_directly_or_by_name(self) -> None:
         """欄が 1 つだけの種類は、値に直接書いても、欄の名前を書いても同じ条件になる。"""
         assert _read("flag_is_raised: lift_departed") == _read("flag_is_raised: { flag: lift_departed }")
+
+    def test_expected_text_of_argument_equals_is_read_without_surrounding_whitespace(self) -> None:
+        """argument_equals の expected に前後の空白を付けて「 1907 」と書くと、エージェントの書いた値と同じく前後を削った「1907」として読む。"""
+        condition = _read('argument_equals: { argument: code, expected: " 1907 " }')
+
+        assert isinstance(condition, ArgumentEqualsCondition)
+        assert condition.expected == TextArgumentValue("1907")
+        assert condition.expected.text == "1907"
 
     def test_named_person_is_read_as_subject(self) -> None:
         """主語は actor などの語のほか、{ named: <登場人物> } で名指しの人を書ける。"""
