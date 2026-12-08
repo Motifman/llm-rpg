@@ -243,12 +243,13 @@ def name_learning_texts(node: YamlNode) -> NameLearningTexts:
 
 
 def clock_wording(node: YamlNode) -> ClockWording:
-    fields = node.fields("day", "late_night", "late_night_before_hour")
+    fields = node.fields("day", "late_night", "late_night_before_hour", "turn")
     return node.build(
         lambda: ClockWording(
             day=fields.required("day").text(),
             late_night=fields.required("late_night").text(),
             late_night_before_hour=fields.required("late_night_before_hour").integer(),
+            turn=fields.required("turn").text(),
         )
     )
 

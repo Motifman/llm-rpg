@@ -318,10 +318,8 @@ class GameWorldPlay:
         # 書き起こしは裏のスレッドで LLM を呼び、世界の保存先に触れないので、本線で覚えた tick と人を使う
         self._last_tick: int | None = None
         self._people_by_name: dict[str, tuple[PersonId, BeingId, int]] = {}
-        # 時刻の札を作る部品は昼夜を前提にするので、昼夜を宣言しない世界は組み立てる前に断る (D2222)
-        day_night = design.day_night_declaration()
+        day_night = design.day_night
         self.world = world = WorldId(f"{scenario_path.stem}#1")
-        # 入口の点検 (昼夜の宣言など) を通ってから、出力の場所を作る
         for stored_at in (world_path, beings_path):
             if stored_at is not None:
                 stored_at.parent.mkdir(parents=True, exist_ok=True)

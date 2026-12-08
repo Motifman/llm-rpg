@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.value_object import Ticks, WorldTick
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
+    from ai_rpg_world.game_world.domain.declaration.time_and_weather.clock_wording import ClockWording
     from ai_rpg_world.game_world.domain.declaration.world_map import WorldMapWording
 
 _MINUTES_PER_DAY = 24 * 60
@@ -58,6 +59,9 @@ class NoDayNight:
 
     def day_and_clock_time_at(self, now: WorldTick) -> DayAndClockTime:
         raise NotDeclaredInThisWorldException("this world declares no day and night")
+
+    def time_text_at(self, now: WorldTick, clock: ClockWording) -> str:
+        return clock.turn_display(now)
 
     def phase_at(self, time_of_day: TimeOfDay) -> DayPhaseDeclaration:
         raise NotDeclaredInThisWorldException("this world declares no day and night")
@@ -127,6 +131,9 @@ class DayNightDeclaration:
             hour=minutes_since_midnight // 60,
             minute=minutes_since_midnight % 60,
         )
+
+    def time_text_at(self, now: WorldTick, clock: ClockWording) -> str:
+        return clock.display(self.day_and_clock_time_at(now))
 
     def phase_at(self, time_of_day: TimeOfDay) -> DayPhaseDeclaration:
         begun = [phase for phase in self.phases if phase.begins_at <= time_of_day]

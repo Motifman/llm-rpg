@@ -359,7 +359,7 @@ def name_learning_texts() -> NameLearningTexts:
 
 
 def clock_wording() -> ClockWording:
-    return ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6)
+    return ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6, turn="{turn} ターン目")
 
 
 def choice_descriptions() -> ChoiceDescriptions:
