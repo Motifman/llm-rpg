@@ -28,5 +28,5 @@ class TestWhatAnArgumentAsksToWrite:
         "written", ["一番目（古い語）", '"断片語"', "語, 二つ", "語、二つ", "語: 一つ", "「断片語」"]
     )
     def test_characters_the_row_still_reads_are_accepted(self, kind: type, written: str) -> None:
-        """全角の括弧・「"」・「,」・「、」・「:」・「」」は、行を壊さないので、何を書くかとしてそのまま持てる。"""
+        """全角の括弧・「"」・「,」・「、」・「:」・「「」」は、行を壊さないので、何を書くかとしてそのまま持てる。"""
         assert kind(writes=DisplayName(written)).writes == DisplayName(written)
