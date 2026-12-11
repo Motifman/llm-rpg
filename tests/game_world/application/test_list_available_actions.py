@@ -751,7 +751,7 @@ class TestOfferedActions:
         assert offered == OfferedAction(
             ActionChoiceKind.INTERACT,
             (OfferedStep(INTERACTION_TARGET, DisplayName("door")), OfferedStep(HOW, _CARVE.display_label)),
-            (OfferedFreeText(OfferedValue("words", "words"), writes=DisplayName("書く言葉")),),
+            (OfferedFreeText(OfferedValue("words", "書く言葉"), writes=DisplayName("書く言葉")),),
         )
 
     def test_carried_item_is_a_target_that_remembers_which_item_it_is(self) -> None:
@@ -770,7 +770,7 @@ class TestOfferedActions:
         """物への操作の品物の引数は、行う人 (alice) の持ち物 (ランプと石) を候補にする。"""
         mine = _Mine(object_interactions=(_GRAB,))
         door, lamp, rock = mine.design.nouns.object_of(_DOOR.object_id), mine.lamp(), mine.rock()
-        loot = OfferedValue("loot", "loot")
+        loot = OfferedValue("loot", "品物の名前")
 
         offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _GRAB, ArgumentsNotChosen(), Openly()))
 
@@ -786,7 +786,7 @@ class TestOfferedActions:
         """人への操作の品物の引数は、相手に見えている持ち物だけを候補にする。"""
         mine = _Mine(person_interactions=(_GRAB,))
         rock = mine.rock()
-        loot = OfferedValue("loot", "loot")
+        loot = OfferedValue("loot", "品物の名前")
 
         offered = mine.offered(
             PersonInteractionAttempt(_ALICE, _CAROL, _GRAB, ArgumentsNotChosen(), Openly()), {_CAROL: (rock,)}
@@ -808,7 +808,7 @@ class TestOfferedActions:
         """暗がりの誰かへの、品物の引数を取る操作は、相手の持ち物が見えないので品物の候補が無い。"""
         mine = _Mine(Lighting.DARK, person_interactions=(replace(_GRAB, reaches_unseen=True),))
         grab = replace(_GRAB, reaches_unseen=True)
-        loot = OfferedValue("loot", "loot")
+        loot = OfferedValue("loot", "品物の名前")
 
         offered = mine.offered(
             PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), grab, ArgumentsNotChosen(), Openly())
