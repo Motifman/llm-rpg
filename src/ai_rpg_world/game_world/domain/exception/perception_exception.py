@@ -15,3 +15,7 @@ class PerceptionTargetNotGivenException(GameWorldDomainException):
 
 class PerceivedItemSpecNotGivenException(GameWorldDomainException):
     error_code = "GAME_WORLD.PERCEPTION.ITEM_SPEC_NOT_GIVEN"
+
+
+class SeenByNoOneNotAllowedException(GameWorldDomainException):
+    error_code = "GAME_WORLD.PERCEPTION.SEEN_BY_NO_ONE_NOT_ALLOWED"

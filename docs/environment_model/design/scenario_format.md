@@ -147,6 +147,21 @@ defaults:
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
 
+物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: `allows_stealth: true` と一緒に書く (こっそりは見ていた人が気づくかもしれない行為で、見ていた人がいない)、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`) と組み込みの行為 (`built_in_action_perceptions`) に書く。
+
+```yaml
+item_specs:
+  control_terminal:
+    interactions:
+      cut_power:
+        display_label: 配電を落とす
+        success_text: 端末から主配電盤を落とした。
+        perceived_as:
+          witness: unseen          # 同じ場所にいる人にも、操作したところは見えない
+          sound: null
+        effect: { change_atmosphere: { spot: engine_room, lighting: dark } }
+```
+
 ```yaml
 perception_defaults:
   witness: { clear: "{actor}が何かをした。" }

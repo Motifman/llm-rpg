@@ -202,7 +202,9 @@ class VerbReader:
                 success_text=self._conditions.text_with_world_values(fields.required("success_text")),
                 exertion=exertion(fields.required("exertion")),
                 actor_requirement=actor_requirement(fields.required("actor_requirement")),
-                perceived_as=self._perceptions.perception(fields.nested("perceived_as"), has_target),
+                perceived_as=self._perceptions.perception(
+                    fields.nested("perceived_as"), has_target, may_be_unseen=True
+                ),
                 reaches_unseen=fields.required("reaches_unseen").boolean(),
                 duration=duration(fields.required("duration")),
                 allows_stealth=fields.required("allows_stealth").boolean(),

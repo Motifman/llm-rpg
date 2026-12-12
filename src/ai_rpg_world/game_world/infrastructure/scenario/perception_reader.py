@@ -8,6 +8,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     NoNotice,
     NoticedOnWaking,
     PerceptionDeclaration,
+    SeenByNoOne,
     SightAt,
     Silent,
     SoundFrom,
@@ -33,6 +34,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import YamlFields
 _WITNESS = "witness"
 _TARGET = "target"
 _SOUND = "sound"
+_SEEN_BY_NO_ONE = "unseen"
 _PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "announcement", "on_failure", "salience")
 _MONSTER_PERCEPTION_ROWS = ("appeared", "left", "attacked", "fled", "died")
 _NOTICE_KINDS = ("sight_at", "sound_from", "announcement_to")
@@ -55,11 +57,13 @@ class PerceptionReader:
         self._conditions = conditions
         self._warnings = warnings
 
-    def perception(self, node: YamlNode, has_target: bool, target_is_down: bool = False) -> PerceptionDeclaration:
+    def perception(
+        self, node: YamlNode, has_target: bool, target_is_down: bool = False, may_be_unseen: bool = False
+    ) -> PerceptionDeclaration:
         fields = self._defaults.fill("perception", node).fields(*_PERCEPTION_FIELDS)
         return node.build(
             lambda: PerceptionDeclaration(
-                witness=self.sight_texts(self._written_or_default(fields, _WITNESS)),
+                witness=self._witness(self._written_or_default(fields, _WITNESS), may_be_unseen),
                 target=self._noticed_on_waking(fields) if target_is_down else self._target(fields, has_target),
                 sound=self._sound_or_silent(self._written_or_default(fields, _SOUND)),
                 seen_in_dark=fields.required("seen_in_dark").boolean(),
@@ -153,6 +157,13 @@ class PerceptionReader:
             )
         )
         return default
+
+    def _witness(self, node: YamlNode, may_be_unseen: bool) -> SightTextsDeclaration | SeenByNoOne:
+        if node.value != _SEEN_BY_NO_ONE:
+            return self.sight_texts(node)
+        if not may_be_unseen:
+            raise node.unreadable("witness: unseen can be written only for interactions")
+        return SeenByNoOne()
 
     def _target(self, fields: YamlFields, has_target: bool) -> SightTextsDeclaration | NoTarget:
         if not has_target:

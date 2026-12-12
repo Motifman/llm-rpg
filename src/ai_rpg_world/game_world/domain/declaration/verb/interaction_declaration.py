@@ -40,6 +40,9 @@ class InteractionDeclaration:
             raise DuplicateArgumentNameException(
                 f"InteractionDeclaration {self.interaction_id.value} declares the same argument name twice"
             )
+        # こっそりは見ていた人が気づくかもしれない行為で、誰にも見えない行為には見ていた人がいない
+        if self.allows_stealth:
+            self.perceived_as.require_seen_by_someone(f"{self.interaction_id.value}, which allows stealth,")
         self._refuse_arguments_writing_the_same_words()
 
     # 断りの文は引数を「何を書くか」で呼ぶので、同じ言い方が 2 つあるとどちらの引数のことか分からない (#2482)
