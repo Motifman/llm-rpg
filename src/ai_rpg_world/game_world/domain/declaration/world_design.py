@@ -167,7 +167,7 @@ class WorldDesign:
         monster_perceptions: MonsterPerceptions,
         monster_perceptions_by_spec: tuple[MonsterPerceptionsDeclaration, ...],
         warnings: tuple[DesignWarning, ...],
-        distant_views: tuple[DistantViewsDeclaration, ...] = (),
+        distant_views: tuple[DistantViewsDeclaration, ...],
     ) -> None:
         self._nouns = nouns
         self._object_interactions = {

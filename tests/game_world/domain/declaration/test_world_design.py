@@ -1484,8 +1484,7 @@ class TestDistantViewDeclarations:
             nouns_=nouns(spots=(spot("hall"),)), distant_views=(_viewing("hall"), _viewing("hall"))
         )
 
-        assert len(flaws) == 1
-        assert flaws[0].location.declaration == "distant_views"
+        assert [(flaw.location.declaration, flaw.location.field) for flaw in flaws] == [("distant_views", "spot_id")]
 
 
 class TestObjectLookConditions:

@@ -279,21 +279,29 @@ class TestLookAround:
         assert _handles(surroundings) == [None, None]
         assert all(seen.visible_items == () for seen in surroundings.people)
 
-    def test_distant_views_follow_the_current_state_of_the_world(self) -> None:
-        """洞窟の遠景は、蓋が閉じているあいだは条件の無い「海」だけで、蓋を開けた後は「灯台」も書いた順に加わる。小屋にいる dave には洞窟の遠景は出ない。"""
+    def test_distant_views_whose_condition_does_not_hold_are_not_seen(self) -> None:
+        """宝箱の蓋が閉じているあいだ、洞窟の遠景は条件の無い「海」だけで、蓋の開きを条件にした「灯台」は出ない。"""
         world = _World(Lighting.BRIGHT)
-        before = _seen(world.looks_around(_ALICE)).distant_views
+
+        assert _seen(world.looks_around(_ALICE)).distant_views == (DescriptionText("洞窟の口から海が見える"),)
+
+    def test_distant_views_follow_the_current_state_of_the_world(self) -> None:
+        """宝箱の蓋を開けた後、洞窟の遠景に「灯台」が書いた順に加わる。"""
+        world = _World(Lighting.BRIGHT)
 
         world.change(
             lambda s: s.aggregates().object_state(_CHEST.object_id).set(_LID, ChoiceValue(ChoiceName("open")), _NOW)
         )
-        after = _seen(world.looks_around(_ALICE)).distant_views
 
-        assert before == (DescriptionText("洞窟の口から海が見える"),)
-        assert after == (
+        assert _seen(world.looks_around(_ALICE)).distant_views == (
             DescriptionText("洞窟の口から海が見える"),
             DescriptionText("蓋の裏の鏡に遠くの灯台が映っている"),
         )
+
+    def test_distant_views_of_another_spot_are_not_seen(self) -> None:
+        """小屋にいる dave には、洞窟の遠景は出ない。"""
+        world = _World(Lighting.BRIGHT)
+
         assert _seen(world.looks_around(PersonId("dave"))).distant_views == ()
 
     def test_object_appears_with_the_look_matching_its_current_state(self) -> None:
