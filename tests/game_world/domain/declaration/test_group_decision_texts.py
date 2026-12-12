@@ -67,6 +67,14 @@ class TestGroupDecisionResultAnnouncement:
                 undecided_announcement=TextWithUnassignedPeople("{chosen}は残った。"),
             )
 
+    def test_decided_announcement_naming_an_unknown_placeholder_is_refused(self) -> None:
+        """決まったときの文に {tally} と {chosen} 以外 ({voter}) を書くと GroupDecisionTextPlaceholderException で断る。"""
+        with pytest.raises(GroupDecisionTextPlaceholderException):
+            replace(
+                everyone_votes_on(group_decision("exile")),
+                decided_announcement=TextWithUnassignedPeople("{voter}が{chosen}を選んだ。"),
+            )
+
 
 class TestBallotCastNotice:
     """GroupDecisionTexts.ballot_cast_to が、票を入れた人以外の投票する人へ、残りの人数を知らせることを保証する。"""
@@ -92,3 +100,19 @@ class TestGroupDecisionTextsPlaceholders:
         """ballot_cast に {remaining} を書かないと GroupDecisionTextPlaceholderException で断る。"""
         with pytest.raises(GroupDecisionTextPlaceholderException):
             replace(group_decision_texts(), ballot_cast=TextWithUnassignedPeople("{voter}が票を入れた。"))
+
+    @pytest.mark.parametrize(
+        ("field", "text"),
+        [
+            ("votes_for", "{choice} 票"),
+            ("abstentions", "棄権 {count} 票 {choice}"),
+            ("no_ballots", "{count} 票"),
+            ("ballot", "{voter}"),
+            ("abstainers", "棄権"),
+            ("breakdown", "内訳"),
+        ],
+    )
+    def test_text_missing_or_adding_a_placeholder_is_refused(self, field: str, text: str) -> None:
+        """集計と内訳の部品の文が、決めたプレースホルダーを欠くか、ほかを足すと GroupDecisionTextPlaceholderException で断る。"""
+        with pytest.raises(GroupDecisionTextPlaceholderException):
+            replace(group_decision_texts(), **{field: TextWithUnassignedPeople(text)})

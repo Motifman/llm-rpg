@@ -139,6 +139,23 @@ class TestEffectNode:
             ),
         )
 
+    def test_start_group_decision_reads_the_text_for_starts_without_a_caller(self) -> None:
+        """when_started に announcement_without_caller を書くと、始めた人がいないときの文として持つ。"""
+        effect = _read(
+            "start_group_decision: { decision: exile, when_started: "
+            "{ announcement: '{called_by}が鐘を鳴らした。', announcement_without_caller: '鐘が鳴った。' } }"
+        )
+
+        assert effect == StartGroupDecisionEffect(
+            decision=EXILE,
+            voters=EVERYONE_ALIVE,
+            choices=EVERYONE_ALIVE,
+            notice=GroupDecisionStartNotice(
+                announcement=TextWithUnassignedPeople("{called_by}が鐘を鳴らした。"),
+                announcement_without_caller=TextWithUnassignedPeople("鐘が鳴った。"),
+            ),
+        )
+
     def test_failure_text_is_not_a_field_of_effects(self) -> None:
         """効果の節に failure_text を書くと、種類の鍵が 2 つとして Unreadable になる。"""
         with pytest.raises(Unreadable) as raised:
