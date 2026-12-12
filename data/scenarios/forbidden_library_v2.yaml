@@ -338,8 +338,8 @@ passages:
     ends: [decoding_room, master_study]
     travel_ticks: 1
     states:
-      locked: { display_name: 固く閉ざされている, traversable: false, sound_loss: 20 }
-      open: { display_name: 開いている, traversable: true, sound_loss: 0 }
+      locked: { display_name: 固く閉ざされている, traversable: false, sound_loss: 20, see_through: false }
+      open: { display_name: 開いている, traversable: true, sound_loss: 0, see_through: true }
     initial_state: locked
 
 characters:

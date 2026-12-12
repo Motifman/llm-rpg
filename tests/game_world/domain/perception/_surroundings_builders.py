@@ -90,6 +90,7 @@ def passage(
                 display_name=DisplayName("閉じている"),
                 traversable=False,
                 sound_loss=SoundLoss(0),
+                see_through=False,
             ),
         ),
         initial_state=OPEN_STATE,

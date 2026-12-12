@@ -28,6 +28,7 @@ class PassageStateDeclaration:
     display_name: DisplayName
     traversable: bool
     sound_loss: SoundLoss
+    see_through: bool
 
 
 @final

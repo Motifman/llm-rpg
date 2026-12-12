@@ -250,6 +250,9 @@ surroundings_texts:
     destination: '  - "{passage}" → "{spot}"（{status}）'
     passable: 通行可
     impassable: "通行不可 — {state}"
+    seen_beyond: "  {people}の姿が見える"
+    seen_beyond_joiner: と
+    shapes_beyond: "  薄暗がりに人影が {count} つ見える"
     objects: "オブジェクト:"
     object: '  - "{object}" ({look}) — {description}'
     object_without_look: '  - "{object}" — {description}'
@@ -375,7 +378,7 @@ defaults:
     hidden_while_unmet: false
   passage:
     two_way: true
-    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0 } }
+    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0, see_through: true } }
     initial_state: open
     hidden_until_revealed: false
   item_spec: { state_keys: {}, lights_up: null, hands_needed: 1 }

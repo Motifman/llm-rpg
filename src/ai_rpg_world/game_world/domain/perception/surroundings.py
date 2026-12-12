@@ -265,6 +265,26 @@ class SpotContents:
         if elsewhere:
             raise ThingFromAnotherSpotException(f"SpotContents of {here.value} contains {', '.join(elsewhere)}")
 
+    def spots_seen_beyond(self) -> tuple[SpotId, ...]:
+        here = self.spot.spot_id
+        return tuple(
+            dict.fromkeys(
+                far
+                for far in (
+                    contained.passage.passage.far_end_from(here)
+                    for contained in self.passages
+                    if contained.is_seen() and contained.passage.sees_through()
+                )
+                if far is not None
+            )
+        )
+
+    def seen_from_next_spot_with(self, sight: SightQuality) -> NeighborSight:
+        return NeighborSight(
+            spot=self.spot.spot_id,
+            people=_present(person.seen_awake_with(sight) for person in self.people),
+        )
+
     @classmethod
     def around(
         cls, viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, design: WorldDesign, view: PeopleAsSeen
@@ -312,6 +332,31 @@ class SpotContents:
         )
 
 
+@final
+@dataclass(frozen=True)
+class NeighborSight:
+    spot: SpotId
+    people: tuple[SeenPerson, ...]
+
+    def line_in(self, wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
+        named = sorted(
+            (seen.person for seen in self.people if isinstance(seen.person, PersonRef)),
+            key=lambda person: person.handle.value,
+        )
+        shapes = sum(1 for seen in self.people if isinstance(seen.person, Unidentified))
+        line = ""
+        if named:
+            keys = []
+            for person in named:
+                key = f"person_{len(holes) + 1}"
+                holes[key] = person
+                keys.append(f"{{{key}}}")
+            line += _filled(wording.seen_beyond, {"people": _letters(wording.seen_beyond_joiner).join(keys)})
+        if shapes:
+            line += _letters(wording.shapes_beyond.format(count=shapes))
+        return line
+
+
 class NamesInScene(Protocol):
     def spot_name(self, spot: SpotId) -> DisplayName: ...
 
@@ -340,14 +385,24 @@ class VisibleSurroundings:
     bodies: tuple[SeenPerson, ...]
     conditions: SceneConditions
     monsters: tuple[SeenMonster | MonsterInTheDark, ...] = ()
+    neighbors: tuple[NeighborSight, ...] = ()
 
     @classmethod
     def seen_by(cls, perceiver: Perceiver, senses: SurroundingsSenses) -> VisibleSurroundings | NothingInView:
         spot = perceiver.spot_in_view()
         if isinstance(spot, NothingInView):
             return spot
+        contents = senses.contents_at(spot)
         return cls.seen_with(
-            perceiver.sight_in(senses.lighting_at(spot)), senses.contents_at(spot), senses.conditions_at(spot)
+            perceiver.sight_in(senses.lighting_at(spot)),
+            contents,
+            senses.conditions_at(spot),
+            neighbors=tuple(
+                senses.contents_at(far).seen_from_next_spot_with(
+                    perceiver.sight_into_next_spot(senses.lighting_at(far))
+                )
+                for far in contents.spots_seen_beyond()
+            ),
         )
 
     @classmethod
@@ -362,7 +417,13 @@ class VisibleSurroundings:
         )
 
     @classmethod
-    def seen_with(cls, sight: SightQuality, contents: SpotContents, conditions: SceneConditions) -> VisibleSurroundings:
+    def seen_with(
+        cls,
+        sight: SightQuality,
+        contents: SpotContents,
+        conditions: SceneConditions,
+        neighbors: tuple[NeighborSight, ...] = (),
+    ) -> VisibleSurroundings:
         rule = _RULES[sight]
         return cls(
             spot=contents.spot,
@@ -383,6 +444,7 @@ class VisibleSurroundings:
                 )
                 if seen is not None
             ),
+            neighbors=neighbors,
         )
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]:
@@ -438,13 +500,13 @@ class VisibleSurroundings:
         written = [
             wording.description.format(description=description),
             *self.conditions.lines(wording, words, clock),
-            *self._destination_lines(wording, names),
         ]
+        holes: dict[str, PersonRef | Unidentified] = {}
         lines = [_letters(line) for line in written]
+        lines += self._destination_lines(wording, names, holes)
         lines += self._object_lines(wording)
         lines += _listed(wording.ground_items, _counted(self.ground_items, names, wording.count_mark))
         lines += [_letters(line) for line in self._monster_lines(wording)]
-        holes: dict[str, PersonRef | Unidentified] = {}
         lines += self._people_lines(wording, names, holes)
         lines += [_letters(line) for line in oneself.lines(wording)]
         lines += oneself.doing_lines(wording, clock, holes)
@@ -474,8 +536,11 @@ class VisibleSurroundings:
             return []
         return [wording.monsters, *(seen.line_in(wording) for seen in self.monsters)]
 
-    def _destination_lines(self, wording: SceneTexts, names: NamesInScene) -> list[str]:
+    def _destination_lines(
+        self, wording: SceneTexts, names: NamesInScene, holes: dict[str, PersonRef | Unidentified]
+    ) -> list[str]:
         here = self.spot.spot_id
+        neighbors = {neighbor.spot: neighbor for neighbor in self.neighbors}
         lines = []
         for shown in self.passages:
             far = shown.passage.far_end_from(here)
@@ -483,12 +548,16 @@ class VisibleSurroundings:
                 continue
             state = shown.passage.state(shown.state)
             status = wording.passable if state.traversable else wording.impassable.format(state=state.display_name.text)
-            lines.append(
+            line = _letters(
                 wording.destination.format(
                     passage=shown.passage.name.text, spot=names.spot_name(far).text, status=status
                 )
             )
-        return [wording.destinations, *lines] if lines else []
+            neighbor = neighbors.get(far)
+            if neighbor is not None and shown.sees_through():
+                line += neighbor.line_in(wording, holes)
+            lines.append(line)
+        return [_letters(wording.destinations), *lines] if lines else []
 
     def _object_lines(self, wording: SceneTexts) -> list[str]:
         # 何も無いのと、暗くて見えないのとを、同じ沈黙に潰さない。暗さで消えた物があるかもしれないと分からないと、探し回って時間を使うため

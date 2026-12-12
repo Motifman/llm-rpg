@@ -15,3 +15,6 @@ class PassageInState:
 
     def __post_init__(self) -> None:
         self.passage.state(self.state)
+
+    def sees_through(self) -> bool:
+        return self.passage.state(self.state).see_through
