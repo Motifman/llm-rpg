@@ -10,7 +10,7 @@ from ai_rpg_world.game_world.domain.lighting import SeesClearly, SeesNothing, Se
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.oneself import NotDoingAnything, Oneself
-from ai_rpg_world.game_world.domain.perception.surroundings import Dead, Down, Up, VisibleSurroundings
+from ai_rpg_world.game_world.domain.perception.surroundings import Dead, Down, NeighborContents, Up, VisibleSurroundings
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
 from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
@@ -352,6 +352,31 @@ class TestDistantViews:
         assert surroundings.distant_views == (
             DescriptionText("谷の向こうに村の屋根が見える"),
             DescriptionText("村の方角に火の手が上がっている"),
+        )
+
+    def test_views_come_after_the_people_seen_next_door_and_before_objects(self) -> None:
+        """隣 (井戸) に人が見えて遠景もあるとき、隣の人を添えた接続先の行の後に「遠くに見えるもの:」の節が、その後にオブジェクトが並ぶ。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"),), distant_views=(_ROOFS,)),
+            conditions(),
+            neighbors=(NeighborContents(spot=SpotId("well"), people=(person(1),), bodies=()).seen_with(SeesClearly()),),
+        )
+
+        assert _text(surroundings) == TextWithPeople(
+            template="\n".join(
+                (
+                    _TOP,
+                    "接続先:",
+                    '  - "to_well の通路" → "well の名前"（通行可）  {person_1}の姿が見える',
+                    "遠くに見えるもの:",
+                    "  - 谷の向こうに村の屋根が見える",
+                    _NO_OBJECTS,
+                    _NO_PEOPLE,
+                    _BODY,
+                )
+            ),
+            people={"person_1": PersonInText(handle=1, appearance="1 番の見た目", visible_name=None)},
         )
 
     def test_braces_in_a_view_stay_as_letters(self) -> None:
