@@ -100,3 +100,17 @@ class TestSeenArrivingStimuli:
 
         assert isinstance(heard, SoundStimulus)
         assert (heard.withheld_from, heard.loudness) == (frozenset({_HAL}), Loudness.WHISPER)
+
+    def test_sight_is_delivered_even_with_others_but_sound_is_not(self) -> None:
+        """見える刺激は、同じまとまりのほかの知覚と重なっても届ける印 (always_delivered) を持ち、聞こえる刺激は持たない。"""
+        sound = SoundDeclaration(
+            Loudness.WHISPER,
+            clear=TextWithUnassignedPeople("金属の擦れる音がした。"),
+            muffled=TextWithUnassignedPeople("どこかで金属が擦れた。"),
+        )
+        seen = SeenArriving(replace(lever_pulled_quietly(), sound=sound))
+
+        [sight, heard] = seen.seen_at(_ENGINE_ROOM, PersonBody(_HAL), DisplayName("機関室"), WorldTick(4))
+
+        assert isinstance(sight, SightStimulus) and sight.always_delivered
+        assert isinstance(heard, SoundStimulus) and not heard.always_delivered

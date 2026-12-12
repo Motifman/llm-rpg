@@ -269,7 +269,7 @@ class TestSeenArrivingByVent:
 
 
 class TestSeenArrivingForEveryone:
-    """for_everyone で食堂の全員を機関室へ瞬間移動させたとき、書いた見え方が一人ずつ届くことを保証する。"""
+    """for_everyone で食堂の全員を機関室へ瞬間移動させたとき、書いた見え方が、着いた人 1 人ごとに、ほかの知覚と重なっても届くことを保証する (D2487)。"""
 
     def test_each_arrival_is_its_own_sight(self, tmp_path: Path) -> None:
         """鐘で食堂のハルとソラを明るい機関室へ移すと、二人それぞれの着いたところが、機関室の見える刺激として 1 つずつできる。"""
@@ -278,6 +278,24 @@ class TestSeenArrivingForEveryone:
         observatory.rings_the_bell(_HARU)
 
         assert observatory.arrivals_seen_in_machine_room() == 2
+
+    def test_one_already_there_is_told_every_arrival(self, tmp_path: Path) -> None:
+        """機関室にいたミオには、鐘を鳴らす 1 つの行為から出た知覚でも、ハルとソラの二人分の這い出してきた文が届く。"""
+        observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
+
+        observatory.rings_the_bell(_HARU)
+
+        assert observatory.observations.templates_of(_MIO) == [_CRAWLED_OUT, _CRAWLED_OUT]
+        assert observatory.observations.actors_of(_MIO) == [_HARU, _SORA]
+
+    def test_one_who_saw_the_bell_is_told_the_bell_and_the_other_arrival(self, tmp_path: Path) -> None:
+        """鐘を鳴らすのを見たソラには、鐘の目撃に続けて、一緒に移されたハルの這い出してきた文が届く。ソラ自身の着いたところは届かない。"""
+        observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
+
+        observatory.rings_the_bell(_HARU)
+
+        assert observatory.observations.templates_of(_SORA) == ["{actor}が鐘を鳴らした。", _CRAWLED_OUT]
+        assert observatory.observations.actors_of(_SORA) == [_HARU, _HARU]
 
     def test_bell_ringer_sees_the_other_one_moved(self, tmp_path: Path) -> None:
         """鐘を鳴らしたハルには、自分の着いたところは届かず、一緒に機関室へ移されたソラが這い出してきた文が届く。"""
@@ -288,22 +306,21 @@ class TestSeenArrivingForEveryone:
         assert observatory.observations.templates_of(_HARU) == [_CRAWLED_OUT]
         assert observatory.observations.actors_of(_HARU) == [_SORA]
 
-    def test_one_who_saw_the_bell_is_told_only_the_bell(self, tmp_path: Path) -> None:
-        """鐘を鳴らすのを見たソラには、同じ行為から出た知覚のうち鐘の目撃だけが届き、ハルの着いたところは届かない (D2268-20)。"""
-        observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
+    def test_sound_is_not_added_to_the_arrivals_seen(self, tmp_path: Path) -> None:
+        """音も書いて鐘で二人を明るい機関室へ移すと、ミオには二人分の這い出してきた文だけが届き、同じ着いたところの音は重ならない。"""
+        observatory = _Observatory(tmp_path, "bright", _SEEN_AND_HEARD)
 
         observatory.rings_the_bell(_HARU)
 
-        assert observatory.observations.templates_of(_SORA) == ["{actor}が鐘を鳴らした。"]
+        assert observatory.observations.templates_of(_MIO) == [_CRAWLED_OUT, _CRAWLED_OUT]
 
-    def test_one_already_there_is_told_one_of_the_arrivals(self, tmp_path: Path) -> None:
-        """機関室にいたミオには、鐘を鳴らす 1 つの行為から出た知覚のうち 1 つだけ、先に着いたハルの這い出してきた文が届く (D2268-20)。"""
-        observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
+    def test_only_one_sound_is_heard_in_pitch_dark(self, tmp_path: Path) -> None:
+        """真っ暗な機関室へ鐘で二人を移すと、ミオには見えずに音だけが 1 つ届く。音では何人来たかは分からない。"""
+        observatory = _Observatory(tmp_path, "pitch_dark", _SEEN_AND_HEARD)
 
         observatory.rings_the_bell(_HARU)
 
-        assert observatory.observations.templates_of(_MIO) == [_CRAWLED_OUT]
-        assert observatory.observations.actors_of(_MIO) == [_HARU]
+        assert observatory.observations.templates_of(_MIO) == [_METAL_SCRAPED]
 
     def test_unwritten_seen_arriving_tells_no_one(self, tmp_path: Path) -> None:
         """seen_arriving を書かなければ、鐘で二人を移しても、機関室にいたミオには何も届かない。"""
