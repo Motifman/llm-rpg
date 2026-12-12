@@ -79,7 +79,7 @@ class TestGroupDecisionResultAnnouncement:
 class TestBallotCastNotice:
     """GroupDecisionTexts.ballot_cast_to が、票を入れた人以外の投票する人へ、残りの人数を知らせることを保証する。"""
 
-    def test_other_voters_are_told_who_cast_and_how_many_are_left(self) -> None:
+    def test_other_voters_are_told_how_many_are_left(self) -> None:
         """mori が入れて sena と kuze が残ると、sena と kuze に「まだ 2 人が投票していない。」が届き、mori には届かない。"""
         (told,) = group_decision_texts().ballot_cast_to(_MORI, _EVERYONE, frozenset({_SENA, _KUZE}), _NOW)
 
