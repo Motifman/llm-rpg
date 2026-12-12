@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.application.look_around import LookAround, LookArou
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.condition.object_state_conditions import ObjectValueIsCondition
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ChoiceName,
@@ -19,6 +20,10 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import (
+    DistantView,
+    DistantViewsDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.object_looks_declaration import (
     NoLook,
     ObjectLook,
@@ -43,6 +48,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     OutcomeId,
     PersonId,
+    SpotId,
     StateKeyId,
     Ticks,
     WorldId,
@@ -86,6 +92,18 @@ _CHEST_LOOKS = ObjectLooksDeclaration(
         ),
     ),
 )
+_CAVE_VIEWS = DistantViewsDeclaration(
+    spot_id=SpotId("cave"),
+    views=(
+        DistantView(
+            when=AllOfCondition(children=(), failure_text=NoText()), text=DescriptionText("洞窟の口から海が見える")
+        ),
+        DistantView(
+            when=ObjectValueIsCondition(key=_LID, value=ChoiceValue(ChoiceName("open")), failure_text=NoText()),
+            text=DescriptionText("蓋の裏の鏡に遠くの灯台が映っている"),
+        ),
+    ),
+)
 _CAVE_TO_HUT = passage("cave_hut", ("cave", "hut"))
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
@@ -124,6 +142,7 @@ class _World:
                 outcomes=[_RESCUED],
             ),
             object_looks=[_CHEST_LOOKS],
+            distant_views=[_CAVE_VIEWS],
             world_rules=replace(world_rules_for_tests(), departed_persons_act=departed_persons_act, fatigue=fatigue),
         )
         self.store = SqliteWorldStore.create(
@@ -259,6 +278,23 @@ class TestLookAround:
 
         assert _handles(surroundings) == [None, None]
         assert all(seen.visible_items == () for seen in surroundings.people)
+
+    def test_distant_views_follow_the_current_state_of_the_world(self) -> None:
+        """洞窟の遠景は、蓋が閉じているあいだは条件の無い「海」だけで、蓋を開けた後は「灯台」も書いた順に加わる。小屋にいる dave には洞窟の遠景は出ない。"""
+        world = _World(Lighting.BRIGHT)
+        before = _seen(world.looks_around(_ALICE)).distant_views
+
+        world.change(
+            lambda s: s.aggregates().object_state(_CHEST.object_id).set(_LID, ChoiceValue(ChoiceName("open")), _NOW)
+        )
+        after = _seen(world.looks_around(_ALICE)).distant_views
+
+        assert before == (DescriptionText("洞窟の口から海が見える"),)
+        assert after == (
+            DescriptionText("洞窟の口から海が見える"),
+            DescriptionText("蓋の裏の鏡に遠くの灯台が映っている"),
+        )
+        assert _seen(world.looks_around(PersonId("dave"))).distant_views == ()
 
     def test_object_appears_with_the_look_matching_its_current_state(self) -> None:
         """宝箱は、蓋が閉じているあいだは見え方無しで、蓋を開けた後は「蓋が開いている」で出る。"""

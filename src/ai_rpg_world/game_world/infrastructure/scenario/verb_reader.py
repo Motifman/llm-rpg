@@ -8,6 +8,8 @@ from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentD
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.declaration.verb import (
     DiscoverableDeclaration,
+    DistantView,
+    DistantViewsDeclaration,
     Finding,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
@@ -102,6 +104,7 @@ class ReadVerbs:
     passage_traversals: list[PassageTraversalDeclaration] = field(default_factory=list)
     world_stage_effects: list[WorldStageEffectsDeclaration] = field(default_factory=list)
     object_looks: list[ObjectLooksDeclaration] = field(default_factory=list)
+    distant_views: list[DistantViewsDeclaration] = field(default_factory=list)
     group_decision_rules: list[GroupDecisionRulesDeclaration] = field(default_factory=list)
     happenings: list[HappeningDeclaration] = field(default_factory=list)
     reactions: list[ReactionDeclaration] = field(default_factory=list)
@@ -144,6 +147,9 @@ class VerbReader:
             spot_fields = self._collector.attempt(lambda: self._defaults.fill("spot", spot).fields(*SPOT_FIELDS))
             if spot_fields is None:
                 continue
+            distant_views = spot_fields.optional("distant_views")
+            if distant_views is not None:
+                self._add(self._read.distant_views, lambda: self._distant_views(spot_name, distant_views))
             for name, obj in self._entries(spot_fields.nested("objects")):
                 self._object_verbs(name, obj)
             for name, section in self._entries(spot_fields.nested("sections")):
@@ -248,6 +254,19 @@ class VerbReader:
         fields = node.fields("when", "text")
         return node.build(
             lambda: ObjectLook(
+                when=self._conditions.read(fields.required("when")), text=description(fields.required("text"))
+            )
+        )
+
+    def _distant_views(self, spot: str, views: YamlNode) -> DistantViewsDeclaration:
+        return DistantViewsDeclaration(
+            spot_id=SpotId(spot), views=tuple(self._distant_view(view) for view in views.items())
+        )
+
+    def _distant_view(self, node: YamlNode) -> DistantView:
+        fields = self._defaults.fill("distant_view", node).fields("when", "text")
+        return node.build(
+            lambda: DistantView(
                 when=self._conditions.read(fields.required("when")), text=description(fields.required("text"))
             )
         )

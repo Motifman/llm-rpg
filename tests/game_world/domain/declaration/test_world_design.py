@@ -57,6 +57,8 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     AnnouncementTo,
     BuiltInActionPerceptions,
     DiscoverableDeclaration,
+    DistantView,
+    DistantViewsDeclaration,
     EndingDeclaration,
     Finding,
     HappeningDeclaration,
@@ -1271,6 +1273,13 @@ def _looking(name: str, *whens: Condition) -> ObjectLooksDeclaration:
     )
 
 
+def _viewing(spot_name: str, *whens: Condition) -> DistantViewsDeclaration:
+    return DistantViewsDeclaration(
+        spot_id=SpotId(spot_name),
+        views=tuple(DistantView(when=when, text=DescriptionText(f"遠景 {index}")) for index, when in enumerate(whens)),
+    )
+
+
 def _every_placement() -> list[tuple[str, dict[str, object], DesignLocation]]:
     exile = group_decision("exile")
     cage = section("cage", "shaft")
@@ -1414,6 +1423,11 @@ def _every_placement() -> list[tuple[str, dict[str, object], DesignLocation]]:
             },
             DesignLocation("object_looks", "lamp", "looks[0]"),
         ),
+        (
+            "distant_view",
+            {"distant_views": (_viewing("hall", _READS_FOG),)},
+            DesignLocation("distant_views", "hall", "distant_views[0]"),
+        ),
     ]
     return [(name, {**base, **declarations}, location) for name, declarations, location in cases]
 
@@ -1433,6 +1447,45 @@ class TestEveryPlacementIsReviewed:
         flaws = flaws_of_composing(**declarations)
 
         assert [flaw.location for flaw in flaws] == [location]
+
+
+class TestDistantViewDeclarations:
+    """場所の遠景の宣言を compose が確かめることを保証する。条件の置き場所の規則は物の見え方と同じ。"""
+
+    def test_view_reading_the_actor_is_a_flaw(self) -> None:
+        """広間の 2 つ目の遠景が行う人 (actor) が倒れているかを読むと、見る人で景色が変わってしまうので distant_views[1] の DesignFlaw になる。"""
+        always = AllOfCondition(children=(), failure_text=NoText())
+
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("hall"),)),
+            distant_views=(_viewing("hall", always, IsDownCondition(who=Actor(), failure_text=NoText())),),
+        )
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("distant_views", "hall", "distant_views[1]")]
+
+    def test_view_using_chance_is_a_flaw(self) -> None:
+        """遠景が偶然 (chance) を読むと、見渡すたびに変わる景色になるので distant_views[0] の DesignFlaw になる。"""
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("hall"),)),
+            distant_views=(_viewing("hall", ChanceCondition(probability=Probability(0.5), failure_text=NoText())),),
+        )
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("distant_views", "hall", "distant_views[0]")]
+
+    def test_views_of_an_undeclared_spot_are_a_flaw(self) -> None:
+        """宣言に無い場所 (cellar) の遠景を渡すと、その遠景の spot_id の DesignFlaw になる。"""
+        flaws = flaws_of_composing(nouns_=nouns(spots=(spot("hall"),)), distant_views=(_viewing("cellar"),))
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("distant_views", "cellar", "spot_id")]
+
+    def test_two_view_declarations_for_one_spot_are_a_flaw(self) -> None:
+        """同じ広間の遠景の宣言を 2 つ渡すと、片方を黙って捨てずに DesignFlaw で止まる。"""
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("hall"),)), distant_views=(_viewing("hall"), _viewing("hall"))
+        )
+
+        assert len(flaws) == 1
+        assert flaws[0].location.declaration == "distant_views"
 
 
 class TestObjectLookConditions:

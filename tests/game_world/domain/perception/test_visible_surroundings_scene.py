@@ -261,6 +261,65 @@ class TestInTheDark:
         )
 
 
+_ROOFS = DescriptionText("谷の向こうに村の屋根が見える")
+_SMOKE = DescriptionText("村の方角から黒い煙が上がっている")
+
+
+class TestDistantViews:
+    """いまの遠景が「遠くに見えるもの:」の節に書いた順で出て、遠景が無いときと真っ暗なときは節ごと出ないことを保証する。"""
+
+    def test_views_are_listed_after_destinations_in_order(self) -> None:
+        """明るいとき、遠景は接続先の後に「遠くに見えるもの:」の見出しで、1 つ 1 行、渡された順に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"),), distant_views=(_ROOFS, _SMOKE)),
+            conditions(),
+        )
+
+        assert _text(surroundings) == "\n".join(
+            (
+                _TOP,
+                "接続先:",
+                '  - "to_well の通路" → "well の名前"（通行可）',
+                "遠くに見えるもの:",
+                "  - 谷の向こうに村の屋根が見える",
+                "  - 村の方角から黒い煙が上がっている",
+                _NO_OBJECTS,
+                _NO_PEOPLE,
+                _BODY,
+            )
+        )
+
+    def test_no_views_writes_no_section(self) -> None:
+        """遠景が 1 つも無いとき、「遠くに見えるもの:」の見出しも出さない。遠景を書いていない世界のプロンプトを変えないため。"""
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(), conditions())
+
+        assert "遠くに見えるもの" not in str(_text(surroundings))
+
+    def test_views_are_seen_in_shapes(self) -> None:
+        """薄暗くても、場所の説明と同じく遠景は出る。"""
+        surroundings = VisibleSurroundings.seen_with(SeesShapes(), contents(distant_views=(_ROOFS,)), conditions())
+
+        assert "遠くに見えるもの:\n  - 谷の向こうに村の屋根が見える" in str(_text(surroundings))
+
+    def test_pitch_dark_hides_views(self) -> None:
+        """真っ暗なとき、「何も見えない」と書く場面に遠景は出さず、見出しも出ない。"""
+        surroundings = VisibleSurroundings.seen_with(SeesNothing(), contents(distant_views=(_ROOFS,)), conditions())
+
+        assert "遠くに見えるもの" not in str(_text(surroundings))
+
+    def test_braces_in_a_view_stay_as_letters(self) -> None:
+        """遠景の文に括弧があっても、人の穴にはならず、文字のまま出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(distant_views=(DescriptionText("{旗}が見える"),)), conditions()
+        )
+
+        assert (
+            _text(surroundings)
+            == f"{_TOP}\n遠くに見えるもの:\n  - {{旗}}が見える\n{_NO_OBJECTS}\n{_NO_PEOPLE}\n{_BODY}"
+        )
+
+
 class TestNothingInView:
     """見ている場所が無い人 (倒れている、移動中など) の場面を保証する。"""
 

@@ -75,6 +75,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     BuiltInActionPerceptions,
     DefaultDuration,
     DiscoverableDeclaration,
+    DistantViewsDeclaration,
     EndingDeclaration,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
@@ -433,6 +434,8 @@ def scene_texts() -> SceneTexts:
         destination='  - "{passage}" → "{spot}"（{status}）',
         passable="通行可",
         impassable="通行不可 — {state}",
+        distant_views="遠くに見えるもの:",
+        distant_view="  - {view}",
         objects="オブジェクト:",
         object='  - "{object}" ({look}) — {description}',
         object_without_look='  - "{object}" — {description}',
@@ -548,6 +551,7 @@ def compose_world(
     day_night: DayNightDeclaration | NoDayNight = NoDayNight(),
     initial_stage: WorldStageDeclaration | NoWorldStages = NoWorldStages(),
     introduction_: WorldIntroduction | None = None,
+    distant_views: Iterable[DistantViewsDeclaration] = (),
 ) -> WorldDesign:
     return WorldDesign.compose(
         nouns=nouns_ if nouns_ is not None else nouns(),
@@ -590,6 +594,7 @@ def compose_world(
         monster_health=monster_health_texts(),
         monster_doing=monster_doing_texts(),
         monster_perceptions=monster_perceptions(),
+        distant_views=distant_views,
     )
 
 

@@ -6,6 +6,7 @@ DEFAULTED_KINDS = frozenset(
     {
         "flag",
         "spot",
+        "distant_view",
         "atmosphere",
         "section",
         "section_access",

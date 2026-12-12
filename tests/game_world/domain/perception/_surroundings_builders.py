@@ -165,6 +165,7 @@ def contents(
     people: tuple[PresentPerson, ...] = (),
     bodies: tuple[PresentPerson, ...] = (),
     monsters: tuple[PresentMonster, ...] = (),
+    distant_views: tuple[DescriptionText, ...] = (),
 ) -> SpotContents:
     return SpotContents(
         spot=spot(),
@@ -175,6 +176,7 @@ def contents(
         people=people,
         bodies=bodies,
         monsters=monsters,
+        distant_views=distant_views,
     )
 
 

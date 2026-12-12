@@ -58,6 +58,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class _SightRule:
     shows_description: bool
+    shows_distant_views: bool
     shows_people: bool
     identifies_people: bool
     shows_items: bool
@@ -68,6 +69,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
     {
         SeesClearly(): _SightRule(
             shows_description=True,
+            shows_distant_views=True,
             shows_people=True,
             identifies_people=True,
             shows_items=True,
@@ -75,6 +77,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesShapes(): _SightRule(
             shows_description=True,
+            shows_distant_views=True,
             shows_people=True,
             identifies_people=False,
             shows_items=False,
@@ -82,6 +85,8 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesNothing(): _SightRule(
             shows_description=False,
+            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う
+            shows_distant_views=False,
             shows_people=False,
             identifies_people=False,
             shows_items=False,
@@ -250,6 +255,7 @@ class SpotContents:
     people: tuple[PresentPerson, ...]
     bodies: tuple[PresentPerson, ...]
     monsters: tuple[PresentMonster, ...] = ()
+    distant_views: tuple[DescriptionText, ...] = ()
 
     def __post_init__(self) -> None:
         here = self.spot.spot_id
@@ -309,6 +315,7 @@ class SpotContents:
             people=tuple(people),
             bodies=tuple(bodies),
             monsters=tuple(_present_monster(monster, facts, design) for monster in monsters),
+            distant_views=design.distant_views_of(spot.spot_id).seen_now(facts),
         )
 
 
@@ -340,6 +347,7 @@ class VisibleSurroundings:
     bodies: tuple[SeenPerson, ...]
     conditions: SceneConditions
     monsters: tuple[SeenMonster | MonsterInTheDark, ...] = ()
+    distant_views: tuple[DescriptionText, ...] = ()
 
     @classmethod
     def seen_by(cls, perceiver: Perceiver, senses: SurroundingsSenses) -> VisibleSurroundings | NothingInView:
@@ -383,6 +391,7 @@ class VisibleSurroundings:
                 )
                 if seen is not None
             ),
+            distant_views=contents.distant_views if rule.shows_distant_views else (),
         )
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]:
@@ -439,6 +448,7 @@ class VisibleSurroundings:
             wording.description.format(description=description),
             *self.conditions.lines(wording, words, clock),
             *self._destination_lines(wording, names),
+            *self._distant_view_lines(wording),
         ]
         lines = [_letters(line) for line in written]
         lines += self._object_lines(wording)
@@ -489,6 +499,11 @@ class VisibleSurroundings:
                 )
             )
         return [wording.destinations, *lines] if lines else []
+
+    def _distant_view_lines(self, wording: SceneTexts) -> list[str]:
+        if not self.distant_views:
+            return []
+        return [wording.distant_views, *(wording.distant_view.format(view=view.text) for view in self.distant_views)]
 
     def _object_lines(self, wording: SceneTexts) -> list[str]:
         # 何も無いのと、暗くて見えないのとを、同じ沈黙に潰さない。暗さで消えた物があるかもしれないと分からないと、探し回って時間を使うため

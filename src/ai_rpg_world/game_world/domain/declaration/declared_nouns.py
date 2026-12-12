@@ -162,6 +162,9 @@ class DeclaredNouns:
     def spot_of(self, spot_id: SpotId) -> SpotDeclaration:
         return self._spots.with_id(spot_id)
 
+    def spot_flaws_if_unknown(self, spot_id: SpotId, at: DesignLocation) -> list[DesignFlaw]:
+        return self._spots.flaws_if_unknown(spot_id.value, at)
+
     def require_declared_spot(self, spot_id: SpotId) -> None:
         self._spots.require(spot_id)
 
