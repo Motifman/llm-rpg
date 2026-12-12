@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import math
-from threading import Event
+from pathlib import Path
+from threading import Event, get_ident
 from time import monotonic, sleep
 
 import pytest
 
+from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.end_being_turn import EndBeingTurn, EndBeingTurnCommand
 from ai_rpg_world.being.application.writing_circumstances import CircumstancesOfBeings
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard
@@ -14,6 +16,7 @@ from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
+from ai_rpg_world.being.domain.short_term_memory import RECENT_TURNS
 from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import InMemoryEpisodeRepository
@@ -22,6 +25,7 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
     InMemoryShortTermMemoryRepository,
 )
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
+from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
 from tests.event_handoff_helpers import discard_events
@@ -90,6 +94,62 @@ class _Gen:
         clock = InMemoryMemoryTurnClock()
         clock.replace_all_by_being(GEN, turn=20)
         self.end_turn = EndBeingTurn(in_memory_being_scope(short_term_memories=self.memories, memory_turns=clock))
+
+
+class _ThreadNotingWriter(ScriptedEpisodeWriter):
+    def __init__(self) -> None:
+        super().__init__()
+        self.threads: list[int] = []
+
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        self.threads.append(get_ident())
+        return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
+
+
+def _fill_recent_turns(session: BeingSession) -> None:
+    memory = session.short_term_memories().get(GEN)
+    for turn in range(RECENT_TURNS):
+        memory.perceive(_seen(f"ターン {turn + 1} の出来事"), current_turn=turn)
+    session.short_term_memories().save(memory)
+    session.memory_turns().replace_all_by_being(GEN, turn=RECENT_TURNS)
+
+
+class TestMemoryWritingOnThreadsIntoSqliteBeingStore:
+    """run と同じく SqliteBeingStore の上で、範囲が埋まった書き起こしを裏のスレッドで書き、本線で保存先に入れることを保証する (#2499)。"""
+
+    def test_filled_range_is_written_on_another_thread_and_stored_in_the_sqlite_file(self, tmp_path: Path) -> None:
+        """短期記憶の範囲 (RECENT_TURNS = 20 ターン) を埋めてターンを終え、待って入れると、書き手は本線と別のスレッドで呼ばれ、written_turn=20 のエピソードが SQLite のファイルに残り、書き起こしの失敗は無い。"""
+        path = tmp_path / "beings.sqlite"
+        store = SqliteBeingStore.create(path)
+        store.add_being(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        writing = MemoryWritingOnThreads(wait_limit_seconds=2.0)
+        scope = BeingScope(store, writing.handoff)
+        episode_writer = _ThreadNotingWriter()
+        writing.write_with(backstory_writer=ScriptedBackstoryWriter(), episode_writer=episode_writer, scope=scope)
+        try:
+            scope.run(_fill_recent_turns)
+            EndBeingTurn(scope).execute(EndBeingTurnCommand(GEN))
+
+            assert writing.finish(GEN) is True
+            assert len(scope.run(lambda session: session.episodes().list_by_being(GEN))) == 1
+            assert writing.failures() == {}
+        finally:
+            writing.shutdown()
+            store.close()
+
+        assert episode_writer.threads and get_ident() not in episode_writer.threads
+        reopened = SqliteBeingStore.open(path)
+        try:
+            [episode] = reopened.session().episodes().list_by_being(GEN)
+        finally:
+            reopened.close()
+        assert episode.written_turn == 20 and "ターン 10 の出来事" in episode.body
 
 
 class TestMemoryWritingOnThreads:
