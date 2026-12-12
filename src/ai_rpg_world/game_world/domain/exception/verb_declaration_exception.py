@@ -33,10 +33,6 @@ class BlankItemNameJoinerException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.BLANK_ITEM_NAME_JOINER"
 
 
-class AnnouncementInBuiltInActionPerceptionException(GameWorldDomainException):
-    error_code = "GAME_WORLD.VERB_DECLARATION.ANNOUNCEMENT_IN_BUILT_IN_ACTION_PERCEPTION"
-
-
 class UnfilledNameInBuiltInActionPerceptionException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_BUILT_IN_ACTION_PERCEPTION"
 

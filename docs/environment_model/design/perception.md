@@ -246,7 +246,7 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 
 作者が書く結末と時間帯の知らせは、どちらも世界の知らせ (`AnnouncementStimulus`) にする (D2203)。
 
-知覚の宣言 (`PerceptionDeclaration`) の `announcement` からは、世界の知らせを作らない。操作・区画の出入り・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方は、どれも `NoAnnouncement` 以外を宣言の型が断り、読み込みで止める (D2495)。操作の結果の知らせは出来事・反応の `notice` (`announcement_to`) で書く。
+知覚の宣言 (`PerceptionDeclaration`) は知らせの欄を持たず、世界の知らせを作らない。シナリオが知覚に `announcement` を書けば、`null` でも読み込みで止める (D2495、D2497)。操作の結果の知らせは出来事・反応の `notice` (`announcement_to`) で書く。
 
 | 知らせ | 元のイベント | 相手 (`audience`) | 目立ち方 | 倒れている人 |
 |---|---|---|---|---|

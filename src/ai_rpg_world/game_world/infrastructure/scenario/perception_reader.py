@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb import (
     AnnouncementTo,
     HappeningNotice,
@@ -35,7 +34,8 @@ _WITNESS = "witness"
 _TARGET = "target"
 _SOUND = "sound"
 _SEEN_BY_NO_ONE = "unseen"
-_PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "announcement", "on_failure", "salience")
+_ANNOUNCEMENT = "announcement"
+_PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "on_failure", "salience")
 _MONSTER_PERCEPTION_ROWS = ("appeared", "left", "attacked", "fled", "died")
 _NOTICE_KINDS = ("sight_at", "sound_from", "announcement_to")
 
@@ -58,7 +58,10 @@ class PerceptionReader:
         self._warnings = warnings
 
     def perception(self, node: YamlNode, has_target: bool, target_is_down: bool = False) -> PerceptionDeclaration:
-        fields = self._defaults.fill("perception", node).fields(*_PERCEPTION_FIELDS)
+        filled = self._defaults.fill("perception", node)
+        _refuse_announcement(self._perception_defaults)
+        _refuse_announcement(filled)
+        fields = filled.fields(*_PERCEPTION_FIELDS)
         written_here = isinstance(node.value, dict) and _WITNESS in node.value
         return node.build(
             lambda: PerceptionDeclaration(
@@ -66,7 +69,6 @@ class PerceptionReader:
                 target=self._noticed_on_waking(fields) if target_is_down else self._target(fields, has_target),
                 sound=self._sound_or_silent(self._written_or_default(fields, _SOUND)),
                 seen_in_dark=fields.required("seen_in_dark").boolean(),
-                announcement=self._announcement(fields.required("announcement")),
                 on_failure=self._on_failure(fields.required("on_failure")),
                 salience=salience(fields.required("salience")),
             )
@@ -182,8 +184,15 @@ class PerceptionReader:
     def _sound_or_silent(self, node: YamlNode) -> SoundDeclaration | Silent:
         return Silent() if node.is_null() else self.sound(node)
 
-    def _announcement(self, node: YamlNode) -> AnnouncementTo | NoAnnouncement:
-        return NoAnnouncement() if node.is_null() else self.announcement_to(node)
-
     def _on_failure(self, node: YamlNode) -> SightTextsDeclaration | NoFailureWitness:
         return NoFailureWitness() if node.is_null() else self.sight_texts(node)
+
+
+def _refuse_announcement(perception: YamlNode) -> None:
+    # 知らせの相手は行為の前の世界で選ぶもので、知覚には選ぶ人がいない。null も断るのは、書けば届くと読めるから
+    written = perception.value
+    if isinstance(written, dict) and _ANNOUNCEMENT in written:
+        raise perception.child(_ANNOUNCEMENT, written[_ANNOUNCEMENT]).unreadable(
+            "a perception cannot announce; write the announcement as announcement_to"
+            " in the notice of a happening or reaction instead"
+        )

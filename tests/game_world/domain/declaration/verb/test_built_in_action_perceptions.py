@@ -14,7 +14,6 @@ from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import Ite
 from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
-    AnnouncementInBuiltInActionPerceptionException,
     NotBuiltInActionPerceptionException,
     TargetTextNotFittingTargetException,
     TargetTextWithoutTargetException,
@@ -27,7 +26,6 @@ from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import PassageId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import CameThrough, NotSeenArriving, PersonBody, Teleported
 from tests.game_world.support.verb_declarations_for_tests import (
-    bell_rung_for_everyone,
     lever_pulled_quietly,
     seen_clearly_only,
 )
@@ -274,20 +272,6 @@ class TestBuiltInActionPerceptionsTargetTexts:
             _perceptions(**{field: perception})
 
 
-class TestBuiltInActionPerceptionsAnnouncement:
-    """BuiltInActionPerceptions が、世界の知らせを書いた行を作るときに断ることを保証する。"""
-
-    def test_arrival_with_announcement_raises_naming_the_row(self) -> None:
-        """着いたの行に世界の知らせを書くと、行の名前 arrival を添えて AnnouncementInBuiltInActionPerceptionException を投げる。"""
-        with pytest.raises(AnnouncementInBuiltInActionPerceptionException, match="arrival"):
-            _perceptions(arrival=bell_rung_for_everyone())
-
-    def test_by_kind_row_with_announcement_raises_naming_the_row(self) -> None:
-        """拾うの行に世界の知らせを書くと、行の名前 PICK_UP を添えて AnnouncementInBuiltInActionPerceptionException を投げる。"""
-        with pytest.raises(AnnouncementInBuiltInActionPerceptionException, match="PICK_UP"):
-            _perceptions(by_kind={ActionKind.PICK_UP: bell_rung_for_everyone()})
-
-
 class TestBuiltInActionPerceptionsArrival:
     """BuiltInActionPerceptions.arrival_seen_at が、来た場所の呼び名で arrival の文を埋め、teleport では刺激を作らないことを保証する。"""
 
@@ -353,6 +337,6 @@ class TestBuiltInActionPerceptionsKeepsItsOwnTable:
         table = {ActionKind.PICK_UP: quiet}
         perceptions = _perceptions(by_kind=table)
 
-        table[ActionKind.PICK_UP] = bell_rung_for_everyone()
+        table[ActionKind.PICK_UP] = replace(quiet, witness=seen_clearly_only("{actor}が鐘を鳴らした。"))
 
         assert perceptions.by_kind[ActionKind.PICK_UP] == quiet

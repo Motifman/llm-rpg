@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 from typing import final
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import (
     NoFailureWitness,
     PerceptionDeclaration,
@@ -35,9 +34,6 @@ class SeenArriving:
             )
         if not isinstance(self.perception.target, NoTarget):
             raise PartNotFittingSeenArrivingException("a teleport has no target to tell")
-        # 知らせの相手は行為の前の世界で選ぶもので、着いた先で見えることとは別に書く
-        if not isinstance(self.perception.announcement, NoAnnouncement):
-            raise PartNotFittingSeenArrivingException("how a teleport is seen arriving cannot announce")
         if not isinstance(self.perception.on_failure, NoFailureWitness):
             raise PartNotFittingSeenArrivingException("a teleport does not fail, so nothing is seen on failure")
         self.perception.require_seen_by_someone("leave seen_arriving unwritten when the arrival is not seen")

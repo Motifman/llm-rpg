@@ -6,10 +6,8 @@ from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredI
 from ai_rpg_world.game_world.domain.action.trigger import FiredHappening, FiredReaction, SettledJointAction
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb import (
-    AnnouncementTo,
     DefaultDuration,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
@@ -24,7 +22,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import (
     Background,
-    Notable,
     NoTarget,
     NotNoticedLater,
     NotSeenInDim,
@@ -49,25 +46,8 @@ def lever_pulled_quietly() -> PerceptionDeclaration:
         target=NoTarget(),
         sound=Silent(),
         seen_in_dark=False,
-        announcement=NoAnnouncement(),
         on_failure=NoFailureWitness(),
         salience=Background(),
-    )
-
-
-def bell_rung_for_everyone() -> PerceptionDeclaration:
-    return PerceptionDeclaration(
-        witness=seen_clearly_only("{actor}が鐘を鳴らした。"),
-        target=NoTarget(),
-        sound=Silent(),
-        seen_in_dark=False,
-        announcement=AnnouncementTo(
-            audience=PeopleSelection(where=AlwaysHolds()),
-            text=TextWithUnassignedPeople("招集の鐘が鳴り響いた。"),
-            salience=Notable(),
-        ),
-        on_failure=NoFailureWitness(),
-        salience=Notable(),
     )
 
 

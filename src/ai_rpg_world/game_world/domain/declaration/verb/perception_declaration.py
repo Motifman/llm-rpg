@@ -5,15 +5,11 @@ from dataclasses import dataclass, replace
 from typing import final
 
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
-from ai_rpg_world.game_world.domain.condition.requirements import Requirements
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
-from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import AnnouncementTo
 from ai_rpg_world.game_world.domain.declaration.verb.noticed_on_waking import NoticedOnWaking
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.domain.exception.perception_exception import (
-    AnnouncementNotAllowedException,
     PerceptionTargetNotGivenException,
     SeenByNoOneNotAllowedException,
 )
@@ -57,7 +53,6 @@ class PerceptionDeclaration:
     target: SightTextsDeclaration | NoticedOnWaking | NoTarget
     sound: SoundDeclaration | Silent
     seen_in_dark: bool
-    announcement: AnnouncementTo | NoAnnouncement
     on_failure: SightTextsDeclaration | NoFailureWitness
     salience: Salience
 
@@ -188,27 +183,14 @@ class PerceptionDeclaration:
         if isinstance(self.witness, SeenByNoOne):
             raise SeenByNoOneNotAllowedException(f"witness cannot be unseen: {why}")
 
-    def refuse_announcement(self, why: str) -> None:
-        if not isinstance(self.announcement, NoAnnouncement):
-            raise AnnouncementNotAllowedException(
-                f"the perception cannot announce: {why}; write the announcement in a happening's or reaction's notice"
-            )
-
     def seen_by_no_one_flaws(self, location: DesignLocation, why: str) -> list[DesignFlaw]:
         if isinstance(self.witness, SeenByNoOne):
             return [DesignFlaw(location, f"witness cannot be unseen: {why}")]
         return []
-
-    def requirements(self) -> Requirements:
-        if isinstance(self.announcement, NoAnnouncement):
-            return Requirements.nothing()
-        return self.announcement.requirements()
 
     def placeholders(self) -> frozenset[str]:
         names: set[str] = set()
         for part in (self.witness, self.target, self.sound, self.on_failure):
             if isinstance(part, (SightTextsDeclaration, SoundDeclaration, NoticedOnWaking)):
                 names |= part.placeholders()
-        if isinstance(self.announcement, AnnouncementTo):
-            names |= self.announcement.text.placeholders()
         return frozenset(names)

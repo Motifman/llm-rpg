@@ -512,7 +512,7 @@ defaults:
   monster_kind: { drops: [] }
   monster_drop: { chance: 1 }
   happening: { notice: null }
-  perception: { seen_in_dark: false, announcement: null, on_failure: null, salience: notable }
+  perception: { seen_in_dark: false, on_failure: null, salience: notable }
   sight_texts: { dim: null, unseen_actor: null, noticed_later: null }
   sight_at: { salience: notable }
   sound_from: { salience: notable }

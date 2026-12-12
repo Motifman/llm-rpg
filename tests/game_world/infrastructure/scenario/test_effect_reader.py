@@ -70,7 +70,7 @@ def _reader() -> EffectReader:
     defaults = ScenarioDefaults(
         YamlNode(
             read_yaml_document(
-                "perception: { seen_in_dark: false, announcement: null, on_failure: null, salience: notable }\n"
+                "perception: { seen_in_dark: false, on_failure: null, salience: notable }\n"
                 "sight_texts: { dim: null, unseen_actor: null, noticed_later: null }\n"
             ).value,
             YamlPath.root() / "defaults",
@@ -202,15 +202,15 @@ class TestTeleportSeenArriving:
         [
             (
                 "announcement: { audience: { where: { all_of: [] } }, text: 誰かが来た。, salience: notable }",
-                "effect.teleport.seen_arriving",
-                "cannot announce",
+                "effect.teleport.seen_arriving.announcement",
+                "notice of a happening or reaction",
             ),
             ("on_failure: { clear: 何も起きなかった。 }", "effect.teleport.seen_arriving", "does not fail"),
             ("target: { clear: '{actor}が出てきた。' }", "effect.teleport.seen_arriving.target", "no target"),
         ],
     )
     def test_part_not_fitting_a_teleport_is_unreadable(self, part: str, at: str, reason: str) -> None:
-        """知らせ・失敗の文・相手の文を書くと、瞬間移動には合わないので、seen_arriving の場所を付けた Unreadable になる。"""
+        """知らせ・失敗の文・相手の文を書くと、瞬間移動には合わないので、seen_arriving (知らせはその announcement の欄) の場所を付けた Unreadable になる。"""
         with pytest.raises(Unreadable, match=reason) as raised:
             _read(
                 f"teleport: {{ who: actor, to: hall, seen_arriving: {{ witness: {{ clear: '{{actor}}が現れた。' }}, {part} }} }}"
