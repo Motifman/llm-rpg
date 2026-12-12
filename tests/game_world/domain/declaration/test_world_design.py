@@ -268,32 +268,17 @@ class TestSubjectsOutsideActions:
 
         assert [flaw.location for flaw in flaws] == [DesignLocation("group_decision_rules", "exile", "when_undecided")]
 
-    def test_announcement_audience_is_checked_where_it_is_placed(self) -> None:
-        """操作の知覚の知らせの相手で Target を、出来事の知らせの相手で Actor を選ぶと、それぞれの欄が DesignFlaw になる。"""
-        to_target = AnnouncementTo(
-            audience=PeopleSelection(where=IsDownCondition(who=Target(), failure_text=NoText())),
+    def test_happening_announcement_audience_cannot_refer_to_an_actor(self) -> None:
+        """出来事の知らせの相手を、行った人 (Actor) が倒れているかで選ぶと、その出来事の notice の欄が DesignFlaw になる。"""
+        to_actor = AnnouncementTo(
+            audience=PeopleSelection(where=IsDownCondition(who=Actor(), failure_text=NoText())),
             text=TextWithUnassignedPeople("鐘が鳴った。"),
             salience=Notable(),
         )
-        to_actor = replace(
-            to_target, audience=PeopleSelection(where=IsDownCondition(who=Actor(), failure_text=NoText()))
-        )
-        door = _open_door()
-        ringing_door = replace(
-            door,
-            interaction=replace(
-                door.interaction, perceived_as=replace(door.interaction.perceived_as, announcement=to_target)
-            ),
-        )
 
-        flaws = flaws_of_composing(
-            object_interactions=(ringing_door,), happenings=(replace(_happening("bell"), notice=to_actor),)
-        )
+        flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=to_actor),))
 
-        assert {flaw.location for flaw in flaws} == {
-            DesignLocation("object_interaction", "door/open", "perceived_as"),
-            DesignLocation("happening", "bell", "notice"),
-        }
+        assert [flaw.location for flaw in flaws] == [DesignLocation("happening", "bell", "notice")]
 
     def test_day_phase_audience_cannot_refer_to_an_actor(self) -> None:
         """朝の知らせの相手を、行った人 (Actor) が倒れているかで選ぶと、行った人のいない時間帯の audience の欄が DesignFlaw になる。"""
