@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.declaration.character import (
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.group_decision_texts import GroupDecisionTexts
 from ai_rpg_world.game_world.domain.declaration.monster import (
     MonsterDoingTexts,
     MonsterHealthTexts,
@@ -356,6 +357,20 @@ def belongings_texts() -> BelongingsTexts:
     return BelongingsTexts(received=TextWithUnassignedPeople("{item}を入手した。"))
 
 
+def group_decision_texts() -> GroupDecisionTexts:
+    return GroupDecisionTexts(
+        ballot_cast=TextWithUnassignedPeople("{voter}が票を入れた。まだ {remaining} 人が投票していない。"),
+        votes_for=TextWithUnassignedPeople("{choice} {count} 票"),
+        abstentions=TextWithUnassignedPeople("棄権 {count} 票"),
+        no_ballots=TextWithUnassignedPeople("票は 1 つも入らなかった"),
+        ballot=TextWithUnassignedPeople("{voter}→{choice}"),
+        abstainers=TextWithUnassignedPeople("{voters}は棄権"),
+        breakdown=TextWithUnassignedPeople("{ballots}。"),
+        separator="、",
+        name_separator="・",
+    )
+
+
 def search_texts() -> SearchTexts:
     return SearchTexts(nothing_found=TextWithUnassignedPeople("辺りを探したが、何も見つからなかった。"))
 
@@ -593,6 +608,7 @@ def compose_world(
         surroundings_texts=surroundings_texts(),
         clock_wording=clock_wording(),
         belongings_texts=belongings_texts(),
+        group_decision_texts=group_decision_texts(),
         search_texts=search_texts(),
         name_learning_texts=name_learning_texts(),
         world_map_wording=world_map_wording(),

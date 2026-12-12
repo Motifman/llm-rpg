@@ -57,6 +57,7 @@ _TOP_FIELDS = (
     "surroundings_texts",
     "clock",
     "belongings_texts",
+    "group_decision_texts",
     "search_texts",
     "name_learning_texts",
     "world_map",
@@ -149,7 +150,7 @@ class _ScenarioLoading:
             names,
             self._conditions,
             self._perceptions,
-            lambda decision: self._verbs.voters_and_choices(decision, fields.nested("group_decisions")),
+            lambda decision: self._verbs.group_decision_start(decision, fields.nested("group_decisions")),
         )
         self._verbs = VerbReader(defaults, names, self._conditions, self._effects, self._perceptions, collector)
 
@@ -168,6 +169,9 @@ class _ScenarioLoading:
         clock_wording = collector.attempt(lambda: world_reader.clock_wording(self._fields.required("clock")))
         belongings_texts = collector.attempt(
             lambda: world_reader.belongings_texts(self._fields.required("belongings_texts"))
+        )
+        group_decision_texts = collector.attempt(
+            lambda: world_reader.group_decision_texts(self._fields.required("group_decision_texts"))
         )
         search_texts = collector.attempt(lambda: world_reader.search_texts(self._fields.required("search_texts")))
         name_learning_texts = collector.attempt(
@@ -218,6 +222,7 @@ class _ScenarioLoading:
             or surroundings_texts is None
             or clock_wording is None
             or belongings_texts is None
+            or group_decision_texts is None
             or search_texts is None
             or name_learning_texts is None
             or world_map_wording is None
@@ -260,6 +265,7 @@ class _ScenarioLoading:
                 surroundings_texts=surroundings_texts,
                 clock_wording=clock_wording,
                 belongings_texts=belongings_texts,
+                group_decision_texts=group_decision_texts,
                 search_texts=search_texts,
                 name_learning_texts=name_learning_texts,
                 world_map_wording=world_map_wording,

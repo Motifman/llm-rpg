@@ -59,3 +59,7 @@ class UnfilledNameInSeenArrivingException(GameWorldDomainException):
 
 class PartNotFittingSeenArrivingException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.PART_NOT_FITTING_SEEN_ARRIVING"
+
+
+class GroupDecisionTextPlaceholderException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.GROUP_DECISION_TEXT_PLACEHOLDER"

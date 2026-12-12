@@ -89,7 +89,7 @@ precondition:
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
 | `world_stages.<名前>` | `allowed_actions` (`all` か一覧), `when_entered`, `when_left` |
-| `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots`, `voters`, `choices`, `when_decided`, `when_undecided` |
+| `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots` (真なら結果の知らせのあとに誰が誰に入れたかを続ける), `voters`, `choices`, `when_started` (`{ announcement, announcement_without_caller }`。`announcement` に書ける人は始めた人の `{called_by}` だけ。`announcement_without_caller` は出来事から始めたときの名前なしの文で、書かなくてよい。書かずに `announcement` が `{called_by}` を書くと、出来事から始めれば `DesignFlaw`。効果 `start_group_decision: { decision, when_started }` で、始め方ごとに書き換えられる), `when_decided` (`{ announcement, effect }`。文に書けるのは集計の `{tally}` と選ばれた人の `{chosen}`), `when_undecided` (`{ announcement, effect }`。文に書けるのは `{tally}`)。始まりと結果の知らせは世界にいる全員 (去った人を含む) に、票を入れたときの残りの人数は投票する人に届く (D2503) |
 | `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人) |
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |

@@ -176,6 +176,28 @@ def _time_of_day_changed(event: TimeOfDayChangedEvent, design: WorldDesign, fact
     return design.day_night.phase_named(event.after).stimuli_when_entered(facts, event.at)
 
 
+def _group_decision_started(
+    event: GroupDecisionStartedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.group_decision_started_stimuli(event, facts)
+
+
+def _ballot_cast(event: BallotCastEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.ballot_cast_stimuli(event, facts)
+
+
+def _group_decision_reached(
+    event: GroupDecisionReachedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.group_decision_reached_stimuli(event, facts)
+
+
+def _group_decision_unresolved(
+    event: GroupDecisionUnresolvedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.group_decision_unresolved_stimuli(event, facts)
+
+
 def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
     return design.monster_died_stimuli(event, facts)
 
@@ -221,11 +243,14 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     MonsterStateChangedEvent: _monster_state_changed,
     OccupantEnteredSpotEvent: _arrival,
     TravelStartedEvent: _departure,
+    GroupDecisionStartedEvent: _group_decision_started,
+    BallotCastEvent: _ballot_cast,
+    GroupDecisionReachedEvent: _group_decision_reached,
+    GroupDecisionUnresolvedEvent: _group_decision_unresolved,
 }
 
 NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
     {
-        BallotCastEvent,
         ChoiceWithdrawnEvent,
         DiscoverableFoundEvent,
         FatigueLevelChangedEvent,
@@ -234,9 +259,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         GoldPaidEvent,
         GroundItemPlacedEvent,
         GroundItemTakenEvent,
-        GroupDecisionReachedEvent,
-        GroupDecisionStartedEvent,
-        GroupDecisionUnresolvedEvent,
         HungerLevelChangedEvent,
         ItemCameIntoWorldEvent,
         ItemGivenUpEvent,

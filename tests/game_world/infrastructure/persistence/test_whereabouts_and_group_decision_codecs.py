@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoSmell,
@@ -63,6 +64,7 @@ from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 from tests.game_world.support.world_design_for_tests import group_decision, passage, section, spot
 
 _WORLD = WorldId("island")
@@ -141,7 +143,9 @@ def _atmospheres() -> SpotAtmospheresMemento:
 
 def _decision() -> GroupDecisionMemento:
     decision = GroupDecision.not_started(group_decision("exile_vote"))
-    decision.start(frozenset({_ALICE, _BOB, _CAROL, _DAVE}), frozenset({_BOB, _CAROL}))
+    decision.start(
+        frozenset({_ALICE, _BOB, _CAROL, _DAVE}), frozenset({_BOB, _CAROL}), NoActingPerson(), ANONYMOUS_START
+    )
     decision.cast(_ALICE, VoteFor(_BOB))
     decision.cast(_DAVE, Abstain())
     return decision.memento()

@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.application.world_progress.handlers.apply_group_dec
     ApplyGroupDecisionUnresolvedHandler,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.trigger import Trigger
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
@@ -29,7 +30,12 @@ from ai_rpg_world.game_world.domain.world_progress import (
 )
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld
-from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import (
+    ANONYMOUS_START,
+    DECIDED_ANNOUNCEMENT,
+    UNDECIDED_ANNOUNCEMENT,
+    everyone_votes_on,
+)
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
@@ -41,7 +47,10 @@ ROLL_CALL = group_decision("roll_call")
 EXILED = FlagDeclaration(FlagId("someone_exiled"), initially_raised=False)
 STALLED = FlagDeclaration(FlagId("vote_stalled"), initially_raised=False)
 START_ROLL_CALL = StartGroupDecisionEffect(
-    ROLL_CALL, voters=PeopleSelection(where=AlwaysHolds()), choices=PeopleSelection(where=AlwaysHolds())
+    ROLL_CALL,
+    voters=PeopleSelection(where=AlwaysHolds()),
+    choices=PeopleSelection(where=AlwaysHolds()),
+    notice=ANONYMOUS_START,
 )
 
 
@@ -68,15 +77,17 @@ def exile_vote_world(*, when_decided: Effect, when_undecided: Effect) -> tuple[W
                 choices=PeopleSelection(where=AlwaysHolds()),
                 when_decided=when_decided,
                 when_undecided=when_undecided,
+                decided_announcement=DECIDED_ANNOUNCEMENT,
+                undecided_announcement=UNDECIDED_ANNOUNCEMENT,
             ),
             everyone_votes_on(ROLL_CALL),
         ],
     )
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}))
+    exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}), NoActingPerson(), ANONYMOUS_START)
     exile.cast(AKI, VoteFor(NATSU))
     roll_call = GroupDecision.not_started(ROLL_CALL)
-    roll_call.start(frozenset({AKI}), frozenset({AKI}))
+    roll_call.start(frozenset({AKI}), frozenset({AKI}), NoActingPerson(), ANONYMOUS_START)
     world = WiredWorld(design, exile, roll_call, WorldFlags.start(WORLD))
     world.distributor.register_handler(
         GroupDecisionReachedEvent, ApplyGroupDecisionReachedHandler(ApplyGroupDecisionReached(world.scope, design))

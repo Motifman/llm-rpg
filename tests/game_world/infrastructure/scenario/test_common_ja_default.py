@@ -126,6 +126,7 @@ class TestCommonJaDefaultReads:
             "surroundings_texts",
             "clock",
             "belongings_texts",
+            "group_decision_texts",
             "search_texts",
             "name_learning_texts",
             "briefing_headings",

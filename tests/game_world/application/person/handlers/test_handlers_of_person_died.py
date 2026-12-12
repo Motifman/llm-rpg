@@ -19,12 +19,13 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
     WithdrawFromGroupDecisions,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonFellEvent, PersonOutcomes
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor
 from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld, falls_and_dies, healthy, rules
-from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
 AKI = PersonId("aki")
@@ -49,7 +50,7 @@ def _world_with_handlers_in(order: str) -> WiredWorld:
     for person in EVERYONE:
         whereabouts.place(PersonBody(person), SQUARE)
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset(EVERYONE), frozenset(EVERYONE))
+    exile.start(frozenset(EVERYONE), frozenset(EVERYONE), NoActingPerson(), ANONYMOUS_START)
     exile.cast(AKI, VoteFor(NATSU))
     exile.cast(HARU, VoteFor(NATSU))
     world = WiredWorld(

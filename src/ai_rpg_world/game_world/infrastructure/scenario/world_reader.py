@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.belongings_texts import Belongin
 from ai_rpg_world.game_world.domain.declaration.body_tiers import HitPointsTier, HitPointsTiers, NeedTier, NeedTiers
 from ai_rpg_world.game_world.domain.declaration.briefing_headings import BriefingHeadings
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
+from ai_rpg_world.game_world.domain.declaration.group_decision_texts import GroupDecisionTexts
 from ai_rpg_world.game_world.domain.declaration.monster import MonsterDoingTexts, MonsterHealthTexts, MonsterHealthTier
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
@@ -231,6 +232,21 @@ def built_in_action_perceptions(node: YamlNode, perceptions: PerceptionReader) -
 def belongings_texts(node: YamlNode) -> BelongingsTexts:
     fields = node.fields("received")
     return node.build(lambda: BelongingsTexts(received=people_text(fields.required("received"))))
+
+
+def group_decision_texts(node: YamlNode) -> GroupDecisionTexts:
+    fields = node.fields(*_GROUP_DECISION_TEXTS, "separator", "name_separator")
+    texts = {name: people_text(fields.required(name)) for name in _GROUP_DECISION_TEXTS}
+    return node.build(
+        lambda: GroupDecisionTexts(
+            **texts,
+            separator=fields.required("separator").text(),
+            name_separator=fields.required("name_separator").text(),
+        )
+    )
+
+
+_GROUP_DECISION_TEXTS = ("ballot_cast", "votes_for", "abstentions", "no_ballots", "ballot", "abstainers", "breakdown")
 
 
 def search_texts(node: YamlNode) -> SearchTexts:

@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.effect.combined_effects import (
 )
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 from ai_rpg_world.game_world.domain.effect.item_effects import (
     Anywhere,
     GiveItemEffect,
@@ -89,6 +90,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import Pe
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     count,
     description,
+    group_decision_start_notice,
     state_value,
     subject,
     this_item,
@@ -106,12 +108,12 @@ class EffectReader:
         names: DeclaredNames,
         conditions: ConditionReader,
         perceptions: PerceptionReader,
-        voters_and_choices: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection]],
+        group_decision_start: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]],
     ) -> None:
         self._names = names
         self._conditions = conditions
         self._perceptions = perceptions
-        self._voters_and_choices = voters_and_choices
+        self._group_decision_start = group_decision_start
         self._kinds: dict[str, Callable[[KindedNode], Effect]] = {
             "no_effect": self._no_effect,
             "sequence": self._sequence,
@@ -391,9 +393,20 @@ class EffectReader:
         return EnterWorldStageEffect(stage=self._names.world_stage(node.single("stage")))
 
     def _start_group_decision(self, node: KindedNode) -> Effect:
-        decision = node.single("decision")
-        voters, choices = self._voters_and_choices(decision)
-        return StartGroupDecisionEffect(decision=self._names.group_decision(decision), voters=voters, choices=choices)
+        when_started = None
+        if node.body.is_mapping():
+            fields = node.fields("decision", "when_started")
+            decision = fields.required("decision")
+            when_started = fields.optional("when_started")
+        else:
+            decision = node.body
+        voters, choices, declared_notice = self._group_decision_start(decision)
+        return StartGroupDecisionEffect(
+            decision=self._names.group_decision(decision),
+            voters=voters,
+            choices=choices,
+            notice=declared_notice if when_started is None else group_decision_start_notice(when_started),
+        )
 
     def _close_group_decision(self, node: KindedNode) -> Effect:
         return CloseGroupDecisionEffect(decision=self._names.group_decision(node.single("decision")))

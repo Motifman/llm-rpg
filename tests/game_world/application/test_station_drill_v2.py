@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.being.contract import AgentMove, JsonValue, Observation, TextWithPeople
+from ai_rpg_world.being.contract import AgentMove, JsonValue, Observation, PersonInText, TextWithPeople
 from ai_rpg_world.experiment.infrastructure.game_world_play import _register_world_reactions
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
@@ -103,6 +103,17 @@ _SHARED_CHECKS = tuple(check for check in _SIXTEEN_CHECKS if check[0] is None)
 
 def _someone_off_duty(person: str) -> str:
     return "aoi" if person != "aoi" else "mori"
+
+
+def _as_read(body: TextWithPeople | str) -> str:
+    if isinstance(body, str):
+        return body
+    return body.template.format(
+        **{
+            key: person.visible_name or person.appearance if isinstance(person, PersonInText) else "誰か"
+            for key, person in body.people.items()
+        }
+    )
 
 
 class _Observations:
@@ -212,6 +223,9 @@ class _Station:
             body.template if isinstance(body := observation.body, TextWithPeople) else body
             for observation in self.observations.by_person.get(person, [])
         ]
+
+    def read_by(self, person: PersonId) -> list[str]:
+        return [_as_read(observation.body) for observation in self.observations.by_person.get(person, [])]
 
     def lighting_of(self, spot: str) -> Lighting:
         return self.scope.run(
@@ -1221,3 +1235,104 @@ class TestVents:
 
         assert '"通気口"' in scene
         assert _DUST not in scene
+
+
+_CALLED = "モリが緊急招集をかけた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
+
+
+class TestMeetingNoticesReachEveryone:
+    """招集した人の名前・票を入れたときの残りの人数・投票の結果が、観測所の誰に届くかを保証する (#2503)。"""
+
+    def test_pressing_the_button_names_the_caller_to_everyone_in_the_world(self, station_drill: WorldDesign) -> None:
+        """モリが集会室で緊急招集ボタンを押すと、機関室にいたハギにも、物資庫で死んで去ったアオイにも「モリが緊急招集をかけた。…」が届く。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _AOI)
+        station.tick()
+        station.put(_HAGI, "machine_room")
+
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        assert (_CALLED in station.read_by(_HAGI), _CALLED in station.read_by(_AOI)) == (True, True)
+
+    def test_reporting_a_body_names_the_reporter_with_its_own_words(self, station_drill: WorldDesign) -> None:
+        """セナが物資庫で死んだモリを知らせると、機関室のハギに「セナが倒れている者を見つけたと知らせた。…」が届き、緊急招集の文は届かない。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+        station.put(_HAGI, "machine_room")
+
+        station.does_to(_SENA, _MORI, _REPORT)
+
+        read = station.read_by(_HAGI)
+        assert (
+            "セナが倒れている者を見つけたと知らせた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
+            in read
+        )
+        assert not any("緊急招集をかけた" in text for text in read)
+
+    def test_a_ballot_tells_the_other_voters_how_many_are_left(self, station_drill: WorldDesign) -> None:
+        """アオイが死んで去ったあとの話し合いでモリが票を入れると、生きているセナに「モリが票を入れた。まだ 6 人が投票していない。」が届き、投票しないアオイと、入れた本人のモリには届かない。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _AOI)
+        station.tick()
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        station.votes_for(_MORI, _KUZE)
+
+        left = "モリが票を入れた。まだ 6 人が投票していない。"
+        assert (left in station.read_by(_SENA), left in station.read_by(_AOI), left in station.read_by(_MORI)) == (
+            True,
+            False,
+            False,
+        )
+
+    def test_majority_result_reaches_the_living_and_the_departed_with_who_voted_for_whom(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """アオイが死んで去ったあと、4 人がクゼに、2 人がジンに入れ、ジンが棄権せずサキに入れると、セナにも去ったアオイにも、票の多い順の集計・追放された人・誰が誰に入れたかが 1 つの知らせで届く。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _AOI)
+        station.tick()
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        for person in (_MORI, _SENA, _HAGI, _YURA):
+            station.votes_for(person, _KUZE)
+        for person in (_SAKI, _KUZE):
+            station.votes_for(person, _JIN)
+        station.votes_for(_JIN, _SAKI)
+
+        result = (
+            "投票が終わった。クゼ 4 票、ジン 2 票、サキ 1 票。クゼが追放された。"
+            "ハギ→クゼ、モリ→クゼ、セナ→クゼ、ユラ→クゼ、クゼ→ジン、サキ→ジン、ジン→サキ。"
+        )
+        assert (result in station.read_by(_SENA), result in station.read_by(_AOI)) == (True, True)
+
+    def test_tied_result_says_no_one_was_ejected(self, station_drill: WorldDesign) -> None:
+        """3 人がクゼに、3 人がジンに入れ、ハギとジンが棄権して並ぶと「投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。」に、誰が誰に入れたかと棄権した 2 人が続けて届く。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        for person in (_MORI, _SENA, _AOI):
+            station.votes_for(person, _KUZE)
+        for person in (_YURA, _SAKI, _KUZE):
+            station.votes_for(person, _JIN)
+        for person in (_HAGI, _JIN):
+            station.chooses(person, "vote", decision="追放の投票")
+
+        assert (
+            "投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。"
+            "クゼ→ジン、サキ→ジン、ユラ→ジン、アオイ→クゼ、モリ→クゼ、セナ→クゼ、ハギ・ジンは棄権。"
+        ) in station.read_by(_SENA)
+
+    def test_meeting_lapsing_without_ballots_says_none_were_cast_after_the_lapse(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """誰も票を入れずに話し合いが黙って流れると、「誰も口を開かなくなった。…」のあとに「投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。」が届き、誰が誰に入れたかの行は付かない。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        station.lets_the_meeting_lapse()
+
+        read = station.read_by(_SENA)
+        lapsed = read.index("誰も口を開かなくなった。話し合いは流れ、そこまでの票で決めることになった。")
+        assert read[lapsed + 1] == "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。"

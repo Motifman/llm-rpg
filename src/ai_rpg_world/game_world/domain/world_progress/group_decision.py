@@ -22,7 +22,9 @@ from ai_rpg_world.game_world.domain.person.life_state import Alive, Dead, LifeSt
 from ai_rpg_world.game_world.domain.value_object import GroupDecisionId, PersonId
 
 if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+    from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 
 
 @final
@@ -50,6 +52,8 @@ class GroupDecisionStartedEvent(DomainEvent):
     decision_id: GroupDecisionId
     voters: frozenset[PersonId]
     choices: frozenset[PersonId]
+    called_by: PersonId | NoActingPerson
+    notice: GroupDecisionStartNotice
 
 
 @final
@@ -58,6 +62,8 @@ class BallotCastEvent(DomainEvent):
     decision_id: GroupDecisionId
     voter: PersonId
     choice: VoteFor | Abstain
+    voters: frozenset[PersonId]
+    yet_to_cast: frozenset[PersonId]
 
 
 @final
@@ -164,7 +170,13 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
             ballots=frozenset(Ballot(voter, choice) for voter, choice in self._ballots.items()),
         )
 
-    def start(self, voters: frozenset[PersonId], choices: frozenset[PersonId]) -> None:
+    def start(
+        self,
+        voters: frozenset[PersonId],
+        choices: frozenset[PersonId],
+        called_by: PersonId | NoActingPerson,
+        notice: GroupDecisionStartNotice,
+    ) -> None:
         if self._open:
             raise GroupDecisionAlreadyOpenException(f"{self._decision_id} is already open")
         self._require_voters(voters)
@@ -176,7 +188,12 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         self._ballots = {}
         self.add_event(
             GroupDecisionStartedEvent(
-                **new_event_stamp(), decision_id=self._decision_id, voters=voters, choices=choices
+                **new_event_stamp(),
+                decision_id=self._decision_id,
+                voters=voters,
+                choices=choices,
+                called_by=called_by,
+                notice=notice,
             )
         )
 
@@ -185,7 +202,16 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         if refusal is not None:
             raise refusal
         self._ballots[voter] = choice
-        self.add_event(BallotCastEvent(**new_event_stamp(), decision_id=self._decision_id, voter=voter, choice=choice))
+        self.add_event(
+            BallotCastEvent(
+                **new_event_stamp(),
+                decision_id=self._decision_id,
+                voter=voter,
+                choice=choice,
+                voters=frozenset(self._voters),
+                yet_to_cast=frozenset(self._voters - self._ballots.keys()),
+            )
+        )
         self._tally_if_everyone_cast()
 
     def withdraw_voter(self, voter: PersonId) -> None:

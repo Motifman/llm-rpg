@@ -21,6 +21,10 @@ from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import So
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
+    GroupDecisionStartNotice,
+    NoAnnouncementWithoutCaller,
+)
 from ai_rpg_world.game_world.domain.effect.spot_and_passage_effects import ChangeAtmosphereEffect
 from ai_rpg_world.game_world.domain.effect.whereabouts_effects import TeleportEffect
 from ai_rpg_world.game_world.domain.effect.world_progress_effects import StartGroupDecisionEffect
@@ -57,15 +61,19 @@ NOUNS = nouns(
 )
 AT = YamlPath.root() / "happenings" / "dusk" / "effect"
 EVERYONE_ALIVE = PeopleSelection(where=IsAliveCondition(who=EachPerson(), failure_text=NoText()))
+DECLARED_START = GroupDecisionStartNotice(
+    announcement=TextWithUnassignedPeople("{called_by}が皆を呼んだ。"),
+    announcement_without_caller=TextWithUnassignedPeople("鐘が鳴り、皆が集まった。"),
+)
 
 
 def _reader() -> EffectReader:
     names = DeclaredNames(NOUNS, frozenset(), ScenarioOrigins())
     conditions = ConditionReader(names)
 
-    def voters_and_choices(decision: YamlNode) -> tuple[PeopleSelection, PeopleSelection]:
+    def group_decision_start(decision: YamlNode) -> tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]:
         assert decision.value == "exile"
-        return EVERYONE_ALIVE, EVERYONE_ALIVE
+        return EVERYONE_ALIVE, EVERYONE_ALIVE, DECLARED_START
 
     defaults = ScenarioDefaults(
         YamlNode(
@@ -81,7 +89,7 @@ def _reader() -> EffectReader:
         YamlPath.root() / "perception_defaults",
     )
     perceptions = PerceptionReader(defaults, perception_defaults, names, conditions, [], ScenarioOrigins())
-    return EffectReader(names, conditions, perceptions, voters_and_choices)
+    return EffectReader(names, conditions, perceptions, group_decision_start)
 
 
 def _read(text: str) -> object:
@@ -110,9 +118,25 @@ class TestEffectNode:
         )
 
     def test_start_group_decision_takes_voters_and_choices_of_the_decision(self) -> None:
-        """start_group_decision: exile は、集団の決定 exile に書いた投票する人と候補の選び方を持つ。"""
+        """start_group_decision: exile は、集団の決定 exile に書いた投票する人と候補の選び方と、始まったときの知らせを持つ。"""
         assert _read("start_group_decision: exile") == StartGroupDecisionEffect(
-            decision=EXILE, voters=EVERYONE_ALIVE, choices=EVERYONE_ALIVE
+            decision=EXILE, voters=EVERYONE_ALIVE, choices=EVERYONE_ALIVE, notice=DECLARED_START
+        )
+
+    def test_start_group_decision_can_write_its_own_start_notice(self) -> None:
+        """start_group_decision に when_started を書くと、集団の決定に書いた知らせの代わりに、その文で始まりを知らせる。呼ばなかったときの文を書かなければ、無いものとして持つ。"""
+        effect = _read(
+            "start_group_decision: { decision: exile, when_started: { announcement: '{called_by}が亡骸を見つけた。' } }"
+        )
+
+        assert effect == StartGroupDecisionEffect(
+            decision=EXILE,
+            voters=EVERYONE_ALIVE,
+            choices=EVERYONE_ALIVE,
+            notice=GroupDecisionStartNotice(
+                announcement=TextWithUnassignedPeople("{called_by}が亡骸を見つけた。"),
+                announcement_without_caller=NoAnnouncementWithoutCaller(),
+            ),
         )
 
     def test_failure_text_is_not_a_field_of_effects(self) -> None:
