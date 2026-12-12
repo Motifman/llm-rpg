@@ -19,7 +19,7 @@ class MonsterSpecDeclaration:               # モンスターの種類。品物�
     temperament: Temperament
     flees_below: Rate | NeverFlees          # HP がこの割合より下がったら、気性に関わらず逃げる
     gives_up_after: Ticks                   # 調べに行く・探すを、この時間でやめてねぐらへ帰る
-    wander_chance: Probability              # 休んでいるとき、1 tick に縄張りの隣の場所へ歩き出す確率
+    # wander_chance (休んでいるとき、1 tick に縄張りの隣の場所へ歩き出す確率) は、歩き回る処理を作るときに足す (#2504)
     drops: tuple[MonsterDrop, ...]          # 死んだ場所の地面に落とす物
 
 @final

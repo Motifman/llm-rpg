@@ -6,15 +6,13 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
-from ai_rpg_world.game_world.domain.value_object import DisplayName, GroupId, GroupingId
+from ai_rpg_world.game_world.domain.value_object import GroupId, GroupingId
 
 
 def _grouping(changes: bool) -> GroupingDeclaration:
     return GroupingDeclaration(
         grouping_id=GroupingId("camp"),
-        name=DisplayName("陣営"),
         visibility=MembershipVisibility.SELF_ONLY,
         changes=changes,
     )
@@ -24,9 +22,7 @@ def _group(grouping: GroupingDeclaration) -> GroupDeclaration:
     return GroupDeclaration(
         group_id=GroupId("wolves"),
         grouping=grouping,
-        name=DisplayName("人狼"),
         members_know_each_other=True,
-        shared_description=NoSharedDescription(),
     )
 
 

@@ -80,7 +80,7 @@ characters:
     objective: 観測所を見回る。
     being: { name: ミオ }
 outcomes:
-  done: { name: 見回り終わり, announcement: "{each_person}は見回りを終えた。" }
+  done: { announcement: "{each_person}は見回りを終えた。" }
 ending:
   ends_when: all_outcomes_decided
 time:

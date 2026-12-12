@@ -7,7 +7,7 @@ from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import FlagId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
@@ -15,9 +15,9 @@ from tests.game_world.support.world_design_for_tests import compose_world, item_
 
 WORLD = WorldId("scope_world")
 NOW = WorldTick(3)
-BELL = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
-DOOR = FlagDeclaration(FlagId("door_opened"), DescriptionText("扉が開いた"), initially_raised=False)
-GATE = FlagDeclaration(FlagId("gate_opened"), DescriptionText("門が開いた"), initially_raised=False)
+BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
+DOOR = FlagDeclaration(FlagId("door_opened"), initially_raised=False)
+GATE = FlagDeclaration(FlagId("gate_opened"), initially_raised=False)
 ROPE = item_spec("rope")
 
 

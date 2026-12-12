@@ -69,13 +69,13 @@ class _MineVillage:
         self._observations: list[tuple[PersonId, Observation]] = []
         deliver = DeliverPerception(
             self._scope,
-            ObservationExit(_WORLD, design.day_night_declaration(), design.clock_wording, self),
+            ObservationExit(_WORLD, design.day_night.declared(), design.clock_wording, self),
             PerceptionReportsReceived(),
         )
         self._scope.run(self._place)
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(self._scope, design, deliver))
         self._take = TakeChosenAction(self._scope, design, SettleWorldConditions(self._scope, design))
-        self._describe = DescribeActionTaken(_WORLD, self._scope, design, design.day_night_declaration())
+        self._describe = DescribeActionTaken(_WORLD, self._scope, design, design.day_night.declared())
 
     def receive(self, person: PersonId, observation: Observation) -> None:
         self._observations.append((person, observation))

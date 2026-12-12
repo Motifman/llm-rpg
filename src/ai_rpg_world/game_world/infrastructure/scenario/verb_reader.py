@@ -32,6 +32,7 @@ from ai_rpg_world.game_world.domain.value_object.discoverable_id import Discover
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
+from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.effect_reader import EffectReader
@@ -172,7 +173,11 @@ class VerbReader:
         return self._read
 
     def _monster_kind_verbs(self, name: str, node: YamlNode) -> None:
-        fields = self._collector.attempt(lambda: self._defaults.fill("monster_kind", node).fields(*MONSTER_KIND_FIELDS))
+        fields = self._collector.attempt(
+            lambda: self._defaults.fill("monster_kind", node).fields(
+                *MONSTER_KIND_FIELDS, retired=retired_fields.MONSTER_KIND
+            )
+        )
         perceptions = None if fields is None else fields.optional("perceptions")
         if perceptions is None:
             return
@@ -336,7 +341,9 @@ class VerbReader:
         )
 
     def _world_stage_effects(self, name: str, node: YamlNode) -> WorldStageEffectsDeclaration:
-        fields = self._defaults.fill("world_stage", node).fields(*WORLD_STAGE_FIELDS)
+        fields = self._defaults.fill("world_stage", node).fields(
+            *WORLD_STAGE_FIELDS, retired=retired_fields.WORLD_STAGE
+        )
         return WorldStageEffectsDeclaration(
             stage=self._names.world_stage(YamlNode(name, node.path)),
             when_entered=self._effects.read(fields.required("when_entered")),

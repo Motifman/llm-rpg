@@ -88,7 +88,6 @@ _SQUARE, _HALL, _DEEP_MINE = spot("square"), spot("hall"), spot("deep_mine")
 _DOOR = obj("door", "square")
 _STRANDED = OutcomeDeclaration(
     outcome_id=OutcomeId("stranded"),
-    name=DisplayName("取り残された"),
     announcement=TextWithUnassignedPeople("{each_person}は坑道に取り残された。"),
 )
 

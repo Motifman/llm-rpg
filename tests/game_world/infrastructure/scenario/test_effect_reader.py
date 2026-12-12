@@ -27,7 +27,7 @@ from ai_rpg_world.game_world.domain.effect.world_progress_effects import StartGr
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, ObjectId, StateKeyId
+from ai_rpg_world.game_world.domain.value_object import FlagId, ObjectId, StateKeyId
 from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
@@ -40,7 +40,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_y
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import Unreadable, YamlNode
 from tests.game_world.support.world_design_for_tests import group_decision, item_spec, nouns, obj, spot
 
-BELL = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
+BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
 EXILE = group_decision("exile")
 BELL_TOWER = replace(
     obj("bell_tower", "hall"),

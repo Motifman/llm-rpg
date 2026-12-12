@@ -287,7 +287,6 @@ def _surroundings_texts() -> SurroundingsTexts:
         bodies_here=TextWithUnassignedPeople("{people}が倒れている。"),
         joiner="、",
         waking=TextWithUnassignedPeople("目が覚めた。"),
-        darkening=TextWithUnassignedPeople("辺りが暗くなった。"),
         scene=scene_texts(),
     )
 

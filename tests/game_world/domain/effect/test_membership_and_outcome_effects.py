@@ -9,7 +9,6 @@ from ai_rpg_world.game_world.domain.declaration.character.group_declaration impo
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.effect.membership_and_outcome_effects import (
@@ -21,7 +20,7 @@ from ai_rpg_world.game_world.domain.exception.person_exception import OutcomeAlr
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import OccupantNotPlacedException
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person import DeclaredOutcome
-from ai_rpg_world.game_world.domain.value_object import DisplayName, GroupId, GroupingId, OutcomeId
+from ai_rpg_world.game_world.domain.value_object import GroupId, GroupingId, OutcomeId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, character
@@ -34,15 +33,12 @@ _QUAKE = HappeningFired(HappeningForTests(HappeningId("quake")))
 _RESCUERS = GroupDeclaration(
     group_id=GroupId("rescuers"),
     grouping=GroupingDeclaration(
-        grouping_id=GroupingId("duty"), name=DisplayName("役目"), visibility=MembershipVisibility.EVERYONE, changes=True
+        grouping_id=GroupingId("duty"), visibility=MembershipVisibility.EVERYONE, changes=True
     ),
-    name=DisplayName("救助隊"),
     members_know_each_other=True,
-    shared_description=NoSharedDescription(),
 )
 _ESCAPED = OutcomeDeclaration(
     outcome_id=OutcomeId("escaped"),
-    name=DisplayName("脱出"),
     announcement=TextWithUnassignedPeople("{person} は島を出た"),
 )
 _ALICE = NamedPerson(character(ALICE))

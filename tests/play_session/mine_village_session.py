@@ -194,7 +194,7 @@ class MineVillageSession:
             wake_waiting_after=RoundCount(wake_waiting_after),
         )
 
-        day_night = scenario.design.day_night_declaration()
+        day_night = scenario.design.day_night.declared()
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_ignore_failure)
         self._turn_round_dispatcher.register_after_commit(
             ObservationPassedOnEvent,
@@ -239,7 +239,7 @@ class MineVillageSession:
 
     def turn_steps(self, completion: ActionChoosingCompletion) -> BeingTurnSteps:
         design = _scenario().design
-        day_night = design.day_night_declaration()
+        day_night = design.day_night.declared()
         settle = SettleWorldConditions(self.scope, design)
         return BeingTurnSteps(
             world=WORLD,

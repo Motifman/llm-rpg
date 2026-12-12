@@ -17,7 +17,6 @@
 @dataclass(frozen=True)
 class FlagDeclaration:
     flag_id: FlagId
-    meaning: DescriptionText
     initially_raised: bool
 
 @final
@@ -165,9 +164,7 @@ class Lasts:                                # 世界に出てから ticks で、
 class GroupDeclaration:
     group_id: GroupId
     grouping: GroupingDeclaration
-    name: DisplayName
     members_know_each_other: bool
-    shared_description: DescriptionText | NoSharedDescription
 
     def members_can_change(self) -> bool: ...
 
@@ -175,7 +172,6 @@ class GroupDeclaration:
 @dataclass(frozen=True)
 class GroupingDeclaration:
     grouping_id: GroupingId
-    name: DisplayName
     visibility: MembershipVisibility        # EVERYONE / SELF_ONLY / NOBODY
     changes: bool
 
@@ -200,8 +196,6 @@ class CharacterDeclaration:
 @dataclass(frozen=True)
 class WorldStageDeclaration:
     stage_id: WorldStageId
-    name: DisplayName
-    description: DescriptionText
     allowed_actions: frozenset[ActionKind | InteractionId] | AllActionsAllowed
 
     def allows(self, kind: ActionKind) -> bool: ...                       # 組み込みの行為
@@ -219,7 +213,6 @@ class GroupDecisionDeclaration:
 @dataclass(frozen=True)
 class OutcomeDeclaration:
     outcome_id: OutcomeId
-    name: DisplayName                               # 「救出」
     announcement: TextWithUnassignedPeople # 「{each_person}は昇降機で外へ出た。」結末が決まった本人だけに、世界から外れていても、目立つ世界の知らせとして届ける。死んだ結末には知らせが無い (D2203)
 
 @final
@@ -272,7 +265,6 @@ class DeclaredNouns:
     def object_state_key(self, object_name: str, key: str, at: DesignLocation) -> ObjectStateKeyDeclaration: ...
     def item_spec(self, name: str, at: DesignLocation) -> ItemSpecDeclaration: ...
     def group(self, name: str, at: DesignLocation) -> GroupDeclaration: ...
-    def groups_in(self, grouping: GroupingDeclaration) -> tuple[GroupDeclaration, ...]: ...
     def character(self, name: str, at: DesignLocation) -> CharacterDeclaration: ...
     def world_stage(self, name: str, at: DesignLocation) -> WorldStageDeclaration: ...
     def world_stage_of(self, stage: WorldStageId) -> WorldStageDeclaration: ...   # 実行時に集約が持つ ID から引く
@@ -508,7 +500,6 @@ WorldEndingDeclaration = EndingDeclaration | NoEnding
 class WeatherDeclaration:
     initial: WeatherType
     changes: NoChange | ChangesEvery
-    announce_changes: bool
     obscuring: frozenset[WeatherType]       # 見通しの悪い天候。書かなければ嵐と霧
 
     def next_after(self, current: WeatherState, roll: Probability) -> WeatherState: ...
@@ -689,7 +680,6 @@ class SurroundingsTexts:                    # 行為ではなく、本人に直�
     bodies_here: TextWithUnassignedPeople   # 「{people}が倒れている。」。倒れている人と死んだ人。穴の決まりは people_here と同じ
     joiner: str                             # {people} に 2 人以上入るとき、人の穴どうしをつなぐ言葉 (共通の部品では「、」)。1 人のときは使わない。空でない 1 行
     waking: TextWithUnassignedPeople        # 「目が覚めた。」。介抱されて起きた本人へ。穴は書けない
-    darkening: TextWithUnassignedPeople     # 「辺りが暗くなった。」。明るさが下がった場所の人へ。穴は書けない
     scene: SceneTexts                       # 毎ターン渡す場面の文の見出しと決まった言い回し (「現在地と周囲」「物:」「行き先:」「落ちている品物:」「×」「真っ暗で、何も見えない。」、D2241)
 
     def scene_as_seen(self, *, people: tuple[PersonRef | Unidentified, ...], bodies: tuple[PersonRef | Unidentified, ...]) -> TextWithAssignedPeople: ...
@@ -769,9 +759,7 @@ class StartingPerson:                           # 登場人物の始まり。名
 @dataclass(frozen=True)
 class InitialWorld:                             # 宣言どうしを組み合わせないと作れない始まりの世界だけ。物の状態などは集約が宣言から作る
     people: tuple[StartingPerson, ...]
-    raised_flags: frozenset[FlagDeclaration]    # initially_raised の旗
     stage: WorldStageDeclaration | NoWorldStages
-    weather: WeatherState | NoWeather           # WeatherDeclaration.initial
 
 
 class WorldDesign:

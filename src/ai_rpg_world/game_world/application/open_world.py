@@ -52,13 +52,12 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
     for person in initial.people:
         whereabouts.place(PersonBody(person.person), person.spawn_spot)
         inventory, items = _inventory_at_start(person, serial_counter, now)
-        known_at_start = frozenset(nouns.character_of(person.person).knows_at_start)
         people += [
             PersonVitals.start(person.person, person.hp),
             inventory,
             *items,
             MissedNotices.start(person.person),
-            NamesKnownByPerson.start(person.person, known_at_start),
+            NamesKnownByPerson.start(person.person, frozenset(person.knows)),
         ]
     monsters = Monster.all_at_world_start(nouns, now)
     for monster in monsters:

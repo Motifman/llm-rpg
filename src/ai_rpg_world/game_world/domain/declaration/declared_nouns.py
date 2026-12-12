@@ -202,9 +202,6 @@ class DeclaredNouns:
     def group(self, name: str, at: DesignLocation) -> GroupDeclaration:
         return self._groups.get(name, at)
 
-    def groups_in(self, grouping: GroupingDeclaration) -> tuple[GroupDeclaration, ...]:
-        return tuple(group for group in self._groups if group.grouping.grouping_id == grouping.grouping_id)
-
     def group_of(self, group_id: GroupId) -> GroupDeclaration:
         return self._groups.with_id(group_id)
 
@@ -259,9 +256,6 @@ class DeclaredNouns:
 
     def all_objects(self) -> tuple[ObjectDeclaration, ...]:
         return tuple(self._objects)
-
-    def initially_raised_flags(self) -> frozenset[FlagDeclaration]:
-        return frozenset(flag for flag in self._flags if flag.initially_raised)
 
     def starting_people(self, default_hp: HitPoints, default_pack_capacity: Capacity) -> tuple[StartingPerson, ...]:
         return tuple(

@@ -10,9 +10,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import DistantView, Distant
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, SpotId, WorldTick
 from tests.game_world.domain.condition._builders import world
 
-_VILLAGE_ON_FIRE = FlagDeclaration(
-    flag_id=FlagId("village_on_fire"), meaning=DescriptionText("村が燃えている"), initially_raised=False
-)
+_VILLAGE_ON_FIRE = FlagDeclaration(flag_id=FlagId("village_on_fire"), initially_raised=False)
 _ROOFS = DescriptionText("谷の向こうに村の屋根が見える")
 _SMOKE = DescriptionText("村の方角から黒い煙が上がっている")
 _ALWAYS = AllOfCondition(children=(), failure_text=NoText())

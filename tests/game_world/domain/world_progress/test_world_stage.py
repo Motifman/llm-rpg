@@ -3,7 +3,7 @@ from __future__ import annotations
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 from ai_rpg_world.game_world.domain.declaration.progress import AllActionsAllowed, WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, WorldId, WorldStageId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import WorldId, WorldStageId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import WorldStage, WorldStageChangedEvent
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
 
@@ -13,8 +13,6 @@ _WORLD = WorldId("village")
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 

@@ -30,14 +30,12 @@ def _texts(
     bodies_here: str = "{people}が倒れている。",
     joiner: str = "、",
     waking: str = "目が覚めた。",
-    darkening: str = "辺りが暗くなった。",
 ) -> SurroundingsTexts:
     return SurroundingsTexts(
         people_here=TextWithUnassignedPeople(people_here),
         bodies_here=TextWithUnassignedPeople(bodies_here),
         joiner=joiner,
         waking=TextWithUnassignedPeople(waking),
-        darkening=TextWithUnassignedPeople(darkening),
         scene=scene_texts(),
     )
 
@@ -132,11 +130,10 @@ class TestSurroundingsTextsHoles:
         with pytest.raises(PeopleNotWrittenOnceException):
             _texts(bodies_here="誰かが倒れている。")
 
-    @pytest.mark.parametrize("field", ["waking", "darkening"])
-    def test_notices_cannot_name_people(self, field: str) -> None:
-        """waking・darkening に人の穴を書くと PersonInSurroundingsNoticeException を投げる。"""
+    def test_waking_cannot_name_people(self) -> None:
+        """waking に人の穴を書くと PersonInSurroundingsNoticeException を投げる。"""
         with pytest.raises(PersonInSurroundingsNoticeException):
-            _texts(**{field: "{people}の目が覚めた。"})
+            _texts(waking="{people}の目が覚めた。")
 
     @pytest.mark.parametrize("joiner", ["", " ", "、\n"])
     def test_joiner_must_be_a_non_blank_single_line(self, joiner: str) -> None:

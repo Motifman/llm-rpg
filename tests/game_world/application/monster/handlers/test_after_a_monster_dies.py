@@ -52,19 +52,19 @@ _TUNNEL = SpotId("north_tunnel")
 _ATTACK_FIRST = {"target": "坑道の獣 (1)", "how": "打ちかかる"}
 _TUNNEL_BEASTS = MonsterSpawnId("tunnel_beasts")
 _DROPS_TWO_OILS = BEASTS.replace(
-    "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 2 }]\n", 1
+    "    gives_up_after: 4\n", "    gives_up_after: 4\n    drops: [{ item_spec: lamp_oil, count: 2 }]\n", 1
 )
 _DROPS_NOTHING_BY_CHANCE = BEASTS.replace(
-    "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 2, chance: 0 }]\n", 1
+    "    gives_up_after: 4\n", "    gives_up_after: 4\n    drops: [{ item_spec: lamp_oil, count: 2, chance: 0 }]\n", 1
 )
 _DROPS_TWO_KINDS_OF_THINGS = BEASTS.replace(
-    "    wander_chance: 0\n",
-    "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 3, chance: 0.5 }, { item_spec: lamp, count: 1, chance: 0.5 }]\n",
+    "    gives_up_after: 4\n",
+    "    gives_up_after: 4\n    drops: [{ item_spec: lamp_oil, count: 3, chance: 0.5 }, { item_spec: lamp, count: 1, chance: 0.5 }]\n",
     1,
 )
 _DIES_ITS_OWN_WAY = BEASTS.replace(
-    "    wander_chance: 0\n",
-    '    wander_chance: 0\n    perceptions:\n      died:\n        witness: { clear: "{actor}の一撃で、{monster}は最後に一声吠えて息絶えた。" }\n        sound: null\n',
+    "    gives_up_after: 4\n",
+    '    gives_up_after: 4\n    perceptions:\n      died:\n        witness: { clear: "{actor}の一撃で、{monster}は最後に一声吠えて息絶えた。" }\n        sound: null\n',
     1,
 )
 

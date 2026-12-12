@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.value_object import DisplayName, OutcomeId, PersonId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import OutcomeId, PersonId, WorldTick
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class OutcomeDeclaration:
     outcome_id: OutcomeId
-    name: DisplayName
     announcement: TextWithUnassignedPeople
 
     def announcement_to(self, person: PersonId, at: WorldTick) -> AnnouncementStimulus:

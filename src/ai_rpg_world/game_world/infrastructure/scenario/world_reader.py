@@ -84,6 +84,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     Probability,
     Rate,
 )
+from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import PerceptionReader
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
@@ -307,14 +308,15 @@ def world_map_wording(node: YamlNode) -> WorldMapWording:
 
 
 def surroundings_texts(node: YamlNode) -> SurroundingsTexts:
-    fields = node.fields("people_here", "bodies_here", "joiner", "waking", "darkening", "scene")
+    fields = node.fields(
+        "people_here", "bodies_here", "joiner", "waking", "scene", retired=retired_fields.SURROUNDINGS_TEXTS
+    )
     return node.build(
         lambda: SurroundingsTexts(
             people_here=people_text(fields.required("people_here")),
             bodies_here=people_text(fields.required("bodies_here")),
             joiner=fields.required("joiner").text(),
             waking=people_text(fields.required("waking")),
-            darkening=people_text(fields.required("darkening")),
             scene=scene_texts(fields.required("scene")),
         )
     )
@@ -451,13 +453,12 @@ def day_night(
 def weather(node: YamlNode, defaults: ScenarioDefaults) -> WeatherDeclaration | NoWeather:
     if node.is_null():
         return NoWeather()
-    fields = defaults.fill("weather", node).fields("initial", "changes", "announce_changes", "obscuring")
+    fields = defaults.fill("weather", node).fields("initial", "changes", "obscuring", retired=retired_fields.WEATHER)
     changes = fields.required("changes")
     return node.build(
         lambda: WeatherDeclaration(
             initial=fields.required("initial").enum(WeatherType),
             changes=NoChange() if changes.is_null() else _changes_every(changes),
-            announce_changes=fields.required("announce_changes").boolean(),
             obscuring=frozenset(item.enum(WeatherType) for item in fields.required("obscuring").items()),
         )
     )

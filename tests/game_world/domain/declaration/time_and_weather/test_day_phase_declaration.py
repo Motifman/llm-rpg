@@ -39,7 +39,6 @@ _TUNNEL = spot("deep_tunnel")
 _PASS = passage("snow_pass", ("village_square", "deep_tunnel"), travel_ticks=3)
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
 _MORNING = TextWithUnassignedPeople("空が白み、朝になった。")

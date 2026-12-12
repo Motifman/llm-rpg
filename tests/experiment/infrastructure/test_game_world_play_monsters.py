@@ -34,7 +34,6 @@ monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4
-    wander_chance: 0
 monster_spawns:
   shaft_beast: { kind: mine_beast, count: 1, home: north_shaft_head, territory: [north_shaft_head] }
 """

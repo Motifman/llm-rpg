@@ -50,7 +50,6 @@ _AKI, _GEN = PersonId("aki"), PersonId("gen")
 _FELL_AT, _COLLAPSED_AT, _LEFT_AT = WorldTick(5), WorldTick(7), WorldTick(9)
 _STRANDED = OutcomeDeclaration(
     outcome_id=OutcomeId("stranded"),
-    name=DisplayName("取り残された"),
     announcement=TextWithUnassignedPeople("{each_person}は坑道に取り残された。"),
 )
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
 from typing import TypeVar, final
 
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw
@@ -16,6 +17,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import Sce
 
 _Built = TypeVar("_Built")
 _Enum = TypeVar("_Enum", bound=Enum)
+_NOTHING_RETIRED: Mapping[str, str] = MappingProxyType({})
 
 
 class Unreadable(Exception):
@@ -60,9 +62,11 @@ class YamlNode:
     def is_mapping(self) -> bool:
         return isinstance(self.value, dict)
 
-    def fields(self, *allowed: str) -> YamlFields:
+    def fields(self, *allowed: str, retired: Mapping[str, str] = _NOTHING_RETIRED) -> YamlFields:
         mapping = self._mapping()
         for key in mapping:
+            if key in retired:
+                raise self.child(key, None).unreadable(f"{key!r} is no longer a field: {retired[key]}")
             if key not in allowed:
                 raise self.child(key, None).unreadable(f"unknown field {key!r}; the fields are {sorted(allowed)}")
         return YamlFields(self, mapping)

@@ -111,7 +111,6 @@ _CAVE_VIEWS = DistantViewsDeclaration(
 _CAVE_TO_HUT = passage("cave_hut", ("cave", "hut"))
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は外へ出た。"),
 )
 

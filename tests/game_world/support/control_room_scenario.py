@@ -19,7 +19,7 @@ introduction:
   text: 観測所の管制室で目を覚ました。
   premises: 観測所には管制室と機関室がある。
 flags:
-  power_cut: { meaning: 主配電盤が落ちた }
+  power_cut: {}
 spots:
   control_room:
     name: 管制室
@@ -70,7 +70,7 @@ __WITNESS____SOUND____REST__characters:
     being:
       name: チエ
 outcomes:
-  left: { name: 退去, announcement: "{each_person}は観測所を去った。" }
+  left: { announcement: "{each_person}は観測所を去った。" }
 happenings:
   lights_go_out:
     condition: { flag_is_raised: power_cut }
