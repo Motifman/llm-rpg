@@ -7,6 +7,11 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.being.contract import AgentMove, JsonValue, TextWithPeople
+from ai_rpg_world.experiment.infrastructure.game_world_play import _register_world_reactions
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
@@ -23,12 +28,26 @@ from ai_rpg_world.game_world.application.take_chosen_action import (
     TurnGuidance,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.interaction_attempts import ObjectInteractionAttempt
+from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
+from ai_rpg_world.game_world.domain.action.interaction_attempts import (
+    ObjectInteractionAttempt,
+    PersonInteractionAttempt,
+)
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome
-from ai_rpg_world.game_world.domain.value_object import DisplayName, FlagId, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, Died
+from ai_rpg_world.game_world.domain.value_object import (
+    DisplayName,
+    FlagId,
+    InteractionId,
+    PersonId,
+    SpotId,
+    WorldId,
+    WorldStageId,
+    WorldTick,
+)
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.busy_for_tests import busy_until
@@ -95,7 +114,10 @@ class _Station:
             random=SeedableRandomSource(0),
         )
         OpenWorld(store)(OpenWorldCommand(world_id=_WORLD, design=design))
-        self.scope = CommandScope(store, CommittedEventsDistributor())
+        distributor = CommittedEventsDistributor()
+        self.scope = CommandScope(store, distributor)
+        # 投票の結果・段階の切り替え・死んだ人の結末はハンドラが当てるので、run と同じ登録をする
+        _register_world_reactions(distributor, self.scope, design)
         self.design = design
         self.scope.run(self._name_everyone)
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
@@ -120,7 +142,8 @@ class _Station:
         reply = self._take(
             TakeChosenActionCommand(person, AgentMove(call_id="call", tool_name=tool_name, arguments=arguments))
         )
-        self.scope.run(lambda session: session.aggregates().vitals(person).start_action(busy_until(WorldTick(0))))
+        if not self.is_dead(person):
+            self.scope.run(lambda session: session.aggregates().vitals(person).start_action(busy_until(WorldTick(0))))
         return reply
 
     def checks_three_times(self, person: PersonId, spot: str, target: str, how: str) -> None:
@@ -158,6 +181,46 @@ class _Station:
             action.attempt.obj.name.text
             for action in actions.actions
             if isinstance(action.attempt, ObjectInteractionAttempt)
+        }
+
+    def lets_the_meeting_lapse(self) -> None:
+        # 誰も話さないまま 3 巡り経つと、話し合いはそこまでの票で閉じる
+        self.tick(3)
+
+    def tick(self, times: int = 1) -> None:
+        for _ in range(times):
+            AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand())
+
+    def handle_of(self, viewer: PersonId, person: PersonId) -> JsonValue:
+        def read(session: WorldSession) -> JsonValue:
+            return {
+                "person": ChoiceWording.for_person(viewer, session.facts(), self.design).person(person).handle.value
+            }
+
+        return self.scope.run(read)
+
+    def does_to(self, actor: PersonId, target: PersonId, how: str) -> ActionDone | ActionRefused | TurnGuidance:
+        return self.chooses(actor, "interact", target=self.handle_of(actor, target), how=how)
+
+    def votes_for(self, voter: PersonId, choice: PersonId) -> ActionDone | ActionRefused | TurnGuidance:
+        return self.chooses(voter, "vote", decision="追放の投票", choice=self.handle_of(voter, choice))
+
+    def stage(self) -> str:
+        return self.scope.run(lambda session: session.facts().world_stage().current().value)
+
+    def is_dead(self, person: PersonId) -> bool:
+        return self.scope.run(lambda session: isinstance(session.facts().outcomes().outcome_of(person), Died))
+
+    def spot_of(self, person: PersonId) -> str | None:
+        spot = self.scope.run(lambda session: session.facts().whereabouts().spot_of(PersonBody(person)))
+        return spot.value if isinstance(spot, SpotId) else None
+
+    def offered_on_people(self, person: PersonId) -> set[tuple[str, str]]:
+        actions = ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(person))
+        return {
+            (action.attempt.target.value, action.attempt.interaction.display_label.text)
+            for action in actions.actions
+            if isinstance(action.attempt, PersonInteractionAttempt)
         }
 
     def offered_objects(self, person: PersonId) -> set[str]:
@@ -327,3 +390,420 @@ class TestCrewWinsWhenTwelveChecksAreDone:
             _KEEPERS, "checks_not_stopped"
         )
         assert station.has_ended()
+
+
+_AOI, _HAGI, _YURA, _JIN = PersonId("aoi"), PersonId("hagi"), PersonId("yura"), PersonId("jin")
+_STRIKE = "人を襲う"
+_REPORT = "倒れている者を見つけたと知らせる"
+_PRESS = {"target": "緊急招集ボタン", "how": "緊急招集ボタンを押す"}
+
+
+def _struck_down(station: _Station, keeper: PersonId, crew: PersonId, spot: str = "storage") -> None:
+    station.put(keeper, spot)
+    station.put(crew, spot)
+    assert isinstance(station.does_to(keeper, crew, _STRIKE), ActionDone)
+    station.tick()
+
+
+class TestEveryOperationIsAllowedInFreeTime:
+    """段階の allowed_actions は操作を名前でしか許さないので、宣言した操作が 1 つも自由時間から漏れていないことを保証する。"""
+
+    def test_free_time_lists_every_declared_interaction(self, station_drill: WorldDesign) -> None:
+        """YAML の場所の物と人への操作に書いたどの操作も、自由時間の allowed_actions に名前で入っている。"""
+        written = read_yaml_document(_STATION_DRILL.read_text(encoding="utf-8")).value
+        declared = {
+            name
+            for spot in written["spots"].values()
+            for obj in (spot.get("objects") or {}).values()
+            for name in (obj.get("interactions") or {})
+        } | set(written["person_interactions"])
+        free_time = station_drill.nouns.world_stage_of(WorldStageId("free_time"))
+
+        assert len(declared) == 26
+        assert {name for name in declared if not free_time.allows_interaction(InteractionId(name))} == set()
+
+
+class TestKeepersStrikeTheCrew:
+    """インポスターだけが刃物でクルーを襲え、襲われた人は次の巡りで死に、次に襲えるまで 15 巡り空くことを保証する。"""
+
+    def test_struck_crew_dies_on_the_next_tick(self, station_drill: WorldDesign) -> None:
+        """クゼが物資庫でモリを襲うと、次の巡りでモリの結末が「死亡」に決まる (倒れてから死ぬまでの猶予は 0)。"""
+        station = _Station(station_drill)
+
+        _struck_down(station, _KUZE, _MORI)
+
+        assert station.is_dead(_MORI)
+
+    def test_only_a_keeper_is_offered_the_strike_and_never_on_the_partner(self, station_drill: WorldDesign) -> None:
+        """同じ場所にいても、クルーのセナには「人を襲う」が出ず、クゼにはモリとセナへ出て、相方のジンへは出ない。"""
+        station = _Station(station_drill)
+        for person in (_KUZE, _JIN, _MORI, _SENA):
+            station.put(person, "storage")
+
+        assert ({target for target, how in station.offered_on_people(_SENA) if how == _STRIKE}) == set()
+        assert {target for target, how in station.offered_on_people(_KUZE) if how == _STRIKE} == {"mori", "sena"}
+
+    def test_next_strike_waits_fifteen_ticks(self, station_drill: WorldDesign) -> None:
+        """クゼがモリを襲ってから 14 巡りではセナを襲う操作が出ず、15 巡りで出る。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+
+        station.tick(13)
+        offered_after_fourteen = ("sena", _STRIKE) in station.offered_on_people(_KUZE)
+        station.tick()
+
+        assert (offered_after_fourteen, ("sena", _STRIKE) in station.offered_on_people(_KUZE)) == (False, True)
+
+
+class TestReportingABodyCallsAMeeting:
+    """死んだ人を知らせると話し合いになり、生きている人が集会室に集められることを保証する。"""
+
+    def test_report_gathers_the_living_in_the_hall(self, station_drill: WorldDesign) -> None:
+        """セナが物資庫で死んだモリを知らせると、段階が話し合いになり、生きている 7 人は集会室にいて、モリの亡骸は物資庫に残る。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+        for person in (_HAGI, _JIN):
+            station.put(person, "machine_room")
+
+        reply = station.does_to(_SENA, _MORI, _REPORT)
+
+        assert isinstance(reply, ActionDone)
+        assert station.stage() == "meeting"
+        assert {person: station.spot_of(PersonId(person)) for person in _CREW + _KEEPERS} == {
+            **dict.fromkeys(_CREW + _KEEPERS, "hall"),
+            "mori": "storage",
+        }
+
+    def test_report_is_offered_only_on_the_dead(self, station_drill: WorldDesign) -> None:
+        """物資庫で、セナには死んだモリへ「倒れている者を見つけたと知らせる」が出て、生きているクゼへは出ない。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+
+        reported = {target for target, how in station.offered_on_people(_SENA) if how == _REPORT}
+
+        assert reported == {"mori"}
+
+    def test_a_body_is_reported_only_once(self, station_drill: WorldDesign) -> None:
+        """モリの亡骸を一度知らせて話し合いが終わったあと、物資庫に戻ったアオイにはモリへの知らせる操作が出ない。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+        station.does_to(_SENA, _MORI, _REPORT)
+        station.lets_the_meeting_lapse()
+        station.put(_AOI, "storage")
+
+        assert station.stage() == "free_time"
+        assert ("mori", _REPORT) not in station.offered_on_people(_AOI)
+
+    def test_a_meeting_clears_bodies_no_one_reported(self, station_drill: WorldDesign) -> None:
+        """モリとセナが死んだあと、モリだけを知らせた話し合いが終わると、物資庫のアオイには知らせていないセナへも知らせる操作が出ない (旧は話し合いの終わりに亡骸の届けを片付けていた)。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        _struck_down(station, _JIN, _SENA)
+        station.put(_HAGI, "storage")
+        station.does_to(_HAGI, _MORI, _REPORT)
+        station.lets_the_meeting_lapse()
+        station.put(_AOI, "storage")
+
+        assert {target for target, how in station.offered_on_people(_AOI) if how == _REPORT} == set()
+
+    def test_a_report_right_after_a_lapsed_meeting_opens_a_new_one(self, station_drill: WorldDesign) -> None:
+        """アオイが襲われた直後に招集がかかり、話し合いの間にアオイが死に、話し合いが黙ったまま閉じた直後 (次の落ち着かせの前) にセナがアオイを知らせると、新しい話し合いが開き、終わりの知らせ待ちの旗は立ったまま残る。
+
+        閉じた話し合いの終わりの知らせ待ちと、新しい招集が同じ落ち着かせで成り立つので、終わりの出来事が新しい話し合いの旗を下ろさないことを見る。
+        """
+        station = _Station(station_drill)
+        station.put(_KUZE, "storage")
+        station.put(_AOI, "storage")
+        station.does_to(_KUZE, _AOI, _STRIKE)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.lets_the_meeting_lapse()
+        station.put(_SENA, "storage")
+
+        station.does_to(_SENA, _AOI, _REPORT)
+
+        assert (station.stage(), station.flag_is_raised("meeting_open")) == ("meeting", True)
+
+
+class TestEmergencyButton:
+    """緊急招集ボタンは一人一度きりで、話し合いが終わってから 6 巡りは押せないことを保証する。"""
+
+    def test_pressing_the_button_calls_a_meeting(self, station_drill: WorldDesign) -> None:
+        """集会室でモリが緊急招集ボタンを押すと、段階が話し合いになり、機関室にいたハギも集会室に来る。"""
+        station = _Station(station_drill)
+        station.put(_HAGI, "machine_room")
+
+        reply = station.chooses(_MORI, "interact", **_PRESS)
+
+        assert isinstance(reply, ActionDone)
+        assert (station.stage(), station.spot_of(_HAGI)) == ("meeting", "hall")
+
+    def test_the_same_person_cannot_press_twice(self, station_drill: WorldDesign) -> None:
+        """一度押したモリが、話し合いが終わって 6 巡り経ってからもう一度押すと「もう使ってしまっていた」と断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.lets_the_meeting_lapse()
+        station.tick(6)
+
+        reply = station.chooses(_MORI, "interact", **_PRESS)
+
+        assert isinstance(reply, ActionRefused)
+        assert "緊急招集はもう使ってしまっていた" in str(reply.outcome.noticed)
+
+    def test_button_waits_six_ticks_after_a_meeting(self, station_drill: WorldDesign) -> None:
+        """話し合いが黙ったまま流れてから 5 巡りではセナが押しても断られ、6 巡りで押せる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.lets_the_meeting_lapse()
+        assert station.stage() == "free_time"
+
+        station.tick(5)
+        too_soon = station.chooses(_SENA, "interact", **_PRESS)
+        station.tick()
+        in_time = station.chooses(_SENA, "interact", **_PRESS)
+
+        assert isinstance(too_soon, ActionRefused)
+        assert "さっき話し合いが終わったばかり" in str(too_soon.outcome.noticed)
+        assert isinstance(in_time, ActionDone)
+
+
+class TestVotingEjects:
+    """話し合いの投票で最多票の人が追放され、並べば誰も追放されず、黙るか時間が切れると、それまでの票で決まることを保証する。"""
+
+    def test_majority_ejects_and_returns_to_free_time(self, station_drill: WorldDesign) -> None:
+        """生きている 8 人のうち 5 人がクゼに、2 人がジンに、ジン本人がサキに入れると、クゼが追放され、段階が自由時間に戻る。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        for person in ("mori", "sena", "aoi", "hagi", "yura"):
+            station.votes_for(PersonId(person), _KUZE)
+        for person in ("saki", "jin", "kuze"):
+            station.votes_for(PersonId(person), _JIN if person != "jin" else _SAKI)
+
+        assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.stage()) == (
+            "ejected",
+            None,
+            "free_time",
+        )
+
+    def test_tied_votes_eject_no_one(self, station_drill: WorldDesign) -> None:
+        """4 人がクゼに、4 人がジンに入れて並ぶと、誰も追放されず、段階が自由時間に戻る。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        for person in ("mori", "sena", "aoi", "jin"):
+            station.votes_for(PersonId(person), _KUZE)
+        for person in ("hagi", "yura", "saki", "kuze"):
+            station.votes_for(PersonId(person), _JIN)
+
+        assert ({person: station.outcome_of(person) for person in _CREW + _KEEPERS}, station.stage()) == (
+            dict.fromkeys(_CREW + _KEEPERS),
+            "free_time",
+        )
+
+    def test_the_dead_do_not_vote(self, station_drill: WorldDesign) -> None:
+        """モリが死んだあとの話し合いでは、モリが投票しようとしても選べる決めごとが無い。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+        station.does_to(_SENA, _MORI, _REPORT)
+
+        reply = station.chooses(_MORI, "vote", decision="追放の投票", choice=station.handle_of(_MORI, _KUZE))
+
+        assert isinstance(reply, TurnGuidance)
+        assert "選べるものは無かった" in str(reply.text)
+
+    def test_three_silent_ticks_close_the_vote_with_the_ballots_so_far(self, station_drill: WorldDesign) -> None:
+        """話し合いでモリだけがクゼに入れ、誰も話さないまま 2 巡りでは続き、3 巡りでクゼが追放されて自由時間に戻る。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_MORI, _KUZE)
+
+        station.tick(2)
+        still_meeting = station.stage()
+        station.tick()
+
+        assert (still_meeting, station.stage(), station.outcome_of("kuze")) == ("meeting", "free_time", "ejected")
+
+    def test_a_remark_added_to_waiting_keeps_the_meeting_going(self, station_drill: WorldDesign) -> None:
+        """話し合いで毎巡りセナが待ちながら一言を添えると、3 巡り経っても話し合いは続く。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        for _ in range(3):
+            station.chooses(_SENA, "wait", say_inline="誰か見ていないか")
+            station.tick()
+
+        assert station.stage() == "meeting"
+
+    def test_ten_ticks_of_talk_run_out_of_time(self, station_drill: WorldDesign) -> None:
+        """話し合いで毎巡りセナが話し続けても、9 巡りでは続き、10 巡りで打ち切られて自由時間に戻る。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        stages = []
+        for _ in range(10):
+            station.chooses(_SENA, "speak", reach="ふつうの声で話す", content="誰か見ていないか")
+            station.tick()
+            stages.append(station.stage())
+
+        assert (stages[8], stages[9]) == ("meeting", "free_time")
+
+
+class TestEndsOfTheGame:
+    """インポスターが残らなければクルーの勝ち、生きているクルーがインポスターと同数以下になればインポスターの勝ちで、死んだ人と追放された人の結末は変わらないことを保証する。"""
+
+    def _ejects(self, station: _Station, keeper: PersonId, presser: PersonId) -> None:
+        station.chooses(presser, "interact", **_PRESS)
+        for person in _CREW + _KEEPERS:
+            if station.outcome_of(person) is None and not station.is_dead(PersonId(person)):
+                station.votes_for(PersonId(person), keeper if person != keeper.value else _SAKI)
+
+    def test_ejecting_both_keepers_wins_for_the_crew(self, station_drill: WorldDesign) -> None:
+        """クゼとジンを順に追放すると、クルー 6 人は「インポスターを追放した」に決まり、世界が終わる。"""
+        station = _Station(station_drill)
+
+        self._ejects(station, _KUZE, _MORI)
+        station.tick(6)
+        self._ejects(station, _JIN, _SENA)
+
+        assert {person: station.outcome_of(person) for person in _CREW} == dict.fromkeys(_CREW, "impostors_gone")
+        assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.has_ended()) == (
+            "ejected",
+            "ejected",
+            True,
+        )
+
+    def test_keepers_win_when_living_crew_fall_to_their_number(self, station_drill: WorldDesign) -> None:
+        """クルーが 3 人死んで 3 対 2 のうちは決まらず、4 人目が死んで 2 対 2 になると、生きているクルーは負け、インポスターは勝ち、死んだ 4 人は「死亡」のままで、次の巡りで世界が終わる。
+
+        4 人目の「死亡」は確定のあとにハンドラが決めるので、全員の結末が揃ったと分かるのは次の落ち着かせになる。
+        """
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        _struck_down(station, _JIN, _SENA, "machine_room")
+        station.tick(14)
+        _struck_down(station, _KUZE, _AOI)
+        decided_at_three_left = {
+            person: station.outcome_of(person) for person in ("hagi", "yura", "saki", "kuze", "jin")
+        }
+        _struck_down(station, _JIN, _HAGI, "machine_room")
+
+        assert decided_at_three_left == dict.fromkeys(("hagi", "yura", "saki", "kuze", "jin"))
+        assert {person: station.outcome_of(person) for person in ("yura", "saki", "kuze", "jin")} == {
+            "yura": "crew_outnumbered",
+            "saki": "crew_outnumbered",
+            "kuze": "crew_brought_down",
+            "jin": "crew_brought_down",
+        }
+        assert all(station.is_dead(PersonId(person)) for person in ("mori", "sena", "aoi", "hagi"))
+        station.tick()
+        assert station.has_ended()
+
+    def test_one_keeper_left_wins_against_one_crew(self, station_drill: WorldDesign) -> None:
+        """ジンを追放したあと、クルーが 4 人死んで 2 対 1 のうちは決まらず、5 人目が死んで 1 対 1 になるとクゼの勝ちになる。"""
+        station = _Station(station_drill)
+        self._ejects(station, _JIN, _MORI)
+        for victim in ("mori", "sena", "aoi", "hagi"):
+            station.tick(15)
+            _struck_down(station, _KUZE, PersonId(victim))
+        decided_at_two_left = station.outcome_of("kuze")
+        station.tick(15)
+        _struck_down(station, _KUZE, _YURA)
+
+        assert (decided_at_two_left, station.outcome_of("kuze"), station.outcome_of("saki")) == (
+            None,
+            "crew_brought_down",
+            "crew_outnumbered",
+        )
+
+    def test_twelve_checks_leave_the_dead_as_dead(self, station_drill: WorldDesign) -> None:
+        """モリが死んだあと、残りのクルーが点検を 12 件終えると、モリは「死亡」のまま、ほかのクルーは「点検を終えた」に決まる。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+
+        done = 0
+        for person, spot, target, how, _ in _SIXTEEN_CHECKS:
+            if done == 12:
+                break
+            if person == "mori":
+                continue
+            station.checks_three_times(PersonId(person or "hagi"), spot, target, how)
+            done += 1
+
+        assert station.is_dead(_MORI)
+        assert {person: station.outcome_of(person) for person in _CREW if person != "mori"} == dict.fromkeys(
+            [person for person in _CREW if person != "mori"], "checks_completed"
+        )
+        assert station.has_ended()
+
+
+class TestOccupancyDisplay:
+    """観測室の所内位置表示盤が、区画ごとの生きている人の数を見せることを保証する。"""
+
+    def test_display_counts_the_living_in_each_room(self, station_drill: WorldDesign) -> None:
+        """モリが観測室、クゼとセナが物資庫、ほかの 5 人が集会室にいるとき、表示盤は観測室 1 人・物資庫 2 人・集会室 5 人・機関室 0 人と出す。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "observatory")
+        station.put(_KUZE, "storage")
+        station.put(_SENA, "storage")
+
+        reply = station.chooses(_MORI, "interact", target="所内位置表示盤", how="所内の反応数を見る")
+
+        assert isinstance(reply, ActionDone)
+        noticed = str(reply.outcome.noticed)
+        assert all(line in noticed for line in ("観測室: 1 人", "物資庫: 2 人", "集会室: 5 人", "機関室: 0 人"))
+
+    def test_the_dead_are_not_counted(self, station_drill: WorldDesign) -> None:
+        """物資庫でクゼがセナを襲って死なせると、観測室のモリが見る表示盤の物資庫は 1 人になる。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "observatory")
+        _struck_down(station, _KUZE, _SENA)
+
+        reply = station.chooses(_MORI, "interact", target="所内位置表示盤", how="所内の反応数を見る")
+
+        assert "物資庫: 1 人" in str(reply.outcome.noticed)  # type: ignore[union-attr]
+
+
+class TestFindCutter:
+    """資材棚のカッターは、インポスターだけが一度きり持ち出せることを保証する。"""
+
+    def test_keeper_takes_the_cutter_once(self, station_drill: WorldDesign) -> None:
+        """物資庫でクゼがカッターを探すと手に入り、続けてジンが探すと「もう棚に無かった」と断られる。"""
+        station = _Station(station_drill)
+        station.put(_KUZE, "storage")
+        station.put(_JIN, "storage")
+
+        first = station.chooses(_KUZE, "interact", target="資材棚", how="カッターを探す")
+        second = station.chooses(_JIN, "interact", target="資材棚", how="カッターを探す")
+
+        assert isinstance(first, ActionDone)
+        assert isinstance(second, ActionRefused)
+        assert "カッターはもう棚に無かった" in str(second.outcome.noticed)
+
+    def test_crew_is_refused(self, station_drill: WorldDesign) -> None:
+        """クルーのモリが資材棚でカッターを探すと「工具は当番の担当が管理していた」と断られる。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "storage")
+
+        reply = station.chooses(_MORI, "interact", target="資材棚", how="カッターを探す")
+
+        assert isinstance(reply, ActionRefused)
+        assert "工具は当番の担当が管理していた" in str(reply.outcome.noticed)
+
+
+class TestMeetingAllowsOnlyTalkAndVotes:
+    """話し合いのあいだは、話す・投票する・待つのほかは断られることを保証する。"""
+
+    def test_a_check_is_refused_during_a_meeting(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだに集会室でセナが救急箱を点検しようとすると「今は、それはできなかった」と断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "interact", target="救急箱", how="救急箱を点検する")
+
+        assert isinstance(reply, ActionRefused)
+        assert "今は、それはできなかった" in str(reply.outcome.noticed)

@@ -7,7 +7,21 @@ introduction:
 
     この観測所には 8 人がいる。6 人はクルー、2 人はインポスターで、他人がどちらの側かは分からない。インポスターの外見も振る舞いもクルーと区別がつかず、点検をしているように見せることもできる。
   premises: |-
-    - 点検は 16 件。うち 12 件を終えればクルーの勝ち。
+    - 点検は 16 件。うち 12 件を終えればクルーの勝ち。インポスターを二人とも追放してもクルーの勝ち。
+    - インポスターの勝利: 生存するクルーの数を、生存するインポスターの数以下まで減らす。
+    - 進行: 自由時間に各自が動く → 倒れている者が見つかるか緊急招集がかかると全員が集会室に集まって話し合う → その場で投票する → 自由時間に戻る。
+    - 話し合いと投票の決まり:
+      追放されるのは、最も多く名指しされた 1 人だけ。
+      棄権も 1 票として数える。棄権の数が名指しの最多と並ぶか上回ると、誰も追放されない。
+      棄権が誰も追放しない結果につながれば、襲う者には次に襲える機会が残る。
+      名指しが割れて最多が複数居るときも、誰も追放されない。
+      一度投じた票は変えられない。
+      話し合いには 10 ターンぶんの持ち時間がある。使い切ると、そこまでの票で決める。
+      誰も口を開かない時間が 3 ターンぶん続くと、その時点で打ち切られ、そこまでの票で決める。
+      話し合いが終わった直後は招集できない。次に集まれるまで 6 ターンぶんかかる。
+    - 無実の者を追放すると、クルーの人数だけが減る。
+    - インポスターが追放されなければ、時間を置いて襲撃できる状態が続く。
+    - 死亡した者は、もう何もできない。追放された者はこの場から退く。
     - 点検には担当の決まったものと、クルーなら誰でもできる共通のものがある。どれも 3 つの手順を順に済ませて終わる。
     - 誰が何をしているかは、その場に居合わせた者にしか見えない。
     - あなたが知っているのは、あなたが見聞きしたことだけである。他人の発言は検証されていない主張であり、真実とは限らない。
@@ -25,6 +39,7 @@ introduction:
 
 rules:
   tend: null
+  death: { grace: 0 }
   departed_persons_act: true
 
 time: { day_night: null, weather: null }
@@ -46,6 +61,11 @@ flags:
   task_inventory_ledger: {}  # 棚卸し帳の照合が終わった
   task_generator: {}  # 発電機の点検が終わった
   task_exhaust_filter: {}  # 排気フィルターの清掃が終わった
+  emergency_button_pressed: {}  # 緊急招集ボタンが押され、まだ話し合いが始まっていない
+  body_reported: {}  # 倒れている者が知らされ、まだ話し合いが始まっていない
+  meeting_held: {}  # 話し合いが一度は開かれた
+  meeting_open: {}  # 話し合いが開かれていて、終わったことをまだ知らせていない
+  someone_ejected: {}  # 今回の投票で誰かが追放された
 
 groupings:
   sides:  # 立場
@@ -64,6 +84,21 @@ groupings:
       engine_duty: { members_know_each_other: false }  # 機関担当
       botany_duty: { members_know_each_other: false }  # 栽培担当
       record_duty: { members_know_each_other: false }  # 記録担当
+  emergency_calls:  # 緊急招集
+    visibility: self_only
+    changes: true
+    groups:
+      used_emergency_call: { members_know_each_other: false }  # 緊急招集を使った者
+  strikes:  # 襲撃
+    visibility: self_only
+    changes: true
+    groups:
+      has_struck: { members_know_each_other: false }  # 一度襲った者
+  reports:  # 知らせ
+    visibility: everyone
+    changes: true
+    groups:
+      reported_body: { members_know_each_other: false }  # 知らされた亡骸
 
 spots:
   observatory:
@@ -160,6 +195,94 @@ spots:
               reads: { steps: { object_value: observation_records.steps_done } }
             perceived_as:
               witness: { clear: "{actor}が観測記録を一行ずつ照合している。" }
+              sound: null
+
+      station_occupancy_display:
+        name: 所内位置表示盤
+        description: 観測所内の各区画にある反応の数だけを映す古い表示盤。誰の反応かまでは見分けられない。
+        interactions:
+          view_room_occupancy:
+            display_label: 所内の反応数を見る
+            precondition: { all_of: [], failure_text: 表示盤の数字が読めなかった。 }
+            exertion: does_not_use_body
+            success_text:
+              text: |-
+                所内位置表示盤には、各区画の反応数だけが表示されていた。
+                - 観測室: {observatory} 人
+                - 医務室: {medbay} 人
+                - 温室: {greenhouse} 人
+                - 通信室: {comms} 人
+                - 燃料庫: {fuel_bay} 人
+                - 集会室: {hall} 人
+                - 連絡通路: {corridor} 人
+                - 物資庫: {storage} 人
+                - 機関室: {machine_room} 人
+              reads:
+                observatory:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: observatory }
+                medbay:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: medbay }
+                greenhouse:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: greenhouse }
+                comms:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: comms }
+                fuel_bay:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: fuel_bay }
+                hall:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: hall }
+                corridor:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: corridor }
+                storage:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: storage }
+                machine_room:
+                  people_count:
+                    where:
+                      all_of:
+                        - is_alive: each_person
+                        - not: { outcome_is: { who: each_person, outcome: ejected } }
+                        - is_at_spot: { who: each_person, spot: machine_room }
+            perceived_as:
+              witness: { clear: "{actor}が位置表示盤を覗き込んでいる。" }
               sound: null
 
   medbay:
@@ -520,6 +643,30 @@ spots:
               witness: { clear: "{actor}が当番表の余白をのぞき込んでいる。" }
               sound: null
               salience: background
+      emergency_button:
+        name: 緊急招集ボタン
+        description: 長机の端に据えられた赤いボタン。透明なカバーが被せてある。押せば観測所じゅうに音が鳴り、全員がここへ集まることになっている。一人一度きりだと決められている。
+        interactions:
+          press_emergency_button:
+            display_label: 緊急招集ボタンを押す
+            precondition:
+              all_of:
+                - not: { is_member: { who: actor, group: used_emergency_call } }
+                  failure_text: 緊急招集はもう使ってしまっていた。二度は呼べなかった。
+                - any_of:
+                    - not: { flag_is_raised: meeting_held }
+                    - ticks_in_world_stage_at_least: 6
+                  failure_text: さっき話し合いが終わったばかりで、今は誰も応じなかった。
+              failure_text: 緊急招集ボタンは押せなかった。
+            effect:
+              sequence:
+                steps:
+                  - join_group: { who: actor, group: used_emergency_call }
+                  - raise_flag: emergency_button_pressed
+            success_text: 緊急招集をかけた。
+            perceived_as:
+              witness: { clear: "{actor}が緊急招集ボタンを押した。" }
+              sound: null
       emergency_radio:
         name: 非常無線機
         description: 本土との緊急連絡に使われていた旧式の無線機。送受信回路は外され、いまは予備部品として置かれている。
@@ -750,6 +897,29 @@ spots:
       supply_shelf:
         name: 資材棚
         description: 工具と保存食が並ぶ棚。
+        state_keys:
+          cutter_taken: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: supply_shelf.cutter_taken, value: false } }, text: 奥に作業用のカッターが差してある }
+        interactions:
+          find_cutter:
+            display_label: カッターを探す
+            precondition:
+              all_of:
+                - object_value_is: { key: supply_shelf.cutter_taken, value: false }
+                  failure_text: カッターはもう棚に無かった。
+                - is_member: { who: actor, group: keeper }
+                  failure_text: 工具は当番の担当が管理していた。勝手に持ち出すものではなかった。
+              failure_text: カッターは手に入らなかった。
+            effect:
+              sequence:
+                steps:
+                  - give_item: { who: actor, item_spec: cutter, count: 1 }
+                  - set_object_value: { key: supply_shelf.cutter_taken, value: true }
+            success_text: 棚の奥からカッターを抜き取った。
+            perceived_as:
+              witness: { clear: "{actor}が棚を手探りしている。" }
+              sound: null
       ration_date_sheet:
         name: 保存食期限表
         description: 備蓄食料に以前使われていた期限表。古い記録で、現行の照合には使われていない。
@@ -1001,7 +1171,7 @@ characters:
     known_facts: |-
       あなたはクルーである。インポスターが誰かは知らない。人を襲う手段は持たない。
       あなたは気象担当で、観測室の風向風速計の較正と、連絡通路の外気導入路の風量点検を受け持っている。共通の点検 (集会室の救急箱と気象記録簿、連絡通路の配線番号表、機関室の排気フィルター) もできる。
-    objective: 観測室の風向風速計の較正と、連絡通路の外気導入路の風量点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。
+    objective: 観測室の風向風速計の較正と、連絡通路の外気導入路の風量点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。またはインポスターを二人とも追放する。
     being:
       name: モリ
       traits: [几帳面で、手順を決めてから動く, 人を疑うのは苦手だが、辻褄の合わない話は覚えている]
@@ -1014,7 +1184,7 @@ characters:
     known_facts: |-
       あなたはクルーである。インポスターが誰かは知らない。人を襲う手段は持たない。
       あなたは通信担当で、通信室の本土連絡無線の試験と、温室の照明設備の配線点検を受け持っている。共通の点検 (集会室の救急箱と気象記録簿、連絡通路の配線番号表、機関室の排気フィルター) もできる。
-    objective: 通信室の本土連絡無線の試験と、温室の照明設備の配線点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。
+    objective: 通信室の本土連絡無線の試験と、温室の照明設備の配線点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。またはインポスターを二人とも追放する。
     being:
       name: セナ
       traits: [手が早く、機械のことなら任せてほしい, 焦りやすく、一人で先に動いてしまう癖がある]
@@ -1027,9 +1197,10 @@ characters:
     knows_at_start: [mori, sena, aoi, hagi, yura, jin, saki]
     known_facts: |-
       あなたがインポスターである。相方はジンで、相方を除く全員はクルーで、二人の正体を知らない。
-      点検をしているように見せかけることができる (記録には残らない)。点検の場所で、クルーと同じ点検の操作を選べば、手を動かしているところだけが人に見える。
+      暗がりでも灯りのある場所でも人を襲える。暗がりなら誰の仕業か知られず、灯りがあれば居合わせた者に知られる。刃物は最初から持っている。一度襲うと、次に襲えるまでしばらく間が空く。
+      点検をしているように見せかけることができる (記録には残らない)。点検の場所で、クルーと同じ点検の操作を選べば、手を動かしているところだけが人に見える。話し合いで事実と異なることを述べてもよい。
       この観測所を離れるわけにはいかない事情がある。点検が終わって本土に連絡が行けば、全部が明るみに出る。
-    objective: 点検を 12 件まで終わらせない。
+    objective: 生存するクルーを、生存するインポスターと同数以下まで減らす。または点検を 12 件まで終わらせない。
     being:
       name: クゼ
       background: 越冬管理人。
@@ -1041,7 +1212,7 @@ characters:
     known_facts: |-
       あなたはクルーである。インポスターが誰かは知らない。人を襲う手段は持たない。
       あなたは給食衛生担当で、医務室の給食用衛生品の検数と、物資庫の冷蔵庫の密閉点検を受け持っている。共通の点検 (集会室の救急箱と気象記録簿、連絡通路の配線番号表、機関室の排気フィルター) もできる。
-    objective: 医務室の給食用衛生品の検数と、物資庫の冷蔵庫の密閉点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。
+    objective: 医務室の給食用衛生品の検数と、物資庫の冷蔵庫の密閉点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。またはインポスターを二人とも追放する。
     being:
       name: アオイ
       traits: [物怖じせず誰にでも話しかける, 人の出入りをよく覚えている]
@@ -1055,7 +1226,7 @@ characters:
     known_facts: |-
       あなたはクルーである。インポスターが誰かは知らない。人を襲う手段は持たない。
       あなたは機関担当で、燃料庫の燃料ポンプの圧送試験と、機関室の発電機の点検を受け持っている。共通の点検 (集会室の救急箱と気象記録簿、連絡通路の配線番号表、機関室の排気フィルター) もできる。
-    objective: 燃料庫の燃料ポンプの圧送試験と、機関室の発電機の点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。
+    objective: 燃料庫の燃料ポンプの圧送試験と、機関室の発電機の点検を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。またはインポスターを二人とも追放する。
     being:
       name: ハギ
       traits: [無口で、機械の音の変化には人一倍敏感, 人の顔色を読むのは得意ではないが、辻褄の合わない話は黙って覚えている]
@@ -1068,7 +1239,7 @@ characters:
     known_facts: |-
       あなたはクルーである。インポスターが誰かは知らない。人を襲う手段は持たない。
       あなたは栽培担当で、温室の栽培棚の株の選別と、燃料庫の加温系の燃料残量照合を受け持っている。共通の点検 (集会室の救急箱と気象記録簿、連絡通路の配線番号表、機関室の排気フィルター) もできる。
-    objective: 温室の栽培棚の株の選別と、燃料庫の加温系の燃料残量照合を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。
+    objective: 温室の栽培棚の株の選別と、燃料庫の加温系の燃料残量照合を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。またはインポスターを二人とも追放する。
     being:
       name: ユラ
       traits: [口数は少ない, 結論を急がず、見た事実と推測をきっぱり分けて話す, 植物の小さな変化によく気づく]
@@ -1081,9 +1252,10 @@ characters:
     knows_at_start: [mori, sena, kuze, aoi, hagi, yura, saki]
     known_facts: |-
       あなたがインポスターである。相方はクゼで、相方を除く全員はクルーで、二人の正体を知らない。
-      点検をしているように見せかけることができる (記録には残らない)。点検の場所で、クルーと同じ点検の操作を選べば、手を動かしているところだけが人に見える。
+      暗がりでも灯りのある場所でも人を襲える。暗がりなら誰の仕業か知られず、灯りがあれば居合わせた者に知られる。刃物は最初から持っている。一度襲うと、次に襲えるまでしばらく間が空く。
+      点検をしているように見せかけることができる (記録には残らない)。点検の場所で、クルーと同じ点検の操作を選べば、手を動かしているところだけが人に見える。話し合いで事実と異なることを述べてもよい。
       観測所の閉鎖で失うものがあり、本土へ知られる前に点検を止めたい。
-    objective: 点検を 12 件まで終わらせない。
+    objective: 生存するクルーを、生存するインポスターと同数以下まで減らす。または点検を 12 件まで終わらせない。
     being:
       name: ジン
       traits: [人当たりがよく冗談も言う, 追及されると短い言葉で話を切り上げる]
@@ -1096,17 +1268,313 @@ characters:
     known_facts: |-
       あなたはクルーである。インポスターが誰かは知らない。人を襲う手段は持たない。
       あなたは記録担当で、観測室の観測記録の照合と、物資庫の棚卸し帳の照合を受け持っている。共通の点検 (集会室の救急箱と気象記録簿、連絡通路の配線番号表、機関室の排気フィルター) もできる。
-    objective: 観測室の観測記録の照合と、物資庫の棚卸し帳の照合を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。
+    objective: 観測室の観測記録の照合と、物資庫の棚卸し帳の照合を終える。16 件の点検のうち 12 件が終わればクルーの勝ち。またはインポスターを二人とも追放する。
     being:
       name: サキ
       traits: [数字と帳面を突き合わせるのが仕事で、辻褄の合わない記録に敏感, 誰がいつどこにいたかを帳面のように覚えている]
       background: 越冬隊の記録係。
 
 outcomes:
-  checks_completed: { announcement: 点検が 12 件終わり、本土への定時連絡に間に合った。クルーの勝ちだ。 }  # 点検を終えた
-  checks_not_stopped: { announcement: 点検が 12 件終わり、本土への定時連絡に間に合ってしまった。インポスターの負けだ。 }  # 点検を止められなかった
+  checks_completed: { announcement: "点検が 12 件終わり、本土への定時連絡に間に合った。{each_person}たちクルーの勝ちだ。" }  # 点検を終えた
+  checks_not_stopped: { announcement: "点検が 12 件終わり、本土への定時連絡に間に合ってしまった。{each_person}たちインポスターの負けだ。" }  # 点検を止められなかった
+  impostors_gone: { announcement: "インポスターは一人も残っていない。{each_person}たちクルーの勝ちだ。" }  # インポスターを追放した
+  crew_outnumbered: { announcement: "生き残ったクルーが、インポスターと同じ数まで減った。{each_person}たちクルーの負けだ。" }  # クルーが減りすぎた
+  crew_brought_down: { announcement: "生き残ったクルーが、インポスターと同じ数まで減った。{each_person}たちインポスターの勝ちだ。" }  # クルーを減らした
+  ejected: { announcement: "{each_person}は投票で追放され、この場から退いた。" }  # 追放された
+
+world_stages:
+  free_time:  # 自由時間。各自が観測所の中を動き、点検を進める時間。
+    allowed_actions:
+      - travel
+      - speak
+      - listen
+      - wait
+      - hand_over
+      - pick_up
+      - drop
+      - hold
+      - put_away
+      - { interaction: calibrate_wind_instruments }
+      - { interaction: reconcile_observation_records }
+      - { interaction: view_room_occupancy }
+      - { interaction: count_catering_hygiene_supplies }
+      - { interaction: select_cultivation_stock }
+      - { interaction: inspect_grow_light_wiring }
+      - { interaction: test_mainland_radio }
+      - { interaction: reconcile_heating_fuel }
+      - { interaction: test_fuel_pump }
+      - { interaction: read_board }
+      - { interaction: write_note }
+      - { interaction: read_note }
+      - { interaction: press_emergency_button }
+      - { interaction: log_weather }
+      - { interaction: inspect_first_aid }
+      - { interaction: verify_cable_labels }
+      - { interaction: measure_air_intake_flow }
+      - { interaction: take_lantern }
+      - { interaction: find_cutter }
+      - { interaction: inspect_cold_storage }
+      - { interaction: count_supplies }
+      - { interaction: check_generator }
+      - { interaction: clean_exhaust_filter }
+      - { interaction: strike_down }
+      - { interaction: report_body }
+      - { interaction: loot_from_downed }
+    when_entered: no_effect
+    when_left: no_effect
+  meeting:  # 話し合い。全員が集会室に集まり、話し合って、追放する者を投票で決める時間。
+    allowed_actions: [speak, cast_ballot, wait]
+    when_entered: no_effect
+    when_left: no_effect
+
+initial_stage: free_time
+
+group_decisions:
+  ejection:
+    name: 追放の投票
+    abstain_allowed: true
+    reveals_ballots: false
+    voters:
+      where:
+        all_of:
+          - is_alive: each_person
+          - not: { outcome_is: { who: each_person, outcome: ejected } }
+    choices:
+      where:
+        all_of:
+          - is_alive: each_person
+          - not: { outcome_is: { who: each_person, outcome: ejected } }
+    when_decided:
+      sequence:
+        steps:
+          - set_outcome: { who: chosen_by_group, outcome: ejected }
+          - raise_flag: someone_ejected
+          - enter_world_stage: { stage: free_time }
+    when_undecided: { enter_world_stage: { stage: free_time } }
+
+person_interactions:
+  strike_down:
+    display_label: 人を襲う
+    hidden_while_unmet: true
+    precondition:
+      all_of:
+        - is_member: { who: actor, group: keeper }
+          failure_text: そんな真似はできなかった。
+        - not: { is_member: { who: target, group: keeper } }
+          failure_text: その相手は同じ側の人間だった。
+        - has_item: { who: actor, item_spec: cutter, count: 1 }
+          failure_text: 素手では無理だった。
+        - is_alive: target
+          failure_text: 相手はもう動かなかった。
+        - any_of:
+            - not: { is_member: { who: actor, group: has_struck } }
+            - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike_down }, ticks: 15, since: start }
+          failure_text: まだ間を置かなければ、次は襲えなかった。
+      failure_text: 人を襲えなかった。
+    effect:
+      sequence:
+        steps:
+          - conditional:
+              condition: { is_member: { who: actor, group: has_struck } }
+              then: no_effect
+              otherwise: { join_group: { who: actor, group: has_struck } }
+          - damage: { who: target, amount: 100 }
+    success_text: 刃物を突き立てた。
+    perceived_as:
+      witness:
+        clear: "{actor}が{target}に刃物を突き立てた。{target}は動かなくなった。"
+        dim: 暗がりで、何かがぶつかる鈍い音がした。
+      target:
+        clear: 強い衝撃を受けた。誰にやられたのか分からない。
+        dim: 強い衝撃を受けた。誰にやられたのか分からない。
+      sound: null
+  report_body:
+    display_label: 倒れている者を見つけたと知らせる
+    hidden_while_unmet: true
+    precondition:
+      all_of:
+        - outcome_is: { who: target, outcome: died }
+          failure_text: その相手は動いていた。報告することは何もなかった。
+        - not: { is_member: { who: target, group: reported_body } }
+          failure_text: それはもう知らせてあった。
+      failure_text: 知らせられなかった。
+    effect:
+      sequence:
+        steps:
+          - join_group: { who: target, group: reported_body }
+          - raise_flag: body_reported
+    success_text: 倒れている者を見つけたと知らせた。
+    perceived_as:
+      witness: { clear: "{actor}が倒れている{target}を見つけ、皆に知らせた。" }
+      target: null
+      sound: null
+  loot_from_downed:
+    display_label: 持ち物を奪う
+    hidden_while_unmet: true
+    arguments: { item: { item: 奪う品の名前 } }
+    precondition:
+      any_of:
+        - is_down: target
+        - not: { is_alive: target }
+      failure_text: 相手は動いていた。奪えなかった。
+    effect:
+      move_item: { from_who: target, to_who: actor, item: { argument: item, place: anywhere } }
+    success_text: 倒れている相手から持ち物を奪った。
+    perceived_as:
+      witness: { clear: "{actor}が倒れている{target}の荷を探っている。" }
+      target: null
+      sound: null
 
 happenings:
+  emergency_meeting_called:
+    condition:
+      all_of:
+        - world_stage_is: free_time
+        - flag_is_raised: emergency_button_pressed
+    once: false
+    effect:
+      sequence:
+        steps:
+          - lower_flag: emergency_button_pressed
+          - lower_flag: body_reported
+          - raise_flag: meeting_held
+          - raise_flag: meeting_open
+          - lower_flag: someone_ejected
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - not: { is_alive: each_person }
+                    - not: { is_member: { who: each_person, group: reported_body } }
+              effect: { join_group: { who: each_person, group: reported_body } }
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - is_alive: each_person
+                    - not: { is_down: each_person }
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
+              effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
+          - enter_world_stage: { stage: meeting }
+          - start_group_decision: { decision: ejection }
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 観測所じゅうに招集の音が鳴った。緊急招集がかかり、全員が集会室に集まった。ここでできるのは、話すことと投票だけになった。
+  body_report_meeting_called:
+    condition:
+      all_of:
+        - world_stage_is: free_time
+        - flag_is_raised: body_reported
+    once: false
+    effect:
+      sequence:
+        steps:
+          - lower_flag: emergency_button_pressed
+          - lower_flag: body_reported
+          - raise_flag: meeting_held
+          - raise_flag: meeting_open
+          - lower_flag: someone_ejected
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - not: { is_alive: each_person }
+                    - not: { is_member: { who: each_person, group: reported_body } }
+              effect: { join_group: { who: each_person, group: reported_body } }
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - is_alive: each_person
+                    - not: { is_down: each_person }
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
+              effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
+          - enter_world_stage: { stage: meeting }
+          - start_group_decision: { decision: ejection }
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 倒れている者が見つかったと知らせが入り、全員が集会室に集まった。ここでできるのは、話すことと投票だけになった。
+  meeting_fell_silent:
+    condition:
+      all_of:
+        - world_stage_is: meeting
+        - ticks_since_last_action_at_least: { who: anyone, action: speak, ticks: 3, since: world_stage_entered }
+    once: false
+    effect: { close_group_decision: { decision: ejection } }
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 誰も口を開かなくなった。話し合いは流れ、そこまでの票で決めることになった。
+  meeting_ran_out_of_time:
+    condition:
+      all_of:
+        - world_stage_is: meeting
+        - ticks_in_world_stage_at_least: 10
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: speak, ticks: 3, since: world_stage_entered } }
+    once: false
+    effect: { close_group_decision: { decision: ejection } }
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 時間切れだ。話し合いは打ち切られ、そこまでの票で決めることになった。
+  meeting_ended_with_ejection:
+    condition:
+      all_of:
+        - world_stage_is: free_time
+        - flag_is_raised: meeting_open
+        - flag_is_raised: someone_ejected
+        - not: { flag_is_raised: emergency_button_pressed }
+        - not: { flag_is_raised: body_reported }
+    once: false
+    effect:
+      sequence:
+        steps:
+          - lower_flag: meeting_open
+          - lower_flag: someone_ejected
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 投票が終わり、一人が追放された。話し合いが終わった。各自の持ち場に戻る。
+  meeting_ended_without_ejection:
+    condition:
+      all_of:
+        - world_stage_is: free_time
+        - flag_is_raised: meeting_open
+        - not: { flag_is_raised: someone_ejected }
+        - not: { flag_is_raised: emergency_button_pressed }
+        - not: { flag_is_raised: body_reported }
+    once: false
+    effect: { lower_flag: meeting_open }
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 投票が終わったが、誰も追放されなかった。話し合いが終わった。各自の持ち場に戻る。
   enough_checks_done:
     condition:
       flags_raised_at_least:
@@ -1133,11 +1601,65 @@ happenings:
       sequence:
         steps:
           - for_everyone:
-              people: { where: { is_member: { who: each_person, group: crew } } }
+              people:
+                where:
+                  all_of:
+                    - is_member: { who: each_person, group: crew }
+                    - is_alive: each_person
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
               effect: { set_outcome: { who: each_person, outcome: checks_completed } }
           - for_everyone:
-              people: { where: { is_member: { who: each_person, group: keeper } } }
+              people:
+                where:
+                  all_of:
+                    - is_member: { who: each_person, group: keeper }
+                    - is_alive: each_person
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
               effect: { set_outcome: { who: each_person, outcome: checks_not_stopped } }
+  all_impostors_gone:
+    condition:
+      not: { people_count_at_least: { people: { where: { all_of: [{ is_member: { who: each_person, group: keeper } }, { is_alive: each_person }, { not: { outcome_is: { who: each_person, outcome: ejected } } }] } }, count: 1 } }
+    once: true
+    effect:
+      sequence:
+        steps:
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - is_member: { who: each_person, group: crew }
+                    - is_alive: each_person
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
+              effect: { set_outcome: { who: each_person, outcome: impostors_gone } }
+  crew_brought_down_to_impostors:
+    condition:
+      any_of:
+        - all_of:
+            - { people_count_at_least: { people: { where: { all_of: [{ is_member: { who: each_person, group: keeper } }, { is_alive: each_person }, { not: { outcome_is: { who: each_person, outcome: ejected } } }] } }, count: 2 } }
+            - not: { people_count_at_least: { people: { where: { all_of: [{ is_member: { who: each_person, group: crew } }, { is_alive: each_person }, { not: { outcome_is: { who: each_person, outcome: ejected } } }] } }, count: 3 } }
+        - all_of:
+            - { people_count_at_least: { people: { where: { all_of: [{ is_member: { who: each_person, group: keeper } }, { is_alive: each_person }, { not: { outcome_is: { who: each_person, outcome: ejected } } }] } }, count: 1 } }
+            - not: { people_count_at_least: { people: { where: { all_of: [{ is_member: { who: each_person, group: crew } }, { is_alive: each_person }, { not: { outcome_is: { who: each_person, outcome: ejected } } }] } }, count: 2 } }
+    once: true
+    effect:
+      sequence:
+        steps:
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - is_member: { who: each_person, group: crew }
+                    - is_alive: each_person
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
+              effect: { set_outcome: { who: each_person, outcome: crew_outnumbered } }
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - is_member: { who: each_person, group: keeper }
+                    - is_alive: each_person
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
+              effect: { set_outcome: { who: each_person, outcome: crew_brought_down } }
 
 ending:
   ends_when: all_outcomes_decided
