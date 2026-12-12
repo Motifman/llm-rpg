@@ -21,5 +21,5 @@ class SeenByNoOneNotAllowedException(GameWorldDomainException):
     error_code = "GAME_WORLD.PERCEPTION.SEEN_BY_NO_ONE_NOT_ALLOWED"
 
 
-class AnnouncementNotDeliveredException(GameWorldDomainException):
-    error_code = "GAME_WORLD.PERCEPTION.ANNOUNCEMENT_NOT_DELIVERED"
+class AnnouncementNotAllowedException(GameWorldDomainException):
+    error_code = "GAME_WORLD.PERCEPTION.ANNOUNCEMENT_NOT_ALLOWED"

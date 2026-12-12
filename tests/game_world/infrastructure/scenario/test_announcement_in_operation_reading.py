@@ -117,7 +117,7 @@ class TestAnnouncementInOperationStopsLoading:
 
 
 class TestNullAnnouncementStillLoads:
-    """announcement: null と書いた、または書かなかった操作と区画の出入りは、今どおり読み込めることを保証する (上の試験の対照)。"""
+    """announcement: null と書いた操作と区画の出入りは、今どおり読み込めることを保証する (上の試験の対照)。"""
 
     def test_null_announcement_on_item_interaction_loads(self, tmp_path: Path) -> None:
         """cut_power の perceived_as に announcement: null と明示すると読み込め、知らせは NoAnnouncement になる。"""

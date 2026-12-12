@@ -13,7 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration imp
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.domain.exception.perception_exception import (
-    AnnouncementNotDeliveredException,
+    AnnouncementNotAllowedException,
     PerceptionTargetNotGivenException,
     SeenByNoOneNotAllowedException,
 )
@@ -190,7 +190,7 @@ class PerceptionDeclaration:
 
     def refuse_announcement(self, why: str) -> None:
         if not isinstance(self.announcement, NoAnnouncement):
-            raise AnnouncementNotDeliveredException(
+            raise AnnouncementNotAllowedException(
                 f"the perception cannot announce: {why}; write the announcement in a happening's or reaction's notice"
             )
 
