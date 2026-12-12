@@ -322,6 +322,14 @@ class TestSeenArrivingForEveryone:
 
         assert observatory.observations.templates_of(_MIO) == [_METAL_SCRAPED]
 
+    def test_one_who_saw_the_bell_hears_no_arrival_in_pitch_dark(self, tmp_path: Path) -> None:
+        """真っ暗な機関室へ鐘で二人を移すと、鐘を鳴らすのを見たソラには鐘の目撃だけが届き、着いたところの音は届かない。音は印を持たず、同じまとまりの鐘の目撃で埋まるため。"""
+        observatory = _Observatory(tmp_path, "pitch_dark", _SEEN_AND_HEARD)
+
+        observatory.rings_the_bell(_HARU)
+
+        assert observatory.observations.templates_of(_SORA) == ["{actor}が鐘を鳴らした。"]
+
     def test_unwritten_seen_arriving_tells_no_one(self, tmp_path: Path) -> None:
         """seen_arriving を書かなければ、鐘で二人を移しても、機関室にいたミオには何も届かない。"""
         observatory = _Observatory(tmp_path, "bright", _NOT_WRITTEN)
