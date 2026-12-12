@@ -157,6 +157,12 @@ class TestTeleportSeenArriving:
 
         assert isinstance(effect, TeleportEffect) and effect.seen_arriving == NotSeenArriving()
 
+    def test_null_seen_arriving_is_not_seen(self) -> None:
+        """seen_arriving に null を書くと、書かないときと同じく着いた先で何も見えない。"""
+        effect = _read("teleport: { who: actor, to: hall, seen_arriving: null }")
+
+        assert isinstance(effect, TeleportEffect) and effect.seen_arriving == NotSeenArriving()
+
     def test_written_seen_arriving_is_read_as_a_perception(self) -> None:
         """目撃の文と音を書くと、明るいとき・暗いときの文と、ささやき声の大きさの音を持つ見え方になる。"""
         effect = _read(
