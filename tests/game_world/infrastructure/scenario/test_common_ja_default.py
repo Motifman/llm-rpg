@@ -259,7 +259,7 @@ class TestDistantViews:
     """ja_default.yaml を使う場所が、遠景を条件なしで書けて、「遠くに見えるもの:」の節で出せることを保証する。"""
 
     def test_view_without_when_loads_and_holds(self, tmp_path: Path) -> None:
-        """坑道に when を書かない遠景を足すと、共通の部品の既定 (子の無い all_of、いつも満たされる) で読み込める。"""
+        """坑道に when と seen_in_dark を書かない遠景を足すと、共通の部品の既定で、いつも満たされる条件 (子の無い all_of) と、暗いと見えない遠景になる。"""
         text = _SMALLEST_SCENARIO.replace(
             "    atmosphere: { lighting: dark }\n",
             "    atmosphere: { lighting: dark }\n    distant_views:\n      - { text: 坑口の向こうに白い空が見える }\n",
@@ -270,6 +270,7 @@ class TestDistantViews:
 
         assert [view.text.text for view in views.views] == ["坑口の向こうに白い空が見える"]
         assert views.views[0].when == AllOfCondition(children=(), failure_text=NoText())
+        assert views.views[0].seen_in_dark is False
 
     def test_section_heading_and_line_are_the_default_texts(self, tmp_path: Path) -> None:
         """遠景の節の見出しは「遠くに見えるもの:」、1 行は「  - 文」の形が既定になる。"""

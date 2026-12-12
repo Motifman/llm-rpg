@@ -357,7 +357,7 @@ perception_defaults:
 
 defaults:
   flag: { initially_raised: false }
-  distant_view: { when: { all_of: [] } }
+  distant_view: { when: { all_of: [] }, seen_in_dark: false }
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   section: { capacity: null, reachable_objects: [] }
   section_access:

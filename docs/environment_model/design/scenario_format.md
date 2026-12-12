@@ -76,7 +76,7 @@ precondition:
 | 書く場所 | 欄 |
 |---|---|
 | `flags.<名前>` | `meaning`, `initially_raised` |
-| `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `distant_views` (遠景。`- { when, text }` の並び。`when` を書かなければいつも見える。書かなければ空), `sections`, `objects`, `discoverables` |
+| `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `distant_views` (遠景。`- { when, text, seen_in_dark }` の並び。`when` を書かなければいつも見える。`seen_in_dark` を書かなければ偽。書かなければ空), `sections`, `objects`, `discoverables` |
 | `spots.<場所>.sections.<名前>` | `name`, `capacity` (`null` は定員なし), `reachable_objects`, `access` (`enter_label`, `leave_label`, `enter_text`, `leave_text`, `exertion`, `duration`, `entry_condition`, `perceived_as`) |
 | `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。書かなければ空) |
 | `spots.<場所>.discoverables.<名前>` | `found_text` (見つけた本人が知ったことになる。書ける名前は `{actor}` だけで、「。」で終える。1 回で複数見つかると宣言の順につなぐ), `condition`, `when_found`, `finding` (`once_in_world` / `once_per_person`) |
@@ -117,7 +117,7 @@ precondition:
 ```yaml
 defaults:
   flag: { initially_raised: false }
-  distant_view: { when: { all_of: [] } }
+  distant_view: { when: { all_of: [] }, seen_in_dark: false }
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   passage:
     two_way: true
@@ -423,14 +423,15 @@ shop_texts:                                       # ふつうは共通の部品�
 1. 場所の遠景は、作者が `distant_views` に文で書く。座標・方角・目立ち方から計算しない
 2. 条件 (`when`) は、物の見え方 (`looks`) と同じく、世界の状態だけで決まるものに限る。行う人・相手・引数・偶然を読むと `DesignFlaw`。夜や霧で見えなくするのも、作者が時間帯や天候の条件で書く
 3. 条件の満たされた文を、書いた順に全部出す (物の見え方のように 1 つに絞らない)。1 つも無ければ【現在地と周囲】に「遠くに見えるもの:」の節を出さない
-4. 欄の書き間違い (知らない欄、空の文、宣言に無い名前) は読み込みで止まる (D2040-2)
+4. 見る人が真っ暗なときは、`seen_in_dark: true` の遠景 (夜の火の手、灯台の光) だけを出す。物の `appearance.seen_in_dark` と同じ考え方。出す遠景が無ければ節ごと出さない
+5. 欄の書き間違い (知らない欄、空の文、真偽でない印、宣言に無い名前) は読み込みで止まる (D2040-2)
 
 ```yaml
 spots:
   mountain_path:
     distant_views:
       - { text: 谷の向こうに村の屋根が見える }
-      - { when: { flag_is_raised: village_on_fire }, text: 村の方角から黒い煙が上がっている }
+      - { when: { flag_is_raised: village_on_fire }, text: 村の方角に火の手が上がっている, seen_in_dark: true }
 ```
 
 ## 決めたこと (#2418)

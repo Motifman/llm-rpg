@@ -1276,7 +1276,10 @@ def _looking(name: str, *whens: Condition) -> ObjectLooksDeclaration:
 def _viewing(spot_name: str, *whens: Condition) -> DistantViewsDeclaration:
     return DistantViewsDeclaration(
         spot_id=SpotId(spot_name),
-        views=tuple(DistantView(when=when, text=DescriptionText(f"遠景 {index}")) for index, when in enumerate(whens)),
+        views=tuple(
+            DistantView(when=when, text=DescriptionText(f"遠景 {index}"), seen_in_dark=False)
+            for index, when in enumerate(whens)
+        ),
     )
 
 

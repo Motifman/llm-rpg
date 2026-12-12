@@ -1261,11 +1261,11 @@ class TestDistantViews:
     """load_scenario が、場所の中に書いた distant_views を、書いた順の DistantView を持つその場所の遠景の宣言にし、書き間違いで止まることを保証する。"""
 
     def test_written_views_are_kept_in_order_and_unconditioned_view_always_holds(self, tmp_path: Path) -> None:
-        """縦穴の上に、条件の無い遠景と籠が上がったときの遠景を書くと、その順に並び、条件の無い方は共通の部品の既定で、いつも満たされる条件になる。"""
+        """縦穴の上に、条件の無い遠景と、籠が上がったときの暗くても見える遠景を書くと、その順に並ぶ。条件と印を書かない方は、共通の部品の既定で、いつも満たされる条件と、暗いと見えない遠景になる。"""
         text = _with_shaft_head_views(
             "    distant_views:\n"
             "      - { text: 尾根の向こうに鉱山町の煙突が見える }\n"
-            "      - { when: { flag_is_raised: lift_departed }, text: 縦穴から籠が上がってくるのが見える }\n"
+            "      - { when: { flag_is_raised: lift_departed }, text: 縦穴から籠が上がってくるのが見える, seen_in_dark: true }\n"
         )
 
         design = _load(tmp_path, text).design
@@ -1275,12 +1275,14 @@ class TestDistantViews:
             DistantView(
                 when=AllOfCondition(children=(), failure_text=NoText()),
                 text=DescriptionText("尾根の向こうに鉱山町の煙突が見える"),
+                seen_in_dark=False,
             ),
             DistantView(
                 when=FlagIsRaisedCondition(
                     flag=nouns.flag("lift_departed", DesignLocation("flag", "lift_departed", "")), failure_text=NoText()
                 ),
                 text=DescriptionText("縦穴から籠が上がってくるのが見える"),
+                seen_in_dark=True,
             ),
         )
 
@@ -1297,6 +1299,14 @@ class TestDistantViews:
         flaws = _flaws(tmp_path, text)
 
         assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].txt")]
+
+    def test_seen_in_dark_that_is_not_true_or_false_is_a_flaw(self, tmp_path: Path) -> None:
+        """暗くても見える印に真偽でない値 (yes の文字) を書くと、読み込みはその欄の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views('    distant_views:\n      - { text: 灯台が見える, seen_in_dark: "yes" }\n')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].seen_in_dark")]
 
     def test_blank_text_is_a_flaw(self, tmp_path: Path) -> None:
         """遠景の文を空にすると、読み込みはその遠景の DesignFlaw で止まる。"""

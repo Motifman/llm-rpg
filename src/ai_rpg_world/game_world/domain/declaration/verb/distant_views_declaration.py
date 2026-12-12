@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.value_object import DescriptionText, SpotId
 class DistantView:
     when: Condition
     text: DescriptionText
+    seen_in_dark: bool
 
 
 @final
@@ -22,6 +23,6 @@ class DistantViewsDeclaration:
     spot_id: SpotId
     views: tuple[DistantView, ...]
 
-    def seen_now(self, facts: WorldFacts) -> tuple[DescriptionText, ...]:
+    def seen_now(self, facts: WorldFacts) -> tuple[DistantView, ...]:
         looking_around = LookingAround(facts.now())
-        return tuple(view.text for view in self.views if view.when.holds(facts, looking_around))
+        return tuple(view for view in self.views if view.when.holds(facts, looking_around))

@@ -96,11 +96,14 @@ _CAVE_VIEWS = DistantViewsDeclaration(
     spot_id=SpotId("cave"),
     views=(
         DistantView(
-            when=AllOfCondition(children=(), failure_text=NoText()), text=DescriptionText("洞窟の口から海が見える")
+            when=AllOfCondition(children=(), failure_text=NoText()),
+            text=DescriptionText("洞窟の口から海が見える"),
+            seen_in_dark=False,
         ),
         DistantView(
             when=ObjectValueIsCondition(key=_LID, value=ChoiceValue(ChoiceName("open")), failure_text=NoText()),
             text=DescriptionText("蓋の裏の鏡に遠くの灯台が映っている"),
+            seen_in_dark=False,
         ),
     ),
 )

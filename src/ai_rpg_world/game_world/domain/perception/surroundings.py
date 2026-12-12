@@ -11,6 +11,7 @@ from typing_extensions import assert_never
 from ai_rpg_world.being.contract import Here, Scene
 from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declaration import ObjectDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import DistantView
 from ai_rpg_world.game_world.domain.declaration.verb.object_looks_declaration import NoLook
 from ai_rpg_world.game_world.domain.exception.surroundings_exception import (
     HeldItemNotCarriedException,
@@ -58,7 +59,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class _SightRule:
     shows_description: bool
-    shows_distant_views: bool
+    shows_distant_views_unseen_in_dark: bool
     shows_people: bool
     identifies_people: bool
     shows_items: bool
@@ -69,7 +70,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
     {
         SeesClearly(): _SightRule(
             shows_description=True,
-            shows_distant_views=True,
+            shows_distant_views_unseen_in_dark=True,
             shows_people=True,
             identifies_people=True,
             shows_items=True,
@@ -77,7 +78,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesShapes(): _SightRule(
             shows_description=True,
-            shows_distant_views=True,
+            shows_distant_views_unseen_in_dark=True,
             shows_people=True,
             identifies_people=False,
             shows_items=False,
@@ -85,8 +86,8 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesNothing(): _SightRule(
             shows_description=False,
-            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う
-            shows_distant_views=False,
+            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う。火の手や灯台のような光るものだけ、作者が印を付けて出す
+            shows_distant_views_unseen_in_dark=False,
             shows_people=False,
             identifies_people=False,
             shows_items=False,
@@ -255,7 +256,7 @@ class SpotContents:
     people: tuple[PresentPerson, ...]
     bodies: tuple[PresentPerson, ...]
     monsters: tuple[PresentMonster, ...] = ()
-    distant_views: tuple[DescriptionText, ...] = ()
+    distant_views: tuple[DistantView, ...] = ()
 
     def __post_init__(self) -> None:
         here = self.spot.spot_id
@@ -391,7 +392,11 @@ class VisibleSurroundings:
                 )
                 if seen is not None
             ),
-            distant_views=contents.distant_views if rule.shows_distant_views else (),
+            distant_views=tuple(
+                view.text
+                for view in contents.distant_views
+                if view.seen_in_dark or rule.shows_distant_views_unseen_in_dark
+            ),
         )
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]:

@@ -264,10 +264,12 @@ class VerbReader:
         )
 
     def _distant_view(self, node: YamlNode) -> DistantView:
-        fields = self._defaults.fill("distant_view", node).fields("when", "text")
+        fields = self._defaults.fill("distant_view", node).fields("when", "text", "seen_in_dark")
         return node.build(
             lambda: DistantView(
-                when=self._conditions.read(fields.required("when")), text=description(fields.required("text"))
+                when=self._conditions.read(fields.required("when")),
+                text=description(fields.required("text")),
+                seen_in_dark=fields.required("seen_in_dark").boolean(),
             )
         )
 
