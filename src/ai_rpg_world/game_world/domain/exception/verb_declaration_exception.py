@@ -17,6 +17,10 @@ class DuplicateArgumentNameException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.DUPLICATE_ARGUMENT_NAME"
 
 
+class DuplicateArgumentWritesException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.DUPLICATE_ARGUMENT_WRITES"
+
+
 class NotBuiltInActionPerceptionException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.NOT_BUILT_IN_ACTION_PERCEPTION"
 

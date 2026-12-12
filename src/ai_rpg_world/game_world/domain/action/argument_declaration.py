@@ -54,5 +54,9 @@ class ArgumentDeclaration:
     name: ArgumentName
     kind: TextArgument | ItemArgument
 
+    @property
+    def writes(self) -> DisplayName:
+        return self.kind.writes
+
     def accepts(self, value: TextArgumentValue | ItemInstanceId) -> bool:
         return self.kind.accepts(value)
