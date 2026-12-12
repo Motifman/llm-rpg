@@ -41,6 +41,7 @@ from ai_rpg_world.game_world.domain.whereabouts.whereabouts import (
 )
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
     CameThrough,
+    NotSeenArriving,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -73,6 +74,7 @@ __all__ = [
     "OccupantPlacedEvent",
     "OccupantRemovedEvent",
     "CameThrough",
+    "NotSeenArriving",
     "OccupantTeleportedEvent",
     "Teleported",
     "OpenArea",

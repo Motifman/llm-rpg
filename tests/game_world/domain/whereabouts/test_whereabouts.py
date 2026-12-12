@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.exception.action_exception import UndeclaredNounException
 from ai_rpg_world.game_world.domain.exception.game_world_exception import RepeatedMementoKeyException
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
@@ -35,6 +36,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     DepartedPerson,
     MonsterBody,
     NotAtSpot,
+    NotSeenArriving,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -58,6 +60,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
 )
 from tests.game_world.domain.whereabouts._builders import WORLD, path, section, spot, thing
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
+from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly
 from tests.game_world.support.world_design_for_tests import access_to, compose_world, nouns
 
 ALICE = PersonBody(PersonId("alice"))
@@ -502,6 +505,19 @@ class TestWhereaboutsTeleport:
         teleported = whereabouts.get_events()[0]
         assert isinstance(teleported, OccupantTeleportedEvent)
         assert isinstance(teleported.before, TravelInProgress)
+
+    def test_teleport_during_travel_arrives_as_seen_like_any_teleport(self) -> None:
+        """移動中に見え方を渡して teleport しても、着いた先に入ったイベントの着き方は、止まっていた人と同じくその見え方を持つ。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET,)))
+        whereabouts.clear_events()
+        seen = SeenArriving(lever_pulled_quietly())
+
+        whereabouts.teleport(ALICE, MINE, _NOW, seen)
+
+        entered = whereabouts.get_events()[-1]
+        assert isinstance(entered, OccupantEnteredSpotEvent)
+        assert (entered.spot, entered.origin) == (SpotId("mine_entrance"), Teleported(seen))
 
     def test_teleport_of_an_occupant_not_placed_is_rejected(self) -> None:
         """置いていない人を teleport すると OccupantNotPlacedException を投げる。"""
@@ -970,15 +986,29 @@ class TestWhereaboutsArrivalOrigin:
             WorldTick(1),
         )
 
+    def test_teleporting_keeps_how_it_is_seen_arriving(self) -> None:
+        """着いたところの見え方を渡して teleport すると、origin の Teleported にその見え方が載る。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        seen = SeenArriving(lever_pulled_quietly())
+
+        whereabouts.teleport(ALICE, MINE, WorldTick(3), seen)
+
+        entered = whereabouts.get_events()[-1]
+        assert isinstance(entered, OccupantEnteredSpotEvent) and entered.origin == Teleported(seen)
+
     def test_teleporting_arrives_from_no_spot(self) -> None:
-        """teleport で着くと、origin は Teleported、at は teleport した tick になる。"""
+        """見え方を渡さずに teleport で着くと、origin は見え方の無い Teleported、at は teleport した tick になる。"""
         whereabouts = _whereabouts((ALICE, "plaza"))
 
         whereabouts.teleport(ALICE, MINE, WorldTick(3))
 
         entered = whereabouts.get_events()[-1]
         assert isinstance(entered, OccupantEnteredSpotEvent)
-        assert (entered.spot, entered.origin, entered.at) == (SpotId("mine_entrance"), Teleported(), WorldTick(3))
+        assert (entered.spot, entered.origin, entered.at) == (
+            SpotId("mine_entrance"),
+            Teleported(NotSeenArriving()),
+            WorldTick(3),
+        )
 
 
 class TestPeopleLeaving:

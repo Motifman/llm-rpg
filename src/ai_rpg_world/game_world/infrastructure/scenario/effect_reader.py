@@ -6,6 +6,7 @@ from typing import TypeVar
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.spot import NoAmbientSound, NoSmell, Temperature, Unchanged
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.effect.body_effects import (
     DamageEffect,
     HealEffect,
@@ -80,9 +81,11 @@ from ai_rpg_world.game_world.domain.value_object import (
     Rate,
 )
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
+from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import KindedNode, split_kind
+from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import PerceptionReader
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     count,
     description,
@@ -102,10 +105,12 @@ class EffectReader:
         self,
         names: DeclaredNames,
         conditions: ConditionReader,
+        perceptions: PerceptionReader,
         voters_and_choices: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection]],
     ) -> None:
         self._names = names
         self._conditions = conditions
+        self._perceptions = perceptions
         self._voters_and_choices = voters_and_choices
         self._kinds: dict[str, Callable[[KindedNode], Effect]] = {
             "no_effect": self._no_effect,
@@ -357,8 +362,18 @@ class EffectReader:
         )
 
     def _teleport(self, node: KindedNode) -> Effect:
-        fields = node.fields("who", "to")
-        return TeleportEffect(who=self._subject(fields.required("who")), to=self._names.spot(fields.required("to")))
+        fields = node.fields("who", "to", "seen_arriving")
+        return TeleportEffect(
+            who=self._subject(fields.required("who")),
+            to=self._names.spot(fields.required("to")),
+            seen_arriving=self._seen_arriving(fields.optional("seen_arriving")),
+        )
+
+    def _seen_arriving(self, node: YamlNode | None) -> SeenArriving | NotSeenArriving:
+        if node is None or node.is_null():
+            return NotSeenArriving()
+        perception = self._perceptions.perception(node, has_target=False)
+        return node.build(lambda: SeenArriving(perception))
 
     def _put_into_section(self, node: KindedNode) -> Effect:
         fields = node.fields("who", "section")

@@ -631,6 +631,9 @@ class WorldDesign:
     ) -> tuple[Stimulus, ...]:
         if isinstance(arriving, MonsterBody):
             return self._monster_appeared(where, arriving, origin, at, facts)
+        if isinstance(origin, Teleported) and not facts.vitals(arriving.person).can_act():
+            # 作者の見え方は本人が動いて出てくる姿なので、倒れた体や去った人が移されたときに見せると嘘になる
+            return ()
         seen = self._built_in_action_perceptions.arrival_seen_at(where, arriving, origin, self._nouns, at)
         if isinstance(origin, Teleported):
             return seen

@@ -55,3 +55,11 @@ class ActionTextMissingException(GameWorldDomainException):
 
 class UnfilledNameInActionTextException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_ACTION_TEXT"
+
+
+class UnfilledNameInSeenArrivingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_SEEN_ARRIVING"
+
+
+class PartNotFittingSeenArrivingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.PART_NOT_FITTING_SEEN_ARRIVING"

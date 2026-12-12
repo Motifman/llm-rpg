@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import NamedPerson, SubjectKind
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoDayNight
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.effect.whereabouts_effects import (
     PutIntoSectionEffect,
     RemoveBodyEffect,
@@ -26,13 +27,16 @@ from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.whereabouts import (
     AtSpot,
     DepartedPerson,
+    NotSeenArriving,
     OccupantEnteredSpotEvent,
     OpenArea,
     PersonBody,
+    Teleported,
 )
 from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, character, vitals
 from tests.game_world.domain.whereabouts._builders import section, spot
 from tests.game_world.support.declarations_for_tests import HappeningForTests
+from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, seen_clearly_only
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -82,7 +86,7 @@ class TestTeleportEffect:
         """広場にいる Alice を井戸へ移すと、Alice の体は井戸にいる。"""
         world = _world(vitals(ALICE))
 
-        TeleportEffect(_named(ALICE), _WELL).apply(world.facts(), world.aggregates(), _QUAKE)
+        TeleportEffect(_named(ALICE), _WELL, NotSeenArriving()).apply(world.facts(), world.aggregates(), _QUAKE)
 
         assert world.aggregates().whereabouts().is_at(PersonBody(ALICE), _WELL)
 
@@ -91,7 +95,7 @@ class TestTeleportEffect:
         world = _world(_dead(ALICE), departed_persons_act=True)
         _depart(world, ALICE)
 
-        TeleportEffect(_named(ALICE), _WELL).apply(world.facts(), world.aggregates(), _QUAKE)
+        TeleportEffect(_named(ALICE), _WELL, NotSeenArriving()).apply(world.facts(), world.aggregates(), _QUAKE)
 
         assert world.aggregates().whereabouts().is_at(DepartedPerson(ALICE), _WELL)
         assert world.aggregates().whereabouts().is_at(PersonBody(ALICE), _PLAZA)
@@ -100,7 +104,7 @@ class TestTeleportEffect:
         """去った人が動かない世界で、死んだ Alice を井戸へ移すと、体が井戸へ移る。"""
         world = _world(_dead(ALICE), departed_persons_act=False)
 
-        TeleportEffect(_named(ALICE), _WELL).apply(world.facts(), world.aggregates(), _QUAKE)
+        TeleportEffect(_named(ALICE), _WELL, NotSeenArriving()).apply(world.facts(), world.aggregates(), _QUAKE)
 
         assert world.aggregates().whereabouts().is_at(PersonBody(ALICE), _WELL)
 
@@ -110,14 +114,26 @@ class TestTeleportEffect:
         world.clock().advance(NoDayNight())
         world.clock().advance(NoDayNight())
 
-        TeleportEffect(_named(ALICE), _WELL).apply(world.facts(), world.aggregates(), _QUAKE)
+        TeleportEffect(_named(ALICE), _WELL, NotSeenArriving()).apply(world.facts(), world.aggregates(), _QUAKE)
 
         entered = world.aggregates().whereabouts().get_events()[-1]
         assert isinstance(entered, OccupantEnteredSpotEvent) and entered.at == WorldTick(2)
 
+    def test_arrival_carries_how_it_is_seen_arriving(self) -> None:
+        """着いたところの見え方を書いた効果で Alice を井戸へ移すと、井戸に入ったイベントの着き方に、その見え方が載る。"""
+        world = _world(vitals(ALICE))
+        seen = SeenArriving(
+            replace(lever_pulled_quietly(), witness=seen_clearly_only("{actor}が井戸から這い出してきた。"))
+        )
+
+        TeleportEffect(_named(ALICE), _WELL, seen).apply(world.facts(), world.aggregates(), _QUAKE)
+
+        entered = world.aggregates().whereabouts().get_events()[-1]
+        assert isinstance(entered, OccupantEnteredSpotEvent) and entered.origin == Teleported(seen)
+
     def test_requires_only_its_subject(self) -> None:
         """要るものは、移す人の主語だけ。"""
-        assert TeleportEffect(_named(ALICE), _WELL).requirements() == Requirements(
+        assert TeleportEffect(_named(ALICE), _WELL, NotSeenArriving()).requirements() == Requirements(
             subjects=frozenset({SubjectKind.NAMED_PERSON}),
             uses_chance=False,
             uses_action_arguments=frozenset(),

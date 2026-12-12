@@ -147,7 +147,7 @@ defaults:
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
 
-物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: `allows_stealth: true` と一緒に書く (こっそりは見ていた人が気づくかもしれない行為で、見ていた人がいない)、失敗の目撃の文 `on_failure` と一緒に書く、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`)・組み込みの行為 (`built_in_action_perceptions`)・獣の知覚 (`monster_perceptions`) に書く、`defaults.perception` や `perception_defaults` に書く (書き忘れた操作が黙って見えなくなるので、操作ごとに書く)。
+物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: `allows_stealth: true` と一緒に書く (こっそりは見ていた人が気づくかもしれない行為で、見ていた人がいない)、失敗の目撃の文 `on_failure` と一緒に書く、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`)・組み込みの行為 (`built_in_action_perceptions`)・獣の知覚 (`monster_perceptions`)・瞬間移動の着いたところの見え方 (`teleport` の `seen_arriving`、D2487) に書く、`defaults.perception` や `perception_defaults` に書く (書き忘れた操作が黙って見えなくなるので、操作ごとに書く)。
 
 ```yaml
 item_specs:
@@ -201,7 +201,36 @@ perception_defaults:
 - `hand_over` でお金も渡すときは、`gold_label` (共通の部品では `"{amount}G"`) で呼び名にし、品物の後ろに `item_joiner` でつないで `{item}` に入れる。「ミナがパンと10Gをトムに渡した。」(D2224)
 - 店の行為の行は、店を出せる場所か作者の店がある世界でだけ求める。店の文には持ち主を書けない (店の持ち主は行為の相手ではないため)。「{actor}が店でパンを3つ買った。」
 - `travel` の文は、出ていくところを見た人に届く。着いた先にいた人には `arrival` の文が届く。着いた本人には届けない (#2061)
+- 効果 `teleport` で着いたときは `arrival` の文は届かない。着いた先にいた人に見せたいときは、効果に `seen_arriving` を書く (下の「瞬間移動の着いたところの見え方」)
 - 話す文は、声の大きさごとに `whisper` (ささやく)、`speak` (ふつう)、`shout` (叫ぶ) に書く。音の大きさは、それぞれの `loudness` を使う。共通の部品は `whisper`、`normal`、`very_loud` にしてある (#2061)
+
+## 瞬間移動の着いたところの見え方
+
+効果 `teleport` には、任意で `seen_arriving` を書ける。書き方は操作の `perceived_as` と同じ知覚の宣言 (目撃の文 `witness`、音 `sound`、`seen_in_dark`、`salience`) で、着いた場所にいた人に届く (D2487)。
+
+```yaml
+interactions:
+  use_vent:
+    display_label: 通気口に潜る
+    success_text: 通気口を這って、機関室の通気口から出た。
+    perceived_as:
+      witness: { clear: "{actor}が通気口に潜り込んだ。", dim: 暗がりで、通気口の蓋が動いた。 }
+    effect:
+      teleport:
+        who: actor
+        to: machine_room
+        seen_arriving:
+          witness: { clear: "{actor}が通気口から這い出してきた。", dim: 通気口のあたりで、何かが這い出してきた。 }
+          sound: { loudness: whisper, clear: 金属の擦れる音がした。, muffled: どこかで金属が擦れた。 }
+```
+
+- 書かなければ、着いた先には何も届かない。共通の部品に既定の見え方は無い。会議で全員を集める `for_everyone` + `teleport` に書かなければ、「現れた」が全員分出ることは無い。招集は知らせ (`announcement_to`) で書く
+- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、知らせ (`announcement`)、失敗の文 (`on_failure`)、`witness: unseen` は書けない。書けば `DesignFlaw`
+- `sound` を書かなければ、`perceived_as` と同じく `perception_defaults` の音が警告つきで入る。音を出さないときは `sound: null`
+- 見え方は、ふつうの目撃と同じ決まりで届く。明るければ誰か分かる文 (`clear`)、暗ければ人影の文 (`dim`)、真っ暗なら見えない (音は聞こえる)。見えた人には、同じことを伝える音を重ねない (D2268-20)。着いた本人には届かない
+- `for_everyone` で何人も移すと、着いた人 1 人ごとに、ほかの知覚と重なっても届く。音は何人来ても 1 つにまとまる。同じ行為をほかに見ていた人 (鐘を鳴らすところを見た人) には、真っ暗だと着いたことは届かない (D2487)
+- 倒れている人・死んだ人・去った人が移されたときは、書いてあっても届かない。本人が動いて出てくる姿は嘘になるため (D2487)
+- 移動の途中の人を移しても、移動は終わって行き先に着くので、着いた先ではふつうの瞬間移動と同じに見える
 
 ## 例: 廃坑の山村の昇降機
 
