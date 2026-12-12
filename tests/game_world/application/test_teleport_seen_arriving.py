@@ -17,7 +17,8 @@ from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction, TakeChosenActionCommand
-from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, SpotId, WorldId
+from ai_rpg_world.game_world.domain.person import WorldHappening
+from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, SpotId, WorldId
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
@@ -184,6 +185,13 @@ class _Observatory:
         )
         assert isinstance(reply, ActionDone), reply
 
+    def falls(self, person: PersonId) -> None:
+        self.scope.run(
+            lambda session: (
+                session.aggregates().vitals(person).take_damage(Damage(1000), session.clock().now(), WorldHappening())
+            )
+        )
+
     def arrivals_seen_in_machine_room(self) -> int:
         return sum(
             1
@@ -304,3 +312,18 @@ class TestSeenArrivingForEveryone:
         observatory.rings_the_bell(_HARU)
 
         assert observatory.observations.templates_of(_MIO) == []
+
+
+class TestSeenArrivingOfABody:
+    """倒れた人の体を瞬間移動させても、本人が動いて出てくる見え方は届かないことを保証する (D2487)。"""
+
+    def test_fallen_body_moved_by_the_bell_is_not_seen_crawling_out(self, tmp_path: Path) -> None:
+        """食堂で倒れているハルの体を、ソラが鳴らした鐘で機関室へ移しても、ミオにはソラの這い出してきた文だけが届き、ソラにはハルの分が届かない。"""
+        observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
+        observatory.falls(_HARU)
+
+        observatory.rings_the_bell(_SORA)
+
+        assert observatory.arrivals_seen_in_machine_room() == 1
+        assert observatory.observations.actors_of(_MIO) == [_SORA]
+        assert observatory.observations.templates_of(_SORA) == []

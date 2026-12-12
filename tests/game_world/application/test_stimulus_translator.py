@@ -59,6 +59,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     SoundFrom,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import HappeningNotice
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.perception_exception import (
@@ -138,6 +139,7 @@ from ai_rpg_world.game_world.domain.world_records import (
     JointActionTimedOutEvent,
     PersonActedEvent,
 )
+from tests.game_world.domain.effect._builders import vitals
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
 from tests.game_world.support.joint_actions_for_tests import both_levers, levers_at, pushing
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
@@ -230,8 +232,49 @@ class TestStimulusTranslatorArrival:
         assert (completion.person, completion.text.template.template) == (_HAL, "「well」に着いた。")
 
     def test_teleporting_in_makes_no_stimulus(self) -> None:
-        """teleport で井戸に着いたときは、来た場所が無いので刺激を作らない。"""
-        assert _translated(_entered(Teleported(NotSeenArriving())), _design()) == ()
+        """見え方を書かない teleport で、生きて動けるハルが井戸に着いたときは、来た場所が無いので刺激を作らない。"""
+        assert _translated(_entered(Teleported(NotSeenArriving())), _design(), _facts_with_hal("alive")) == ()
+
+
+def _hal(life: str) -> PersonVitals:
+    hal = vitals(_HAL, hp=1)
+    if life == "alive":
+        return hal
+    hal.take_damage(Damage(1), WorldTick(0), WorldHappening())
+    if life == "dead":
+        hal.pass_time(WorldTick(100), world_rules_for_tests().death, world_rules_for_tests().hunger)
+    return hal
+
+
+def _facts_with_hal(life: str) -> WorldFacts:
+    return world_in_memory(world=_WORLD, people=(_HAL,), spots=(spot("well"),), vitals=(_hal(life),)).facts()
+
+
+_CRAWLED_OUT = SeenArriving(
+    replace(lever_pulled_quietly(), witness=seen_clearly_only("{actor}が井戸から這い出してきた。"))
+)
+
+
+class TestStimulusTranslatorTeleportedArrival:
+    """StimulusTranslator が、作者の書いた着いたところの見え方を、自分で動ける人が瞬間移動したときだけ刺激に変えることを保証する (D2487)。"""
+
+    def test_living_person_teleported_in_is_seen_arriving(self) -> None:
+        """生きて動けるハルが見え方つきで井戸に瞬間移動すると、書いた文の見える刺激が 1 つできる。"""
+        [sight] = _translated(_entered(Teleported(_CRAWLED_OUT)), _design(), _facts_with_hal("alive"))
+
+        assert isinstance(sight, SightStimulus)
+        assert sight.witness.clear.template.template == "{actor}が井戸から這い出してきた。"
+
+    @pytest.mark.parametrize("life", ["fallen", "dead"])
+    def test_body_teleported_in_is_not_seen_arriving(self, life: str) -> None:
+        """倒れているか死んでいるハルの体が見え方つきで井戸に移されても、這い出してきたのは嘘になるので刺激を作らない。"""
+        assert _translated(_entered(Teleported(_CRAWLED_OUT)), _design(), _facts_with_hal(life)) == ()
+
+    def test_departed_person_teleported_in_is_not_seen_arriving(self) -> None:
+        """去った人として動くハルが見え方つきで井戸に移されても、刺激を作らない。"""
+        event = replace(_entered(Teleported(_CRAWLED_OUT)), occupant=DepartedPerson(_HAL))
+
+        assert _translated(event, _design(), _facts_with_hal("dead")) == ()
 
 
 class TestStimulusTranslatorItemRanOut:
