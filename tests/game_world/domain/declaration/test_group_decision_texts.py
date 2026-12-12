@@ -80,11 +80,11 @@ class TestBallotCastNotice:
     """GroupDecisionTexts.ballot_cast_to が、票を入れた人以外の投票する人へ、残りの人数を知らせることを保証する。"""
 
     def test_other_voters_are_told_who_cast_and_how_many_are_left(self) -> None:
-        """mori が入れて sena と kuze が残ると、sena と kuze に「moriが票を入れた。まだ 2 人が投票していない。」が届き、mori には届かない。"""
+        """mori が入れて sena と kuze が残ると、sena と kuze に「まだ 2 人が投票していない。」が届き、mori には届かない。"""
         (told,) = group_decision_texts().ballot_cast_to(_MORI, _EVERYONE, frozenset({_SENA, _KUZE}), _NOW)
 
         assert (_named(told.text), told.audience) == (
-            "moriが票を入れた。まだ 2 人が投票していない。",
+            "まだ 2 人が投票していない。",
             frozenset({_SENA, _KUZE}),
         )
 
@@ -97,9 +97,14 @@ class TestGroupDecisionTextsPlaceholders:
     """GroupDecisionTexts が、組み立てに要る名前と数を書き忘れた文を読み込みで断ることを保証する。"""
 
     def test_ballot_cast_without_the_remaining_count_is_refused(self) -> None:
-        """ballot_cast に {remaining} を書かないと GroupDecisionTextPlaceholderException で断る。"""
+        """ballot_cast に {remaining} を書かないか、{voter} を書くと GroupDecisionTextPlaceholderException で断る。同じ場所の人は目撃で誰が入れたか分かるので、知らせは人数だけにする。"""
         with pytest.raises(GroupDecisionTextPlaceholderException):
             replace(group_decision_texts(), ballot_cast=TextWithUnassignedPeople("{voter}が票を入れた。"))
+        with pytest.raises(GroupDecisionTextPlaceholderException):
+            replace(
+                group_decision_texts(),
+                ballot_cast=TextWithUnassignedPeople("{voter}が票を入れた。まだ {remaining} 人が投票していない。"),
+            )
 
     @pytest.mark.parametrize(
         ("field", "text"),

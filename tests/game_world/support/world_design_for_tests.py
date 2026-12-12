@@ -359,7 +359,7 @@ def belongings_texts() -> BelongingsTexts:
 
 def group_decision_texts() -> GroupDecisionTexts:
     return GroupDecisionTexts(
-        ballot_cast=TextWithUnassignedPeople("{voter}が票を入れた。まだ {remaining} 人が投票していない。"),
+        ballot_cast=TextWithUnassignedPeople("まだ {remaining} 人が投票していない。"),
         votes_for=TextWithUnassignedPeople("{choice} {count} 票"),
         abstentions=TextWithUnassignedPeople("棄権 {count} 票"),
         no_ballots=TextWithUnassignedPeople("票は 1 つも入らなかった"),

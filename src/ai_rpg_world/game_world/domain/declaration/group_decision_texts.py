@@ -35,7 +35,7 @@ class GroupDecisionTexts:
     name_separator: str
 
     def __post_init__(self) -> None:
-        _require("ballot_cast", self.ballot_cast, {"voter", "remaining"})
+        _require("ballot_cast", self.ballot_cast, {"remaining"})
         _require("votes_for", self.votes_for, {"choice", "count"})
         _require("abstentions", self.abstentions, {"count"})
         _require("no_ballots", self.no_ballots, set())
@@ -49,7 +49,7 @@ class GroupDecisionTexts:
         # 最後の 1 票のあとはすぐ結果が届くので、残りが無いことは知らせない
         if not yet_to_cast:
             return ()
-        text = self.ballot_cast.with_names({"remaining": _Number(str(len(yet_to_cast)))}).about({"voter": voter})
+        text = self.ballot_cast.with_names({"remaining": _Number(str(len(yet_to_cast)))}).about({})
         return (AnnouncementStimulus(audience=voters - {voter}, text=text, salience=Background(), at=at),)
 
     def result_announced(

@@ -1271,7 +1271,7 @@ class TestMeetingNoticesReachEveryone:
         assert not any("緊急招集をかけた" in text for text in read)
 
     def test_a_ballot_tells_the_other_voters_how_many_are_left(self, station_drill: WorldDesign) -> None:
-        """アオイが死んで去ったあとの話し合いでモリが票を入れると、生きているセナに「モリが票を入れた。まだ 6 人が投票していない。」が届き、投票しないアオイと、入れた本人のモリには届かない。"""
+        """アオイが死んで去ったあとの話し合いでモリが票を入れると、生きているセナに「まだ 6 人が投票していない。」が届き、投票しないアオイと、入れた本人のモリには届かない。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _AOI)
         station.tick()
@@ -1279,7 +1279,7 @@ class TestMeetingNoticesReachEveryone:
 
         station.votes_for(_MORI, _KUZE)
 
-        left = "モリが票を入れた。まだ 6 人が投票していない。"
+        left = "まだ 6 人が投票していない。"
         assert (left in station.read_by(_SENA), left in station.read_by(_AOI), left in station.read_by(_MORI)) == (
             True,
             False,

@@ -174,7 +174,7 @@ belongings_texts:
   received: "{item}を手に入れた。"
 
 group_decision_texts:
-  ballot_cast: "{voter}が票を入れた。まだ {remaining} 人が投票していない。"
+  ballot_cast: "まだ {remaining} 人が投票していない。"
   votes_for: "{choice} {count} 票"
   abstentions: "棄権 {count} 票"
   no_ballots: "票は 1 つも入らなかった"
