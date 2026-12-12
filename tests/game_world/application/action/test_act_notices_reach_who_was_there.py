@@ -58,7 +58,6 @@ _HARU, _GEN, _SAYO = PersonId("haru"), PersonId("gen"), PersonId("sayo")
 _AKI = PersonId("aki")
 _FELL_AWAY = OutcomeDeclaration(
     outcome_id=OutcomeId("fell_away"),
-    name=DisplayName("谷底へ消えた"),
     announcement=TextWithUnassignedPeople("{each_person}は谷底へ消えた。"),
 )
 _PUSHED_SEEN = "{actor}が{target}を崖から突き落とした。"

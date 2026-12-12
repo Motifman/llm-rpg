@@ -31,7 +31,6 @@ from ai_rpg_world.game_world.domain.exception.condition_exception import (
     TickModuloOutOfRangeException,
 )
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
     DisplayName,
     Probability,
     Ticks,
@@ -49,8 +48,6 @@ _BY_ALICE = ActionAttemptForTests(actor_id=ALICE)
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 

@@ -117,7 +117,6 @@ from ai_rpg_world.game_world.domain.declaration.character.group_declaration impo
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectAppearance
 from ai_rpg_world.game_world.domain.declaration.progress import (
@@ -150,7 +149,6 @@ from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending, TendRule
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     FlagId,
     GroupId,
@@ -196,9 +194,9 @@ _Read = TypeVar("_Read")
 _WORLD = WorldId("list_available_actions_world")
 _ALICE, _BOB, _CAROL = PersonId("alice"), PersonId("bob"), PersonId("carol")
 _NOW = WorldTick(0)
-_KEY_FOUND = FlagDeclaration(FlagId("key_found"), DescriptionText("鍵を見つけた"), initially_raised=False)
-_DOOR_OPENED = FlagDeclaration(FlagId("door_opened"), DescriptionText("扉が開いた"), initially_raised=False)
-_LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), DescriptionText("ランプを灯した"), initially_raised=False)
+_KEY_FOUND = FlagDeclaration(FlagId("key_found"), initially_raised=False)
+_DOOR_OPENED = FlagDeclaration(FlagId("door_opened"), initially_raised=False)
+_LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), initially_raised=False)
 _NO_KEY_TEXT = "鍵が無い。"
 _LAMP = item_spec("lamp")
 _ROCK = item_spec("rock")
@@ -216,12 +214,8 @@ _UNLOCK = replace(
 _KNOCK = replace(pull_lever(()), interaction_id=InteractionId("knock"), display_label=DisplayName("knock"))
 _WOLVES = GroupDeclaration(
     group_id=GroupId("wolves"),
-    grouping=GroupingDeclaration(
-        grouping_id=GroupingId("side"), name=DisplayName("陣営"), visibility=MembershipVisibility.NOBODY, changes=False
-    ),
-    name=DisplayName("人狼"),
+    grouping=GroupingDeclaration(grouping_id=GroupingId("side"), visibility=MembershipVisibility.NOBODY, changes=False),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 _NOT_A_WOLF_TEXT = "仲間ではない。"
 _CARVE = replace(
@@ -289,7 +283,6 @@ def _mine(lighting: Lighting) -> SpotDeclaration:
 
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は外へ出た。"),
 )
 

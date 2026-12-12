@@ -8,21 +8,18 @@ from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaise
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
-from ai_rpg_world.game_world.domain.value_object import Count, DescriptionText, FlagId
+from ai_rpg_world.game_world.domain.value_object import Count, FlagId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from tests.game_world.domain.condition._builders import ALICE, text, world
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.declarations_for_tests import HappeningForTests
-from tests.game_world.support.world_in_memory import world_in_memory
 
 _BY_ALICE = ActionAttemptForTests(actor_id=ALICE)
 _DAWN = HappeningFired(HappeningForTests(HappeningId("dawn")))
 
 
 def _flag(flag_id: str, *, initially_raised: bool = False) -> FlagDeclaration:
-    return FlagDeclaration(
-        flag_id=FlagId(flag_id), meaning=DescriptionText(f"{flag_id}の旗"), initially_raised=initially_raised
-    )
+    return FlagDeclaration(flag_id=FlagId(flag_id), initially_raised=initially_raised)
 
 
 _RED_KEY = _flag("red_key_found")

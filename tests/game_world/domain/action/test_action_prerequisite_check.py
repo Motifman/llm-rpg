@@ -52,7 +52,6 @@ from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueLevel, Fati
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Damage,
-    DescriptionText,
     DisplayName,
     FatigueAmount,
     GroupDecisionId,
@@ -203,8 +202,6 @@ class TestReach:
 def _stage(allowed: frozenset[ActionKind | InteractionId]) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        name=DisplayName("夜"),
-        description=DescriptionText("夜"),
         allowed_actions=allowed,
     )
 

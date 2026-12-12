@@ -67,7 +67,6 @@ _SAYO = character("sayo", "power_room")
 _EVERYONE = (_GEN, _AKI, _KEN, _HARU, _NATSU, _SAYO)
 _BURIED = OutcomeDeclaration(
     outcome_id=OutcomeId("buried"),
-    name=DisplayName("埋もれた"),
     announcement=TextWithUnassignedPeople("{each_person}は崩れた坑道に埋もれた。"),
 )
 

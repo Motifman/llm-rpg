@@ -25,7 +25,6 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import Unkn
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
-    DescriptionText,
     FlagId,
     MonsterSpawnId,
     ObjectId,
@@ -40,8 +39,8 @@ from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import Unreadable
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_design_for_tests import character, item_spec, nouns, obj, section, spot
 
-GENERATOR = FlagDeclaration(FlagId("generator_running"), DescriptionText("発電機が動いている"), initially_raised=False)
-DEPARTED = FlagDeclaration(FlagId("lift_departed"), DescriptionText("籠が上がった"), initially_raised=False)
+GENERATOR = FlagDeclaration(FlagId("generator_running"), initially_raised=False)
+DEPARTED = FlagDeclaration(FlagId("lift_departed"), initially_raised=False)
 LIFT_PANEL = replace(
     obj("lift_panel", "lift_landing"),
     state_keys=(

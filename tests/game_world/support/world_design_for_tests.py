@@ -221,8 +221,6 @@ def group_decision(name: str) -> GroupDecisionDeclaration:
 def world_stage(name: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(name),
-        name=DisplayName(name),
-        description=DescriptionText(f"{name} の説明"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -411,7 +409,6 @@ def surroundings_texts() -> SurroundingsTexts:
         bodies_here=TextWithUnassignedPeople("{people}が倒れている。"),
         joiner="、",
         waking=TextWithUnassignedPeople("目が覚めた。"),
-        darkening=TextWithUnassignedPeople("辺りが暗くなった。"),
         scene=scene_texts(),
     )
 

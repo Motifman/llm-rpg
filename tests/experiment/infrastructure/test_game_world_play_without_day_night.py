@@ -54,7 +54,7 @@ characters:
     being:
       name: アキ
 outcomes:
-  escaped: { name: 脱出, announcement: "{each_person}は書庫から出た。" }
+  escaped: { announcement: "{each_person}は書庫から出た。" }
 ending:
   ends_when: all_outcomes_decided
 time:

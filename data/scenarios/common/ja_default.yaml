@@ -346,7 +346,6 @@ surroundings_texts:
   bodies_here: "{people}が倒れている。"
   joiner: 、
   waking: 目が覚めた。
-  darkening: 辺りが暗くなった。
   scene:
     heading: 現在地と周囲
     description: "  {description}"

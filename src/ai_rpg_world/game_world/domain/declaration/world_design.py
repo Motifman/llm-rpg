@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.being.contract import Description, Orientation
+from ai_rpg_world.being.contract import Orientation
 from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.condition.condition import Condition, NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
@@ -32,7 +32,6 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     NoDayNight,
     NoWeather,
     WeatherDeclaration,
-    WeatherState,
 )
 from ai_rpg_world.game_world.domain.declaration.verb import (
     BuiltInActionPerceptions,
@@ -728,9 +727,6 @@ class WorldDesign:
     def day_night(self) -> DayNightDeclaration | NoDayNight:
         return self._day_night
 
-    def day_night_declaration(self) -> DayNightDeclaration:
-        return self._day_night.declared()
-
     def interaction_on_object(self, obj: ObjectId, interaction: InteractionId) -> InteractionDeclaration:
         if (obj, interaction) not in self._object_interactions:
             raise UndeclaredVerbException(f"object {obj.value!r} has no interaction {interaction.value!r}")
@@ -840,9 +836,7 @@ class WorldDesign:
     def initial_world(self) -> InitialWorld:
         return InitialWorld(
             people=self._nouns.starting_people(self._world_rules.person_max_hp, self._world_rules.pack_capacity),
-            raised_flags=self._nouns.initially_raised_flags(),
             stage=self._initial_stage,
-            weather=self._weather.initial_state(),
         )
 
     def warnings(self) -> tuple[DesignWarning, ...]:

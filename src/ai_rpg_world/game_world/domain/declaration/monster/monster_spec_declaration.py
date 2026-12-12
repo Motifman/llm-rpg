@@ -167,7 +167,6 @@ class MonsterSpecDeclaration:
     temperament: Temperament
     flees_below: Rate | NeverFlees
     gives_up_after: Ticks
-    wander_chance: Probability
     drops: tuple[MonsterDrop, ...]
 
     def flees_at(self, hp: HitPoints) -> bool:

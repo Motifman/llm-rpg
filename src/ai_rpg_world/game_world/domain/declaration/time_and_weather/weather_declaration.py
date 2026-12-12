@@ -18,7 +18,6 @@ if TYPE_CHECKING:
 class WeatherDeclaration:
     initial: WeatherType
     changes: NoChange | ChangesEvery
-    announce_changes: bool
     obscuring: frozenset[WeatherType]
 
     def is_declared(self) -> bool:

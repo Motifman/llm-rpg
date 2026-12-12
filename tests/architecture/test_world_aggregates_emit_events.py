@@ -48,7 +48,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -248,7 +247,6 @@ _NOW = WorldTick(0)
 _CHANGES_EVERY_TICK = WeatherDeclaration(
     initial=WeatherType.CLEAR,
     changes=ChangesEvery(Ticks(1), WeatherTransitions.default()),
-    announce_changes=True,
     obscuring=frozenset(),
 )
 
@@ -359,16 +357,13 @@ def _bleeding_until(tick: int) -> PersonVitals:
 
 _TEAMS = GroupingDeclaration(
     grouping_id=GroupingId("teams"),
-    name=DisplayName("teams"),
     visibility=MembershipVisibility.EVERYONE,
     changes=True,
 )
 _RED = GroupDeclaration(
     group_id=GroupId("red"),
     grouping=_TEAMS,
-    name=DisplayName("red"),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 
 _LANTERN_SPEC = ItemSpecId("lantern")
@@ -502,8 +497,6 @@ def _open_decision() -> GroupDecision:
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -516,10 +509,8 @@ _FOUNTAIN_COIN = DiscoverableDeclaration(
     when_found=NoEffect(),
     finding=Finding.ONCE_IN_WORLD,
 )
-_BELL_RUNG = FlagDeclaration(flag_id=FlagId("bell_rung"), meaning=DescriptionText("鐘が鳴った"), initially_raised=False)
-_GATE_SHUT = FlagDeclaration(
-    flag_id=FlagId("gate_shut"), meaning=DescriptionText("門が閉じている"), initially_raised=True
-)
+_BELL_RUNG = FlagDeclaration(flag_id=FlagId("bell_rung"), initially_raised=False)
+_GATE_SHUT = FlagDeclaration(flag_id=FlagId("gate_shut"), initially_raised=True)
 _TICK_PASSING = WorldTimePassing(WorldTick(1))
 
 
@@ -644,9 +635,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Weather.change": lambda: _with(
         Weather.from_declaration(
             _WORLD,
-            WeatherDeclaration(
-                initial=WeatherType.CLEAR, changes=NoChange(), announce_changes=True, obscuring=frozenset()
-            ),
+            WeatherDeclaration(initial=WeatherType.CLEAR, changes=NoChange(), obscuring=frozenset()),
         ),
         lambda w: w.change(WeatherState(WeatherType.RAIN)),
     ),

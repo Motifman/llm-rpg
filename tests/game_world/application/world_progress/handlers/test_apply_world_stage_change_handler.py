@@ -14,7 +14,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import WorldStageEffectsDec
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, WorldStageId
+from ai_rpg_world.game_world.domain.value_object import FlagId, WorldStageId
 from ai_rpg_world.game_world.domain.world_progress import WorldClock, WorldStage, WorldStageChangedEvent
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import NOW, WORLD, WiredWorld
@@ -22,8 +22,8 @@ from tests.game_world.support.world_design_for_tests import compose_world, nouns
 
 NIGHT = world_stage("night")
 DAWN = world_stage("dawn")
-LAMPS_OUT = FlagDeclaration(FlagId("lamps_out"), DescriptionText("灯が消された"), initially_raised=False)
-ROOSTER = FlagDeclaration(FlagId("rooster_crowed"), DescriptionText("鶏が鳴いた"), initially_raised=False)
+LAMPS_OUT = FlagDeclaration(FlagId("lamps_out"), initially_raised=False)
+ROOSTER = FlagDeclaration(FlagId("rooster_crowed"), initially_raised=False)
 
 
 class _RaisedBy:

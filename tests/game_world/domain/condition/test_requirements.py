@@ -4,12 +4,12 @@ from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration, GroupDecisionDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, FlagId, GroupDecisionId
+from ai_rpg_world.game_world.domain.value_object import DisplayName, FlagId, GroupDecisionId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 
-_DOOR_OPENED = FlagDeclaration(FlagId("door_opened"), DescriptionText("扉が開いた"), initially_raised=False)
-_BELL_RANG = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
+_DOOR_OPENED = FlagDeclaration(FlagId("door_opened"), initially_raised=False)
+_BELL_RANG = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
 _PASSWORD = ArgumentName("password")
 _MESSAGE = ArgumentName("message")
 _NIGHT = DayPhaseName("night")

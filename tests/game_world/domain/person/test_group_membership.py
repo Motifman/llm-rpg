@@ -6,7 +6,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.exception.action_exception import UndeclaredNounException
 from ai_rpg_world.game_world.domain.exception.game_world_exception import (
@@ -27,7 +26,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonJoinedGroupEvent,
     PersonLeftGroupEvent,
 )
-from ai_rpg_world.game_world.domain.value_object import DisplayName, GroupId, GroupingId, PersonId, WorldId
+from ai_rpg_world.game_world.domain.value_object import GroupId, GroupingId, PersonId, WorldId
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
 from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot
 
@@ -39,7 +38,6 @@ _BOB = PersonId("bob")
 def _grouping(name: str, changes: bool = True) -> GroupingDeclaration:
     return GroupingDeclaration(
         grouping_id=GroupingId(name),
-        name=DisplayName(name),
         visibility=MembershipVisibility.EVERYONE,
         changes=changes,
     )
@@ -49,9 +47,7 @@ def _group(name: str, grouping: GroupingDeclaration) -> GroupDeclaration:
     return GroupDeclaration(
         group_id=GroupId(name),
         grouping=grouping,
-        name=DisplayName(name),
         members_know_each_other=False,
-        shared_description=NoSharedDescription(),
     )
 
 

@@ -173,7 +173,6 @@ class SurroundingsTexts:
     bodies_here: TextWithUnassignedPeople
     joiner: str
     waking: TextWithUnassignedPeople
-    darkening: TextWithUnassignedPeople
     scene: SceneTexts
 
     def __post_init__(self) -> None:
@@ -183,11 +182,10 @@ class SurroundingsTexts:
                     f"SurroundingsTexts.{name} must write {{{_PEOPLE}}} exactly once and nothing else,"
                     f" got {text.template!r}"
                 )
-        for name, text in (("waking", self.waking), ("darkening", self.darkening)):
-            if text.placeholders():
-                raise PersonInSurroundingsNoticeException(
-                    f"SurroundingsTexts.{name} cannot name people, got {text.template!r}"
-                )
+        if self.waking.placeholders():
+            raise PersonInSurroundingsNoticeException(
+                f"SurroundingsTexts.waking cannot name people, got {self.waking.template!r}"
+            )
         if not isinstance(self.joiner, str) or not self.joiner.strip() or self.joiner.splitlines() != [self.joiner]:
             raise BlankPeopleJoinerException(
                 f"SurroundingsTexts.joiner must be a non-blank single line, got {self.joiner!r}"
