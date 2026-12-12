@@ -80,13 +80,13 @@ def _hurt(monster: str, amount: int) -> Callable[[WorldSession], None]:
 
 
 def test_two_resting_beasts_in_a_dusky_tunnel_are_listed_by_number(mine_with_beasts: WorldDesign) -> None:
-    """薄暗い北の坑道に坑道の獣が 2 匹いれば、場面に「同じ場所にいる生き物:」の下に、番号つきの呼び名・健康・眠っているの行が 1 匹ずつ出る (同じ種類が世界に 3 匹いるため番号を付ける)。"""
+    """薄暗い北の坑道に坑道の獣が 2 匹いれば、場面に「同じ場所にいる生き物:」の下に、番号つきの呼び名・健康・眠っている・獣の種類の説明の行が 1 匹ずつ出る (同じ種類が世界に 3 匹いるため番号を付ける)。"""
     lines = _scene_lines_of_gen_at(mine_with_beasts, _DUSKY_TUNNEL)
 
     assert _monster_lines(lines) == [
         "同じ場所にいる生き物:",
-        '  - "坑道の獣 (1)" (健康、眠っている)',
-        '  - "坑道の獣 (2)" (健康、眠っている)',
+        '  - "坑道の獣 (1)" (健康、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。',
+        '  - "坑道の獣 (2)" (健康、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。',
     ]
 
 
@@ -95,8 +95,8 @@ def test_beast_hurt_below_seven_tenths_is_described_as_wounded(mine_with_beasts:
     lines = _scene_lines_of_gen_at(mine_with_beasts, _DUSKY_TUNNEL, _hurt("tunnel_beasts_1", 20))
 
     assert _monster_lines(lines)[1:] == [
-        '  - "坑道の獣 (1)" (傷を負っている、こちらを睨んでいる)',
-        '  - "坑道の獣 (2)" (健康、眠っている)',
+        '  - "坑道の獣 (1)" (傷を負っている、こちらを睨んでいる) — 坑道の闇に棲みついた、熊ほどの大きさの獣。',
+        '  - "坑道の獣 (2)" (健康、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。',
     ]
 
 
@@ -105,8 +105,8 @@ def test_killed_beast_stays_in_the_scene_as_dead(mine_with_beasts: WorldDesign) 
     lines = _scene_lines_of_gen_at(mine_with_beasts, _DUSKY_TUNNEL, _hurt("tunnel_beasts_2", 60))
 
     assert _monster_lines(lines)[1:] == [
-        '  - "坑道の獣 (1)" (健康、眠っている)',
-        '  - "坑道の獣 (2)" (死んでいる)',
+        '  - "坑道の獣 (1)" (健康、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。',
+        '  - "坑道の獣 (2)" (死んでいる) — 坑道の闇に棲みついた、熊ほどの大きさの獣。',
     ]
 
 

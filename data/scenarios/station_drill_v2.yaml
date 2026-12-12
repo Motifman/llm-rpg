@@ -946,15 +946,15 @@ spots:
         description: 発電機の冷却系統に残された旧式の圧力計。自動監視へ移され、いまは表示だけが残っている。
 
 passages:
-  observatory_to_medbay: { name: 観測室と医務室の通路, description: 観測室から医務室へ続く北側の連絡通路。, ends: [observatory, medbay], travel_ticks: 1 }
-  medbay_to_greenhouse: { name: 医務室と温室の通路, description: 医務室から温室へ続く北側の連絡通路。, ends: [medbay, greenhouse], travel_ticks: 1 }
-  comms_to_hall: { name: 通信室と集会室の通路, description: 通信室から集会室へ続く西側の連絡通路。, ends: [comms, hall], travel_ticks: 1 }
-  observatory_to_comms: { name: 観測室と通信室の通路, description: 観測室から通信室へ続く西側の連絡通路。, ends: [observatory, comms], travel_ticks: 1 }
-  comms_to_fuel_bay: { name: 通信室と燃料庫の通路, description: 通信室から燃料庫へ続く西側の連絡通路。, ends: [comms, fuel_bay], travel_ticks: 1 }
-  medbay_to_hall: { name: 医務室と集会室の通路, description: 医務室から集会室へ続く中央の連絡通路。, ends: [medbay, hall], travel_ticks: 1 }
-  greenhouse_to_machine_room: { name: 温室と機関室の通路, description: 温室から機関室へ続く東側の連絡通路。, ends: [greenhouse, machine_room], travel_ticks: 1 }
-  fuel_bay_to_corridor: { name: 燃料庫と連絡通路の通路, description: 燃料庫から連絡通路へ続く南側の連絡通路。, ends: [fuel_bay, corridor], travel_ticks: 1 }
-  hall_to_corridor: { name: 集会室の扉, description: 集会室から連絡通路へ抜ける扉。, ends: [hall, corridor], travel_ticks: 1 }
+  observatory_to_medbay: { name: 観測室と医務室の通路, ends: [observatory, medbay], travel_ticks: 1 }
+  medbay_to_greenhouse: { name: 医務室と温室の通路, ends: [medbay, greenhouse], travel_ticks: 1 }
+  comms_to_hall: { name: 通信室と集会室の通路, ends: [comms, hall], travel_ticks: 1 }
+  observatory_to_comms: { name: 観測室と通信室の通路, ends: [observatory, comms], travel_ticks: 1 }
+  comms_to_fuel_bay: { name: 通信室と燃料庫の通路, ends: [comms, fuel_bay], travel_ticks: 1 }
+  medbay_to_hall: { name: 医務室と集会室の通路, ends: [medbay, hall], travel_ticks: 1 }
+  greenhouse_to_machine_room: { name: 温室と機関室の通路, ends: [greenhouse, machine_room], travel_ticks: 1 }
+  fuel_bay_to_corridor: { name: 燃料庫と連絡通路の通路, ends: [fuel_bay, corridor], travel_ticks: 1 }
+  hall_to_corridor: { name: 集会室の扉, ends: [hall, corridor], travel_ticks: 1 }
   corridor_to_storage:
     name: 物資庫の扉
     description: 通路の東側、物資庫へ続く重い扉。
@@ -971,7 +971,6 @@ passages:
       open: { display_name: 開いている, traversable: true, sound_loss: 30, see_through: false }
   hall_to_machine_room:
     name: 機関室の扉
-    description: 集会室の東側、機関室へ続く扉。
     ends: [hall, machine_room]
     travel_ticks: 1
     states:

@@ -362,6 +362,7 @@ surroundings_texts:
     dark_day_phase: "時刻帯: {phase} (暗い)"
     destinations: "接続先:"
     destination: '  - "{passage}" → "{spot}"（{status}）'
+    destination_description: " — {description}"
     passable: 通行可
     impassable: "通行不可 — {state}"
     distant_views: "遠くに見えるもの:"
@@ -381,8 +382,8 @@ surroundings_texts:
     no_objects_in_dark: "オブジェクト: (暗くて何も見えない。灯りが要る)"
     objects_in_dark: "  (暗い。灯りがなければ、見えるのはこれだけ)"
     monsters: "同じ場所にいる生き物:"
-    monster: '  - "{monster}" ({health}、{doing})'
-    monster_dead: '  - "{monster}" (死んでいる)'
+    monster: '  - "{monster}" ({health}、{doing}) — {description}'
+    monster_dead: '  - "{monster}" (死んでいる) — {description}'
     monster_in_the_dark: "  - 暗がりに何かがいる"
     people: "同じ場所にいるプレイヤー:"
     no_people: "同じ場所にいるプレイヤー: (他のプレイヤーはこのスポットにいない)"
@@ -498,6 +499,7 @@ defaults:
     arguments: {}
     hidden_while_unmet: false
   passage:
+    description: null
     two_way: true
     states: { open: { display_name: 開いている, traversable: true, sound_loss: 0, see_through: true } }
     initial_state: open
