@@ -1271,7 +1271,10 @@ _AUDIENCE_READING_FOG = AnnouncementTo(audience=PeopleSelection(where=_READS_FOG
 def _looking(name: str, *whens: Condition) -> ObjectLooksDeclaration:
     return ObjectLooksDeclaration(
         object_id=ObjectId(name),
-        looks=tuple(ObjectLook(when=when, text=DescriptionText(f"見え方 {index}")) for index, when in enumerate(whens)),
+        looks=tuple(
+            ObjectLook(when=when, text=TextWithWorldValues.plain(TextWithUnassignedPeople(f"見え方 {index}")))
+            for index, when in enumerate(whens)
+        ),
     )
 
 

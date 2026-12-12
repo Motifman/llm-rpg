@@ -361,7 +361,7 @@ ObjectValue(key: ObjectStateKeyDeclaration, when_empty: TextWhenEmpty | NoTextWh
 @dataclass(frozen=True)
 class ObjectLook:                           # 「この条件のときはこう見える」(水門が開いていれば「開いていて、水の流れる音がする」)
     when: Condition
-    text: DescriptionText
+    text: TextWithWorldValues               # 場面を組むときに reads を読んで穴に入れる。人の穴は書けない (D2485)
 
 @final
 @dataclass(frozen=True)

@@ -4,8 +4,10 @@ from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import LookingAround
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb import NoLook, ObjectLook, ObjectLooksDeclaration
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, ObjectId, WorldTick
 from tests.game_world.domain.condition._builders import world
 from tests.game_world.support.world_in_memory import world_in_memory
@@ -18,6 +20,10 @@ _WATER_DRAINED = FlagDeclaration(
 )
 _OPEN_TEXT = DescriptionText("開いていて、水の流れる音がする")
 _DRAINED_TEXT = DescriptionText("水が抜けて、底の泥が見える")
+
+
+def _written(text: DescriptionText) -> TextWithWorldValues:
+    return TextWithWorldValues.plain(TextWithUnassignedPeople(text.text))
 
 
 def _floodgate_looks(*looks: ObjectLook) -> ObjectLooksDeclaration:
@@ -40,7 +46,7 @@ class TestObjectLooksNow:
 
     def test_returns_the_text_of_the_look_whose_condition_holds(self) -> None:
         """水門が開いている旗が立っているとき、「開いていて、水の流れる音がする」を返す。"""
-        looks = _floodgate_looks(ObjectLook(when=_raised(_FLOODGATE_OPEN), text=_OPEN_TEXT))
+        looks = _floodgate_looks(ObjectLook(when=_raised(_FLOODGATE_OPEN), text=_written(_OPEN_TEXT)))
 
         look = looks.look_now(_world_with_raised(_FLOODGATE_OPEN).facts())
 
@@ -49,8 +55,8 @@ class TestObjectLooksNow:
     def test_returns_only_the_first_written_look_when_two_hold(self) -> None:
         """当てはまる見え方が 2 つあるとき、先に書いた 1 つだけを返す。"""
         looks = _floodgate_looks(
-            ObjectLook(when=_raised(_WATER_DRAINED), text=_DRAINED_TEXT),
-            ObjectLook(when=_raised(_FLOODGATE_OPEN), text=_OPEN_TEXT),
+            ObjectLook(when=_raised(_WATER_DRAINED), text=_written(_DRAINED_TEXT)),
+            ObjectLook(when=_raised(_FLOODGATE_OPEN), text=_written(_OPEN_TEXT)),
         )
 
         look = looks.look_now(_world_with_raised(_FLOODGATE_OPEN, _WATER_DRAINED).facts())
@@ -59,7 +65,7 @@ class TestObjectLooksNow:
 
     def test_returns_no_look_when_no_look_holds(self) -> None:
         """どの見え方の条件にも当てはまらないとき、NoLook を返す。"""
-        looks = _floodgate_looks(ObjectLook(when=_raised(_FLOODGATE_OPEN), text=_OPEN_TEXT))
+        looks = _floodgate_looks(ObjectLook(when=_raised(_FLOODGATE_OPEN), text=_written(_OPEN_TEXT)))
 
         look = looks.look_now(world().facts())
 
