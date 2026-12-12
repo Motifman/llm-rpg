@@ -232,7 +232,7 @@ class TestStimulusTranslatorArrival:
         assert (completion.person, completion.text.template.template) == (_HAL, "「well」に着いた。")
 
     def test_teleporting_in_makes_no_stimulus(self) -> None:
-        """見え方を書かない teleport で、生きて動けるハルが井戸に着いたときは、来た場所が無いので刺激を作らない。"""
+        """見え方を書かない teleport (NotSeenArriving) で、生きて動けるハルが井戸に着いたときは、刺激を作らない。"""
         assert _translated(_entered(Teleported(NotSeenArriving())), _design(), _facts_with_hal("alive")) == ()
 
 
