@@ -771,16 +771,16 @@ passages:
     ends: [north_shaft_bottom, north_tunnel]
     travel_ticks: 1
     states: &floodable
-      open: { display_name: 通れる, traversable: true, sound_loss: 0 }
-      flooded: { display_name: 水に浸かっている, traversable: false, sound_loss: 0 }
+      open: { display_name: 通れる, traversable: true, sound_loss: 0, see_through: true }
+      flooded: { display_name: 水に浸かっている, traversable: false, sound_loss: 0, see_through: false }
   fire_door:
     name: 防火扉
     description: 北の坑道と南の坑道を仕切る重い鉄の防火扉。
     ends: [north_tunnel, south_tunnel]
     travel_ticks: 1
     states:
-      open: { display_name: 防火扉が開いている, traversable: true, sound_loss: 0 }
-      barred: { display_name: 防火扉に閂が掛かっている, traversable: false, sound_loss: 20 }
+      open: { display_name: 防火扉が開いている, traversable: true, sound_loss: 0, see_through: true }
+      barred: { display_name: 防火扉に閂が掛かっている, traversable: false, sound_loss: 20, see_through: false }
   stun_sab:
     name: 南の坑道と南の横坑の奥の道
     description: 南の坑道から南の横坑の奥へ続く道。
@@ -818,8 +818,8 @@ passages:
     ends: [timber_passage, lift_landing]
     travel_ticks: 2
     states:
-      open: { display_name: 傾いた支柱の下を抜けられる, traversable: true, sound_loss: 0 }
-      buried: { display_name: 崩れた岩で埋まっている, traversable: false, sound_loss: 30 }
+      open: { display_name: 傾いた支柱の下を抜けられる, traversable: true, sound_loss: 0, see_through: true }
+      buried: { display_name: 崩れた岩で埋まっている, traversable: false, sound_loss: 30, see_through: false }
   rest_machine: { name: 坑夫の詰所と機械室の道, description: 坑夫の詰所から機械室へ続く道。, ends: [miners_rest, machine_room], travel_ticks: 2 }
   tools_timber: { name: 道具置き場と古い支柱の通路の道, description: 道具置き場から古い支柱の通路へ続く道。, ends: [tool_store, timber_passage], travel_ticks: 2 }
 

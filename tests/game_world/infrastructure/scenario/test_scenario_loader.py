@@ -919,13 +919,49 @@ class TestSkippingWhatPointsAtUnreadable:
             "    description: 縦穴の壁に打ち付けた木の梯子。\n"
             "    ends: [lift_landing, shaft_head]\n"
             "    travel_ticks: 3\n"
-            "    states: { shut: { display_name: 閉じている, traversable: false, sound_loss: 20 } }\n"
+            "    states: { shut: { display_name: 閉じている, traversable: false, sound_loss: 20, see_through: false } }\n"
             "    initial_state: shut",
         )
 
         ladder = _load(tmp_path, text).design.nouns.passage("ladder", DesignLocation("passage", "ladder", ""))
 
         assert [state.name.value for state in ladder.states] == ["shut"]
+
+    def test_default_open_state_can_be_seen_through(self, tmp_path: Path) -> None:
+        """状態を書かなかった梯子の open は、共通の部品の既定どおり向こうを見通せる。"""
+        ladder = _load(tmp_path).design.nouns.passage("ladder", DesignLocation("passage", "ladder", ""))
+
+        assert ladder.state(ladder.initial_state).see_through is True
+
+    def test_written_state_keeps_its_see_through(self, tmp_path: Path) -> None:
+        """閉じた状態に see_through: false を書くと、その状態は向こうを見通せない。"""
+        ladder = _load(tmp_path, _with_ladder_state("see_through: false")).design.nouns.passage(
+            "ladder", DesignLocation("passage", "ladder", "")
+        )
+
+        assert ladder.state(ladder.initial_state).see_through is False
+
+    def test_written_state_without_see_through_is_a_flaw(self, tmp_path: Path) -> None:
+        """状態を書いた梯子で see_through を書き忘れると、既定で埋めずに、その欄の場所を付けた DesignFlaw になる。"""
+        text = _with_ladder_state("")
+
+        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [
+            _mine("passage", "ladder", "states.shut.see_through")
+        ]
+
+
+def _with_ladder_state(see_through: str) -> str:
+    written = f", {see_through}" if see_through else ""
+    return _LIFT_LANDING.replace(
+        "  ladder: { name: 古い梯子, description: 縦穴の壁に打ち付けた木の梯子。, ends: [lift_landing, shaft_head], travel_ticks: 3 }",
+        "  ladder:\n"
+        "    name: 古い梯子\n"
+        "    description: 縦穴の壁に打ち付けた木の梯子。\n"
+        "    ends: [lift_landing, shaft_head]\n"
+        "    travel_ticks: 3\n"
+        f"    states: {{ shut: {{ display_name: 閉じている, traversable: false, sound_loss: 20{written} }} }}\n"
+        "    initial_state: shut",
+    )
 
 
 class TestTimeMustBeWritten:

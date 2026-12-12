@@ -510,7 +510,9 @@ class NounReader:
         )
 
     def _passage_state(self, name: str, node: YamlNode) -> PassageStateDeclaration:
-        fields = self._defaults.fill("passage_state", node).fields("display_name", "traversable", "sound_loss")
+        fields = self._defaults.fill("passage_state", node).fields(
+            "display_name", "traversable", "sound_loss", "see_through"
+        )
         sound_loss = fields.required("sound_loss")
         return node.build(
             lambda: PassageStateDeclaration(
@@ -518,6 +520,7 @@ class NounReader:
                 display_name=display_name(fields.required("display_name")),
                 traversable=fields.required("traversable").boolean(),
                 sound_loss=sound_loss.build(lambda: SoundLoss(sound_loss.integer())),
+                see_through=fields.required("see_through").boolean(),
             )
         )
 

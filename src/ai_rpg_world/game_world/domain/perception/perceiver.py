@@ -64,6 +64,9 @@ class LivingPerceiver:
     def sight_in(self, lighting: Lighting) -> SightQuality:
         return lighting.sight()
 
+    def sight_into_next_spot(self, lighting: Lighting) -> SightQuality:
+        return lighting.sight_from_next_spot()
+
     def sees_departed_people(self) -> bool:
         return False
 
@@ -116,6 +119,9 @@ class DepartedPerceiver:
     def sight_in(self, lighting: Lighting) -> SightQuality:
         return SeesClearly()
 
+    def sight_into_next_spot(self, lighting: Lighting) -> SightQuality:
+        return SeesClearly()
+
     def sees_departed_people(self) -> bool:
         return True
 
@@ -161,6 +167,9 @@ class DeadPerceiver:
         return False
 
     def sight_in(self, lighting: Lighting) -> SightQuality:
+        return SeesNothing()
+
+    def sight_into_next_spot(self, lighting: Lighting) -> SightQuality:
         return SeesNothing()
 
     def sees_departed_people(self) -> bool:
@@ -214,6 +223,9 @@ class PersonWhoLeftTheWorld:
     def sight_in(self, lighting: Lighting) -> SightQuality:
         return SeesNothing()
 
+    def sight_into_next_spot(self, lighting: Lighting) -> SightQuality:
+        return SeesNothing()
+
     def sees_departed_people(self) -> bool:
         return False
 
@@ -259,6 +271,9 @@ class PersonGoneFromThePlace:
         return self.location.is_at(spot)
 
     def sight_in(self, lighting: Lighting) -> SightQuality:
+        return SeesNothing()
+
+    def sight_into_next_spot(self, lighting: Lighting) -> SightQuality:
         return SeesNothing()
 
     def sees_departed_people(self) -> bool:

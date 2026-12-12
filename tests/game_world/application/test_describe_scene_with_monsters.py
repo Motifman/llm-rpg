@@ -53,7 +53,9 @@ def _scene_lines_of_gen_at(
     scope = CommandScope(store, CommittedEventsDistributor())
 
     def move_there(session: WorldSession) -> None:
+        # 通路の向こうのサヨも場面に出るので、run と同じく名前を付けておく
         session.people_register().name(_GEN, DisplayName("ゲン"))
+        session.people_register().name(_SAYO, DisplayName("サヨ"))
         session.aggregates().whereabouts().teleport(PersonBody(_GEN), design.nouns.spot_of(spot), WorldTick(0))
 
     scope.run(move_there)

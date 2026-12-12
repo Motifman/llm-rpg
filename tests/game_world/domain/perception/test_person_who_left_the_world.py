@@ -31,7 +31,7 @@ from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInV
 from ai_rpg_world.game_world.domain.perception.perceiver import PersonWhoLeftTheWorld
 from ai_rpg_world.game_world.domain.perception.scene_conditions import SceneConditions
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
-from ai_rpg_world.game_world.domain.perception.surroundings import SpotContents, VisibleSurroundings
+from ai_rpg_world.game_world.domain.perception.surroundings import NeighborContents, SpotContents, VisibleSurroundings
 from ai_rpg_world.game_world.domain.person.life_state import Alive, Down, Starvation
 from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, Loudness, SoundLevel, SoundReach
@@ -72,6 +72,9 @@ class _SurroundingsNotToBeLookedAt:
 
     def contents_at(self, spot: SpotId) -> SpotContents:
         raise AssertionError(f"looked at the contents of {spot.value}")
+
+    def neighbor_at(self, spot: SpotId) -> NeighborContents:
+        raise AssertionError(f"looked next door at {spot.value}")
 
     def conditions_at(self, spot: SpotId) -> SceneConditions:
         raise AssertionError(f"looked at the conditions of {spot.value}")
