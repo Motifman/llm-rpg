@@ -39,6 +39,7 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
 from ai_rpg_world.game_world.domain.sound import Loudness
 from ai_rpg_world.game_world.domain.value_object import DisplayName, OutcomeId, PersonId, WorldId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
+from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
@@ -76,7 +77,9 @@ def _text(template: str) -> TextWithUnassignedPeople:
 
 
 def _moved_to(spot_: SpotDeclaration, *people: CharacterDeclaration) -> tuple[Effect, ...]:
-    return tuple(TeleportEffect(who=NamedPerson(person), to=spot_) for person in people)
+    return tuple(
+        TeleportEffect(who=NamedPerson(person), to=spot_, seen_arriving=NotSeenArriving()) for person in people
+    )
 
 
 _COLLAPSE_EFFECT = SequenceEffect(

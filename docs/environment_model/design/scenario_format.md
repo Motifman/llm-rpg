@@ -186,7 +186,35 @@ perception_defaults:
 - `hand_over` でお金も渡すときは、`gold_label` (共通の部品では `"{amount}G"`) で呼び名にし、品物の後ろに `item_joiner` でつないで `{item}` に入れる。「ミナがパンと10Gをトムに渡した。」(D2224)
 - 店の行為の行は、店を出せる場所か作者の店がある世界でだけ求める。店の文には持ち主を書けない (店の持ち主は行為の相手ではないため)。「{actor}が店でパンを3つ買った。」
 - `travel` の文は、出ていくところを見た人に届く。着いた先にいた人には `arrival` の文が届く。着いた本人には届けない (#2061)
+- 効果 `teleport` で着いたときは `arrival` の文は届かない。着いた先にいた人に見せたいときは、効果に `seen_arriving` を書く (下の「瞬間移動の着いたところの見え方」)
 - 話す文は、声の大きさごとに `whisper` (ささやく)、`speak` (ふつう)、`shout` (叫ぶ) に書く。音の大きさは、それぞれの `loudness` を使う。共通の部品は `whisper`、`normal`、`very_loud` にしてある (#2061)
+
+## 瞬間移動の着いたところの見え方
+
+効果 `teleport` には、任意で `seen_arriving` を書ける。書き方は操作の `perceived_as` と同じ知覚の宣言 (目撃の文 `witness`、音 `sound`、`seen_in_dark`、`salience`) で、着いた場所にいた人に届く (D2487)。
+
+```yaml
+interactions:
+  use_vent:
+    display_label: 通気口に潜る
+    success_text: 通気口を這って、機関室の通気口から出た。
+    perceived_as:
+      witness: { clear: "{actor}が通気口に潜り込んだ。", dim: 暗がりで、通気口の蓋が動いた。 }
+    effect:
+      teleport:
+        who: actor
+        to: machine_room
+        seen_arriving:
+          witness: { clear: "{actor}が通気口から這い出してきた。", dim: 通気口のあたりで、何かが這い出してきた。 }
+          sound: { loudness: whisper, clear: 金属の擦れる音がした。, muffled: どこかで金属が擦れた。 }
+```
+
+- 書かなければ、着いた先には何も届かない。共通の部品に既定の見え方は無い。会議で全員を集める `for_everyone` + `teleport` に書かなければ、「現れた」が全員分出ることは無い。招集は知らせ (`announcement_to`) で書く
+- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、知らせ (`announcement`)、失敗の文 (`on_failure`) は書けない。書けば `DesignFlaw`
+- `sound` を書かなければ、`perceived_as` と同じく `perception_defaults` の音が警告つきで入る。音を出さないときは `sound: null`
+- 見え方は、ふつうの目撃と同じ決まりで届く。明るければ誰か分かる文 (`clear`)、暗ければ人影の文 (`dim`)、真っ暗なら見えない (音は聞こえる)。見えた人には、同じことを伝える音を重ねない (D2268-20)。着いた本人には届かない
+- `for_everyone` で何人も移すと、1 人ずつの着いたところができる。1 つの行為から出たものなので、その場に元からいた人には 1 つだけ届く (D2268-20)。先に着いた人には、あとから着いた人が見える
+- 移動の途中の人を移しても、移動は終わって行き先に着くので、着いた先ではふつうの瞬間移動と同じに見える
 
 ## 例: 廃坑の山村の昇降機
 

@@ -40,6 +40,7 @@ from ai_rpg_world.game_world.domain.whereabouts.occupant import DepartedPerson, 
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
     CameThrough,
+    NotSeenArriving,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -56,6 +57,7 @@ from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+    from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 
 
 @final
@@ -180,7 +182,13 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
             now,
         )
 
-    def teleport(self, occupant: Occupant, spot: SpotDeclaration, now: WorldTick) -> None:
+    def teleport(
+        self,
+        occupant: Occupant,
+        spot: SpotDeclaration,
+        now: WorldTick,
+        seen_arriving: SeenArriving | NotSeenArriving = NotSeenArriving(),
+    ) -> None:
         before = self.location_of(occupant)
         if isinstance(before, AtSpot):
             self._leave_section_if_inside(occupant, before)
@@ -190,7 +198,7 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
                 **new_event_stamp(), world_id=self._world_id, occupant=occupant, before=before, after=spot.spot_id
             )
         )
-        self._announce_arrival(occupant, spot.spot_id, Teleported(), now)
+        self._announce_arrival(occupant, spot.spot_id, Teleported(seen_arriving), now)
 
     def enter_section(
         self, occupant: Occupant, section: SpotSectionDeclaration, not_counted: frozenset[PersonId]

@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     PerceptionDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
     AnnouncementInBuiltInActionPerceptionException,
@@ -24,7 +25,7 @@ from ai_rpg_world.game_world.domain.perception import SightStimulus
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import PassageId, PersonId, SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import CameThrough, PersonBody, Teleported
+from ai_rpg_world.game_world.domain.whereabouts import CameThrough, NotSeenArriving, PersonBody, Teleported
 from tests.game_world.support.verb_declarations_for_tests import (
     bell_rung_for_everyone,
     lever_pulled_quietly,
@@ -310,12 +311,26 @@ class TestBuiltInActionPerceptionsArrival:
             == "{actor}が「plaza」から〈street の通路〉を通ってwellにやってきた。"
         )
 
+    def test_teleporting_in_with_how_it_is_seen_uses_that_instead_of_arrival(self) -> None:
+        """着いたところの見え方を書いた teleport で井戸に着くと、arrival ではなく書いた見え方の文で、{destination} を井戸の呼び名で埋めた見える刺激が 1 つできる。"""
+        perceptions = _perceptions(arrival=_seen_as("{actor}がやって来た。"))
+        seen = SeenArriving(_seen_as("{actor}が{destination}の底から這い出してきた。"))
+
+        [stimulus] = perceptions.arrival_seen_at(
+            SpotId("well"), PersonBody(PersonId("hal")), Teleported(seen), _NOUNS, WorldTick(2)
+        )
+
+        assert isinstance(stimulus, SightStimulus)
+        assert stimulus.witness.clear.template.template == "{actor}がwellの底から這い出してきた。"
+
     def test_teleporting_in_makes_no_stimulus(self) -> None:
-        """teleport で着いたときは来た場所が無いので、刺激を作らない。"""
+        """見え方を書かない teleport で着いたときは、来た場所が無く arrival の文も使えないので、刺激を作らない。"""
         perceptions = _perceptions(arrival=_seen_as("{actor}が{origin}から来た。"))
 
         assert (
-            perceptions.arrival_seen_at(SpotId("well"), PersonBody(PersonId("hal")), Teleported(), _NOUNS, WorldTick(2))
+            perceptions.arrival_seen_at(
+                SpotId("well"), PersonBody(PersonId("hal")), Teleported(NotSeenArriving()), _NOUNS, WorldTick(2)
+            )
             == ()
         )
 

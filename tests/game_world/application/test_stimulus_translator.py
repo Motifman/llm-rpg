@@ -37,7 +37,6 @@ from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPat
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
-from ai_rpg_world.game_world.domain.declaration.object_and_item import Lasts
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     DayNightDeclaration,
@@ -104,7 +103,6 @@ from ai_rpg_world.game_world.domain.rules.tend_rule import TendRule
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     HitPoints,
     InteractionId,
@@ -125,6 +123,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     CameThrough,
     DepartedPerson,
     NotAtSpot,
+    NotSeenArriving,
     Occupant,
     OccupantEnteredSpotEvent,
     OpenArea,
@@ -232,7 +231,7 @@ class TestStimulusTranslatorArrival:
 
     def test_teleporting_in_makes_no_stimulus(self) -> None:
         """teleport で井戸に着いたときは、来た場所が無いので刺激を作らない。"""
-        assert _translated(_entered(Teleported()), _design()) == ()
+        assert _translated(_entered(Teleported(NotSeenArriving())), _design()) == ()
 
 
 class TestStimulusTranslatorItemRanOut:

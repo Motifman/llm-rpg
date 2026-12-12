@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, SpotSectionId, WorldId, WorldTick
@@ -9,11 +9,26 @@ from ai_rpg_world.game_world.domain.whereabouts.location import Location
 from ai_rpg_world.game_world.domain.whereabouts.occupant import Occupant
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
 
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
+    from ai_rpg_world.game_world.domain.people import NameInText
+    from ai_rpg_world.game_world.domain.perception import Stimulus
+    from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonOccupant
+
+
+@final
+@dataclass(frozen=True)
+class NotSeenArriving:
+    def seen_at(
+        self, where: SpotId, arriving: PersonOccupant, destination: NameInText, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
+        return ()
+
 
 @final
 @dataclass(frozen=True)
 class Teleported:
-    pass
+    seen_arriving: SeenArriving | NotSeenArriving
 
 
 @final

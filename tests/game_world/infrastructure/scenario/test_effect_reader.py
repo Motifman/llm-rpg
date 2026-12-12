@@ -15,16 +15,25 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import NoSmell, Unchanged
+from ai_rpg_world.game_world.domain.declaration.verb import Silent
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
+from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.effect.spot_and_passage_effects import ChangeAtmosphereEffect
+from ai_rpg_world.game_world.domain.effect.whereabouts_effects import TeleportEffect
 from ai_rpg_world.game_world.domain.effect.world_progress_effects import StartGroupDecisionEffect
 from ai_rpg_world.game_world.domain.lighting import Lighting
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, ObjectId, StateKeyId
+from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.effect_reader import EffectReader
+from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import PerceptionReader
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_layout import YamlPath
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import ScenarioOrigins
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
@@ -58,7 +67,21 @@ def _reader() -> EffectReader:
         assert decision.value == "exile"
         return EVERYONE_ALIVE, EVERYONE_ALIVE
 
-    return EffectReader(names, conditions, voters_and_choices)
+    defaults = ScenarioDefaults(
+        YamlNode(
+            read_yaml_document(
+                "perception: { seen_in_dark: false, announcement: null, on_failure: null, salience: notable }\n"
+                "sight_texts: { dim: null, unseen_actor: null, noticed_later: null }\n"
+            ).value,
+            YamlPath.root() / "defaults",
+        )
+    )
+    perception_defaults = YamlNode(
+        read_yaml_document("sound: { loudness: normal, clear: 物音がした。, muffled: かすかな物音がした。 }").value,
+        YamlPath.root() / "perception_defaults",
+    )
+    perceptions = PerceptionReader(defaults, perception_defaults, names, conditions, [], ScenarioOrigins())
+    return EffectReader(names, conditions, perceptions, voters_and_choices)
 
 
 def _read(text: str) -> object:
@@ -123,3 +146,56 @@ class TestEffectsOnStateKeysOfAnotherKind:
             _read(text)
 
         assert raised.value.flaw.location == DesignLocation("happening", "dusk", f"effect.{kind}")
+
+
+class TestTeleportSeenArriving:
+    """teleport の効果が、任意で書ける着いたところの見え方 (seen_arriving) を、ふつうの知覚の宣言として読むことを保証する。"""
+
+    def test_unwritten_seen_arriving_is_not_seen(self) -> None:
+        """seen_arriving を書かない teleport は、着いた先で何も見えない (NotSeenArriving) 効果になる。"""
+        effect = _read("teleport: { who: actor, to: hall }")
+
+        assert isinstance(effect, TeleportEffect) and effect.seen_arriving == NotSeenArriving()
+
+    def test_written_seen_arriving_is_read_as_a_perception(self) -> None:
+        """目撃の文と音を書くと、明るいとき・暗いときの文と、ささやき声の大きさの音を持つ見え方になる。"""
+        effect = _read(
+            "teleport:\n"
+            "  who: actor\n"
+            "  to: hall\n"
+            "  seen_arriving:\n"
+            "    witness: { clear: '{actor}が通気口から這い出してきた。', dim: 通気口のあたりで、何かが這い出してきた。 }\n"
+            "    sound: { loudness: whisper, clear: 金属の擦れる音がした。, muffled: どこかで金属が擦れた。 }\n"
+        )
+
+        assert isinstance(effect, TeleportEffect) and isinstance(effect.seen_arriving, SeenArriving)
+        perception = effect.seen_arriving.perception
+        assert perception.witness.clear == TextWithUnassignedPeople("{actor}が通気口から這い出してきた。")
+        assert perception.witness.dim == TextWithUnassignedPeople("通気口のあたりで、何かが這い出してきた。")
+        assert isinstance(perception.sound, SoundDeclaration) and perception.sound.loudness is Loudness.WHISPER
+
+    def test_unwritten_sound_takes_the_default_sound(self) -> None:
+        """音を書かなければ、perceived_as と同じく perception_defaults の「物音がした。」が入る。"""
+        effect = _read("teleport: { who: actor, to: hall, seen_arriving: { witness: { clear: '{actor}が現れた。' } } }")
+
+        assert isinstance(effect, TeleportEffect) and isinstance(effect.seen_arriving, SeenArriving)
+        sound = effect.seen_arriving.perception.sound
+        assert isinstance(sound, SoundDeclaration) and sound.clear == TextWithUnassignedPeople("物音がした。")
+
+    def test_null_sound_is_silent(self) -> None:
+        """音に null を書くと、着いた先では見えるだけで音はしない。"""
+        effect = _read(
+            "teleport: { who: actor, to: hall, seen_arriving: { witness: { clear: '{actor}が現れた。' }, sound: null } }"
+        )
+
+        assert isinstance(effect, TeleportEffect) and isinstance(effect.seen_arriving, SeenArriving)
+        assert effect.seen_arriving.perception.sound == Silent()
+
+    def test_naming_the_origin_is_unreadable_at_seen_arriving(self) -> None:
+        """目撃の文に {origin} を書くと、瞬間移動には来た道が無いので、seen_arriving の場所を付けた Unreadable になる。"""
+        with pytest.raises(Unreadable) as raised:
+            _read(
+                "teleport: { who: actor, to: hall, seen_arriving: { witness: { clear: '{actor}が{origin}から来た。' } } }"
+            )
+
+        assert raised.value.flaw.location == DesignLocation("happening", "dusk", "effect.teleport.seen_arriving")

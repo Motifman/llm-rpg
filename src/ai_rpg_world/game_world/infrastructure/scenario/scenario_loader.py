@@ -142,13 +142,14 @@ class _ScenarioLoading:
         names = DeclaredNames(nouns, frozenset(read_nouns.unreadable), origins)
         self._names = names
         self._conditions = ConditionReader(names)
+        self._perceptions = PerceptionReader(
+            defaults, fields.nested("perception_defaults"), names, self._conditions, self.warnings, origins
+        )
         self._effects = EffectReader(
             names,
             self._conditions,
+            self._perceptions,
             lambda decision: self._verbs.voters_and_choices(decision, fields.nested("group_decisions")),
-        )
-        self._perceptions = PerceptionReader(
-            defaults, fields.nested("perception_defaults"), names, self._conditions, self.warnings, origins
         )
         self._verbs = VerbReader(defaults, names, self._conditions, self._effects, self._perceptions, collector)
 

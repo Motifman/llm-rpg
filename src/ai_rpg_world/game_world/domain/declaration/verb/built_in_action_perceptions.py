@@ -116,7 +116,7 @@ class BuiltInActionPerceptions:
         at: WorldTick,
     ) -> tuple[Stimulus, ...]:
         if isinstance(origin, Teleported):
-            return ()
+            return origin.seen_arriving.seen_at(where, arriving, nouns.spot_of(where).name, at)
         return self.arrival.seen_at(
             where,
             arriving,
