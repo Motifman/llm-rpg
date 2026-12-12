@@ -167,7 +167,7 @@ class WorldDesignReview:
         ]
         self.precondition(placement.at_field("precondition"), interaction.precondition)
         self.effect(placement.at_field("effect"), interaction.effect)
-        self.requirements(placement.at_field("success_text"), placeholder_requirements(interaction.success_text))
+        self.requirements(placement.at_field("success_text"), interaction.success_text.requirements())
         self.perception(placement, interaction.perceived_as)
 
     def flags(self, declared: Iterable[FlagDeclaration]) -> None:

@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemDropAtte
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotCarrying
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.subject import Actor
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.effect.item_effects import TakeItemEffect
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import Count, PersonId
@@ -51,7 +52,9 @@ class TestInteractWithCarriedItem:
     def test_done_reply_carries_the_success_text_with_the_actor_filled_in(self) -> None:
         """成功の文に {actor} を書いた操作でランプを磨くと、返事の ActionDone の本人向けの文は、{actor} にアリスを当てた成功の文になる。"""
         world = WorldForInteractions(
-            rub=replace(RUB, success_text=TextWithUnassignedPeople("{actor}はランプを磨いた。"))
+            rub=replace(
+                RUB, success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("{actor}はランプを磨いた。"))
+            )
         )
 
         reply = world.rub(ALICE, world.item_of(ALICE, LAMP))
@@ -66,7 +69,7 @@ class TestInteractWithCarriedItem:
         used_up = replace(
             RUB,
             effect=TakeItemEffect(Actor(), LAMP, Count(1)),
-            success_text=TextWithUnassignedPeople("ランプは磨り減って無くなった。"),
+            success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("ランプは磨り減って無くなった。")),
         )
         world = WorldForInteractions(rub=used_up)
 

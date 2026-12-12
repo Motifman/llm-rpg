@@ -150,8 +150,10 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def acting_person(self) -> PersonId | NoActingPerson:
         return self.actor
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
-        return people_in_text(self._declared(design, situation.item_specs).success_text, self)
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
+        return people_in_text(self._declared(design, situation.item_specs).success_text.read_in(facts, self), self)
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._about_this_act(design.action_texts.summary_of(self._summary_key()), design, situation)

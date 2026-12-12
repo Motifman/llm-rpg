@@ -32,6 +32,10 @@ def _subject_of(placeholder: str, template: str) -> SubjectKind:
     return _SUBJECT_OF_PLACEHOLDER[placeholder]
 
 
+def names_a_person(placeholder: str) -> bool:
+    return placeholder in _SUBJECT_OF_PLACEHOLDER
+
+
 _PAST_EVENT_ENDING = "た。"
 
 

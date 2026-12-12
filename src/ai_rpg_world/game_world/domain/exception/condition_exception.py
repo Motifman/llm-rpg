@@ -15,3 +15,27 @@ class TickModuloOutOfRangeException(GameWorldDomainException):
 
 class FailureTextNotPastEventException(GameWorldDomainException):
     error_code = "GAME_WORLD.FAILURE_TEXT_NOT_PAST_EVENT"
+
+
+class TextWhenEmptyMissingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.TEXT_WHEN_EMPTY_MISSING"
+
+
+class TextWhenEmptyNeverShownException(GameWorldDomainException):
+    error_code = "GAME_WORLD.TEXT_WHEN_EMPTY_NEVER_SHOWN"
+
+
+class TextWhenEmptyBlankException(GameWorldDomainException):
+    error_code = "GAME_WORLD.TEXT_WHEN_EMPTY_BLANK"
+
+
+class ObjectValueWithoutWordsException(GameWorldDomainException):
+    error_code = "GAME_WORLD.OBJECT_VALUE_WITHOUT_WORDS"
+
+
+class UnusedWorldValueReadException(GameWorldDomainException):
+    error_code = "GAME_WORLD.UNUSED_WORLD_VALUE_READ"
+
+
+class WorldValueReadNamedAsPersonException(GameWorldDomainException):
+    error_code = "GAME_WORLD.WORLD_VALUE_READ_NAMED_AS_PERSON"

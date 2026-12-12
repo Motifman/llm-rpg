@@ -6,6 +6,7 @@ from ai_rpg_world.game_world.application.action.action_reply import ActionDone, 
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor
 from ai_rpg_world.game_world.domain.action.action_prerequisite_check import ActionPrecondition, ActionPrerequisiteCheck
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
@@ -70,7 +71,7 @@ class CarryOutAction:
         )
         session.latest_actions().note(attempt, fixed.situation, fixed.present, now)
         session.scenario_progress().note_joint_action_part_done(attempt, self._joint_actions, now)
-        return ActionDone(attempt, fixed.outcome)
+        return ActionDone(attempt, ActionOutcomeForActor.of_done(attempt, self._design, fixed.situation, facts))
 
     def _note_refusal(self, refusal: ActionRefusal) -> ActionRefused:
         return self._scope.run(lambda session: self._note_failed_attempt(refusal, session))

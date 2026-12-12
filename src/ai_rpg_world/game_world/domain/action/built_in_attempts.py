@@ -131,7 +131,9 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
         raise ListenerCannotBeLeftOutException(f"{self._KIND.value} has no listener to leave out")
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         return NothingNoticed()
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
@@ -360,7 +362,9 @@ class SpeechAttempt(_BuiltInAttempt):
     def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
         return replace(self, reach=self.reach.toward_unfound(listener))
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         return self.reach.noticed_by_speaker()
 
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
@@ -679,7 +683,9 @@ class SpotSearchAttempt(_BuiltInAttempt):
         search = SpotSearch(location.spot, design.discoverables_at(location.spot))
         return replace(self, findings=search.findings_for(self.actor, facts, self))
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         return self.findings.noticed_with(design.search_texts, self)
 
     def search(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
@@ -731,7 +737,9 @@ class EnterSectionAttempt(_BuiltInAttempt):
     def _perception(self, design: WorldDesign) -> PerceptionDeclaration:
         return design.section_access(self.access.section.section_id).perceived_as
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         written = design.section_access(self.access.section.section_id).enter_text
         return self._about_this_act(written, design, situation)
 
@@ -761,7 +769,9 @@ class LeaveSectionAttempt(_BuiltInAttempt):
     def _perception(self, design: WorldDesign) -> PerceptionDeclaration:
         return design.section_access(self.access.section.section_id).perceived_as
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         written = design.section_access(self.access.section.section_id).leave_text
         return self._about_this_act(written, design, situation)
 

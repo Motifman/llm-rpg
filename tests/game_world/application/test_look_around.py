@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldC
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.object_state_conditions import ObjectValueIsCondition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ChoiceName,
     ChoiceStateKind,
@@ -82,7 +83,7 @@ _CHEST_LOOKS = ObjectLooksDeclaration(
     looks=(
         ObjectLook(
             when=ObjectValueIsCondition(key=_LID, value=ChoiceValue(ChoiceName("open")), failure_text=NoText()),
-            text=DescriptionText("蓋が開いている"),
+            text=TextWithWorldValues.plain(TextWithUnassignedPeople("蓋が開いている")),
         ),
     ),
 )

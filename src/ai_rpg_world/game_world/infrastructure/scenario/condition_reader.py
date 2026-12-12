@@ -50,6 +50,7 @@ from ai_rpg_world.game_world.domain.condition.person_conditions import (
     SearchCountAtLeastCondition,
 )
 from ai_rpg_world.game_world.domain.condition.subject import Anyone, Subject
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
     TickAtLeastCondition,
     TickModuloCondition,
@@ -57,6 +58,13 @@ from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
     TimeOfDayIsCondition,
     WeatherIsCondition,
     WorldStageIsCondition,
+)
+from ai_rpg_world.game_world.domain.condition.world_value_reads import (
+    NoTextWhenEmpty,
+    ObjectValue,
+    PeopleCount,
+    TextWhenEmpty,
+    WorldValueRead,
 )
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, WeatherType
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
@@ -76,6 +84,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import KindedNo
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     action,
     count,
+    people_text,
     state_value,
     subject,
     this_item,
@@ -145,6 +154,36 @@ class ConditionReader:
     def people(self, node: YamlNode) -> PeopleSelection:
         where = node.fields("where").required("where")
         return PeopleSelection(where=self.read(where))
+
+    def text_with_world_values(self, node: YamlNode) -> TextWithWorldValues:
+        if not node.is_mapping():
+            return node.build(lambda: TextWithWorldValues.plain(people_text(node)))
+        fields = node.fields("text", "reads")
+        text = people_text(fields.required("text"))
+        reads = {name: self.world_value_read(read) for name, read in fields.required("reads").entries()}
+        return node.build(lambda: TextWithWorldValues(text=text, reads=reads))
+
+    def world_value_read(self, node: YamlNode) -> WorldValueRead:
+        fields = node.fields("people_count", "object_value", "when_empty")
+        if fields.has("people_count") == fields.has("object_value"):
+            raise node.unreadable("a read is either { people_count: <people> } or { object_value: <object.key> }")
+        if fields.has("people_count"):
+            if fields.has("when_empty"):
+                raise fields.required("when_empty").unreadable(
+                    "a people count always has a value, so when_empty is never shown"
+                )
+            return PeopleCount(people=self.people(fields.required("people_count")))
+        when_empty_node = fields.optional("when_empty")
+        when_empty = (
+            NoTextWhenEmpty()
+            if when_empty_node is None
+            else when_empty_node.build(lambda: TextWhenEmpty(when_empty_node.text()))
+        )
+        return node.build(
+            lambda: ObjectValue(
+                key=self._names.object_state_key(fields.required("object_value")), when_empty=when_empty
+            )
+        )
 
     def _all_of(self, node: KindedNode, text: _Text) -> Condition:
         return AllOfCondition(children=self._children(node.single("children")), failure_text=text)

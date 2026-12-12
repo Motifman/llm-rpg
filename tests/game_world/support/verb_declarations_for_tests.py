@@ -5,6 +5,7 @@ from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentD
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
 from ai_rpg_world.game_world.domain.action.trigger import FiredHappening, FiredReaction, SettledJointAction
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb import (
@@ -76,8 +77,7 @@ def pull_lever(arguments: tuple[ArgumentDeclaration, ...]) -> InteractionDeclara
         display_label=DisplayName("レバーを引く"),
         precondition=AlwaysHolds(),
         effect=ChangesNothing(),
-        success_text=TextWithUnassignedPeople("レバーを引いた。"),
-        shows_on_success=(),
+        success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("レバーを引いた。")),
         exertion=UsesBody(),
         actor_requirement=LivingOnly(),
         perceived_as=lever_pulled_quietly(),

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.people import TextAboutPeople
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
@@ -19,7 +18,6 @@ if TYPE_CHECKING:
 class ActionFixedBeforeEffect:
     situation: ActorSituation
     present: PeopleWhoWereThere
-    outcome: ActionOutcomeForActor
     ongoing: TextAboutPeople
 
     @classmethod
@@ -28,6 +26,5 @@ class ActionFixedBeforeEffect:
         return cls(
             situation=situation,
             present=PeopleWhoWereThere.before_the_effect(facts),
-            outcome=ActionOutcomeForActor.of_done(attempt, design, situation),
             ongoing=attempt.ongoing_in(design, situation),
         )
