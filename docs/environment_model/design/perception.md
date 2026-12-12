@@ -516,7 +516,7 @@ class ContainedPassage:
 
 @final
 @dataclass(frozen=True)
-class NeighborSight:                      # 隣の場所に見える人。SpotContents.seen_from_next_spot_with(見え方) で作る (#2040)
+class NeighborSight:                      # 隣の場所に見える人。SurroundingsSenses.neighbor_at(隣) が集めた NeighborContents の seen_with(見え方) で作る (#2040)
     spot: SpotId
     people: tuple[SeenPerson, ...]        # 立っている人。見分けられれば PersonRef、人影なら Unidentified
     fallen: tuple[SeenPerson, ...]        # 倒れている人と死んだ人

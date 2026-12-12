@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.application.describe_action_taken import (
     DescribeActionTaken,
     DescribeActionTakenCommand,
 )
+from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
@@ -107,6 +108,15 @@ class _MineVillage:
 
     def handle_of(self, person: PersonId) -> int:
         return self._scope.run(lambda session: session.facts().people_register().handle_of(person).value)
+
+    def let_time_pass(self, ticks: int) -> None:
+        for _ in range(ticks):
+            self._scope.run(lambda session: session.clock().advance(self._design.day_night))
+
+    def scene_of(self, person: PersonId) -> list[str]:
+        scene = DescribeScene(self._scope, self._design)(DescribeSceneCommand(person))
+        assert scene.here is not None
+        return _read(scene.here.text).splitlines()
 
     def what_reads(self, person: PersonId) -> list[str]:
         return [_read(observation.body) for receiver, observation in self._observations if receiver == person]
@@ -301,3 +311,26 @@ class TestSpeakingTowardSomeoneSeenNextDoor:
         noticed = village.speaks(_SAYO, reach="ささやく", to={"person": village.handle_of(_GEN)}, content="鍵が無い")
 
         assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、ささやけなかった。"
+
+    def test_haru_in_the_dark_shaft_is_told_gen_is_at_the_shaft_head(self, mine_village: WorldDesign) -> None:
+        """朝 (12 tick) に、暗い竪坑の底のハルが、梯子の向こうの明るい竪坑口に見分けて見えるゲンを to に選ぶと、「暗くて見えなかった」ではなく、ゲンが北の竪坑口にいることが届く。ハルはゲンの名前を知らないので見た目で呼ぶ。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("north_shaft_head"), _HARU: _DARK_SHAFT_BOTTOM})
+        village.let_time_pass(12)
+
+        noticed = village.speaks(
+            _HARU, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="下にいる"
+        )
+
+        assert noticed == "煤けた坑夫の上着を着た初老の男は北の竪坑口にいて、ここにはいないので、その場に向けて言った。"
+
+    def test_sayo_is_told_where_gen_lies_when_he_has_fallen_next_door(self, mine_village: WorldDesign) -> None:
+        """鍛冶場で倒れたゲンも、事務所のサヨの場面に「倒れているゲン」と出て、話しかけると「ゲンは鍛冶場にいて、ここにはいない」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
+        village.knock_down(_GEN)
+
+        noticed = village.speaks(
+            _SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="大丈夫か"
+        )
+
+        assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。"
+        assert any("倒れているゲンが見える" in line for line in village.scene_of(_SAYO))

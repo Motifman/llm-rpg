@@ -222,6 +222,25 @@ class TestNeighborBesideTheRestOfTheScene:
             '  - "hatch の通路" → "well の名前"（通行不可 — 閉じている）',
         ]
 
+    def test_person_seen_through_two_passages_gets_a_hole_on_each_line(self) -> None:
+        """明るい井戸へ開いた通路が 2 本あると、井戸の 1 番は 2 つの行に別の穴で出て、同じ場所の 3 番は person_3 になる。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"), passage("rope", to="well")), people=(person(3),)),
+            conditions(),
+            neighbors=(_well_with(1).seen_with(SeesClearly()),),
+        )
+
+        here = surroundings.scene_with(surroundings_texts(), _Names(), world_words(), clock_wording(), _ONESELF).here
+
+        assert here is not None and isinstance(here.text, TextWithPeople)
+        assert {key: person.handle for key, person in here.text.people.items()} == {
+            "person_1": 1,
+            "person_2": 1,
+            "person_3": 3,
+        }
+        assert '  - "rope の通路" → "well の名前"（通行可）  {person_2}の姿が見える' in here.text.template
+
     def test_people_next_door_are_not_part_of_the_scene_observation(self) -> None:
         """同じ場所に誰もいなければ、隣に人が見えていても、場面の観測 (perceived_by) は出さない。"""
         surroundings = _seen_over("open", _well_with(1).seen_with(SeesClearly()))
