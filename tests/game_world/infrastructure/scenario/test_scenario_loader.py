@@ -9,13 +9,14 @@ from ai_rpg_world.game_world.domain.action.argument_declaration import ItemArgum
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice
 from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAtSpotCondition
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, NoDayNight, NoWeather
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
-from ai_rpg_world.game_world.domain.declaration.verb import NoticedOnWaking, ObjectLook
+from ai_rpg_world.game_world.domain.declaration.verb import DistantView, NoticedOnWaking, ObjectLook
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, ScenarioFile
 from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
@@ -31,6 +32,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     PassageId,
     PersonId,
+    SpotId,
     SpotSectionId,
 )
 from ai_rpg_world.game_world.infrastructure.scenario.character_briefing import CharacterBriefing
@@ -1240,6 +1242,94 @@ class TestObjectLooks:
         """見え方の条件が宣言に無い旗を読むと、読み込みは DesignFlaw で止まる。"""
         text = _with_panel_looks(
             "        looks:\n          - { when: { flag_is_raised: no_such_flag }, text: 何かが変わった }\n"
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert len(flaws) == 1
+        assert "no_such_flag" in flaws[0].reason
+
+
+_SHAFT_HEAD_ATMOSPHERE = "    atmosphere: { lighting: bright }\n"
+
+
+def _with_shaft_head_views(views: str) -> str:
+    return _LIFT_LANDING.replace(_SHAFT_HEAD_ATMOSPHERE, _SHAFT_HEAD_ATMOSPHERE + views, 1)
+
+
+class TestDistantViews:
+    """load_scenario が、場所の中に書いた distant_views を、書いた順の DistantView を持つその場所の遠景の宣言にし、書き間違いで止まることを保証する。"""
+
+    def test_written_views_are_kept_in_order_and_unconditioned_view_always_holds(self, tmp_path: Path) -> None:
+        """縦穴の上に、条件の無い遠景と、籠が上がったときの暗くても見える遠景を書くと、その順に並ぶ。条件と印を書かない方は、共通の部品の既定で、いつも満たされる条件と、暗いと見えない遠景になる。"""
+        text = _with_shaft_head_views(
+            "    distant_views:\n"
+            "      - { text: 尾根の向こうに鉱山町の煙突が見える }\n"
+            "      - { when: { flag_is_raised: lift_departed }, text: 縦穴から籠が上がってくるのが見える, seen_in_dark: true }\n"
+        )
+
+        design = _load(tmp_path, text).design
+        nouns = design.nouns
+
+        assert design.distant_views_of(SpotId("shaft_head")).views == (
+            DistantView(
+                when=AllOfCondition(children=(), failure_text=NoText()),
+                text=DescriptionText("尾根の向こうに鉱山町の煙突が見える"),
+                seen_in_dark=False,
+            ),
+            DistantView(
+                when=FlagIsRaisedCondition(
+                    flag=nouns.flag("lift_departed", DesignLocation("flag", "lift_departed", "")), failure_text=NoText()
+                ),
+                text=DescriptionText("縦穴から籠が上がってくるのが見える"),
+                seen_in_dark=True,
+            ),
+        )
+
+    def test_unwritten_views_are_empty(self, tmp_path: Path) -> None:
+        """distant_views を書かない場所は、遠景を 1 つも持たない。"""
+        design = _load(tmp_path).design
+
+        assert design.distant_views_of(SpotId("shaft_head")).views == ()
+
+    def test_unknown_field_in_a_view_is_a_flaw(self, tmp_path: Path) -> None:
+        """遠景に宣言に無い欄 (綴り違いの txt) を書くと、読み込みはその欄の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views("    distant_views:\n      - { txt: 尾根の向こうに鉱山町の煙突が見える }\n")
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].txt")]
+
+    def test_seen_in_dark_that_is_not_true_or_false_is_a_flaw(self, tmp_path: Path) -> None:
+        """暗くても見える印に真偽でない値 (yes の文字) を書くと、読み込みはその欄の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views('    distant_views:\n      - { text: 灯台が見える, seen_in_dark: "yes" }\n')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].seen_in_dark")]
+
+    def test_blank_text_is_a_flaw(self, tmp_path: Path) -> None:
+        """遠景の文を空にすると、読み込みはその遠景の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views('    distant_views:\n      - { text: "" }\n')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].text")]
+
+    def test_view_reading_the_actor_is_a_flaw_of_that_view(self, tmp_path: Path) -> None:
+        """遠景の条件が行う人 (actor) を読むと、見る人によって景色が変わってしまうので、その場所の distant_views[0] の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views(
+            "    distant_views:\n      - { when: { is_down: { who: actor } }, text: 誰かが倒れている }\n"
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("distant_views", "shaft_head", "distant_views[0]")]
+
+    def test_view_reading_an_undeclared_flag_is_a_flaw(self, tmp_path: Path) -> None:
+        """遠景の条件が宣言に無い旗を読むと、読み込みは DesignFlaw で止まる。"""
+        text = _with_shaft_head_views(
+            "    distant_views:\n      - { when: { flag_is_raised: no_such_flag }, text: 何かが変わった }\n"
         )
 
         flaws = _flaws(tmp_path, text)

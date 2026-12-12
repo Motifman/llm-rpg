@@ -71,12 +71,12 @@ precondition:
 
 ## 宣言ごとの欄
 
-欄の名前は、宣言の型の欄の名前と同じ。名詞の中に書く動詞の欄 (物の `interactions` と `looks`、区画の `access`、通路の `condition`、品物の `use` と `interactions`、段階の `when_entered` と `when_left`、集団の決定の `voters` から `when_undecided`) は、読み込む側が動詞の宣言に分ける。
+欄の名前は、宣言の型の欄の名前と同じ。名詞の中に書く動詞の欄 (場所の `distant_views`、物の `interactions` と `looks`、区画の `access`、通路の `condition`、品物の `use` と `interactions`、段階の `when_entered` と `when_left`、集団の決定の `voters` から `when_undecided`) は、読み込む側が動詞の宣言に分ける。
 
 | 書く場所 | 欄 |
 |---|---|
 | `flags.<名前>` | `meaning`, `initially_raised` |
-| `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `sections`, `objects`, `discoverables` |
+| `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `distant_views` (遠景。`- { when, text, seen_in_dark }` の並び。`when` を書かなければいつも見える。`seen_in_dark` を書かなければ偽。書かなければ空), `sections`, `objects`, `discoverables` |
 | `spots.<場所>.sections.<名前>` | `name`, `capacity` (`null` は定員なし), `reachable_objects`, `access` (`enter_label`, `leave_label`, `enter_text`, `leave_text`, `exertion`, `duration`, `entry_condition`, `perceived_as`) |
 | `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。書かなければ空) |
 | `spots.<場所>.discoverables.<名前>` | `found_text` (見つけた本人が知ったことになる。書ける名前は `{actor}` だけで、「。」で終える。1 回で複数見つかると宣言の順につなぐ), `condition`, `when_found`, `finding` (`once_in_world` / `once_per_person`) |
@@ -131,6 +131,7 @@ success_text:
 ```yaml
 defaults:
   flag: { initially_raised: false }
+  distant_view: { when: { all_of: [] }, seen_in_dark: false }
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   passage:
     two_way: true
@@ -141,7 +142,7 @@ defaults:
 
 `includes:` の重ね方は地図を全階層で重ねるので、シナリオで `defaults.passage.states` を書くと、共通の部品の状態に足される。状態を置き換えたいときは、通路の `states` に直接書く。
 
-種類は `flag` `spot` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `joint_action` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
+種類は `flag` `spot` `distant_view` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `joint_action` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
 
@@ -430,6 +431,22 @@ shop_texts:                                       # ふつうは共通の部品�
 2. 作者が持ち主の店は、一番上の `shops:` に書く。在庫とお金は数か `unlimited`
 3. 初めの所持金は、登場人物の `initial_gold` に書く。書かなければ 0
 4. 店の呼び名と、持ち主への知らせの文は `shop_texts:` に書く。共通の部品に既定を置く
+
+## 決めたこと (#2040 遠くの風景)
+
+1. 場所の遠景は、作者が `distant_views` に文で書く。座標・方角・目立ち方から計算しない
+2. 条件 (`when`) は、物の見え方 (`looks`) と同じく、世界の状態だけで決まるものに限る。行う人・相手・引数・偶然を読むと `DesignFlaw`。夜や霧で見えなくするのも、作者が時間帯や天候の条件で書く
+3. 条件の満たされた文を、書いた順に全部出す (物の見え方のように 1 つに絞らない)。1 つも無ければ【現在地と周囲】に「遠くに見えるもの:」の節を出さない
+4. 見る人が真っ暗なときは、`seen_in_dark: true` の遠景 (夜の火の手、灯台の光) だけを出す。物の `appearance.seen_in_dark` と同じ考え方。出す遠景が無ければ節ごと出さない
+5. 欄の書き間違い (知らない欄、空の文、真偽でない印、宣言に無い名前) は読み込みで止まる (D2040-2)
+
+```yaml
+spots:
+  mountain_path:
+    distant_views:
+      - { text: 谷の向こうに村の屋根が見える }
+      - { when: { flag_is_raised: village_on_fire }, text: 村の方角に火の手が上がっている, seen_in_dark: true }
+```
 
 ## 決めたこと (#2418)
 

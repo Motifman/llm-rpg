@@ -2,6 +2,10 @@ from ai_rpg_world.game_world.domain.declaration.verb.built_in_action_perceptions
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.default_duration import DefaultDuration
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration, Finding
+from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import (
+    DistantView,
+    DistantViewsDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import (
     EndingDeclaration,
     NoEnding,
@@ -52,6 +56,8 @@ __all__ = [
     "NoticedOnWaking",
     "DefaultDuration",
     "DiscoverableDeclaration",
+    "DistantView",
+    "DistantViewsDeclaration",
     "EndingDeclaration",
     "NoEnding",
     "WorldEndingDeclaration",

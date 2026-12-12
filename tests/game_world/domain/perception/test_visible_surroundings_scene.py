@@ -20,7 +20,15 @@ from ai_rpg_world.game_world.domain.value_object import (
     HungerAmount,
     SpotId,
 )
-from tests.game_world.domain.perception._surroundings_builders import conditions, contents, item, passage, person, thing
+from tests.game_world.domain.perception._surroundings_builders import (
+    conditions,
+    contents,
+    distant_view,
+    item,
+    passage,
+    person,
+    thing,
+)
 from tests.game_world.support.world_design_for_tests import clock_wording, surroundings_texts, world_words
 
 _ITEM_NAMES = {"oil_1": "ランプの油", "oil_2": "ランプの油", "rope": "縄"}
@@ -258,6 +266,85 @@ class TestInTheDark:
                 _NO_PEOPLE,
                 _BODY,
             )
+        )
+
+
+_ROOFS = distant_view("谷の向こうに村の屋根が見える")
+_SMOKE = distant_view("村の方角から黒い煙が上がっている")
+_FIRE = distant_view("村の方角に火の手が上がっている", seen_in_dark=True)
+
+
+class TestDistantViews:
+    """いまの遠景が「遠くに見えるもの:」の節に書いた順で出て、真っ暗なときは暗くても見える印のある遠景だけが出ることを保証する。"""
+
+    def test_views_are_listed_after_destinations_in_order(self) -> None:
+        """明るいとき、遠景は接続先の後に「遠くに見えるもの:」の見出しで、1 つ 1 行、渡された順に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"),), distant_views=(_ROOFS, _SMOKE)),
+            conditions(),
+        )
+
+        assert _text(surroundings) == "\n".join(
+            (
+                _TOP,
+                "接続先:",
+                '  - "to_well の通路" → "well の名前"（通行可）',
+                "遠くに見えるもの:",
+                "  - 谷の向こうに村の屋根が見える",
+                "  - 村の方角から黒い煙が上がっている",
+                _NO_OBJECTS,
+                _NO_PEOPLE,
+                _BODY,
+            )
+        )
+
+    def test_no_views_writes_no_section(self) -> None:
+        """遠景が 1 つも無いとき、「遠くに見えるもの:」の見出しも出さない。遠景を書いていない世界のプロンプトを変えないため。"""
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(), conditions())
+
+        assert "遠くに見えるもの" not in str(_text(surroundings))
+
+    def test_views_are_seen_in_shapes(self) -> None:
+        """薄暗くても、場所の説明と同じく、印の無い遠景も出る。"""
+        surroundings = VisibleSurroundings.seen_with(SeesShapes(), contents(distant_views=(_ROOFS,)), conditions())
+
+        assert "遠くに見えるもの:\n  - 谷の向こうに村の屋根が見える" in str(_text(surroundings))
+
+    def test_pitch_dark_hides_views_without_the_mark(self) -> None:
+        """真っ暗なとき、暗くても見える印の無い遠景だけなら、「何も見えない」と書く場面に遠景も見出しも出ない。"""
+        surroundings = VisibleSurroundings.seen_with(SeesNothing(), contents(distant_views=(_ROOFS,)), conditions())
+
+        assert "遠くに見えるもの" not in str(_text(surroundings))
+
+    def test_pitch_dark_shows_only_views_seen_in_dark(self) -> None:
+        """真っ暗なとき、屋根 (印なし) と火の手 (暗くても見える) を書くと、火の手だけが出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(distant_views=(_ROOFS, _FIRE)), conditions()
+        )
+
+        assert surroundings.distant_views == (DescriptionText("村の方角に火の手が上がっている"),)
+
+    def test_clear_sight_shows_views_with_and_without_the_mark(self) -> None:
+        """明るいとき、屋根 (印なし) と火の手 (暗くても見える) の両方が、書いた順に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(distant_views=(_ROOFS, _FIRE)), conditions()
+        )
+
+        assert surroundings.distant_views == (
+            DescriptionText("谷の向こうに村の屋根が見える"),
+            DescriptionText("村の方角に火の手が上がっている"),
+        )
+
+    def test_braces_in_a_view_stay_as_letters(self) -> None:
+        """遠景の文に括弧があっても、人の穴にはならず、文字のまま出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(distant_views=(distant_view("{旗}が見える"),)), conditions()
+        )
+
+        assert (
+            _text(surroundings)
+            == f"{_TOP}\n遠くに見えるもの:\n  - {{旗}}が見える\n{_NO_OBJECTS}\n{_NO_PEOPLE}\n{_BODY}"
         )
 
 

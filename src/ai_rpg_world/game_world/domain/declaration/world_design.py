@@ -37,6 +37,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 from ai_rpg_world.game_world.domain.declaration.verb import (
     BuiltInActionPerceptions,
     DiscoverableDeclaration,
+    DistantViewsDeclaration,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
     InteractionDeclaration,
@@ -166,6 +167,7 @@ class WorldDesign:
         monster_perceptions: MonsterPerceptions,
         monster_perceptions_by_spec: tuple[MonsterPerceptionsDeclaration, ...],
         warnings: tuple[DesignWarning, ...],
+        distant_views: tuple[DistantViewsDeclaration, ...],
     ) -> None:
         self._nouns = nouns
         self._object_interactions = {
@@ -184,6 +186,7 @@ class WorldDesign:
         )
         self._world_stage_effects = {declared.stage.stage_id: declared for declared in world_stage_effects}
         self._object_looks = {declared.object_id: declared for declared in object_looks}
+        self._distant_views = {declared.spot_id: declared for declared in distant_views}
         self._group_decision_rules = {declared.decision.decision_id: declared for declared in group_decision_rules}
         self._happenings = happenings
         self._reactions = reactions
@@ -257,6 +260,7 @@ class WorldDesign:
         monster_doing: MonsterDoingTexts,
         monster_perceptions: MonsterPerceptions,
         monster_perceptions_by_spec: Iterable[MonsterPerceptionsDeclaration] = (),
+        distant_views: Iterable[DistantViewsDeclaration] = (),
     ) -> WorldDesign:
         object_interactions = tuple(object_interactions)
         item_interactions = tuple(item_interactions)
@@ -265,6 +269,7 @@ class WorldDesign:
         passage_traversals = tuple(passage_traversals)
         world_stage_effects = tuple(world_stage_effects)
         object_looks = tuple(object_looks)
+        distant_views = tuple(distant_views)
         group_decision_rules = tuple(group_decision_rules)
         happenings = tuple(happenings)
         reactions = tuple(reactions)
@@ -373,6 +378,14 @@ class WorldDesign:
                     ),
                     look.when,
                 )
+        for declared_views in distant_views:
+            for index, view in enumerate(declared_views.views):
+                review.condition(
+                    RulePlacement.in_distant_view(
+                        design_location("distant_views", declared_views.spot_id, field=f"distant_views[{index}]")
+                    ),
+                    view.when,
+                )
 
         review.flaws += world_rules.design_flaws(replace(_WORLD_LOCATION, field="world_rules"))
         review.flaws += built_in_action_perceptions.flaws_for(
@@ -453,6 +466,16 @@ class WorldDesign:
             )
         ]
         review.flaws += duplicate_flaws(
+            "distant_views", [(declared_views.spot_id,) for declared_views in distant_views], "spot_id"
+        )
+        review.flaws += [
+            flaw
+            for declared_views in distant_views
+            for flaw in nouns.spot_flaws_if_unknown(
+                declared_views.spot_id, design_location("distant_views", declared_views.spot_id, field="spot_id")
+            )
+        ]
+        review.flaws += duplicate_flaws(
             "happening", [(happening.happening_id,) for happening in happenings], "happening_id"
         )
         review.flaws += duplicate_flaws("reaction", [(reaction.reaction_id,) for reaction in reactions], "reaction_id")
@@ -527,6 +550,7 @@ class WorldDesign:
             monster_perceptions=monster_perceptions,
             monster_perceptions_by_spec=tuple(monster_perceptions_by_spec),
             warnings=tuple(review.warnings),
+            distant_views=distant_views,
         )
 
     @property
@@ -745,6 +769,9 @@ class WorldDesign:
 
     def looks_of(self, obj: ObjectId) -> ObjectLooksDeclaration:
         return self._object_looks.get(obj, ObjectLooksDeclaration(object_id=obj, looks=()))
+
+    def distant_views_of(self, spot: SpotId) -> DistantViewsDeclaration:
+        return self._distant_views.get(spot, DistantViewsDeclaration(spot_id=spot, views=()))
 
     def group_decision_rules(self, decision: GroupDecisionId) -> GroupDecisionRulesDeclaration:
         if decision not in self._group_decision_rules:

@@ -523,6 +523,7 @@ class VisibleSurroundings:
     shops: tuple[SeenShop, ...]           # SeesClearly のときだけ。店は暗くても見える物体にならない (D2224)
     people: tuple[SeenPerson, ...]
     bodies: tuple[SeenPerson, ...]        # 倒れている人と死んだ人
+    distant_views: tuple[DescriptionText, ...]  # 場所の遠景 (DistantViewsDeclaration) のうち、いま条件の満たされた文。真っ暗なら seen_in_dark の文だけ (D2040-2)
 
     @classmethod
     def seen_with(cls, sight: SightQuality, contents: SpotContents) -> "VisibleSurroundings": ...
@@ -534,7 +535,8 @@ class VisibleSurroundings:
 ```
 
 - 見渡す (`LookAround`) と、見渡す人のいる場所の場面を返す。見渡す本人は場面の人に入れない。去った人 (`DepartedPerson`) は誰の場面にも出さない。倒れた体は、その場所の体 (`PersonBody`) のうち倒れた人と死んだ人。去った人が見渡すと、明るさに関わらず `SeesClearly` で見る。移動中の人、倒れている人、去った人として動かない世界の死んだ人には場面が無い (`NothingInView`) (#2154)
-- モンスター (`SeenMonster`) は [monster.md](monster.md)。遠くの場所が見える仕組み (`DistantSight`) は #2040 で決めてから足す
+- モンスター (`SeenMonster`) は [monster.md](monster.md)
+- 遠くの風景は、場所ごとに作者が書いた文 (`DistantViewsDeclaration`。`DistantView` の `when`・`text`・`seen_in_dark` の並び) から、いま条件の満たされた文を書いた順に全部出す。条件は物の見え方と同じく世界の状態だけで決まるので、同じ場所の人には同じ景色が見える。明るい・薄暗いときは全部出し、真っ暗なときは暗くても見える印 (`seen_in_dark`) のある遠景だけを出す。物の `appearance.seen_in_dark` と同じ考え方。場面の無い人 (移動中・倒れている) には出ない。去った人は明るさに関わらず見る。座標・方角・目立ち方からの計算はしない (D2040-2)
 - 持ち物、体の状態、時刻は、見えているものではなく自分が知っていること。場面に入れず、知覚を通さずに集約から読む。複数の集約にまたがるものはドメインサービスにする
 - 店は物と同じ見え方の決まりに従う。明るい・薄暗いときだけ場面に出し、暗い・真っ暗では出さない。物の `seen_in_dark` にあたる例外は店に無い。場面に出ない店とは売り買いできない ([action.md](action.md))。店に預けた品は地面の品物でも人の持ち物でもないので、`ground_items` や `visible_items` に入れず、品目の数としてだけ出す (D2224)
 - 場面は「何が見えるか」だけを持つ。「何ができるか」は `AvailableActions` ([action.md](action.md)) が持ち、行為の対象の候補は場面に出ているものに限る

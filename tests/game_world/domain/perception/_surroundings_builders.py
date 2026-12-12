@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declaration import (
     ObjectAppearance,
     ObjectDeclaration,
@@ -18,7 +20,7 @@ from ai_rpg_world.game_world.domain.declaration.spot.passage_declaration import 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_time import DayAndClockTime
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_phase_declaration import DayPhaseDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
-from ai_rpg_world.game_world.domain.declaration.verb import NoLook
+from ai_rpg_world.game_world.domain.declaration.verb import DistantView, NoLook
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import NoVisibleName, PersonHandle, PersonRef
@@ -165,6 +167,7 @@ def contents(
     people: tuple[PresentPerson, ...] = (),
     bodies: tuple[PresentPerson, ...] = (),
     monsters: tuple[PresentMonster, ...] = (),
+    distant_views: tuple[DistantView, ...] = (),
 ) -> SpotContents:
     return SpotContents(
         spot=spot(),
@@ -175,6 +178,13 @@ def contents(
         people=people,
         bodies=bodies,
         monsters=monsters,
+        distant_views=distant_views,
+    )
+
+
+def distant_view(text: str, *, seen_in_dark: bool = False) -> DistantView:
+    return DistantView(
+        when=AllOfCondition(children=(), failure_text=NoText()), text=DescriptionText(text), seen_in_dark=seen_in_dark
     )
 
 
