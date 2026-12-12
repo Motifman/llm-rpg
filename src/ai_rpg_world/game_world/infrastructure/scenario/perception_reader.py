@@ -59,6 +59,7 @@ class PerceptionReader:
 
     def perception(self, node: YamlNode, has_target: bool, target_is_down: bool = False) -> PerceptionDeclaration:
         filled = self._defaults.fill("perception", node)
+        _refuse_announcement(self._perception_defaults)
         _refuse_announcement(filled)
         fields = filled.fields(*_PERCEPTION_FIELDS)
         written_here = isinstance(node.value, dict) and _WITNESS in node.value
