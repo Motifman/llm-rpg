@@ -136,7 +136,9 @@ class ActionAttemptForTests(ActionAttempt):
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
         raise NotImplementedError(f"{self!r} is not witnessed in tests that use it")
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         raise NotImplementedError(f"{self!r} is not carried out in tests that use it")
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
