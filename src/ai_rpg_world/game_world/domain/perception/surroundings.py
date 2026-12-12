@@ -86,7 +86,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesNothing(): _SightRule(
             shows_description=False,
-            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う。火の手や灯台のような光るものだけ、作者が印を付けて出す
+            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う
             shows_distant_views_unseen_in_dark=False,
             shows_people=False,
             identifies_people=False,

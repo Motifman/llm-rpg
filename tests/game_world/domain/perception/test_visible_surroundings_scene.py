@@ -306,7 +306,7 @@ class TestDistantViews:
         assert "遠くに見えるもの" not in str(_text(surroundings))
 
     def test_views_are_seen_in_shapes(self) -> None:
-        """薄暗くても、場所の説明と同じく、印の無い遠景も出る。"""
+        """暗い (人影しか見分けられない) ときも、場所の説明と同じく、印の無い遠景が出る。遠景を隠すのは真っ暗のときだけ。"""
         surroundings = VisibleSurroundings.seen_with(SeesShapes(), contents(distant_views=(_ROOFS,)), conditions())
 
         assert "遠くに見えるもの:\n  - 谷の向こうに村の屋根が見える" in str(_text(surroundings))
@@ -324,6 +324,24 @@ class TestDistantViews:
         )
 
         assert surroundings.distant_views == (DescriptionText("村の方角に火の手が上がっている"),)
+
+    def test_pitch_dark_scene_lists_views_seen_in_dark_after_saying_nothing_is_seen(self) -> None:
+        """真っ暗で印のある遠景があると、「真っ暗で、何も見えない。」の場面にも「遠くに見えるもの:」の節が出て、火の手だけが並ぶ。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(distant_views=(_ROOFS, _FIRE)), conditions()
+        )
+
+        assert _text(surroundings) == "\n".join(
+            (
+                "  真っ暗で、何も見えない。",
+                "雰囲気: 明るさ: 明るい / 気温: 過ごしやすい",
+                "遠くに見えるもの:",
+                "  - 村の方角に火の手が上がっている",
+                "オブジェクト: (暗くて何も見えない。灯りが要る)",
+                _NO_PEOPLE,
+                _BODY,
+            )
+        )
 
     def test_clear_sight_shows_views_with_and_without_the_mark(self) -> None:
         """明るいとき、屋根 (印なし) と火の手 (暗くても見える) の両方が、書いた順に出る。"""
