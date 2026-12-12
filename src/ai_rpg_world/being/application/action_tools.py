@@ -211,7 +211,7 @@ class ActionTools:
             by_label = {self._label(c.label): c for c in value.candidates}
             if not isinstance(place, dict) or not isinstance(written, str) or not written.strip():
                 continue
-            # いまできない名前は候補に無いので、いまできない道筋の名前で表記を合わせる
+            # 表記の崩れたいまできない名前を書かれたまま渡すと、世界は知らない名前として断り、できない理由が届かない
             known = next((form for form in name_forms(written) if _unavailable_at(unavailable, parent, form)), None)
             if known is not None and known not in by_label:
                 place[value.name] = known

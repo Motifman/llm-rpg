@@ -480,6 +480,14 @@ class TestUnofferedToolsAreTold:
 
         assert heard.heard == []
 
+    def test_being_own_tool_is_not_told(self) -> None:
+        """思い出すツール (episode_recall) は行動の選択肢に無いが、Being 自身のツールなので、受け口には何も届かない。"""
+        heard = _UnofferedToolsHeard()
+
+        _choose(_reply("episode_recall", {"handles": ["ep_ffffff"]}), being_tools=WITH_MEMORY, unoffered_tools=heard)
+
+        assert heard.heard == []
+
     def test_unknown_tool_is_not_told_when_the_range_rolls_back(self) -> None:
         """出していないツールを呼ばれても、短期記憶を保存できずに範囲が巻き戻ると、例外が呼び出し元に届き、受け口には何も届かない。"""
         heard = _UnofferedToolsHeard()
