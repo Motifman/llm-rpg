@@ -246,6 +246,8 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 
 作者が書く結末と時間帯の知らせは、どちらも世界の知らせ (`AnnouncementStimulus`) にする (D2203)。
 
+知覚の宣言 (`PerceptionDeclaration`) の `announcement` からは、世界の知らせを作らない。操作・区画の出入り・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方は、どれも `NoAnnouncement` 以外を宣言の型が断り、読み込みで止める (D2495)。操作の結果の知らせは出来事・反応の `notice` (`announcement_to`) で書く。
+
 | 知らせ | 元のイベント | 相手 (`audience`) | 目立ち方 | 倒れている人 |
 |---|---|---|---|---|
 | 結末 (`OutcomeDeclaration.announcement`) | `PersonOutcomeDecidedEvent` | 結末が決まった本人だけ。世界から外れていても届ける (居場所を問わない)。文の `{each_person}` も本人。死んだ結末 (`Died`) には出さない | `Notable` | `NoticedLater` でためて、目が覚めたとき、または気を失ったまま世界から外れるときに、たまった知らせと同じ順で届く |

@@ -40,6 +40,8 @@ class InteractionDeclaration:
             raise DuplicateArgumentNameException(
                 f"InteractionDeclaration {self.interaction_id.value} declares the same argument name twice"
             )
+        # 知らせの相手は行為の前の世界で選ぶもので、操作には選ぶ人がいない
+        self.perceived_as.refuse_announcement(f"{self.interaction_id.value} has no one chosen to announce to")
         if self.allows_stealth:
             self.perceived_as.require_seen_by_someone(
                 f"{self.interaction_id.value} allows stealth, which only someone watching may notice"

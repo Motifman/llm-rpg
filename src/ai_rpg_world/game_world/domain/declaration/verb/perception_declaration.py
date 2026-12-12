@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration imp
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.domain.exception.perception_exception import (
+    AnnouncementNotAllowedException,
     PerceptionTargetNotGivenException,
     SeenByNoOneNotAllowedException,
 )
@@ -186,6 +187,12 @@ class PerceptionDeclaration:
     def require_seen_by_someone(self, why: str) -> None:
         if isinstance(self.witness, SeenByNoOne):
             raise SeenByNoOneNotAllowedException(f"witness cannot be unseen: {why}")
+
+    def refuse_announcement(self, why: str) -> None:
+        if not isinstance(self.announcement, NoAnnouncement):
+            raise AnnouncementNotAllowedException(
+                f"the perception cannot announce: {why}; write the announcement in a happening's or reaction's notice"
+            )
 
     def seen_by_no_one_flaws(self, location: DesignLocation, why: str) -> list[DesignFlaw]:
         if isinstance(self.witness, SeenByNoOne):
