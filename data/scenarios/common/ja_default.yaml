@@ -479,7 +479,6 @@ defaults:
   appearance: { seen_in_dark: false, hidden_until_revealed: false }
   interaction:
     effect: no_effect
-    shows_on_success: []
     exertion: uses_body
     actor_requirement: living_only
     reaches_unseen: false
