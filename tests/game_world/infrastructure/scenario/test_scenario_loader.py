@@ -1420,6 +1420,46 @@ class TestArgumentsToWrite:
 
         assert [flaw.location.field for flaw in _flaws(tmp_path, text)] == ["interactions.start_lift.arguments.key"]
 
+    @pytest.mark.parametrize("second", ["{ text: 唱える語 }", "{ item: 唱える語 }"], ids=["text", "item"])
+    def test_two_arguments_writing_the_same_words_are_refused_at_that_interaction(
+        self, tmp_path: Path, second: str
+    ) -> None:
+        """1 つの操作の 2 つの引数に同じ「唱える語」を書くと、その操作の場所を指し、引数 first・second と「唱える語」を名指す誤りになる (#2482)。"""
+        text = _LIFT_LANDING.replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            "            display_label: 鍵を差して昇降機を動かす\n"
+            f"            arguments: {{ first: {{ text: 唱える語 }}, second: {second} }}\n",
+        )
+
+        [flaw] = _flaws(tmp_path, text)
+
+        assert flaw.location.field == "interactions.start_lift" and all(
+            word in flaw.reason for word in ("'first'", "'second'", "'唱える語'")
+        )
+
+    def test_the_same_words_in_two_interactions_are_read(self, tmp_path: Path) -> None:
+        """別々の操作 start_lift と start_lift_again の引数に同じ「唱える語」を書いても、誤りにならずに読める (#2482)。"""
+        start, end = _LIFT_LANDING.index("          start_lift:\n"), _LIFT_LANDING.index("  shaft_head:\n")
+        with_words = _LIFT_LANDING[start:end].replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            "            display_label: 鍵を差して昇降機を動かす\n            arguments: { word: { text: 唱える語 } }\n",
+        )
+        text = (
+            _LIFT_LANDING[:start]
+            + with_words
+            + with_words.replace("          start_lift:\n", "          start_lift_again:\n").replace(
+                "鍵を差して昇降機を動かす", "もう一度昇降機を動かす"
+            )
+            + _LIFT_LANDING[end:]
+        )
+
+        design = _load(tmp_path, text).design
+
+        assert [
+            design.interaction_on_object(ObjectId("lift_panel"), InteractionId(name)).arguments[0].kind
+            for name in ("start_lift", "start_lift_again")
+        ] == [TextArgument(writes=DisplayName("唱える語"))] * 2
+
 
 _SCENARIOS = Path(__file__).parents[4] / "data" / "scenarios"
 
