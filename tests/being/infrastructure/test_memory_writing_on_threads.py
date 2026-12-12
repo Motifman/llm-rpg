@@ -137,6 +137,7 @@ class TestMemoryWritingOnThreadsIntoSqliteBeingStore:
             EndBeingTurn(scope).execute(EndBeingTurnCommand(GEN))
 
             assert writing.finish(GEN) is True
+            assert len(scope.run(lambda session: session.episodes().list_by_being(GEN))) == 1
             assert writing.failures() == {}
         finally:
             writing.shutdown()
