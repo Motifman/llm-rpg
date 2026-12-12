@@ -108,3 +108,28 @@ class TestDutyRoster:
         observatory.noticed(_HARU, "当番表", "当番表に書く", body="機関室は異常なし")
 
         assert observatory.noticed(_MIO, "当番表", "当番表を読む") == "当番表には「機関室は異常なし」とある。"
+
+
+class TestDutyRosterLooks:
+    """当番表の見え方に、場面を組む時点で書かれている文が入ることを、見渡す処理 (LookAround) を通して保証する。"""
+
+    def _look(self, observatory: _Observatory) -> NoLook | DescriptionText:
+        surroundings = LookAround(observatory.scope, observatory.design)(LookAroundCommand(_MIO))
+        assert isinstance(surroundings, VisibleSurroundings)
+        return next(seen.look for seen in surroundings.objects if seen.declaration.object_id == ObjectId("duty_roster"))
+
+    def test_look_shows_the_words_for_empty_while_nothing_is_written(self, observatory: _Observatory) -> None:
+        """まだ何も書かれていない当番表を見渡すと、when_empty の文で「「何も書かれていない」と書いてある」に見える。"""
+        assert self._look(observatory) == DescriptionText("「何も書かれていない」と書いてある")
+
+    def test_look_shows_what_was_written_since(self, observatory: _Observatory) -> None:
+        """ハルが「機関室は異常なし」と書いたあとに見渡すと、当番表はその文が書いてあるように見える。"""
+        observatory.noticed(_HARU, "当番表", "当番表に書く", body="機関室は異常なし")
+
+        assert self._look(observatory) == DescriptionText("「機関室は異常なし」と書いてある")
+
+    def test_braces_written_by_someone_show_as_letters(self, observatory: _Observatory) -> None:
+        """当番表に「{target}」と書かれていても、見え方には人を指さず、そのままの文字で「「{target}」と書いてある」と出る。"""
+        observatory.noticed(_HARU, "当番表", "当番表に書く", body="{target}")
+
+        assert self._look(observatory) == DescriptionText("「{target}」と書いてある")

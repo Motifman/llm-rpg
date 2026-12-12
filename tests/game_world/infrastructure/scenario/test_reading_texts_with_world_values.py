@@ -63,6 +63,26 @@ class TestReadingTextWithWorldValues:
         assert "read_board.success_text" in refusal
         assert "when_empty" in refusal
 
+    def test_person_in_a_look_stops_loading(self, tmp_path: Path) -> None:
+        """場面を組むときには本人がいないので、当番表の見え方に {actor} を書くと、その見え方の場所を付けて読み込みが止まる。"""
+        refusal = _refusal(
+            tmp_path,
+            "              text: 「{written}」と書いてある\n",
+            "              text: 「{written}」と{actor}が書いた\n",
+        )
+
+        assert "looks[0].text" in refusal
+
+    def test_read_about_the_actor_in_a_look_stops_loading(self, tmp_path: Path) -> None:
+        """見え方の読み方が本人 (actor) の居場所で人を選ぶと、場面を組むときに本人がいないので、読み込みが止まる。"""
+        refusal = _refusal(
+            tmp_path,
+            "                written: { object_value: duty_roster.note, when_empty: 何も書かれていない }\n",
+            "                written: { people_count: { where: { is_at_spot: { who: actor, spot: hall } } } }\n",
+        )
+
+        assert "looks[0].text" in refusal
+
     @pytest.mark.parametrize(
         "kind",
         [

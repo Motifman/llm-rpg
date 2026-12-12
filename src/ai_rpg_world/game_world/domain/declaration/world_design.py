@@ -372,12 +372,11 @@ class WorldDesign:
         ending.reviewed_by(review)
         for declared_looks in object_looks:
             for index, look in enumerate(declared_looks.looks):
-                review.condition(
-                    RulePlacement.in_object_look(
-                        design_location("object_looks", declared_looks.object_id, field=f"looks[{index}]")
-                    ),
-                    look.when,
+                placement = RulePlacement.in_object_look(
+                    design_location("object_looks", declared_looks.object_id, field=f"looks[{index}]")
                 )
+                review.condition(placement, look.when)
+                review.requirements(placement.at_field(f"looks[{index}].text"), look.text.requirements())
         for declared_views in distant_views:
             for index, view in enumerate(declared_views.views):
                 review.condition(

@@ -60,6 +60,9 @@ class TextWithWorldValues:
             {name: WorldValueInText(read.read_in(facts, trigger)) for name, read in self.reads.items()}
         )
 
+    def read_as_letters(self, facts: WorldFacts, trigger: Trigger) -> str:
+        return self.read_in(facts, trigger).template.format()
+
     def requirements(self) -> Requirements:
         people = self.text.with_names({name: WorldValueInText(name) for name in self.reads})
         reads = Requirements.nothing()
