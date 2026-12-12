@@ -81,7 +81,7 @@ precondition:
 | `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。`text` には世界の値を差し込める。書かなければ空) |
 | `spots.<場所>.discoverables.<名前>` | `found_text` (見つけた本人が知ったことになる。書ける名前は `{actor}` だけで、「。」で終える。1 回で複数見つかると宣言の順につなぐ), `condition`, `when_found`, `finding` (`once_in_world` / `once_per_person`) |
 | 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
-| `passages.<名前>` | `name`, `description`, `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss }`), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
+| `passages.<名前>` | `name`, `description`, `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss, see_through }`。`see_through` はその状態で向こうの場所を見通せるか (#2040)。状態を書いた通路は `see_through` も書き、書かなければ `DesignFlaw`。共通の部品は `passage_state` の既定を持たない), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
 | `groupings.<名前>` | `name`, `visibility`, `changes`, `groups` (`<集まり>: { name, members_know_each_other, shared_description }`) |
 | `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
@@ -135,7 +135,7 @@ defaults:
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   passage:
     two_way: true
-    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0 } }
+    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0, see_through: true } }
     initial_state: open
     hidden_until_revealed: false
 ```

@@ -35,6 +35,14 @@ SCENE_LINE_NAMES = {
     "destination": ("passage", "spot", "status"),
     "passable": (),
     "impassable": ("state",),
+    "seen_beyond": ("people",),
+    "seen_beyond_with_fallen": ("people", "fallen"),
+    "fallen_seen_beyond": ("fallen",),
+    "names_joiner_for_two": (),
+    "names_joiner": (),
+    "shapes_beyond": ("count",),
+    "shapes_beyond_with_fallen": ("count", "fallen"),
+    "fallen_shapes_beyond": ("fallen",),
     "objects": (),
     "object": ("object", "look", "description"),
     "object_without_look": ("object", "description"),
@@ -91,6 +99,14 @@ class SceneTexts:
     destination: str
     passable: str
     impassable: str
+    seen_beyond: str
+    seen_beyond_with_fallen: str
+    fallen_seen_beyond: str
+    names_joiner_for_two: str
+    names_joiner: str
+    shapes_beyond: str
+    shapes_beyond_with_fallen: str
+    fallen_shapes_beyond: str
     objects: str
     object: str
     object_without_look: str

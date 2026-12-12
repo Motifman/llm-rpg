@@ -19,7 +19,7 @@ from ai_rpg_world.game_world.domain.exception.surroundings_exception import (
 )
 from ai_rpg_world.game_world.domain.lighting import Lighting, SeesClearly, SeesNothing, SeesShapes, SightQuality
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.people import PersonRef, TextWithUnassignedPeople, Unidentified
+from ai_rpg_world.game_world.domain.people import PersonHandle, PersonRef, TextWithUnassignedPeople, Unidentified
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
@@ -265,29 +265,30 @@ class SpotContents:
         if elsewhere:
             raise ThingFromAnotherSpotException(f"SpotContents of {here.value} contains {', '.join(elsewhere)}")
 
+    def spots_seen_beyond(self) -> tuple[SpotId, ...]:
+        here = self.spot.spot_id
+        return tuple(
+            dict.fromkeys(
+                far
+                for far in (
+                    contained.passage.passage.far_end_from(here)
+                    for contained in self.passages
+                    if contained.is_seen() and contained.passage.sees_through()
+                )
+                if far is not None
+            )
+        )
+
     @classmethod
     def around(
         cls, viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, design: WorldDesign, view: PeopleAsSeen
     ) -> SpotContents:
-        people: list[PresentPerson] = []
-        bodies: list[PresentPerson] = []
-        monsters: list[MonsterReading] = []
-        for occupant, section in facts.whereabouts().sections_of_occupants_at(spot).items():
-            if isinstance(occupant, MonsterBody):
-                monsters.append(facts.monster(occupant.monster))
-                continue
-            if not isinstance(occupant, PersonBody) or occupant.person == viewer:
-                continue
-            inventory = facts.inventory(occupant.person)
-            vitals = facts.vitals(occupant.person)
-            present = PresentPerson(
-                person=view.ref_of(occupant.person),
-                section=section,
-                held_items=inventory.held_items(),
-                all_items=inventory.items(),
-                condition=_condition_of(vitals, facts.rules().fatigue),
-            )
-            (people if vitals.can_act() else bodies).append(present)
+        people, bodies = _people_and_bodies_at(viewer, spot, facts, view)
+        monsters = [
+            facts.monster(occupant.monster)
+            for occupant in facts.whereabouts().sections_of_occupants_at(spot)
+            if isinstance(occupant, MonsterBody)
+        ]
         passages = facts.passages()
         return cls(
             spot=spot,
@@ -306,10 +307,83 @@ class SpotContents:
                 if declared.spot_id == spot.spot_id
             ),
             ground_items=facts.ground_items(spot.spot_id).items(),
-            people=tuple(people),
-            bodies=tuple(bodies),
+            people=people,
+            bodies=bodies,
             monsters=tuple(_present_monster(monster, facts, design) for monster in monsters),
         )
+
+
+@final
+@dataclass(frozen=True)
+class NeighborContents:
+    spot: SpotId
+    people: tuple[PresentPerson, ...]
+    bodies: tuple[PresentPerson, ...]
+
+    @classmethod
+    def around(cls, viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, view: PeopleAsSeen) -> NeighborContents:
+        people, bodies = _people_and_bodies_at(viewer, spot, facts, view)
+        return cls(spot=spot.spot_id, people=people, bodies=bodies)
+
+    def seen_with(self, sight: SightQuality) -> NeighborSight:
+        return NeighborSight(
+            spot=self.spot,
+            people=_present(person.seen_awake_with(sight) for person in self.people),
+            fallen=_present(body.seen_down_with(sight) for body in self.bodies),
+        )
+
+
+@final
+@dataclass(frozen=True)
+class NeighborSight:
+    spot: SpotId
+    people: tuple[SeenPerson, ...]
+    fallen: tuple[SeenPerson, ...]
+
+    def identifies(self, person: PersonHandle) -> bool:
+        return any(person == named.handle for named in _named((*self.people, *self.fallen)))
+
+    def line_in(self, wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
+        # 遠目では死んでいるか分からないので、倒れた人と死んだ人を分けない
+        standing = _holes_for(_named(self.people), wording, holes)
+        fallen = _holes_for(_named(self.fallen), wording, holes)
+        line = ""
+        if standing and fallen:
+            line += _filled(wording.seen_beyond_with_fallen, {"people": standing, "fallen": fallen})
+        elif standing:
+            line += _filled(wording.seen_beyond, {"people": standing})
+        elif fallen:
+            line += _filled(wording.fallen_seen_beyond, {"fallen": fallen})
+        shapes, fallen_shapes = _shapes(self.people), _shapes(self.fallen)
+        if shapes and fallen_shapes:
+            line += _letters(wording.shapes_beyond_with_fallen.format(count=shapes, fallen=fallen_shapes))
+        elif shapes:
+            line += _letters(wording.shapes_beyond.format(count=shapes))
+        elif fallen_shapes:
+            line += _letters(wording.fallen_shapes_beyond.format(fallen=fallen_shapes))
+        return line
+
+
+def _named(seen: tuple[SeenPerson, ...]) -> list[PersonRef]:
+    # 居場所の並びは保存から読み直すたびに変わる。文が揺れないように番号の順に並べる
+    return sorted(
+        (person.person for person in seen if isinstance(person.person, PersonRef)),
+        key=lambda person: person.handle.value,
+    )
+
+
+def _shapes(seen: tuple[SeenPerson, ...]) -> int:
+    return sum(1 for person in seen if isinstance(person.person, Unidentified))
+
+
+def _holes_for(people: list[PersonRef], wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
+    keys = []
+    for person in people:
+        key = f"person_{len(holes) + 1}"
+        holes[key] = person
+        keys.append(f"{{{key}}}")
+    joiner = wording.names_joiner_for_two if len(keys) == 2 else wording.names_joiner
+    return _letters(joiner).join(keys)
 
 
 class NamesInScene(Protocol):
@@ -324,6 +398,8 @@ class SurroundingsSenses(Protocol):
     def conditions_at(self, spot: SpotId) -> SceneConditions: ...
 
     def contents_at(self, spot: SpotId) -> SpotContents: ...
+
+    def neighbor_at(self, spot: SpotId) -> NeighborContents: ...
 
 
 @final
@@ -340,14 +416,22 @@ class VisibleSurroundings:
     bodies: tuple[SeenPerson, ...]
     conditions: SceneConditions
     monsters: tuple[SeenMonster | MonsterInTheDark, ...] = ()
+    neighbors: tuple[NeighborSight, ...] = ()
 
     @classmethod
     def seen_by(cls, perceiver: Perceiver, senses: SurroundingsSenses) -> VisibleSurroundings | NothingInView:
         spot = perceiver.spot_in_view()
         if isinstance(spot, NothingInView):
             return spot
+        contents = senses.contents_at(spot)
         return cls.seen_with(
-            perceiver.sight_in(senses.lighting_at(spot)), senses.contents_at(spot), senses.conditions_at(spot)
+            perceiver.sight_in(senses.lighting_at(spot)),
+            contents,
+            senses.conditions_at(spot),
+            neighbors=tuple(
+                senses.neighbor_at(far).seen_with(perceiver.sight_into_next_spot(senses.lighting_at(far)))
+                for far in contents.spots_seen_beyond()
+            ),
         )
 
     @classmethod
@@ -362,7 +446,13 @@ class VisibleSurroundings:
         )
 
     @classmethod
-    def seen_with(cls, sight: SightQuality, contents: SpotContents, conditions: SceneConditions) -> VisibleSurroundings:
+    def seen_with(
+        cls,
+        sight: SightQuality,
+        contents: SpotContents,
+        conditions: SceneConditions,
+        neighbors: tuple[NeighborSight, ...] = (),
+    ) -> VisibleSurroundings:
         rule = _RULES[sight]
         return cls(
             spot=contents.spot,
@@ -383,6 +473,7 @@ class VisibleSurroundings:
                 )
                 if seen is not None
             ),
+            neighbors=neighbors,
         )
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]:
@@ -404,6 +495,9 @@ class VisibleSurroundings:
 
     def identifies_people(self) -> bool:
         return _RULES[self.sight].identifies_people
+
+    def next_spot_where_seen(self, person: PersonHandle) -> SpotId | None:
+        return next((neighbor.spot for neighbor in self.neighbors if neighbor.identifies(person)), None)
 
     def destinations(self) -> tuple[SpotId, ...]:
         here = self.spot.spot_id
@@ -438,13 +532,13 @@ class VisibleSurroundings:
         written = [
             wording.description.format(description=description),
             *self.conditions.lines(wording, words, clock),
-            *self._destination_lines(wording, names),
         ]
+        holes: dict[str, PersonRef | Unidentified] = {}
         lines = [_letters(line) for line in written]
+        lines += self._destination_lines(wording, names, holes)
         lines += self._object_lines(wording)
         lines += _listed(wording.ground_items, _counted(self.ground_items, names, wording.count_mark))
         lines += [_letters(line) for line in self._monster_lines(wording)]
-        holes: dict[str, PersonRef | Unidentified] = {}
         lines += self._people_lines(wording, names, holes)
         lines += [_letters(line) for line in oneself.lines(wording)]
         lines += oneself.doing_lines(wording, clock, holes)
@@ -474,8 +568,11 @@ class VisibleSurroundings:
             return []
         return [wording.monsters, *(seen.line_in(wording) for seen in self.monsters)]
 
-    def _destination_lines(self, wording: SceneTexts, names: NamesInScene) -> list[str]:
+    def _destination_lines(
+        self, wording: SceneTexts, names: NamesInScene, holes: dict[str, PersonRef | Unidentified]
+    ) -> list[str]:
         here = self.spot.spot_id
+        neighbors = {neighbor.spot: neighbor for neighbor in self.neighbors}
         lines = []
         for shown in self.passages:
             far = shown.passage.far_end_from(here)
@@ -483,12 +580,16 @@ class VisibleSurroundings:
                 continue
             state = shown.passage.state(shown.state)
             status = wording.passable if state.traversable else wording.impassable.format(state=state.display_name.text)
-            lines.append(
+            line = _letters(
                 wording.destination.format(
                     passage=shown.passage.name.text, spot=names.spot_name(far).text, status=status
                 )
             )
-        return [wording.destinations, *lines] if lines else []
+            neighbor = neighbors.get(far)
+            if neighbor is not None and shown.sees_through():
+                line += neighbor.line_in(wording, holes)
+            lines.append(line)
+        return [_letters(wording.destinations), *lines] if lines else []
 
     def _object_lines(self, wording: SceneTexts) -> list[str]:
         # 何も無いのと、暗くて見えないのとを、同じ沈黙に潰さない。暗さで消えた物があるかもしれないと分からないと、探し回って時間を使うため
@@ -533,6 +634,27 @@ def _listed(heading: DisplayName, entries: tuple[str, ...]) -> list[str]:
     if not entries:
         return []
     return [_letters(heading.text), *(_letters(f"- {entry}") for entry in entries)]
+
+
+def _people_and_bodies_at(
+    viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, view: PeopleAsSeen
+) -> tuple[tuple[PresentPerson, ...], tuple[PresentPerson, ...]]:
+    people: list[PresentPerson] = []
+    bodies: list[PresentPerson] = []
+    for occupant, section in facts.whereabouts().sections_of_occupants_at(spot).items():
+        if not isinstance(occupant, PersonBody) or occupant.person == viewer:
+            continue
+        inventory = facts.inventory(occupant.person)
+        vitals = facts.vitals(occupant.person)
+        present = PresentPerson(
+            person=view.ref_of(occupant.person),
+            section=section,
+            held_items=inventory.held_items(),
+            all_items=inventory.items(),
+            condition=_condition_of(vitals, facts.rules().fatigue),
+        )
+        (people if vitals.can_act() else bodies).append(present)
+    return tuple(people), tuple(bodies)
 
 
 def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDesign) -> PresentMonster:

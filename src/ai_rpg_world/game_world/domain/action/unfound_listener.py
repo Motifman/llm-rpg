@@ -27,6 +27,17 @@ class ListenerGone:
 
 @final
 @dataclass(frozen=True)
+class ListenerNextDoor:
+    listener: PersonId
+    where: DisplayName
+
+    def reason(self) -> TextAboutPeople:
+        where = TextWithUnassignedPeople.literal(self.where.text).template
+        return _about(self.listener, f"{{listener}}は{where}にいて、ここにはいない")
+
+
+@final
+@dataclass(frozen=True)
 class ListenerUnseenInTheDark:
     listener: PersonId | UnnamedListener
 
@@ -43,7 +54,7 @@ class ListenerNotFound:
         return _about(self.listener, "{listener}は見当たらなかった")
 
 
-UnfoundListener = ListenerGone | ListenerUnseenInTheDark | ListenerNotFound
+UnfoundListener = ListenerGone | ListenerNextDoor | ListenerUnseenInTheDark | ListenerNotFound
 
 
 def _about(listener: PersonId | UnnamedListener, template: str) -> TextAboutPeople:

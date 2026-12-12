@@ -28,10 +28,18 @@ LOCKED = PassageStateName("locked")
 def _door_states() -> tuple[PassageStateDeclaration, ...]:
     return (
         PassageStateDeclaration(
-            name=OPEN, display_name=DisplayName("開いている"), traversable=True, sound_loss=SoundLoss(0)
+            name=OPEN,
+            display_name=DisplayName("開いている"),
+            traversable=True,
+            sound_loss=SoundLoss(0),
+            see_through=True,
         ),
         PassageStateDeclaration(
-            name=CLOSED, display_name=DisplayName("閉じている"), traversable=False, sound_loss=SoundLoss(20)
+            name=CLOSED,
+            display_name=DisplayName("閉じている"),
+            traversable=False,
+            sound_loss=SoundLoss(20),
+            see_through=False,
         ),
     )
 
@@ -101,7 +109,11 @@ class TestPassageDeclarationState:
     def test_state_returns_the_declaration_with_that_name(self) -> None:
         """closed を渡すと、closed の状態の宣言 (呼び名・通れるか・減衰) を返す。"""
         assert _door().state(CLOSED) == PassageStateDeclaration(
-            name=CLOSED, display_name=DisplayName("閉じている"), traversable=False, sound_loss=SoundLoss(20)
+            name=CLOSED,
+            display_name=DisplayName("閉じている"),
+            traversable=False,
+            sound_loss=SoundLoss(20),
+            see_through=False,
         )
 
     def test_state_for_an_undeclared_name_raises(self) -> None:
@@ -117,10 +129,18 @@ class TestPassageDeclarationRejectsAmbiguousDeclarations:
         """同じ名前の状態を 2 つ書くと DuplicatePassageStateNameException を投げる。"""
         states = (
             PassageStateDeclaration(
-                name=CLOSED, display_name=DisplayName("閉じている"), traversable=False, sound_loss=SoundLoss(20)
+                name=CLOSED,
+                display_name=DisplayName("閉じている"),
+                traversable=False,
+                sound_loss=SoundLoss(20),
+                see_through=False,
             ),
             PassageStateDeclaration(
-                name=CLOSED, display_name=DisplayName("閉じている"), traversable=True, sound_loss=SoundLoss(0)
+                name=CLOSED,
+                display_name=DisplayName("閉じている"),
+                traversable=True,
+                sound_loss=SoundLoss(0),
+                see_through=True,
             ),
         )
 

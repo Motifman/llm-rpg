@@ -88,10 +88,18 @@ def door(name: str, a: str, b: str, *, initial: PassageStateName = CLOSED, ticks
         travel_ticks=Ticks(ticks),
         states=(
             PassageStateDeclaration(
-                name=OPEN, display_name=DisplayName("開いている"), traversable=True, sound_loss=SoundLoss(0)
+                name=OPEN,
+                display_name=DisplayName("開いている"),
+                traversable=True,
+                sound_loss=SoundLoss(0),
+                see_through=True,
             ),
             PassageStateDeclaration(
-                name=CLOSED, display_name=DisplayName("閉じている"), traversable=False, sound_loss=SoundLoss(20)
+                name=CLOSED,
+                display_name=DisplayName("閉じている"),
+                traversable=False,
+                sound_loss=SoundLoss(20),
+                see_through=False,
             ),
         ),
         initial_state=initial,

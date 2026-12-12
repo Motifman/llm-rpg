@@ -62,6 +62,10 @@ OPEN = PassageStateName("open")
 def open_passage_states() -> tuple[PassageStateDeclaration, ...]:
     return (
         PassageStateDeclaration(
-            name=OPEN, display_name=DisplayName("開いている"), traversable=True, sound_loss=SoundLoss(0)
+            name=OPEN,
+            display_name=DisplayName("開いている"),
+            traversable=True,
+            sound_loss=SoundLoss(0),
+            see_through=True,
         ),
     )
