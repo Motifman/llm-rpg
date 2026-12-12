@@ -218,6 +218,16 @@ class TestTeleportSeenArriving:
 
         assert raised.value.flaw.location == DesignLocation("happening", "dusk", at)
 
+    def test_unseen_witness_is_unreadable_at_seen_arriving(self) -> None:
+        """seen_arriving の witness に unseen と書くと、着いたところは見せるために書くものなので、unseen にできないと言う Unreadable が seen_arriving の場所に付く。"""
+        with pytest.raises(Unreadable, match="cannot be unseen") as raised:
+            _read(
+                "teleport: { who: actor, to: hall, seen_arriving:"
+                " { witness: unseen, sound: { loudness: whisper, clear: 擦れた。, muffled: 擦れた。 } } }"
+            )
+
+        assert raised.value.flaw.location == DesignLocation("happening", "dusk", "effect.teleport.seen_arriving")
+
     def test_naming_the_origin_is_unreadable_at_seen_arriving(self) -> None:
         """目撃の文に {origin} を書くと、瞬間移動には来た道が無いので、seen_arriving の場所を付けた Unreadable になる。"""
         with pytest.raises(Unreadable) as raised:

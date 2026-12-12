@@ -225,7 +225,7 @@ interactions:
 ```
 
 - 書かなければ、着いた先には何も届かない。共通の部品に既定の見え方は無い。会議で全員を集める `for_everyone` + `teleport` に書かなければ、「現れた」が全員分出ることは無い。招集は知らせ (`announcement_to`) で書く
-- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、知らせ (`announcement`)、失敗の文 (`on_failure`) は書けない。書けば `DesignFlaw`
+- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、知らせ (`announcement`)、失敗の文 (`on_failure`)、`witness: unseen` は書けない。書けば `DesignFlaw`
 - `sound` を書かなければ、`perceived_as` と同じく `perception_defaults` の音が警告つきで入る。音を出さないときは `sound: null`
 - 見え方は、ふつうの目撃と同じ決まりで届く。明るければ誰か分かる文 (`clear`)、暗ければ人影の文 (`dim`)、真っ暗なら見えない (音は聞こえる)。見えた人には、同じことを伝える音を重ねない (D2268-20)。着いた本人には届かない
 - `for_everyone` で何人も移すと、着いた人 1 人ごとに、ほかの知覚と重なっても届く。音は何人来ても 1 つにまとまる。同じ行為をほかに見ていた人 (鐘を鳴らすところを見た人) には、真っ暗だと着いたことは届かない (D2487)

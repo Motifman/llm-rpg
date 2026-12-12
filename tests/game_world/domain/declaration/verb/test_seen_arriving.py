@@ -4,8 +4,10 @@ from dataclasses import replace
 
 import pytest
 
+from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import SeenByNoOne
 from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
+from ai_rpg_world.game_world.domain.exception.perception_exception import SeenByNoOneNotAllowedException
 from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
     PartNotFittingSeenArrivingException,
     UnfilledNameInSeenArrivingException,
@@ -72,6 +74,11 @@ class TestSeenArrivingParts:
         """失敗したときの文 (on_failure) を書くと、瞬間移動は失敗しないので PartNotFittingSeenArrivingException を投げる。"""
         with pytest.raises(PartNotFittingSeenArrivingException, match="fail"):
             SeenArriving(replace(lever_pulled_quietly(), on_failure=seen_clearly_only("何も起きなかった。")))
+
+    def test_unseen_witness_raises(self) -> None:
+        """目撃の文の代わりに誰にも見えない (SeenByNoOne) と書くと、見せないなら seen_arriving を書かなければよいので SeenByNoOneNotAllowedException を投げる。"""
+        with pytest.raises(SeenByNoOneNotAllowedException, match="cannot be unseen"):
+            SeenArriving(replace(lever_pulled_quietly(), witness=SeenByNoOne()))
 
 
 class TestSeenArrivingStimuli:

@@ -40,6 +40,7 @@ class SeenArriving:
             raise PartNotFittingSeenArrivingException("how a teleport is seen arriving cannot announce")
         if not isinstance(self.perception.on_failure, NoFailureWitness):
             raise PartNotFittingSeenArrivingException("a teleport does not fail, so nothing is seen on failure")
+        self.perception.require_seen_by_someone("leave seen_arriving unwritten when the arrival is not seen")
 
     def seen_at(
         self, where: SpotId, arriving: PersonOccupant, destination: NameInText, at: WorldTick
