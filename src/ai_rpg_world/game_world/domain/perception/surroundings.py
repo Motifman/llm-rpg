@@ -701,7 +701,7 @@ def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDe
         SeenMonster(
             monster=monster.monster_id,
             called=monster.called(facts.nouns()),
-            description=facts.nouns().monster_spec_of(monster.spec_id()).description,
+            description=monster.description(),
             health=design.monster_health.text_of(monster.health()),
             doing=design.monster_doing.text_of(monster.state()),
             dead=monster.is_dead(),

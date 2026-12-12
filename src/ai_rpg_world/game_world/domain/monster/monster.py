@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.monster.monster_state import (
 from ai_rpg_world.game_world.domain.sound import HeardSound
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
+    DescriptionText,
     DisplayName,
     HitPoints,
     MonsterId,
@@ -303,6 +304,9 @@ class Monster(AggregateRoot[MonsterEvent]):
         if same_kind == 1:
             return self._spec.name
         return DisplayName(f"{self._spec.name.text} ({self._number.value})")
+
+    def description(self) -> DescriptionText:
+        return self._spec.description
 
     def health(self) -> HitPoints:
         return self._hp
