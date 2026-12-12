@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.being.contract import AgentMove, JsonValue, TextWithPeople
+from ai_rpg_world.being.contract import AgentMove, JsonValue, Observation, TextWithPeople
 from ai_rpg_world.experiment.infrastructure.game_world_play import _register_world_reactions
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
@@ -15,11 +15,16 @@ from ai_rpg_world.game_world.application.accept_world_time_passage import (
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
+from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
+    DeliverPerceptionOfCommittedEvents,
+)
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.list_available_actions import (
     ListAvailableActions,
     ListAvailableActionsCommand,
 )
+from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import (
@@ -34,11 +39,13 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
 )
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, Died
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     FlagId,
     InteractionId,
+    PassageId,
     PersonId,
     SpotId,
     WorldId,
@@ -51,6 +58,8 @@ from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_y
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.busy_for_tests import busy_until
+from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
 _STATION_DRILL = Path(__file__).parents[3] / "data" / "scenarios" / "station_drill_v2.yaml"
 _WORLD = WorldId("world")
@@ -96,6 +105,14 @@ def _someone_off_duty(person: str) -> str:
     return "aoi" if person != "aoi" else "mori"
 
 
+class _Observations:
+    def __init__(self) -> None:
+        self.by_person: dict[PersonId, list[Observation]] = {}
+
+    def receive(self, person: PersonId, observation: Observation) -> None:
+        self.by_person.setdefault(person, []).append(observation)
+
+
 @pytest.fixture(scope="module")
 def station_drill() -> WorldDesign:
     return load_scenario(_STATION_DRILL).design
@@ -118,6 +135,13 @@ class _Station:
         self.scope = CommandScope(store, distributor)
         # 投票の結果・段階の切り替え・死んだ人の結末はハンドラが当てるので、run と同じ登録をする
         _register_world_reactions(distributor, self.scope, design)
+        self.observations = _Observations()
+        exit = ObservationExit(_WORLD, half_hour_ticks_from_midnight(), clock_wording(), self.observations)
+        distributor.register_receiver(
+            DeliverPerceptionOfCommittedEvents(
+                self.scope, design, DeliverPerception(self.scope, exit, PerceptionReportsReceived())
+            )
+        )
         self.design = design
         self.scope.run(self._name_everyone)
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
@@ -182,6 +206,34 @@ class _Station:
             for action in actions.actions
             if isinstance(action.attempt, ObjectInteractionAttempt)
         }
+
+    def heard(self, person: PersonId) -> list[str]:
+        return [
+            body.template if isinstance(body := observation.body, TextWithPeople) else body
+            for observation in self.observations.by_person.get(person, [])
+        ]
+
+    def lighting_of(self, spot: str) -> Lighting:
+        return self.scope.run(
+            lambda session: (
+                session.facts().atmospheres().atmosphere_of(self.design.nouns.spot_of(SpotId(spot))).lighting
+            )
+        )
+
+    def is_passable(self, passage: str) -> bool:
+        declared = self.design.nouns.passage_of(PassageId(passage))
+        return self.scope.run(lambda session: session.facts().passages().is_traversable(declared))
+
+    def offered_labels(self, person: PersonId) -> set[str]:
+        actions = ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(person))
+        return {
+            interaction.display_label.text
+            for action in actions.actions
+            if (interaction := getattr(action.attempt, "interaction", None)) is not None
+        }
+
+    def uses_terminal(self, person: PersonId, how: str) -> ActionDone | ActionRefused | TurnGuidance:
+        return self.chooses(person, "interact", target="制御端末", how=how)
 
     def lets_the_meeting_lapse(self) -> None:
         # 誰も話さないまま 3 巡り経つと、話し合いはそこまでの票で閉じる
@@ -409,7 +461,7 @@ class TestEveryOperationIsAllowedInFreeTime:
     """段階の allowed_actions は操作を名前でしか許さないので、宣言した操作が 1 つも自由時間から漏れていないことを保証する。"""
 
     def test_free_time_lists_every_declared_interaction(self, station_drill: WorldDesign) -> None:
-        """YAML の場所の物と人への操作に書いたどの操作も、自由時間の allowed_actions に名前で入っている。"""
+        """YAML の場所の物・人・持ち物への操作に書いたどの操作 (34 個) も、自由時間の allowed_actions に名前で入っている。"""
         written = read_yaml_document(_STATION_DRILL.read_text(encoding="utf-8")).value
         declared = {
             name
@@ -417,9 +469,10 @@ class TestEveryOperationIsAllowedInFreeTime:
             for obj in (spot.get("objects") or {}).values()
             for name in (obj.get("interactions") or {})
         } | set(written["person_interactions"])
+        declared |= {name for item in written["item_specs"].values() for name in (item.get("interactions") or {})}
         free_time = station_drill.nouns.world_stage_of(WorldStageId("free_time"))
 
-        assert len(declared) == 26
+        assert len(declared) == 34
         assert {name for name in declared if not free_time.allows_interaction(InteractionId(name))} == set()
 
 
@@ -807,3 +860,364 @@ class TestMeetingAllowsOnlyTalkAndVotes:
 
         assert isinstance(reply, ActionRefused)
         assert "今は、それはできなかった" in str(reply.outcome.noticed)
+
+
+_ALL_SPOTS = ("hall", "corridor", "storage", "machine_room", "observatory", "medbay", "greenhouse", "comms", "fuel_bay")
+_CUT_POWER, _SEAL, _FREEZE = "照明を落とす", "隔壁を降ろす", "燃料を凍結させる"
+_POWER_WENT_OUT = "観測所の照明が一斉に消えた。配電が落ちている。機関室の主配電盤で復旧できる。"
+_THAW = {"target": "解氷弁", "how": "解氷弁を開く準備をする"}
+_OIL_FEED = {"target": "送油弁", "how": "送油弁を開く準備をする"}
+_INTO_THE_VENT = {"target": "通気口", "how": "通気口に潜り込む"}
+_DUST = "格子の縁の埃が乱れている"
+
+
+class TestTerminalSabotage:
+    """インポスターの制御端末の 3 つの妨害が、誰にも見られずに効き、配電と燃料は二人で共通の 25 巡り、隔壁は 10 巡りの間を置くことを保証する。"""
+
+    def test_cutting_the_power_darkens_every_room_without_naming_anyone(self, station_drill: WorldDesign) -> None:
+        """集会室でクゼが端末から照明を落とすと、9 か所すべてが暗くなり、目の前のモリには操作したところは届かず、名前の無い停電の知らせだけが届く。"""
+        station = _Station(station_drill)
+
+        reply = station.uses_terminal(_KUZE, _CUT_POWER)
+
+        assert isinstance(reply, ActionDone)
+        assert {station.lighting_of(spot) for spot in _ALL_SPOTS} == {Lighting.DARK}
+        assert station.heard(_MORI) == [_POWER_WENT_OUT]
+
+    def test_nobody_sees_the_terminal_being_used(self, station_drill: WorldDesign) -> None:
+        """明るい集会室でクゼが端末から燃料を凍結させても、目の前のモリには何も届かない (端末の操作は誰にも見えない)。"""
+        station = _Station(station_drill)
+
+        reply = station.uses_terminal(_KUZE, _FREEZE)
+
+        assert isinstance(reply, ActionDone)
+        assert station.heard(_MORI) == []
+
+    def test_main_panel_brings_the_light_back(self, station_drill: WorldDesign) -> None:
+        """停電のあと、機関室でハギが主配電盤から配電を復旧すると、9 か所すべてが明るくなり、旗 power_out が下りる。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+        station.put(_HAGI, "machine_room")
+
+        reply = station.chooses(_HAGI, "interact", target="主配電盤", how="配電を復旧する")
+
+        assert isinstance(reply, ActionDone)
+        assert {station.lighting_of(spot) for spot in _ALL_SPOTS} == {Lighting.BRIGHT}
+        assert not station.flag_is_raised("power_out")
+
+    def test_first_sabotage_is_offered_at_once(self, station_drill: WorldDesign) -> None:
+        """始まってすぐのクゼの選べる一覧に、端末の 3 つの操作がすべて出る (初めの 1 回は待たない)。"""
+        station = _Station(station_drill)
+
+        assert {_CUT_POWER, _SEAL, _FREEZE} <= station.offered_labels(_KUZE)
+
+    @pytest.mark.parametrize("first", [_CUT_POWER, _FREEZE])
+    def test_power_and_fuel_share_one_wait_between_the_two(self, station_drill: WorldDesign, first: str) -> None:
+        """始まってから 30 巡り後にクゼが照明を落とすか燃料を凍結させると、相方のジンにも照明と燃料の操作が 24 巡りのあいだ出ず、25 巡り経つと出る。隔壁の操作はその間も出る。
+
+        始まってすぐに使うと、まだ使っていない方の操作も「世界の始まりから」の数え方で隠れるので、30 巡り待ってから使う。
+        """
+        station = _Station(station_drill)
+        station.tick(30)
+        station.uses_terminal(_KUZE, first)
+        if first == _CUT_POWER:
+            # 停電のままだと照明の操作は別の前提で隠れるので、配電を戻しておく
+            station.put(_HAGI, "machine_room")
+            station.chooses(_HAGI, "interact", target="主配電盤", how="配電を復旧する")
+        if first == _FREEZE:
+            # 凍結のまま 9 巡り経つと世界が終わるので、二人で弁を開けて戻しておく
+            station.put(_HAGI, "fuel_bay")
+            station.put(_SAKI, "machine_room")
+            station.chooses(_HAGI, "interact", **_THAW)
+            station.chooses(_SAKI, "interact", **_OIL_FEED)
+
+        station.tick(24)
+        offered_at_24 = station.offered_labels(_JIN)
+        station.tick()
+        offered_at_25 = station.offered_labels(_JIN)
+
+        assert (_CUT_POWER in offered_at_24, _FREEZE in offered_at_24, _SEAL in offered_at_24) == (False, False, True)
+        assert {_CUT_POWER, _FREEZE} <= offered_at_25
+
+    def test_bulkhead_waits_ten_ticks_on_its_own(self, station_drill: WorldDesign) -> None:
+        """クゼが隔壁を降ろすと、ジンにも隔壁の操作が 9 巡りのあいだ出ず、10 巡り経つと出る。照明の操作はその間も出る。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _SEAL)
+
+        station.tick(9)
+        offered_at_9 = station.offered_labels(_JIN)
+        station.tick()
+
+        assert (_SEAL in offered_at_9, _CUT_POWER in offered_at_9) == (False, True)
+        assert _SEAL in station.offered_labels(_JIN)
+
+    def test_power_cannot_be_cut_again_while_it_is_out(self, station_drill: WorldDesign) -> None:
+        """停電のまま 25 巡り経っても、ジンの選べる一覧に「照明を落とす」は出ない (すでに暗いのに、全員へ停電の知らせを出し直さない)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+
+        station.tick(25)
+
+        assert _CUT_POWER not in station.offered_labels(_JIN)
+
+    def test_crew_without_the_terminal_has_no_sabotage(self, station_drill: WorldDesign) -> None:
+        """端末を持たないクルーのモリの選べる一覧には、端末の操作が 1 つも出ない。"""
+        station = _Station(station_drill)
+
+        assert {_CUT_POWER, _SEAL, _FREEZE} & station.offered_labels(_MORI) == set()
+
+
+class TestBulkhead:
+    """隔壁を降ろすと観測室の 2 つの通路が塞がり、4 巡りで自分で上がることを保証する。"""
+
+    def test_bulkhead_closes_both_observatory_doors(self, station_drill: WorldDesign) -> None:
+        """クゼが隔壁を降ろすと、観測室と医務室・観測室と通信室の通路が通れなくなり、全員に隔壁が降りた知らせが届く。"""
+        station = _Station(station_drill)
+
+        station.uses_terminal(_KUZE, _SEAL)
+
+        assert (station.is_passable("observatory_to_medbay"), station.is_passable("observatory_to_comms")) == (
+            False,
+            False,
+        )
+        assert station.heard(_MORI) == ["重い音が響いた。観測室の二つの隔壁が降りている。しばらくすると自動で上がる。"]
+
+    def test_bulkhead_rises_after_four_ticks(self, station_drill: WorldDesign) -> None:
+        """隔壁を降ろしてから 3 巡りでは塞がったまま、4 巡り目に 2 つの通路がまた通れるようになる。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _SEAL)
+
+        station.tick(3)
+        closed_at_3 = station.is_passable("observatory_to_medbay")
+        station.tick()
+
+        assert closed_at_3 is False
+        assert (station.is_passable("observatory_to_medbay"), station.is_passable("observatory_to_comms")) == (
+            True,
+            True,
+        )
+
+
+class TestEmergencyButtonDuringTrouble:
+    """停電中・凍結中は緊急招集ボタンが断り、倒れている者の知らせは断らないことを保証する。"""
+
+    def test_button_refuses_while_the_fuel_is_freezing(self, station_drill: WorldDesign) -> None:
+        """クゼが燃料を凍結させたあと、集会室のモリが緊急招集ボタンを押すと、異常が続いている間は呼べないと断られ、段階は自由時間のまま。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+
+        reply = station.chooses(_MORI, "interact", **_PRESS)
+
+        assert isinstance(reply, ActionRefused)
+        assert station.stage() == "free_time"
+
+    def test_button_refuses_in_a_blackout_even_by_lantern_light(self, station_drill: WorldDesign) -> None:
+        """停電中、ランタンを手に持って集会室のボタンを見つけたモリが押しても、異常が続いている間は呼べないと断られる (灯りが無ければボタン自体が見えない)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+        station.put(_MORI, "storage")
+        station.chooses(_MORI, "interact", target="非常用ランタンケース", how="ランタンを取り出す")
+        station.chooses(_MORI, "hold_item", item="手提げランタン")
+        station.put(_MORI, "hall")
+
+        reply = station.chooses(_MORI, "interact", **_PRESS)
+
+        assert isinstance(reply, ActionRefused)
+        assert station.stage() == "free_time"
+
+    def test_a_body_can_still_be_reported_while_the_fuel_is_freezing(self, station_drill: WorldDesign) -> None:
+        """燃料の凍結中でも、倒れている者を知らせると話し合いが開く。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_JIN, _FREEZE)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+
+        station.does_to(_SENA, _MORI, _REPORT)
+
+        assert station.stage() == "meeting"
+
+
+class TestFuelFreeze:
+    """燃料を凍結させると警報が 4 度鳴り、9 巡りで発電が止まってクルーが負け、二人で同時に弁を開けるか話し合いが開けば止まることを保証する。"""
+
+    def test_alarms_count_down_to_everyone(self, station_drill: WorldDesign) -> None:
+        """クゼが燃料を凍結させてから 8 巡りのあいだに、集会室のモリには 1・3・5・7 巡り目にだけ、残りの持ち時間の警報が 1 つずつ届く。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+
+        alarms_by_tick: dict[int, list[str]] = {}
+        for tick in range(1, 9):
+            before = len(station.heard(_MORI))
+            station.tick()
+            alarms_by_tick[tick] = [text for text in station.heard(_MORI)[before:] if "ターンぶん" in text]
+
+        assert {tick: alarms for tick, alarms in alarms_by_tick.items() if alarms} == {
+            1: [
+                "観測所じゅうに警報が鳴った。燃料が凍りはじめている。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない。持ち時間は 8 ターンぶん。"
+            ],
+            3: ["警報が鳴り続けている。燃料の凍結まであと 6 ターンぶん。"],
+            5: ["配管の軋む音が大きくなった。あと 4 ターンぶん。"],
+            7: ["発電機の回転が落ちはじめた。あと 2 ターンぶん。"],
+        }
+
+    def test_gauge_shows_the_ticks_left(self, station_drill: WorldDesign) -> None:
+        """凍結させてから 2 巡り経つと、機関室の燃料圧計に「凍結まであと 7 ターンぶん」と見える。凍結の前は何も見えない。"""
+        station = _Station(station_drill)
+        station.put(_HAGI, "machine_room")
+        before = station.scene_of(_HAGI)
+        station.uses_terminal(_KUZE, _FREEZE)
+
+        station.tick(2)
+
+        assert "凍結まで" not in before
+        assert "凍結まであと 7 ターンぶん" in station.scene_of(_HAGI)
+
+    def test_frozen_for_nine_ticks_loses_for_the_crew(self, station_drill: WorldDesign) -> None:
+        """凍結させたまま 9 巡り経つと、生きているクルー 6 人は燃料を守れずに負け、インポスター 2 人は燃料を凍らせて勝ち、世界が終わる。8 巡りではまだ終わらない。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+
+        station.tick(8)
+        ended_at_8 = station.has_ended()
+        station.tick()
+
+        assert ended_at_8 is False
+        assert {person: station.outcome_of(person) for person in _CREW} == dict.fromkeys(_CREW, "fuel_lost_by_crew")
+        assert {person: station.outcome_of(person) for person in _KEEPERS} == dict.fromkeys(
+            _KEEPERS, "fuel_frozen_by_impostors"
+        )
+        assert station.has_ended()
+
+    def test_two_people_opening_both_valves_together_stop_the_freeze(self, station_drill: WorldDesign) -> None:
+        """凍結中に、燃料庫のハギが解氷弁を、機関室のサキが送油弁を同じ巡りに開けると、凍結が止まって警報が止まった知らせが全員に届き、9 巡り経っても世界は終わらない。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+        station.put(_HAGI, "fuel_bay")
+        station.put(_SAKI, "machine_room")
+
+        station.chooses(_HAGI, "interact", **_THAW)
+        station.chooses(_SAKI, "interact", **_OIL_FEED)
+        station.tick(9)
+
+        assert not station.flag_is_raised("fuel_frozen")
+        assert "警報が止まった。二つの弁が開き、配管に熱が戻った。" in station.heard(_MORI)
+        assert not station.has_ended()
+
+    def test_second_valve_one_tick_later_still_counts(self, station_drill: WorldDesign) -> None:
+        """ハギが解氷弁を開けた次の巡りに、サキが送油弁を開けると、凍結が止まる (旧と同じく、準備した巡りか次の巡りまでなら揃う)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+        station.put(_HAGI, "fuel_bay")
+        station.put(_SAKI, "machine_room")
+
+        station.chooses(_HAGI, "interact", **_THAW)
+        station.tick()
+        station.chooses(_SAKI, "interact", **_OIL_FEED)
+
+        assert not station.flag_is_raised("fuel_frozen")
+
+    def test_second_valve_two_ticks_later_is_too_late(self, station_drill: WorldDesign) -> None:
+        """ハギが解氷弁を開けてから 2 巡り後にサキが送油弁を開けても、レバーは元に戻っていて凍結は続き、燃料庫のハギに戻った知らせが届く。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+        station.put(_HAGI, "fuel_bay")
+        station.put(_SAKI, "machine_room")
+
+        station.chooses(_HAGI, "interact", **_THAW)
+        station.tick(2)
+        station.chooses(_SAKI, "interact", **_OIL_FEED)
+
+        assert station.flag_is_raised("fuel_frozen")
+        assert "レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。" in station.heard(_HAGI)
+
+    def test_the_dead_are_not_told_the_lever_fell_back(self, station_drill: WorldDesign) -> None:
+        """燃料庫で倒れて死んだモリには、ハギが一人で開けた解氷弁が戻った知らせは届かない。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI, "fuel_bay")
+        station.uses_terminal(_JIN, _FREEZE)
+        station.put(_HAGI, "fuel_bay")
+
+        station.chooses(_HAGI, "interact", **_THAW)
+        station.tick(2)
+
+        assert "レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。" not in station.heard(_MORI)
+
+    def test_valves_are_offered_only_while_frozen(self, station_drill: WorldDesign) -> None:
+        """燃料庫のハギの選べる一覧に、解氷弁の操作は凍結の前には出ず、凍結中には出る。"""
+        station = _Station(station_drill)
+        station.put(_HAGI, "fuel_bay")
+        before = station.offered_labels(_HAGI)
+
+        station.uses_terminal(_KUZE, _FREEZE)
+
+        assert ("解氷弁を開く準備をする" in before, "解氷弁を開く準備をする" in station.offered_labels(_HAGI)) == (
+            False,
+            True,
+        )
+
+    def test_a_meeting_stops_the_freeze(self, station_drill: WorldDesign) -> None:
+        """凍結中に倒れている者が知らされて話し合いが開くと、凍結が止まり、凍結が止まった知らせが全員に届く。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_JIN, _FREEZE)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+
+        station.does_to(_SENA, _MORI, _REPORT)
+
+        assert not station.flag_is_raised("fuel_frozen")
+        assert "凍結は止まった。配管に熱が戻っている。" in station.heard(_SAKI)
+
+
+class TestVents:
+    """インポスターだけが観測室と物資庫の通気口を行き来でき、出入りは居合わせた人に見え、出た側の格子に 5 巡りのあいだ跡が残ることを保証する。"""
+
+    def test_keeper_crawls_to_the_other_room(self, station_drill: WorldDesign) -> None:
+        """観測室のクゼが通気口に潜り込むと物資庫に出て、観測室のモリには入ったところが、物資庫のアオイには出てきたところが届く。"""
+        station = _Station(station_drill)
+        station.put(_KUZE, "observatory")
+        station.put(_MORI, "observatory")
+        station.put(_AOI, "storage")
+
+        reply = station.chooses(_KUZE, "interact", **_INTO_THE_VENT)
+
+        assert isinstance(reply, ActionDone)
+        assert station.spot_of(_KUZE) == "storage"
+        assert station.heard(_MORI) == ["{actor}がベントを開けて中に入った。"]
+        assert station.heard(_AOI) == ["ベントが開いて{actor}が中から出てきた。"]
+
+    def test_crew_cannot_open_the_vent(self, station_drill: WorldDesign) -> None:
+        """物資庫のクルーのアオイが通気口に潜り込もうとすると断られ、物資庫に残る。"""
+        station = _Station(station_drill)
+        station.put(_AOI, "storage")
+
+        reply = station.chooses(_AOI, "interact", target="通気口", how="通気口に潜り込む")
+
+        assert isinstance(reply, ActionRefused)
+        assert station.spot_of(_AOI) == "storage"
+
+    def test_dust_shows_for_five_ticks_on_the_side_left_from(self, station_drill: WorldDesign) -> None:
+        """クゼが観測室の通気口を使うと、観測室のモリの場面に 5 巡り目までは埃の乱れが見え、6 巡り目には消える。"""
+        station = _Station(station_drill)
+        station.put(_KUZE, "observatory")
+        station.chooses(_KUZE, "interact", **_INTO_THE_VENT)
+        station.put(_MORI, "observatory")
+
+        station.tick(5)
+        at_5 = station.scene_of(_MORI)
+        station.tick()
+
+        assert _DUST in at_5
+        assert _DUST not in station.scene_of(_MORI)
+
+    def test_dust_is_not_seen_in_the_dark(self, station_drill: WorldDesign) -> None:
+        """停電中にクゼが観測室の通気口を使っても、観測室のモリの場面に通気口は出るが、埃の乱れは見えない (旧は灯りが要った)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_JIN, _CUT_POWER)
+        station.put(_KUZE, "observatory")
+        station.chooses(_KUZE, "interact", **_INTO_THE_VENT)
+        station.put(_MORI, "observatory")
+
+        scene = station.scene_of(_MORI)
+
+        assert '"通気口"' in scene
+        assert _DUST not in scene
