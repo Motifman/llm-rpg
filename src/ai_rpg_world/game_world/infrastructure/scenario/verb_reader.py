@@ -21,12 +21,9 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     ObjectLook,
     ObjectLooksDeclaration,
     PassageTraversalDeclaration,
-    PeopleCountAt,
     ReactionDeclaration,
     SectionAccessDeclaration,
-    ShownToActor,
     WorldStageEffectsDeclaration,
-    WrittenTextOf,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptionsDeclaration
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, MonsterSpecId, ObjectId, SpotId
@@ -68,7 +65,6 @@ _INTERACTION_FIELDS = (
     "precondition",
     "effect",
     "success_text",
-    "shows_on_success",
     "exertion",
     "actor_requirement",
     "perceived_as",
@@ -89,7 +85,6 @@ _ACCESS_FIELDS = (
     "perceived_as",
 )
 _FINDINGS: dict[str, Finding] = {"once_in_world": Finding.ONCE_IN_WORLD, "once_per_person": Finding.ONCE_PER_PERSON}
-_SHOWN_KINDS = ("people_count_at", "written_text_of")
 
 _Declaration = TypeVar("_Declaration")
 
@@ -204,8 +199,7 @@ class VerbReader:
                 display_label=display_name(fields.required("display_label")),
                 precondition=self._conditions.read(fields.required("precondition")),
                 effect=self._effects.read(fields.required("effect")),
-                success_text=people_text(fields.required("success_text")),
-                shows_on_success=tuple(self._shown(shown) for shown in fields.required("shows_on_success").items()),
+                success_text=self._conditions.text_with_world_values(fields.required("success_text")),
                 exertion=exertion(fields.required("exertion")),
                 actor_requirement=actor_requirement(fields.required("actor_requirement")),
                 perceived_as=self._perceptions.perception(fields.nested("perceived_as"), has_target),
@@ -403,9 +397,3 @@ class VerbReader:
                 timeout_notice=self._perceptions.notice(fields.required("timeout_notice")),
             )
         )
-
-    def _shown(self, node: YamlNode) -> ShownToActor:
-        kinded = split_kind(node, _SHOWN_KINDS, explains_failure=False)
-        if kinded.kind == "people_count_at":
-            return PeopleCountAt(spot=self._names.spot(kinded.single("spot")))
-        return kinded.body.build(lambda: WrittenTextOf(key=self._names.object_state_key(kinded.single("key"))))

@@ -43,7 +43,6 @@ from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration impo
 )
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.section_access_declaration import SectionAccessDeclaration
-from ai_rpg_world.game_world.domain.declaration.verb.shown_to_actor import PeopleCountAt, ShownToActor, WrittenTextOf
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.world_stage_effects_declaration import (
@@ -77,16 +76,13 @@ __all__ = [
     "ObjectLook",
     "ObjectLooksDeclaration",
     "PassageTraversalDeclaration",
-    "PeopleCountAt",
     "PerceptionDeclaration",
     "ReactionDeclaration",
     "SectionAccessDeclaration",
-    "ShownToActor",
     "SightAt",
     "SightTextsDeclaration",
     "Silent",
     "SoundDeclaration",
     "SoundFrom",
     "WorldStageEffectsDeclaration",
-    "WrittenTextOf",
 ]

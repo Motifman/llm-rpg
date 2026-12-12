@@ -97,7 +97,7 @@ class TestTravelTexts:
         design = compose_world(nouns(spots=(spot("plaza"), spot("well"))))
         situation = ActorSituation(at_spot=SpotId("plaza"), actor_as=PersonBody(_GEN), item_specs={})
 
-        assert TravelAttempt(_GEN, spot("well")).noticed_in(design, situation) == NothingNoticed()
+        assert TravelAttempt(_GEN, spot("well")).noticed_in(design, situation, FACTS_NOT_READ) == NothingNoticed()
 
 
 class TestDepartureWitness:

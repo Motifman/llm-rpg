@@ -348,6 +348,17 @@ class ObjectLooksDeclaration:               # 物の見え方。条件を持つ�
 
 @final
 @dataclass(frozen=True)
+class TextWithWorldValues:                  # 穴に世界の今の値を差し込む文 (D2485)
+    text: TextWithUnassignedPeople          # 穴は reads の名前と、人 (actor など) の名前だけ
+    reads: Mapping[str, WorldValueRead]     # 穴の名前ごとの読み方。使われない読み方、人の名前と同じ名前は作るときに断る
+
+WorldValueRead = PeopleCount | ObjectValue  # 同じ値を読む条件があるものだけ (people_count_at_least / object_value_is)
+PeopleCount(people: PeopleSelection)        # 選んだ人の数を「2」のように読む
+ObjectValue(key: ObjectStateKeyDeclaration, when_empty: TextWhenEmpty | NoTextWhenEmpty)
+                                            # 数・在庫は数字、書いた文は本文。書いた文の鍵は when_empty が必須、数と在庫には書けない。旗と選択肢は読めない
+
+@final
+@dataclass(frozen=True)
 class ObjectLook:                           # 「この条件のときはこう見える」(水門が開いていれば「開いていて、水の流れる音がする」)
     when: Condition
     text: DescriptionText
@@ -370,8 +381,7 @@ class InteractionDeclaration:
     display_label: DisplayName
     precondition: Condition
     effect: Effect
-    success_text: TextWithUnassignedPeople # 行った本人の体の刺激になる
-    shows_on_success: tuple[ShownToActor, ...]
+    success_text: TextWithWorldValues      # 行った本人の体の刺激になる。効果を当てた後に reads を読んで穴に入れる (D2485)
     exertion: Exertion
     actor_requirement: ActorRequirement
     perceived_as: PerceptionDeclaration
@@ -395,10 +405,6 @@ class DiscoverableDeclaration:
     condition: Condition
     when_found: Effect
     finding: Finding                         # ONCE_IN_WORLD: 誰かが見つけたら終わり / ONCE_PER_PERSON: 人ごとに 1 回
-
-ShownToActor = PeopleCountAt | WrittenTextOf   # 成功したとき本人だけに見せる、世界の今の値。success_text の後ろに付ける
-PeopleCountAt(spot: SpotDeclaration)
-WrittenTextOf(key: ObjectStateKeyDeclaration)
 
 @final
 @dataclass(frozen=True)

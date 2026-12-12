@@ -316,7 +316,7 @@ class TestSubjectsAndItemsOfBuiltInAttempts:
     def test_search_not_settled_cannot_tell_what_was_noticed(self) -> None:
         """何が見つかるかを決める前の探索に、本人が知ったことを問うと、黙って「何も無い」と答えず SpotSearchNotSettledException を投げる。"""
         with pytest.raises(SpotSearchNotSettledException):
-            SpotSearchAttempt(ALICE).noticed_in(compose_world(), situation_for_tests())
+            SpotSearchAttempt(ALICE).noticed_in(compose_world(), situation_for_tests(), FACTS_NOT_READ)
 
     def test_hand_over_answers_no_single_item(self) -> None:
         """渡す (ItemHandOverAttempt) は品物を 1 つに決められないので、this_item() は ItemNotInTriggerException を投げる。"""

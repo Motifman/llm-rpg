@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSele
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsDownCondition
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Actor, ChosenByGroup, EachPerson, NamedPerson, Target
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
     TickAtLeastCondition,
@@ -313,7 +314,11 @@ class TestSuccessTextPeople:
         """相手のいない扉の操作 open の成功の文に {target} を書くと、success_text を場所とする DesignFlaw になる。"""
         door = _open_door()
         opened = replace(
-            door, interaction=replace(door.interaction, success_text=TextWithUnassignedPeople("{target}が扉を開けた。"))
+            door,
+            interaction=replace(
+                door.interaction,
+                success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("{target}が扉を開けた。")),
+            ),
         )
 
         flaws = flaws_of_composing(object_interactions=(opened,))
@@ -321,20 +326,19 @@ class TestSuccessTextPeople:
         assert [flaw.location for flaw in flaws] == [DesignLocation("object_interaction", "door/open", "success_text")]
 
     def test_unknown_person_in_the_success_text_is_refused(self) -> None:
-        """成功の文に、人の穴として使えない {origin} を書くと、compose が UnknownPersonPlaceholderException で断る。"""
-        door = _open_door()
-        opened = replace(
-            door, interaction=replace(door.interaction, success_text=TextWithUnassignedPeople("{origin}から開けた。"))
-        )
-
+        """成功の文に、人の穴でも読み方でもない {origin} を書くと、文を作る時点で UnknownPersonPlaceholderException で断る。"""
         with pytest.raises(UnknownPersonPlaceholderException):
-            compose_world(object_interactions=(opened,))
+            TextWithWorldValues.plain(TextWithUnassignedPeople("{origin}から開けた。"))
 
     def test_actor_in_the_success_text_is_allowed(self) -> None:
         """成功の文に {actor} を書いても、compose は断らない。"""
         door = _open_door()
         opened = replace(
-            door, interaction=replace(door.interaction, success_text=TextWithUnassignedPeople("{actor}は扉を開けた。"))
+            door,
+            interaction=replace(
+                door.interaction,
+                success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("{actor}は扉を開けた。")),
+            ),
         )
 
         compose_world(object_interactions=(opened,))
