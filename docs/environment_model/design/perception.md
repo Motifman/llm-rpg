@@ -518,7 +518,10 @@ class ContainedPassage:
 @dataclass(frozen=True)
 class NeighborSight:                      # 隣の場所に見える人。SpotContents.seen_from_next_spot_with(見え方) で作る (#2040)
     spot: SpotId
-    people: tuple[SeenPerson, ...]        # 見分けられれば PersonRef、人影なら Unidentified
+    people: tuple[SeenPerson, ...]        # 立っている人。見分けられれば PersonRef、人影なら Unidentified
+    fallen: tuple[SeenPerson, ...]        # 倒れている人と死んだ人
+
+    def identifies(self, person: PersonHandle) -> bool: ...   # 見分けて見えている人か
 
 @final
 @dataclass(frozen=True)
@@ -542,12 +545,15 @@ class VisibleSurroundings:
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]: ...
         # 場面の人と倒れた体を、SurroundingsTexts.scene_as_seen の 1 つの文にした見える知覚。人も倒れた体もいなければ空 (#2154)
+
+    def next_spot_where_seen(self, person: PersonHandle) -> SpotId | None: ...
+        # 通路の向こうに見分けて見えている人の居場所。話す相手が隣にいるときの断り (ListenerNextDoor) に使う (#2040)
 ```
 
 - 見渡す (`LookAround`) と、見渡す人のいる場所の場面を返す。見渡す本人は場面の人に入れない。去った人 (`DepartedPerson`) は誰の場面にも出さない。倒れた体は、その場所の体 (`PersonBody`) のうち倒れた人と死んだ人。去った人が見渡すと、明るさに関わらず `SeesClearly` で見る。移動中の人、倒れている人、去った人として動かない世界の死んだ人には場面が無い (`NothingInView`) (#2154)
 - モンスター (`SeenMonster`) は [monster.md](monster.md)
 - 遠くの場所が見える仕組みは、#2040 で仕組みの違う 2 つに分けた。隣の場所が見えること (`NeighborSight`) は下の通り。作者が場所ごとに書く遠くの風景は、別の PR で足す
-- 隣の場所: 見えている通路 (現れていて、ここから出られる向き) のうち、いまの状態が見通せる (`PassageStateDeclaration.see_through`) ものの向こうの場所が隣になる (`SpotContents.spots_seen_beyond`)。同じ場所へ通路が 2 本あっても隣は 1 つ。隣にいる人を、隣の明るさの見え方 (`Perceiver.sight_into_next_spot`) で見て、その場所へ続く見通せる通路の接続先の行の後ろに出す。見分けられれば名前の穴で「ミオとゲンの姿が見える」(穴の番号順)、人影なら「薄暗がりに人影が 2 つ見える」、見えなければ何も足さない。見通せない状態の通路の行には足さない。文は `SceneTexts` の `seen_beyond` / `seen_beyond_joiner` / `shapes_beyond`
+- 隣の場所: 見えている通路 (現れていて、ここから出られる向き) のうち、いまの状態が見通せる (`PassageStateDeclaration.see_through`) ものの向こうの場所が隣になる (`SpotContents.spots_seen_beyond`)。同じ場所へ通路が 2 本あっても隣は 1 つ。隣にいる人を、隣の明るさの見え方 (`Perceiver.sight_into_next_spot`) で見て、その場所へ続く見通せる通路の接続先の行の後ろに出す。見分けられれば名前の穴で「ミオとゲンの姿が見える」(人の番号順。2 人は「と」、3 人以上は読点でつなぐ)、人影なら「薄暗がりに人影が 2 つ見える」、見えなければ何も足さない。倒れている人と死んだ人は、立っている人と分けて「ミオの姿と、倒れているゲンが見える」「薄暗がりに人影が 1 つ、倒れた人影が 1 つ見える」と出す。遠目では死んでいるか分からないので、死んだ人も「倒れている」。見通せない状態の通路の行には足さない。文は `SceneTexts` の `seen_beyond` / `seen_beyond_with_fallen` / `fallen_seen_beyond` / `names_joiner_for_two` / `names_joiner` / `shapes_beyond` / `shapes_beyond_with_fallen` / `fallen_shapes_beyond`
   ```
   接続先:
     - "鍛冶場への道" → "鍛冶場"（通行可）  ミオとゲンの姿が見える
@@ -555,7 +561,7 @@ class VisibleSurroundings:
     - "防火扉" → "南の坑道"（通行不可 — 防火扉に閂が掛かっている）
   ```
 - 隣に出すのは人だけ。物、地面の品物、店、モンスターは出さない。去った人は出さない。隣で起きた行為 (目撃・音以外の見える刺激) も届けない。届けると扉越しの目撃になり、明るさ・こっそり・距離の見え方を決め直す話になるため。隣の人は、着いたときなどに渡す場面の観測 (`perceived_by`) にも入れない (#2040)
-- 隣に見える人は行為の対象の候補にならない。候補は自分の場所の場面 (`people`、`bodies`) に出ているものに限る ([action.md](action.md))
+- 隣に見える人は行為の対象の候補にならない。候補は自分の場所の場面 (`people`、`bodies`) に出ているものに限る ([action.md](action.md))。話すの `to` に隣に見分けて見えている人を書くと、「ゲンは鍛冶場にいて、ここにはいない」(`ListenerNextDoor`) で to を外す。ささやきは断る (D2406)
 - 持ち物、体の状態、時刻は、見えているものではなく自分が知っていること。場面に入れず、知覚を通さずに集約から読む。複数の集約にまたがるものはドメインサービスにする
 - 店は物と同じ見え方の決まりに従う。明るい・薄暗いときだけ場面に出し、暗い・真っ暗では出さない。物の `seen_in_dark` にあたる例外は店に無い。場面に出ない店とは売り買いできない ([action.md](action.md))。店に預けた品は地面の品物でも人の持ち物でもないので、`ground_items` や `visible_items` に入れず、品目の数としてだけ出す (D2224)
 - 場面は「何が見えるか」だけを持つ。「何ができるか」は `AvailableActions` ([action.md](action.md)) が持ち、行為の対象の候補は場面に出ているものに限る
