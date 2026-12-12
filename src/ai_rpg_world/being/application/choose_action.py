@@ -22,7 +22,6 @@ from ai_rpg_world.being.application.names_for_people import name_for
 from ai_rpg_world.being.application.own_action_noticed import own_action_noticed
 from ai_rpg_world.being.application.own_tool_summary import own_tool_summary
 from ai_rpg_world.being.application.recall_episodes import RecallEpisodes, RecallEpisodesCommand
-from ai_rpg_world.being.application.rechoose_name import NameRechoice, NamesMatched, RechooseName
 from ai_rpg_world.being.application.remember_visited_place import RememberVisitedPlace, RememberVisitedPlaceCommand
 from ai_rpg_world.being.application.revise_episode_index import ReviseEpisodeIndex, ReviseEpisodeIndexCommand
 from ai_rpg_world.being.application.unwritten_memo_text import memo_notice_lines
@@ -114,7 +113,6 @@ class ActionThought:
 class ActionChosen:
     move: AgentMove
     exchange: LlmExchange
-    name_rechoices: tuple[NameRechoice, ...] = ()
     warnings: tuple[str, ...] = ()
 
 
@@ -185,7 +183,6 @@ class ChooseAction:
         completion: ActionChoosingCompletion,
         episode_index_limit: int,
         recall_limit: int,
-        rechoose_name: RechooseName | None = None,
         writing_in_background: MemoryWritingInBackground | None = None,
         unoffered_tools: UnofferedToolsReceiver = UNOFFERED_TOOLS_NOT_COUNTED,
     ) -> None:
@@ -194,7 +191,6 @@ class ChooseAction:
         self._completion = completion
         self._episode_index_limit = episode_index_limit
         self._recall_limit = recall_limit
-        self._rechoose_name = rechoose_name
         self._writing_in_background = writing_in_background
 
     def _working_memory(self, session: BeingSession) -> CurrentWorkingMemory:
@@ -272,23 +268,16 @@ class ChooseAction:
         if call is None:
             return ActionNotChosen(requested_tool=None, suggestion=None, exchange=exchange)
         command = thought.prompt.command
-        # 名前の照合は LLM を呼ぶことがあり、記憶を読まないので、範囲を開く前に済ませる
-        matched = (
-            None
-            if call.tool_name in (command.being_tools.episode_index_revision, command.being_tools.episode_recall)
-            else self._names_matched(call, command, thought.prompt.tools)
-        )
-        outcome = self._scope.run(lambda session: self._settle(self._parts(session), thought, call, matched))
+        own_tool = call.tool_name in (command.being_tools.episode_index_revision, command.being_tools.episode_recall)
+        outcome = self._scope.run(lambda session: self._settle(self._parts(session), thought, call))
         # 範囲が巻き戻ると選択の失敗として数えるので、選べなかった数には確定してから入れる
-        if matched is not None and not thought.prompt.tools.offers(call.tool_name):
+        if not own_tool and not thought.prompt.tools.offers(call.tool_name):
             self._unoffered_tools.receive(call.tool_name)
         return outcome
 
-    def _settle(
-        self, parts: _RangeParts, thought: ActionThought, call: ToolCallReply, matched: NamesMatched | None
-    ) -> ChoiceOutcome:
+    def _settle(self, parts: _RangeParts, thought: ActionThought, call: ToolCallReply) -> ChoiceOutcome:
         command = thought.prompt.command
-        outcome = self._outcome_of(parts, call, thought.prompt.tools, command, thought.exchange, matched)
+        outcome = self._outcome_of(parts, call, thought.prompt.tools, command, thought.exchange)
         if command.scene.here is not None:
             parts.remember_visited_place.execute(
                 RememberVisitedPlaceCommand(
@@ -316,7 +305,6 @@ class ChooseAction:
         tools: ActionTools,
         command: ChooseActionCommand,
         exchange: LlmExchange,
-        matched: NamesMatched | None,
     ) -> ChoiceOutcome:
         turn = _Turn(
             parts=parts,
@@ -335,8 +323,7 @@ class ChooseAction:
         route = routes.get(call.tool_name)
         if route is not None:
             return route(turn)
-        assert matched is not None
-        return self._act_on_world(turn, tools, matched)
+        return self._act_on_world(turn, tools)
 
     def _recall(self, turn: _Turn) -> TurnSpentRecalling:
         recalled = turn.parts.recall_episodes.execute(
@@ -366,9 +353,10 @@ class ChooseAction:
         )
         return TurnSpentRevisingIndex(move=move, exchange=turn.exchange, revision=revised.revision)
 
-    def _act_on_world(self, turn: _Turn, tools: ActionTools, matched: NamesMatched) -> ActionChosen | ActionNotChosen:
+    def _act_on_world(self, turn: _Turn, tools: ActionTools) -> ActionChosen | ActionNotChosen:
         call = turn.call
-        move = tools.move_from(call_id=turn.call_id, tool_name=call.tool_name, arguments=matched.arguments)
+        arguments = tools.with_names_matched(call.tool_name, call.arguments)
+        move = tools.move_from(call_id=turn.call_id, tool_name=call.tool_name, arguments=arguments)
         if move is None:
             failure = unsupported_tool_failure(
                 requested=call.tool_name,
@@ -391,27 +379,12 @@ class ChooseAction:
             turn,
             move,
             memo_rejections=memo_rejections,
-            call_text=tools.call_text(call.tool_name, matched.arguments),
+            call_text=tools.call_text(call.tool_name, arguments),
         )
         return ActionChosen(
             move=move,
             exchange=turn.exchange,
-            name_rechoices=matched.rechoices,
             warnings=tools.details_warnings(call.tool_name, call.arguments),
-        )
-
-    def _names_matched(self, call: ToolCallReply, command: ChooseActionCommand, tools: ActionTools) -> NamesMatched:
-        if self._rechoose_name is None:
-            return NamesMatched(
-                arguments=tools.with_names_matched(call.tool_name, call.arguments, lambda *_: None), rechoices=()
-            )
-        name = command.being_tools.inner_thought
-        thought = call.arguments.get(name) if name else None
-        return self._rechoose_name.match_names(
-            tools,
-            tool_name=call.tool_name,
-            arguments=call.arguments,
-            inner_thought=thought if isinstance(thought, str) else None,
         )
 
     def _write_memo(self, turn: _Turn) -> tuple[str, ...]:

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Mapping
-from typing import Any
 
 import pytest
 
@@ -24,7 +22,6 @@ from ai_rpg_world.being.application.episode_index_revision_tool import (
 )
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingInBackground
 from ai_rpg_world.being.application.receive_action_taken import ReceiveActionTaken, ReceiveActionTakenCommand
-from ai_rpg_world.being.application.rechoose_name import NameChoiceAnswer, NameChoiceQuestion, RechooseName
 from ai_rpg_world.being.contract import (
     UNKNOWN,
     ActionChoice,
@@ -78,7 +75,6 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
 from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository import InMemoryVisitedPlacesRepository
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.being.infrastructure.scripted_action_choosing import ScriptedActionChoosing
-from ai_rpg_world.being.infrastructure.scripted_name_choosing import ScriptedNameChoosing
 from tests.event_handoff_helpers import discard_events
 from tests.support.being_scope import in_memory_being_scope
 
@@ -197,7 +193,6 @@ def _choose(
     episodes: EpisodeRepository | None = None,
     memo_books: MemoBookRepository | None = None,
     visited_places: VisitedPlacesRepository | None = None,
-    name_choosing: ScriptedNameChoosing | None = None,
     writing_in_background: MemoryWritingInBackground | None = None,
     unoffered_tools: _UnofferedToolsHeard | None = None,
 ) -> tuple[ActionChosen | ActionNotChosen | TurnSpentRecalling, ScriptedActionChoosing]:
@@ -219,7 +214,6 @@ def _choose(
         completion=completion,
         episode_index_limit=5,
         recall_limit=2,
-        rechoose_name=None if name_choosing is None else RechooseName(name_choosing, min_confidence=0.85),
         writing_in_background=writing_in_background,
         unoffered_tools=unoffered_tools or _UnofferedToolsHeard(),
     )
@@ -483,6 +477,14 @@ class TestUnofferedToolsAreTold:
 
         _choose(_reply("pickup_item", {"item": "ランプ"}), unoffered_tools=heard)
         _choose(ActionChoosingReply(tool_call=None), unoffered_tools=heard)
+
+        assert heard.heard == []
+
+    def test_being_own_tool_is_not_told(self) -> None:
+        """思い出すツール (episode_recall) は行動の選択肢に無いが、Being 自身のツールなので、受け口には何も届かない。"""
+        heard = _UnofferedToolsHeard()
+
+        _choose(_reply("episode_recall", {"handles": ["ep_ffffff"]}), being_tools=WITH_MEMORY, unoffered_tools=heard)
 
         assert heard.heard == []
 
@@ -870,86 +872,33 @@ def _attempt_and_noticed(memories: InMemoryShortTermMemoryRepository) -> tuple[A
     return attempt, noticed.observation
 
 
-def _confident(name: str) -> NameChoiceAnswer:
-    return NameChoiceAnswer(value=name, probabilities={name: 0.93}, confidence=0.9, source="scripted", latency_ms=12.0)
+class TestNamesMatchedBeforeTheMove:
+    """ChooseAction が、候補から選ぶ名前の表記を直してから世界に渡し、当たらない名前は書かれたまま渡すことを保証する。"""
 
-
-class TestNamesRechosenBeforeTheMove:
-    """ChooseAction が、候補に当たらない名前を選び直してから世界に渡し、選び直したことを返すことを保証する。"""
-
-    def test_unmatched_target_is_rechosen_and_the_move_carries_the_candidate_name(self) -> None:
-        """target に「safe」と書き、判断が確率 0.93・確信 0.9 で「金庫」を選ぶと、行為の target は「金庫」になり、
-        採った選び直しが 1 件返る。"""
-        name_choosing = ScriptedNameChoosing([_confident("金庫")])
-
-        outcome, _ = _choose(
-            _reply("interact", {"target": "safe", "how": "番号を合わせて開ける"}), name_choosing=name_choosing
-        )
-
-        assert isinstance(outcome, ActionChosen)
-        assert dict(outcome.move.arguments) == {"target": "金庫", "how": "番号を合わせて開ける"}
-        assert [(r.original, r.replaced_with, r.accepted) for r in outcome.name_rechoices] == [("safe", "金庫", True)]
-
-    def test_thought_that_is_not_text_is_not_passed_to_the_rechoice(self) -> None:
-        """心の声に文字列でない値が書かれていても、選び直しには心の声を渡さず、名前は選び直す。"""
-        name_choosing = ScriptedNameChoosing([_confident("金庫")])
-
-        outcome, _ = _choose(
-            _reply("interact", {"target": "safe", "how": "番号を合わせて開ける", "inner_thought": 123}),
-            name_choosing=name_choosing,
-        )
-
-        assert isinstance(outcome, ActionChosen) and dict(outcome.move.arguments)["target"] == "金庫"
-
-    def test_rechosen_name_is_what_the_attempt_remembers_as_called(self) -> None:
-        """選び直したとき、短期記憶の試みに残る呼び出しの文は、選び直したあとの名前で書かれる。"""
-        memories = InMemoryShortTermMemoryRepository()
-
-        _choose(
-            _reply("interact", {"target": "safe", "how": "番号を合わせて開ける"}),
-            memories=memories,
-            name_choosing=ScriptedNameChoosing([_confident("金庫")]),
-        )
-
-        [attempt] = memories.get(GEN).unsummarized()
-        call_text = attempt.call_text or ""
-        assert "金庫" in call_text
-        assert "safe" not in call_text
-
-    def test_matching_names_are_not_asked_about(self) -> None:
-        """名前がどれも候補に当たるとき、判断には問わず、選び直しは空で返る。"""
-        name_choosing = ScriptedNameChoosing([])
-
-        outcome, _ = _choose(
-            _reply("interact", {"target": "金庫", "how": "番号を合わせて開ける"}), name_choosing=name_choosing
-        )
-
-        assert isinstance(outcome, ActionChosen)
-        assert name_choosing.questions == []
-        assert outcome.name_rechoices == ()
-
-    def test_quoted_name_is_fixed_even_without_rechoosing(self) -> None:
-        """選び直しをつないでいなくても、「"金庫"」のように引用符で囲んだ名前は外して候補の名前にする。"""
+    def test_quoted_name_is_fixed_to_the_candidate_name(self) -> None:
+        """「"金庫"」のように引用符で囲んだ名前は、外して候補の名前にしてから世界に渡す。"""
         outcome, _ = _choose(_reply("interact", {"target": '"金庫"', "how": "番号を合わせて開ける"}))
 
         assert isinstance(outcome, ActionChosen)
         assert outcome.move.arguments["target"] == "金庫"
 
-    def test_rejected_rechoice_leaves_the_name_as_written_and_is_still_returned(self) -> None:
-        """判断が「該当なし」を選ぶと、名前は書いたまま世界に渡り、採らなかった選び直しも返る。"""
-        no_match = NameChoiceAnswer(
-            value="__no_match__",
-            probabilities={"__no_match__": 0.97},
-            confidence=0.95,
-            source="scripted",
-            latency_ms=8.0,
-        )
+    def test_fixed_name_is_what_the_attempt_remembers_as_called(self) -> None:
+        """表記を直したとき、短期記憶の試みに残る呼び出しの文は、直したあとの名前で書かれる。"""
+        memories = InMemoryShortTermMemoryRepository()
 
-        outcome, _ = _choose(_reply("interact", {"target": "ドア"}), name_choosing=ScriptedNameChoosing([no_match]))
+        _choose(_reply("interact", {"target": '"金庫"', "how": "番号を合わせて開ける"}), memories=memories)
+
+        [attempt] = memories.get(GEN).unsummarized()
+        call_text = attempt.call_text or ""
+        assert "金庫" in call_text
+        assert '\\"' not in call_text
+
+    def test_unmatched_name_is_passed_on_as_written(self) -> None:
+        """候補に当たらない名前 (ドア) は、書かれたまま世界に渡る。世界が場面に合わないと断る。"""
+        outcome, _ = _choose(_reply("interact", {"target": "ドア"}))
 
         assert isinstance(outcome, ActionChosen)
         assert outcome.move.arguments["target"] == "ドア"
-        assert [(r.original, r.accepted) for r in outcome.name_rechoices] == [("ドア", False)]
 
 
 class _EpisodeFinishedInBackground(MemoryWritingInBackground):
@@ -1186,37 +1135,3 @@ class TestSettlingInOneRange:
             lambda s: (s.memory_turns().current_turn(GEN), s.short_term_memories().get(GEN).awaiting)
         )
         assert (turn, awaiting) == (0, None)
-
-
-class _ChoosingWhileWatchingTheStore(ScriptedNameChoosing):
-    """名前を選ぶときに、Being の保存先の範囲が開いているかを覚える。"""
-
-    def __init__(self, store: SqliteBeingStore) -> None:
-        super().__init__([_confident("金庫")])
-        self._store = store
-        self.in_range: list[bool] = []
-
-    def choose(self, state: Mapping[str, Any], question: NameChoiceQuestion) -> NameChoiceAnswer:
-        self.in_range.append(self._store._connection.in_transaction)
-        return super().choose(state, question)
-
-
-class TestNamesRechosenOutsideTheRange:
-    """名前の選び直しで LLM を呼ぶあいだ、Being の記憶の範囲を開かないことを保証する (#2346)。"""
-
-    def test_name_is_rechosen_before_the_range_opens(self) -> None:
-        """target に「safe」と書いて名前を選び直すとき、保存先の範囲は開いておらず、選び直した 1 手は記憶に残る。"""
-        store = TestSettlingInOneRange()._store()
-        name_choosing = _ChoosingWhileWatchingTheStore(store)
-        choose = ChooseAction(
-            scope=BeingScope(store, discard_events),
-            completion=ScriptedActionChoosing((_reply("interact", {"target": "safe", "how": "番号を合わせて開ける"}),)),
-            episode_index_limit=5,
-            recall_limit=2,
-            rechoose_name=RechooseName(name_choosing, min_confidence=0.85),
-        )
-
-        outcome = choose.execute(_command(OfferedBeingTools(inner_thought="inner_thought")))
-
-        assert name_choosing.in_range == [False]
-        assert isinstance(outcome, ActionChosen) and dict(outcome.move.arguments)["target"] == "金庫"
