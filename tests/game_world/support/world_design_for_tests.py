@@ -51,6 +51,7 @@ from ai_rpg_world.game_world.domain.declaration.search_texts import SearchTexts
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
+    NoPassageDescription,
     NoSmell,
     PassageDeclaration,
     SpotAtmosphere,
@@ -152,11 +153,17 @@ def spot(name: str) -> SpotDeclaration:
     )
 
 
-def passage(name: str, ends: tuple[str, str], travel_ticks: int = 1, two_way: bool = True) -> PassageDeclaration:
+def passage(
+    name: str,
+    ends: tuple[str, str],
+    travel_ticks: int = 1,
+    two_way: bool = True,
+    description: DescriptionText | NoPassageDescription = NoPassageDescription(),
+) -> PassageDeclaration:
     return PassageDeclaration(
         passage_id=PassageId(name),
         name=DisplayName(f"{name} の通路"),
-        description=DescriptionText(f"{name} の様子"),
+        description=description,
         ends=(SpotId(ends[0]), SpotId(ends[1])),
         two_way=two_way,
         travel_ticks=Ticks(travel_ticks),
@@ -429,6 +436,7 @@ def scene_texts() -> SceneTexts:
         dark_day_phase="時刻帯: {phase} (暗い)",
         destinations="接続先:",
         destination='  - "{passage}" → "{spot}"（{status}）',
+        destination_description=" — {description}",
         passable="通行可",
         impassable="通行不可 — {state}",
         distant_views="遠くに見えるもの:",
@@ -448,8 +456,8 @@ def scene_texts() -> SceneTexts:
         no_objects_in_dark="オブジェクト: (暗くて何も見えない。灯りが要る)",
         objects_in_dark="  (暗い。灯りがなければ、見えるのはこれだけ)",
         monsters="同じ場所にいる生き物:",
-        monster='  - "{monster}" ({health}、{doing})',
-        monster_dead='  - "{monster}" (死んでいる)',
+        monster='  - "{monster}" ({health}、{doing}) — {description}',
+        monster_dead='  - "{monster}" (死んでいる) — {description}',
         monster_in_the_dark="  - 暗がりに何かがいる",
         people="同じ場所にいるプレイヤー:",
         no_people="同じ場所にいるプレイヤー: (他のプレイヤーはこのスポットにいない)",

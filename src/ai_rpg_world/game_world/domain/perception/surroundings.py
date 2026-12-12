@@ -10,7 +10,12 @@ from typing_extensions import assert_never
 
 from ai_rpg_world.being.contract import Here, Scene
 from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declaration import ObjectDeclaration
-from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
+from ai_rpg_world.game_world.domain.declaration.spot import (
+    NoPassageDescription,
+    PassageDeclaration,
+    SpotDeclaration,
+    SpotSectionDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import DistantView
 from ai_rpg_world.game_world.domain.declaration.verb.object_looks_declaration import NoLook
 from ai_rpg_world.game_world.domain.exception.surroundings_exception import (
@@ -167,14 +172,20 @@ class PresentPerson:
 class SeenMonster:
     monster: MonsterId
     called: DisplayName
+    description: DescriptionText
     health: DescriptionText
     doing: DescriptionText
     dead: bool
 
     def line_in(self, wording: SceneTexts) -> str:
         if self.dead:
-            return wording.monster_dead.format(monster=self.called.text)
-        return wording.monster.format(monster=self.called.text, health=self.health.text, doing=self.doing.text)
+            return wording.monster_dead.format(monster=self.called.text, description=self.description.text)
+        return wording.monster.format(
+            monster=self.called.text,
+            health=self.health.text,
+            doing=self.doing.text,
+            description=self.description.text,
+        )
 
 
 @final
@@ -600,6 +611,8 @@ class VisibleSurroundings:
                     passage=shown.passage.name.text, spot=names.spot_name(far).text, status=status
                 )
             )
+            if self.shows_description:
+                line += _letters(_passage_description_in(wording, shown.passage))
             neighbor = neighbors.get(far)
             if neighbor is not None and shown.sees_through():
                 line += neighbor.line_in(wording, holes)
@@ -642,6 +655,12 @@ def _object_line_in(wording: SceneTexts) -> Callable[[SeenObject], str]:
     return line
 
 
+def _passage_description_in(wording: SceneTexts, passage: PassageDeclaration) -> str:
+    if isinstance(passage.description, NoPassageDescription):
+        return ""
+    return wording.destination_description.format(description=passage.description.text)
+
+
 def _counted(items: tuple[ItemInstanceId, ...], names: NamesInScene, mark: DisplayName) -> tuple[str, ...]:
     counts: dict[str, int] = {}
     for item in items:
@@ -682,6 +701,7 @@ def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDe
         SeenMonster(
             monster=monster.monster_id,
             called=monster.called(facts.nouns()),
+            description=monster.description(),
             health=design.monster_health.text_of(monster.health()),
             doing=design.monster_doing.text_of(monster.state()),
             dead=monster.is_dead(),

@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declarati
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
+    NoPassageDescription,
     NoSmell,
     PassageDeclaration,
     SpotAtmosphere,
@@ -77,11 +78,12 @@ def passage(
     revealed: bool = True,
     state: str = "open",
     two_way: bool = True,
+    description: DescriptionText | NoPassageDescription = NoPassageDescription(),
 ) -> ContainedPassage:
     declaration = PassageDeclaration(
         passage_id=PassageId(name),
         name=DisplayName(f"{name} の通路"),
-        description=DescriptionText(f"{name} の様子"),
+        description=description,
         ends=(SpotId(at), SpotId(to)),
         two_way=two_way,
         travel_ticks=Ticks(1),

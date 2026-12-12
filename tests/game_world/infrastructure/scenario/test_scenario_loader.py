@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaise
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAtSpotCondition
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
+from ai_rpg_world.game_world.domain.declaration.spot import NoPassageDescription
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, NoDayNight, NoWeather
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
@@ -754,6 +755,20 @@ class TestFlawsWhileLoading:
 
         assert ladder.name == DisplayName("古い梯子")
         assert ladder.description == DescriptionText("縦穴の壁に打ち付けた木の梯子。")
+
+    def test_passage_without_description_reads_as_no_description(self, tmp_path: Path) -> None:
+        """梯子の description を書かなければ、共通の部品の既定 (null) から「説明なし」の NoPassageDescription になり、読み込みは止まらない。"""
+        text = _LIFT_LANDING.replace(", description: 縦穴の壁に打ち付けた木の梯子。", "")
+
+        ladder = _load(tmp_path, text).design.nouns.passage("ladder", DesignLocation("passage", "ladder", ""))
+
+        assert ladder.description == NoPassageDescription()
+
+    def test_blank_passage_description_is_a_flaw(self, tmp_path: Path) -> None:
+        """梯子の description に空の文字を書くと、「説明なし」と読み替えずに、その欄の場所を付けた DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace("description: 縦穴の壁に打ち付けた木の梯子。", 'description: " "')
+
+        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [_mine("passage", "ladder", "description")]
 
     def test_passage_without_name_is_a_flaw_not_filled_from_defaults(self, tmp_path: Path) -> None:
         """梯子の name を書き忘れると、共通の部品で埋めずに、その欄の場所を付けた DesignFlaw になる。"""

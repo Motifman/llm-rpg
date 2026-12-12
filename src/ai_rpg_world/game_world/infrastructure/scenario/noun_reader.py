@@ -58,6 +58,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import (
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
+    NoPassageDescription,
     NoSmell,
     PassageDeclaration,
     PassageStateDeclaration,
@@ -73,6 +74,7 @@ from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Damage,
+    DescriptionText,
     FlagId,
     GroupDecisionId,
     GroupId,
@@ -499,7 +501,7 @@ class NounReader:
             lambda: PassageDeclaration(
                 passage_id=PassageId(name),
                 name=display_name(fields.required("name")),
-                description=description(fields.required("description")),
+                description=_passage_description(fields.required("description")),
                 ends=(SpotId(ends[0].text()), SpotId(ends[1].text())),
                 two_way=fields.required("two_way").boolean(),
                 travel_ticks=ticks(fields.required("travel_ticks")),
@@ -721,6 +723,12 @@ def _left_to_last_tier(node: YamlNode) -> LeftToLastTier:
     fields = node.fields("at_least", "text")
     at_least, text = fields.required("at_least"), fields.required("text")
     return node.build(lambda: LeftToLastTier(Rate(at_least.number()), display_name(text)))
+
+
+def _passage_description(node: YamlNode) -> DescriptionText | NoPassageDescription:
+    if node.is_null():
+        return NoPassageDescription()
+    return description(node)
 
 
 def _flees_below(node: YamlNode) -> Rate | NeverFlees:

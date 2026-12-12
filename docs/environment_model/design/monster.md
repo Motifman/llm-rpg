@@ -220,12 +220,14 @@ MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が、一
 class SeenMonster:
     monster: MonsterId
     called: DisplayName                     # 呼び名。同じ種類が 2 匹以上いれば番号を付ける (野犬 (2))
+    description: DescriptionText            # 種類の説明 (monster_kinds の description)。行の後ろに「 — 説明」で出す (D2504)
     health: DescriptionText                 # 傷の具合の文
     doing: DescriptionText                  # いましていることの文 (眠っている、こちらを見ている、襲いかかってくる)
     dead: bool
 ```
 
 - `VisibleSurroundings` と `SpotContents` に `monsters` を足す。明るさの扱いは人と同じで、暗いときは呼び名でなく「何かがいる」、真っ暗では出さない
+- 見分けられるときの行は `"坑道の獣 (1)" (健康、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。`、死んでいれば `"坑道の獣 (1)" (死んでいる) — 坑道の闇に棲みついた、熊ほどの大きさの獣。`。文は `SceneTexts.monster` / `monster_dead` に `{description}` で書く。暗くて「暗がりに何かがいる」になるときは、呼び名と同じく説明も出さない (D2504)
 - 傷の具合は、HP の割合の境 (7 割、3 割) と文 (健康、傷を負っている、瀕死) を共通の部品の `monster_health` に置く (`MonsterHealthTexts`。境が重なる・0 から始まる段が無いと作れない)
 - いましていることの文は、状態ごとに共通の部品の `monster_doing` に置く (`MonsterDoingTexts`。状態のどれかが無いと作れない) (休む: 眠っている、歩く: うろついている、調べに行く: 辺りを嗅ぎ回っている、追う: こちらを睨んでいる、探す: 何かを探している、帰る: 去ろうとしている、逃げる: 逃げようとしている)
 

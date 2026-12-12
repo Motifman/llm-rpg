@@ -33,6 +33,7 @@ SCENE_LINE_NAMES = {
     "dark_day_phase": ("phase",),
     "destinations": (),
     "destination": ("passage", "spot", "status"),
+    "destination_description": ("description",),
     "passable": (),
     "impassable": ("state",),
     "distant_views": (),
@@ -52,8 +53,8 @@ SCENE_LINE_NAMES = {
     "no_objects_in_dark": (),
     "objects_in_dark": (),
     "monsters": (),
-    "monster": ("monster", "health", "doing"),
-    "monster_dead": ("monster",),
+    "monster": ("monster", "health", "doing", "description"),
+    "monster_dead": ("monster", "description"),
     "monster_in_the_dark": (),
     "people": (),
     "no_people": (),
@@ -99,6 +100,7 @@ class SceneTexts:
     dark_day_phase: str
     destinations: str
     destination: str
+    destination_description: str
     passable: str
     impassable: str
     distant_views: str

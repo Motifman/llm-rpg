@@ -220,8 +220,11 @@ def test_sayo_sees_the_beast_wounded_after_two_blows(design: WorldDesign) -> Non
     tunnel.gen_chooses(_ATTACK_FIRST)
     tunnel.gen_chooses(_ATTACK_FIRST)
 
-    assert '  - "坑道の獣 (1)" (健康、眠っている)' in before
-    assert '  - "坑道の獣 (1)" (傷を負っている、こちらを睨んでいる)' in tunnel.scene_lines_of_sayo()
+    assert '  - "坑道の獣 (1)" (健康、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。' in before
+    assert (
+        '  - "坑道の獣 (1)" (傷を負っている、こちらを睨んでいる) — 坑道の闇に棲みついた、熊ほどの大きさの獣。'
+        in tunnel.scene_lines_of_sayo()
+    )
 
 
 def test_beast_in_the_dark_cannot_be_attacked_by_name(design: WorldDesign) -> None:

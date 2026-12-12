@@ -358,6 +358,7 @@ class TestMonstersAreSeenLikePeople:
     _BEAST = SeenMonster(
         monster=MonsterId("north_beast_1"),
         called=DisplayName("坑道の獣"),
+        description=DescriptionText("坑道の獣の様子"),
         health=DescriptionText("健康"),
         doing=DescriptionText("眠っている"),
         dead=False,

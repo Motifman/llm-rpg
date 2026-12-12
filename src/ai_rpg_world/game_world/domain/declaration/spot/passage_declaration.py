@@ -33,10 +33,16 @@ class PassageStateDeclaration:
 
 @final
 @dataclass(frozen=True)
+class NoPassageDescription:
+    pass
+
+
+@final
+@dataclass(frozen=True)
 class PassageDeclaration:
     passage_id: PassageId
     name: DisplayName
-    description: DescriptionText
+    description: DescriptionText | NoPassageDescription
     ends: tuple[SpotId, SpotId]
     two_way: bool
     travel_ticks: Ticks
