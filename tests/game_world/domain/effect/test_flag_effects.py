@@ -2,12 +2,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId
+from ai_rpg_world.game_world.domain.value_object import FlagId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.world_records import WorldFlagLoweredEvent, WorldFlagRaisedEvent
 from tests.game_world.domain.effect._builders import WORLD
@@ -15,12 +14,8 @@ from tests.game_world.support.declarations_for_tests import HappeningForTests
 from tests.game_world.support.world_in_memory import world_in_memory
 
 _FLOOD = HappeningFired(HappeningForTests(HappeningId("flood")))
-_BRIDGE_OUT = FlagDeclaration(
-    flag_id=FlagId("bridge_out"), meaning=DescriptionText("橋が流れた"), initially_raised=False
-)
-_LAMP_LIT = FlagDeclaration(
-    flag_id=FlagId("lamp_lit"), meaning=DescriptionText("灯台が灯っている"), initially_raised=True
-)
+_BRIDGE_OUT = FlagDeclaration(flag_id=FlagId("bridge_out"), initially_raised=False)
+_LAMP_LIT = FlagDeclaration(flag_id=FlagId("lamp_lit"), initially_raised=True)
 
 
 class TestRaiseFlagEffect:

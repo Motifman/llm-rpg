@@ -2,14 +2,12 @@ from __future__ import annotations
 
 from ai_rpg_world.game_world.domain.declaration.progress import AllActionsAllowed, WorldStageDeclaration
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, InteractionId, WorldStageId
+from ai_rpg_world.game_world.domain.value_object import InteractionId, WorldStageId
 
 
 def _stage(allowed_actions: frozenset[ActionKind | InteractionId] | AllActionsAllowed) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        name=DisplayName("夜"),
-        description=DescriptionText("人狼が動く時間"),
         allowed_actions=allowed_actions,
     )
 

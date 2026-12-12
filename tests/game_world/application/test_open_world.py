@@ -118,9 +118,7 @@ def _everything_declared() -> WorldDesign:
             monster_spawns=(monster_spawn("yard_beast", "yard"),),
         ),
         group_decision_rules=(everyone_votes_on(meeting),),
-        weather=WeatherDeclaration(
-            initial=WeatherType.SNOW, changes=NoChange(), announce_changes=False, obscuring=frozenset()
-        ),
+        weather=WeatherDeclaration(initial=WeatherType.SNOW, changes=NoChange(), obscuring=frozenset()),
         initial_stage=dawn,
     )
 

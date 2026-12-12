@@ -61,7 +61,7 @@ class _GenAndSayoAt:
         self.scope = CommandScope(store, CommittedEventsDistributor())
         self.scope.run(lambda session: self._move_to_office(session, design))
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
-        self.describe = DescribeActionTaken(_WORLD, self.scope, design, design.day_night_declaration())
+        self.describe = DescribeActionTaken(_WORLD, self.scope, design, design.day_night.declared())
         self.tell_time = TellCurrentTime(self.scope, design.day_night, design.clock_wording)
         self._pass_time = AcceptWorldTimePassage(self.scope, design)
         self._design = design

@@ -20,8 +20,6 @@ from ai_rpg_world.game_world.domain.exception.condition_exception import NotDecl
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
-    DisplayName,
     InteractionId,
     Ticks,
     WorldStageId,
@@ -46,8 +44,6 @@ _BOB_PULLS_LEVER = ObjectInteractionAttempt(
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 

@@ -35,7 +35,6 @@ from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person import PersonVitals
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
-    DescriptionText,
     FlagId,
     HitPoints,
     ObjectId,
@@ -64,7 +63,7 @@ from tests.game_world.support.world_design_for_tests import (
 )
 
 WORLD = WorldId("contract_world")
-BELL = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
+BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
 _NOW = WorldTimePassing(WorldTick(3))
 
 

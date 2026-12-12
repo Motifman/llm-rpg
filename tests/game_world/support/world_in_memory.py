@@ -192,9 +192,7 @@ def _design(
         weather=(
             NoWeather()
             if isinstance(weather, NoWeather)
-            else WeatherDeclaration(
-                initial=weather.current().type, changes=NoChange(), announce_changes=False, obscuring=obscuring
-            )
+            else WeatherDeclaration(initial=weather.current().type, changes=NoChange(), obscuring=obscuring)
         ),
         day_night=day_night,
         initial_stage=(

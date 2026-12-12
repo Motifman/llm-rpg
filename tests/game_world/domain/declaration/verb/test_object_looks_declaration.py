@@ -10,14 +10,9 @@ from ai_rpg_world.game_world.domain.declaration.verb import NoLook, ObjectLook, 
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, ObjectId, WorldTick
 from tests.game_world.domain.condition._builders import world
-from tests.game_world.support.world_in_memory import world_in_memory
 
-_FLOODGATE_OPEN = FlagDeclaration(
-    flag_id=FlagId("north_floodgate_open"), meaning=DescriptionText("北の水門が開いている"), initially_raised=False
-)
-_WATER_DRAINED = FlagDeclaration(
-    flag_id=FlagId("water_drained"), meaning=DescriptionText("水が抜けた"), initially_raised=False
-)
+_FLOODGATE_OPEN = FlagDeclaration(flag_id=FlagId("north_floodgate_open"), initially_raised=False)
+_WATER_DRAINED = FlagDeclaration(flag_id=FlagId("water_drained"), initially_raised=False)
 _OPEN_TEXT = DescriptionText("開いていて、水の流れる音がする")
 _DRAINED_TEXT = DescriptionText("水が抜けて、底の泥が見える")
 

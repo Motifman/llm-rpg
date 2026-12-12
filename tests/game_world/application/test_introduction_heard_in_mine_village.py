@@ -54,7 +54,7 @@ class _GenAndHaruInTheOffice:
         self._observations: list[tuple[PersonId, Observation]] = []
         deliver = DeliverPerception(
             self._scope,
-            ObservationExit(_WORLD, design.day_night_declaration(), design.clock_wording, self),
+            ObservationExit(_WORLD, design.day_night.declared(), design.clock_wording, self),
             PerceptionReportsReceived(),
         )
         self._scope.run(self._move_to_office)

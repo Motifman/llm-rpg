@@ -49,8 +49,8 @@ introduction:
   text: 坑道の奥で目を覚ました。
   premises: 昇降機は一度しか動かない。
 flags:
-  generator_running: { meaning: 発電機が動いている, initially_raised: true }
-  lift_departed: { meaning: 籠が上がった }
+  generator_running: { initially_raised: true }
+  lift_departed: {}
 spots:
   lift_landing:
     name: 昇降機の乗り場
@@ -122,8 +122,8 @@ characters:
     being:
       name: ミオ
 outcomes:
-  rescued: { name: 救出, announcement: "{each_person}は昇降機で外へ出た。" }
-  stranded: { name: 取り残された, announcement: "{each_person}は坑道に取り残された。" }
+  rescued: { announcement: "{each_person}は昇降機で外へ出た。" }
+  stranded: { announcement: "{each_person}は坑道に取り残された。" }
 happenings:
   lift_leaves:
     condition: { flag_is_raised: lift_departed }
@@ -483,12 +483,12 @@ class TestSurroundingsTexts:
     """場面と知らせの文 (surroundings_texts) が、共通の部品から読まれ、書き換えと欠けと穴の誤りが読み込みで扱われることを保証する。"""
 
     def test_scenario_overrides_one_text_of_the_common_part(self, tmp_path: Path) -> None:
-        """シナリオが waking だけを書くと、その文に置き換わり、ほかの文は共通の部品のまま残る。"""
+        """シナリオが waking だけを書くと、その文に置き換わり、joiner は共通の部品の「、」のまま残る。"""
         text = _LIFT_LANDING + "surroundings_texts:\n  waking: はっと目を開けた。\n"
 
         texts = _load(tmp_path, text).design.surroundings_texts
 
-        assert (texts.waking.template, texts.darkening.template) == ("はっと目を開けた。", "辺りが暗くなった。")
+        assert (texts.waking.template, texts.joiner) == ("はっと目を開けた。", "、")
 
     def test_scenario_joiner_joins_the_listed_people(self, tmp_path: Path) -> None:
         """シナリオが joiner に「と」を書くと、場面に並ぶ人の穴が「と」でつながる。"""
@@ -500,18 +500,16 @@ class TestSurroundingsTexts:
         assert listed == "ここには{person_1}と{person_2}がいる。"
 
     def test_missing_text_is_a_flaw_naming_the_field(self, tmp_path: Path) -> None:
-        """共通の部品にもシナリオにも darkening が無いと、surroundings_texts.darkening の場所を付けた DesignFlaw になる。"""
+        """共通の部品にもシナリオにも waking が無いと、surroundings_texts.waking の場所を付けた DesignFlaw になる。"""
         path = _scenario(tmp_path, _LIFT_LANDING)
         common = tmp_path / "common.yaml"
-        common.write_text(
-            common.read_text(encoding="utf-8").replace("  darkening: 辺りが暗くなった。\n", ""), encoding="utf-8"
-        )
+        common.write_text(common.read_text(encoding="utf-8").replace("  waking: 目が覚めた。\n", ""), encoding="utf-8")
 
         with pytest.raises(WorldDesignFlawsException) as raised:
             load_scenario(path)
 
         assert [flaw.location for flaw in raised.value.flaws] == [
-            DesignLocation("world", "world", "surroundings_texts.darkening").in_file(ScenarioFile("common.yaml"))
+            DesignLocation("world", "world", "surroundings_texts.waking").in_file(ScenarioFile("common.yaml"))
         ]
 
     def test_wrong_hole_is_a_flaw(self, tmp_path: Path) -> None:
@@ -871,8 +869,8 @@ class TestBrokenShapesStayDesignFlaws:
     def test_number_key_is_a_flaw(self, tmp_path: Path) -> None:
         """名前に数を書くと (1 と '1' が黙って重ならないよう) その場所の DesignFlaw になる。"""
         text = _LIFT_LANDING.replace(
-            "  lift_departed: { meaning: 籠が上がった }\n",
-            "  lift_departed: { meaning: 籠が上がった }\n  1: { meaning: 数 }\n",
+            "  lift_departed: {}\n",
+            "  lift_departed: {}\n  1: {}\n",
         )
 
         assert _mine("world", "world", "flags") in [flaw.location for flaw in _flaws(tmp_path, text)]
@@ -912,10 +910,12 @@ class TestSkippingWhatPointsAtUnreadable:
     """読めなかった名詞を指す宣言を飛ばしても、元の誤りは捨てずに 1 件だけ出すことを保証する。"""
 
     def test_happening_reading_unreadable_flag_is_skipped_but_flag_flaw_remains(self, tmp_path: Path) -> None:
-        """旗 lift_departed の意味に数を書くと、旗の誤りだけが 1 件出て、その旗を見る出来事や操作の「宣言が無い」は出ない。"""
-        text = _LIFT_LANDING.replace("lift_departed: { meaning: 籠が上がった }", "lift_departed: { meaning: 5 }")
+        """旗 lift_departed の initially_raised に数を書くと、旗の誤りだけが 1 件出て、その旗を見る出来事や操作の「宣言が無い」は出ない。"""
+        text = _LIFT_LANDING.replace("lift_departed: {}", "lift_departed: { initially_raised: 5 }")
 
-        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [_mine("flag", "lift_departed", "meaning")]
+        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [
+            _mine("flag", "lift_departed", "initially_raised")
+        ]
 
     def test_passage_pointing_at_unreadable_spot_is_left_out_without_its_own_flaw(self, tmp_path: Path) -> None:
         """縦穴の上の明るさを綴り違えると、その場所の誤りだけが出て、そこへ続く梯子の「場所が無い」は出ない。"""
@@ -977,6 +977,87 @@ def _with_ladder_state(see_through: str) -> str:
         f"    states: {{ shut: {{ display_name: 閉じている, traversable: false, sound_loss: 20{written} }} }}\n"
         "    initial_state: shut",
     )
+
+
+class TestRetiredFieldsStopTheLoad:
+    """世界で何も起こさないので無くした欄 (#2504) を書くと、その欄の場所で読み込みが止まり、理由に直し方が出ることを保証する。"""
+
+    @pytest.mark.parametrize(
+        ("written", "location", "fix"),
+        [
+            (
+                _LIFT_LANDING.replace("lift_departed: {}", "lift_departed: { meaning: 籠が上がった }"),
+                _mine("flag", "lift_departed", "meaning"),
+                "YAML comment",
+            ),
+            (
+                _LIFT_LANDING
+                + "groupings:\n  teams:\n    name: 所属\n    visibility: self_only\n    changes: false\n    groups: {}\n",
+                _mine("grouping", "teams", "name"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING
+                + "groupings:\n  teams:\n    visibility: self_only\n    changes: false\n"
+                + "    groups:\n      north: { name: チーム北, members_know_each_other: false }\n",
+                _mine("group", "north", "name"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING
+                + "groupings:\n  teams:\n    visibility: self_only\n    changes: false\n"
+                + "    groups:\n      north: { members_know_each_other: false, shared_description: null }\n",
+                _mine("group", "north", "shared_description"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING.replace("rescued: { announcement:", "rescued: { name: 救出, announcement:"),
+                _mine("outcome", "rescued", "name"),
+                "announcement",
+            ),
+            (
+                _LIFT_LANDING + "initial_stage: waiting\nworld_stages:\n  waiting:\n    description: 待っている。\n"
+                "    allowed_actions: all\n    when_entered: { no_effect: null }\n    when_left: { no_effect: null }\n",
+                _mine("world_stage", "waiting", "description"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING.replace(
+                    "  weather: null",
+                    "  weather: { initial: clear, changes: null, announce_changes: false, obscuring: [] }",
+                ),
+                _mine("world", "world", "time.weather.announce_changes"),
+                "not announced",
+            ),
+            (
+                _LIFT_LANDING + "surroundings_texts:\n  darkening: 辺りが暗くなった。\n",
+                _mine("world", "world", "surroundings_texts.darkening"),
+                "time.day_night.phases.<phase>.announcement",
+            ),
+        ],
+        ids=[
+            "flag_meaning",
+            "grouping_name",
+            "group_name",
+            "group_shared_description",
+            "outcome_name",
+            "world_stage_description",
+            "weather_announce_changes",
+            "surroundings_darkening",
+        ],
+    )
+    def test_retired_field_stops_the_load_at_that_field_with_how_to_fix_it(
+        self, tmp_path: Path, written: str, location: DesignLocation, fix: str
+    ) -> None:
+        """無くした欄を 1 つ書くと、DesignFlaw がその欄の場所に 1 件だけ出て、理由は「もう欄ではない」と言い、直し方 (コメントに移す・行を消す・代わりに使う欄) を含む。"""
+        (flaw,) = _flaws(tmp_path, written)
+
+        field = location.field.rsplit(".", 1)[-1]
+        assert (flaw.location, flaw.reason.startswith(f"{field!r} is no longer a field: "), fix in flaw.reason) == (
+            location,
+            True,
+            True,
+        )
 
 
 class TestTimeMustBeWritten:
@@ -1134,8 +1215,8 @@ class TestFilesAcrossSeveralIncludes:
     def test_compose_warning_names_the_file_of_its_declaration(self, tmp_path: Path) -> None:
         """立てるだけで誰も見ない旗 bell の警告は、bell を宣言したシナリオ mine.yaml を指す。"""
         text = _LIFT_LANDING.replace(
-            "  lift_departed: { meaning: 籠が上がった }\n",
-            "  lift_departed: { meaning: 籠が上がった }\n  bell: { meaning: 鐘が鳴った }\n",
+            "  lift_departed: {}\n",
+            "  lift_departed: {}\n  bell: {}\n",
         ).replace(
             "              raise_flag: lift_departed\n",
             "              sequence: [{ raise_flag: lift_departed }, { raise_flag: bell }]\n",
@@ -1158,8 +1239,8 @@ class TestFormatDocumentExamples:
                 "  shaft_head:\n",
             )
             .replace(
-                "  lift_departed: { meaning: 籠が上がった }\n",
-                "  lift_departed: { meaning: 籠が上がった }\n  beast_north_awake: { meaning: 獣が目覚めた }\n",
+                "  lift_departed: {}\n",
+                "  lift_departed: {}\n  beast_north_awake: {}\n",
             )
             .replace(
                 "happenings:\n",

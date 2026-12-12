@@ -9,7 +9,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
     UsesWorldDefault,
 )
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
@@ -99,6 +98,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     Ticks,
     WorldStageId,
 )
+from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.character_briefing import CharacterBriefing
 from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import split_kind
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
@@ -129,7 +129,7 @@ PASSAGE_FIELDS = (
     "condition",
 )
 ITEM_SPEC_FIELDS = ("name", "description", "state_keys", "lights_up", "hands_needed", "lasts", "interactions", "use")
-GROUPING_FIELDS = ("name", "visibility", "changes", "groups")
+GROUPING_FIELDS = ("visibility", "changes", "groups")
 CHARACTER_FIELDS = (
     "appearance",
     "spawn_spot",
@@ -146,7 +146,7 @@ CHARACTER_FIELDS = (
 PERSONA_FIELDS = ("name", "first_person", "speech", "traits", "values", "fears", "background")
 _PERSONA_TEXT_FIELDS = ("first_person", "speech", "background")
 _PERSONA_LIST_FIELDS = ("traits", "values", "fears")
-WORLD_STAGE_FIELDS = ("name", "description", "allowed_actions", "when_entered", "when_left")
+WORLD_STAGE_FIELDS = ("allowed_actions", "when_entered", "when_left")
 GROUP_DECISION_FIELDS = (
     "name",
     "abstain_allowed",
@@ -165,7 +165,6 @@ MONSTER_KIND_FIELDS = (
     "temperament",
     "flees_below",
     "gives_up_after",
-    "wander_chance",
     "drops",
     "perceptions",
 )
@@ -335,7 +334,11 @@ class NounReader:
                 "grouping", grouping_name, self._read.groupings, lambda: self._grouping(grouping_name, grouping_node)
             )
             groups = self._collector.attempt(
-                lambda: self._defaults.fill("grouping", grouping_node).fields(*GROUPING_FIELDS).nested("groups")
+                lambda: (
+                    self._defaults.fill("grouping", grouping_node)
+                    .fields(*GROUPING_FIELDS, retired=retired_fields.GROUPING)
+                    .nested("groups")
+                )
             )
             if groups is None:
                 continue
@@ -387,11 +390,10 @@ class NounReader:
         return declaration
 
     def _flag(self, name: str, node: YamlNode) -> FlagDeclaration:
-        fields = self._defaults.fill("flag", node).fields("meaning", "initially_raised")
+        fields = self._defaults.fill("flag", node).fields("initially_raised", retired=retired_fields.FLAG)
         return node.build(
             lambda: FlagDeclaration(
                 flag_id=FlagId(name),
-                meaning=description(fields.required("meaning")),
                 initially_raised=fields.required("initially_raised").boolean(),
             )
         )
@@ -575,26 +577,22 @@ class NounReader:
         return LitWhen(key=state_key.key, value=state_value(state_key.kind, fields.required("value")))
 
     def _grouping(self, name: str, node: YamlNode) -> GroupingDeclaration:
-        fields = self._defaults.fill("grouping", node).fields(*GROUPING_FIELDS)
+        fields = self._defaults.fill("grouping", node).fields(*GROUPING_FIELDS, retired=retired_fields.GROUPING)
         return node.build(
             lambda: GroupingDeclaration(
                 grouping_id=GroupingId(name),
-                name=display_name(fields.required("name")),
                 visibility=fields.required("visibility").enum(MembershipVisibility),
                 changes=fields.required("changes").boolean(),
             )
         )
 
     def _group(self, name: str, grouping: GroupingDeclaration, node: YamlNode) -> GroupDeclaration:
-        fields = self._defaults.fill("group", node).fields("name", "members_know_each_other", "shared_description")
-        shared = fields.required("shared_description")
+        fields = self._defaults.fill("group", node).fields("members_know_each_other", retired=retired_fields.GROUP)
         return node.build(
             lambda: GroupDeclaration(
                 group_id=GroupId(name),
                 grouping=grouping,
-                name=display_name(fields.required("name")),
                 members_know_each_other=fields.required("members_know_each_other").boolean(),
-                shared_description=NoSharedDescription() if shared.is_null() else description(shared),
             )
         )
 
@@ -634,13 +632,13 @@ class NounReader:
         )
 
     def _world_stage(self, name: str, node: YamlNode) -> WorldStageDeclaration:
-        fields = self._defaults.fill("world_stage", node).fields(*WORLD_STAGE_FIELDS)
+        fields = self._defaults.fill("world_stage", node).fields(
+            *WORLD_STAGE_FIELDS, retired=retired_fields.WORLD_STAGE
+        )
         allowed = fields.required("allowed_actions")
         return node.build(
             lambda: WorldStageDeclaration(
                 stage_id=WorldStageId(name),
-                name=display_name(fields.required("name")),
-                description=description(fields.required("description")),
                 allowed_actions=(
                     AllActionsAllowed()
                     if allowed.value == _ALL
@@ -661,17 +659,18 @@ class NounReader:
         )
 
     def _outcome(self, name: str, node: YamlNode) -> OutcomeDeclaration:
-        fields = self._defaults.fill("outcome", node).fields("name", "announcement")
+        fields = self._defaults.fill("outcome", node).fields("announcement", retired=retired_fields.OUTCOME)
         return node.build(
             lambda: OutcomeDeclaration(
                 outcome_id=OutcomeId(name),
-                name=display_name(fields.required("name")),
                 announcement=people_text(fields.required("announcement")),
             )
         )
 
     def _monster_kind(self, name: str, node: YamlNode) -> MonsterSpecDeclaration:
-        fields = self._defaults.fill("monster_kind", node).fields(*MONSTER_KIND_FIELDS)
+        fields = self._defaults.fill("monster_kind", node).fields(
+            *MONSTER_KIND_FIELDS, retired=retired_fields.MONSTER_KIND
+        )
         attack = fields.required("attack").fields("damage", "every")
         senses = fields.required("senses").fields("sees_in_dark", "hears_from")
         max_hp = fields.required("max_hp")
@@ -693,7 +692,6 @@ class NounReader:
                 temperament=words(fields.required("temperament"), _TEMPERAMENTS),
                 flees_below=_flees_below(fields.required("flees_below")),
                 gives_up_after=ticks(fields.required("gives_up_after")),
-                wander_chance=_probability(fields.required("wander_chance")),
                 drops=tuple(self._monster_drop(drop) for drop in fields.required("drops").items()),
             )
         )

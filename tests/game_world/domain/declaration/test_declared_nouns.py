@@ -11,7 +11,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
@@ -130,18 +129,14 @@ def _item_spec(name: str, hands_needed: int = 1) -> ItemSpecDeclaration:
 
 
 def _grouping(name: str, visibility: MembershipVisibility = MembershipVisibility.SELF_ONLY) -> GroupingDeclaration:
-    return GroupingDeclaration(
-        grouping_id=GroupingId(name), name=DisplayName(name), visibility=visibility, changes=False
-    )
+    return GroupingDeclaration(grouping_id=GroupingId(name), visibility=visibility, changes=False)
 
 
 def _group(name: str, grouping: GroupingDeclaration) -> GroupDeclaration:
     return GroupDeclaration(
         group_id=GroupId(name),
         grouping=grouping,
-        name=DisplayName(name),
         members_know_each_other=False,
-        shared_description=NoSharedDescription(),
     )
 
 
@@ -177,14 +172,12 @@ def _section(name: str, spot: str, reachable_objects: tuple[str, ...] = ()) -> S
 
 
 def _flag(name: str) -> FlagDeclaration:
-    return FlagDeclaration(flag_id=FlagId(name), meaning=DescriptionText(f"{name} の意味"), initially_raised=False)
+    return FlagDeclaration(flag_id=FlagId(name), initially_raised=False)
 
 
 def _world_stage(name: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(name),
-        name=DisplayName(name),
-        description=DescriptionText(f"{name} の説明"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -198,7 +191,6 @@ def _group_decision(name: str) -> GroupDecisionDeclaration:
 def _outcome(name: str) -> OutcomeDeclaration:
     return OutcomeDeclaration(
         outcome_id=OutcomeId(name),
-        name=DisplayName(name),
         announcement=TextWithUnassignedPeople("{person}は外へ出た。"),
     )
 
@@ -343,27 +335,6 @@ class TestObjectStateKey:
             nouns.object_state_key("lift_lever", "broken", _LOOKUP_AT)
 
         assert raised.value.flaw == DesignFlaw(_LOOKUP_AT, "object 'lift_lever' has no state key 'broken'")
-
-
-class TestGroupsIn:
-    """DeclaredNouns.groups_in が、1 つの分け方に入る集まりだけを返すことを保証する。"""
-
-    def test_returns_only_groups_of_the_grouping_in_declared_order(self) -> None:
-        """分け方を渡すと、その分け方の集まりだけを宣言した順に返し、ほかの分け方の集まりは返さない。"""
-        squad = _grouping("squad")
-        wolves = _group("wolves", _FACTION)
-        first_squad = _group("first_squad", squad)
-        villagers = _group("villagers", _FACTION)
-        nouns = _nouns(groupings=[_FACTION, squad], groups=[wolves, first_squad, villagers])
-
-        assert nouns.groups_in(_FACTION) == (wolves, villagers)
-
-    def test_grouping_without_groups_returns_empty(self) -> None:
-        """集まりが 1 つも無い分け方を渡すと、空を返す。"""
-        squad = _grouping("squad")
-        nouns = _nouns(groupings=[_FACTION, squad], groups=[_group("wolves", _FACTION)])
-
-        assert nouns.groups_in(squad) == ()
 
 
 class TestSectionsAt:

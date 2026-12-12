@@ -22,7 +22,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonOutcomesMemento,
     Undecided,
 )
-from ai_rpg_world.game_world.domain.value_object import DisplayName, OutcomeId, PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import OutcomeId, PersonId, WorldId, WorldTick
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
 from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot
 
@@ -33,7 +33,6 @@ _CAROL = PersonId("carol")
 _ESCAPED = DeclaredOutcome(
     OutcomeDeclaration(
         outcome_id=OutcomeId("escaped"),
-        name=DisplayName("脱出"),
         announcement=TextWithUnassignedPeople("{actor}は島を出た。"),
     )
 )

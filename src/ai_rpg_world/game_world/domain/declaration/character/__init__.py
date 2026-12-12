@@ -6,7 +6,6 @@ from ai_rpg_world.game_world.domain.declaration.character.group_declaration impo
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 
 __all__ = [
@@ -14,6 +13,5 @@ __all__ = [
     "GroupDeclaration",
     "GroupingDeclaration",
     "MembershipVisibility",
-    "NoSharedDescription",
     "UsesWorldDefault",
 ]

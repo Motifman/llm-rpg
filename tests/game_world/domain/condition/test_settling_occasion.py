@@ -6,10 +6,10 @@ from ai_rpg_world.game_world.domain.condition.connectives import NotCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.settling_occasion import SettlingOccasion
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId
+from ai_rpg_world.game_world.domain.value_object import FlagId
 from ai_rpg_world.game_world.domain.value_object.probability import Probability
 
-_BELL = FlagDeclaration(FlagId("bell"), DescriptionText("鐘が鳴った"), initially_raised=False)
+_BELL = FlagDeclaration(FlagId("bell"), initially_raised=False)
 _GUST = ChanceCondition(Probability(0.5), NoText())
 _BELL_RANG = FlagIsRaisedCondition(flag=_BELL, failure_text=NoText())
 

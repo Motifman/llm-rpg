@@ -17,7 +17,6 @@ from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     MonsterSpawnId,
     MonsterSpecId,
-    Probability,
     SpotId,
     Ticks,
 )
@@ -34,7 +33,6 @@ def monster_spec(name: str = "mine_beast", max_hp: int = 60) -> MonsterSpecDecla
         temperament=Hostile(),
         flees_below=NeverFlees(),
         gives_up_after=Ticks(4),
-        wander_chance=Probability(0.0),
         drops=(),
     )
 

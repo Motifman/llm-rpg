@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import final
+from dataclasses import replace
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
@@ -17,7 +16,6 @@ from ai_rpg_world.game_world.domain.effect.world_progress_effects import (
     StartGroupDecisionEffect,
 )
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
     DisplayName,
     GroupDecisionId,
     WorldStageId,
@@ -41,8 +39,6 @@ _EXILE_VOTE = GroupDecisionDeclaration(
 def _stage(name: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(name),
-        name=DisplayName(name),
-        description=DescriptionText(f"{name} の説明"),
         allowed_actions=AllActionsAllowed(),
     )
 

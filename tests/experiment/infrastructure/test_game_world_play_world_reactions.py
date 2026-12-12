@@ -39,24 +39,20 @@ EVERYONE = frozenset({HARU, MIO, GEN, SAYO})
 NORTH_SHAFT_HEAD = SpotId("north_shaft_head")
 
 _FLAGS = """\
-  waiting_left: { meaning: 待つ段階を出た }
-  departing_entered: { meaning: 発つ段階に入った }
-  rider_chosen: { meaning: 籠に乗る人が決まった }
-  rider_undecided: { meaning: 籠に乗る人が決まらなかった }
+  waiting_left: {}
+  departing_entered: {}
+  rider_chosen: {}
+  rider_undecided: {}
 """
 
 _STAGES_AND_VOTE = """
 initial_stage: waiting
 world_stages:
   waiting:
-    name: 待つ
-    description: 昇降機が動くのを待っている。
     allowed_actions: all
     when_entered: { no_effect: null }
     when_left: { raise_flag: waiting_left }
   departing:
-    name: 発つ
-    description: 昇降機で発とうとしている。
     allowed_actions: all
     when_entered: { raise_flag: departing_entered }
     when_left: { no_effect: null }
