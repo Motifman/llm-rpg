@@ -30,8 +30,6 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
 )
 
-NameRechooser = Callable[[str, str, Mapping[str, str | None], str | None], str | None]
-
 CANDIDATE_TABLE_HEADING = "選べる操作"
 WRITES = "{name} に{writes}を書く"
 OMITTED = " ({name} を省くと{means})"
@@ -178,11 +176,9 @@ class ActionTools:
         ]
         return f"{tool_name}({', '.join(parts)})"
 
-    def with_names_matched(
-        self, tool_name: str, arguments: Mapping[str, object], rechoose: NameRechooser
-    ) -> dict[str, object]:
-        """候補から選ぶ値を、表記の崩れを直して候補の名前に合わせる。当たらない名前だけを ``rechoose`` に回し、
-        名前が返れば置き換える。出していないツールの名前なら、そのまま返す。
+    def with_names_matched(self, tool_name: str, arguments: Mapping[str, object]) -> dict[str, object]:
+        """候補から選ぶ値を、表記の崩れを直して候補の名前に合わせる。当たらない名前と、出していないツールの名前なら、
+        そのまま返す。
         """
         matched = {
             k: (dict(details) if k == DETAILS and (details := _details_written(v)) is not None else v)
@@ -195,7 +191,7 @@ class ActionTools:
                 for u in choice.unavailable
                 if u.argument is not None
             )
-            self._match(choice.values, choice.takes_details, matched, rechoose, None, unavailable)
+            self._match(choice.values, choice.takes_details, matched, None, unavailable)
         return matched
 
     def _match(
@@ -203,7 +199,6 @@ class ActionTools:
         values: Sequence[ChoiceValue],
         takes_details: bool,
         arguments: dict[str, object],
-        rechoose: NameRechooser,
         parent: str | None,
         unavailable: tuple[tuple[tuple[str, ...], str], ...],
     ) -> None:
@@ -216,21 +211,17 @@ class ActionTools:
             by_label = {self._label(c.label): c for c in value.candidates}
             if not isinstance(place, dict) or not isinstance(written, str) or not written.strip():
                 continue
-            # いまできない名前を選び直すと、いまできる候補に寄せられ、断られる理由をエージェントが受け取れない
+            # いまできない名前は候補に無いので、いまできない道筋の名前で表記を合わせる
             known = next((form for form in name_forms(written) if _unavailable_at(unavailable, parent, form)), None)
             if known is not None and known not in by_label:
                 place[value.name] = known
                 self._fix_unavailable_below(known, takes_details, arguments, unavailable)
                 continue
-            if not by_label:
-                continue
             name = next((form for form in name_forms(written) if form in by_label), None)
             if name is None:
-                name = rechoose(written, value.label, {n: self._described(c) for n, c in by_label.items()}, parent)
-            if name is None or name not in by_label:
                 continue
             place[value.name] = name
-            self._match(by_label[name].values, takes_details, arguments, rechoose, name, unavailable)
+            self._match(by_label[name].values, takes_details, arguments, name, unavailable)
 
     def _fix_unavailable_below(
         self,
@@ -363,11 +354,6 @@ class ActionTools:
             ),
             {"type": "object", "properties": properties, "required": required},
         )
-
-    def _described(self, candidate: Candidate) -> str | None:
-        """候補の下で選べるものを説明にする。名前だけでは、意味を推し量る材料が無い。"""
-        labels = [self._label(c.label) for v in candidate.values if isinstance(v, PickOne) for c in v.candidates]
-        return "、".join(labels) or None
 
     def _label(self, label: str | PersonInText) -> str:
         return self._people.name_of(label) if isinstance(label, PersonInText) else label
