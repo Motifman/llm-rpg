@@ -28,7 +28,6 @@ from ai_rpg_world.game_world.application.take_chosen_action import (
     TakeChosenActionCommand,
     TurnGuidance,
 )
-from ai_rpg_world.game_world.domain.action.built_in_attempts import EnterSectionAttempt
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.chance_condition import ChanceCondition
 from ai_rpg_world.game_world.domain.condition.condition import Condition, NoText
@@ -42,7 +41,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration impor
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import NoNotice
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.value_object import Capacity, DescriptionText, FlagId, PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import Capacity, FlagId, PersonId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.probability import Probability
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
@@ -66,8 +65,8 @@ GEN = PersonId("gen")
 WORLD_ENDED = RefusalCode("GAME_WORLD.WORLD_ALREADY_ENDED")
 WORLD_ENDED_TEXT = "世界はもう終わった。"
 CAGE = replace(section("cage", "landing"), capacity=Capacity(1))
-BELL = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
-GUST = FlagDeclaration(FlagId("gust_blew"), DescriptionText("風が吹いた"), initially_raised=False)
+BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
+GUST = FlagDeclaration(FlagId("gust_blew"), initially_raised=False)
 _ALICE_DECLARED = character("alice", "landing")
 ALICE_IN_CAGE = IsInSectionCondition(NamedPerson(_ALICE_DECLARED), CAGE, NoText())
 

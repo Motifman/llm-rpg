@@ -18,7 +18,7 @@ _WORLD = WorldId("island")
 
 
 def _declaration(initial: WeatherType) -> WeatherDeclaration:
-    return WeatherDeclaration(initial=initial, changes=NoChange(), announce_changes=True, obscuring=frozenset())
+    return WeatherDeclaration(initial=initial, changes=NoChange(), obscuring=frozenset())
 
 
 class TestWeatherAtStart:
@@ -115,7 +115,6 @@ class TestWeatherPassTime:
         declared = WeatherDeclaration(
             initial=WeatherType.CLEAR,
             changes=ChangesEvery(Ticks(1), WeatherTransitions.default()),
-            announce_changes=True,
             obscuring=frozenset(),
         )
         weather = Weather.from_declaration(_WORLD, declared)

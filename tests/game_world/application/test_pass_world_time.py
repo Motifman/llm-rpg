@@ -33,7 +33,6 @@ from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
-from ai_rpg_world.game_world.domain.declaration.object_and_item.item_spec_declaration import Lasts
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import PassageDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
@@ -69,7 +68,6 @@ from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     HungerAmount,
     OutcomeId,
@@ -114,7 +112,6 @@ _ROPE = item_spec("rope")
 _AKI = PersonId("aki")
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
 _Read = TypeVar("_Read")
@@ -212,7 +209,7 @@ def _haru_carrying(*specs: ItemSpecDeclaration) -> CharacterDeclaration:
 
 
 def _weather(changes: NoChange | ChangesEvery) -> WeatherDeclaration:
-    return WeatherDeclaration(initial=WeatherType.CLEAR, changes=changes, announce_changes=False, obscuring=frozenset())
+    return WeatherDeclaration(initial=WeatherType.CLEAR, changes=changes, obscuring=frozenset())
 
 
 def _weather_now(world: _World) -> WeatherState:

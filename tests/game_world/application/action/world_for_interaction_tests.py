@@ -52,7 +52,6 @@ from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     Damage,
-    DescriptionText,
     DisplayName,
     FlagId,
     InteractionId,
@@ -78,10 +77,10 @@ ALICE = PersonId("alice")
 BOB = PersonId("bob")
 CAROL = PersonId("carol")
 GATE_OPEN_TEXT = "水門が開いている。"
-GATE_CLOSED = FlagDeclaration(FlagId("gate_closed"), DescriptionText("水門が閉じた"), initially_raised=False)
-POWERED = FlagDeclaration(FlagId("powered"), DescriptionText("電気が来た"), initially_raised=False)
-LAMP_RUBBED = FlagDeclaration(FlagId("lamp_rubbed"), DescriptionText("ランプを磨いた"), initially_raised=False)
-LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), DescriptionText("ランプを灯した"), initially_raised=False)
+GATE_CLOSED = FlagDeclaration(FlagId("gate_closed"), initially_raised=False)
+POWERED = FlagDeclaration(FlagId("powered"), initially_raised=False)
+LAMP_RUBBED = FlagDeclaration(FlagId("lamp_rubbed"), initially_raised=False)
+LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), initially_raised=False)
 LEVER = obj("lever", "dam")
 LAMP = item_spec("lamp")
 ROCK = item_spec("rock")

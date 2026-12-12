@@ -40,7 +40,7 @@ person_interactions: { ... }          # 殴る、盗むなど、人への操作
 ending: { ends_when: ... }            # 省くと勝ち負けの無い世界 (NoEnding)。巡りの上限で止まるまで続く (D2293)
 refusal_texts: { ... }                # RefusalTexts。ふつうは includes から取り込み、行を書き換える
 built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (行為は travel、hand_over などの snake_case)
-surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking・darkening の知らせの文
+surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking の知らせの文
 briefing_headings: { ... }            # BriefingHeadings。入るときの案内の見出し (introduction、premises、known_facts)。ふつうは includes から取り込む
 shop_texts: { ... }                   # ShopTexts。店の呼び名と、持ち主への知らせの文。ふつうは includes から取り込む (D2224)
 monster_perceptions: { ... }          # モンスターのしたことの知覚の既定。現れた (appeared、{origin})・去った (left、{destination})・襲った (attacked、{target} は襲われた人。target に本人への文が要る)・逃げた (fled)・死んだ (died、{actor} は倒した人)。どれも {monster} に呼び名。ふつうは includes から取り込む (D2420-3、D2421-2、D2421-3)
@@ -75,7 +75,7 @@ precondition:
 
 | 書く場所 | 欄 |
 |---|---|
-| `flags.<名前>` | `meaning`, `initially_raised` |
+| `flags.<名前>` | `initially_raised`。旗の意味は YAML のコメント (`#`) に書く |
 | `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `distant_views` (遠景。`- { when, text, seen_in_dark }` の並び。`when` を書かなければいつも見える。`seen_in_dark` を書かなければ偽。書かなければ空), `sections`, `objects`, `discoverables` |
 | `spots.<場所>.sections.<名前>` | `name`, `capacity` (`null` は定員なし), `reachable_objects`, `access` (`enter_label`, `leave_label`, `enter_text`, `leave_text`, `exertion`, `duration`, `entry_condition`, `perceived_as`) |
 | `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。`text` には世界の値を差し込める。書かなければ空) |
@@ -83,19 +83,21 @@ precondition:
 | 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
 | `passages.<名前>` | `name`, `description`, `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss, see_through }`。`see_through` はその状態で向こうの場所を見通せるか (#2040)。状態を書いた通路は `see_through` も書き、書かなければ `DesignFlaw`。共通の部品は `passage_state` の既定を持たない), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
-| `groupings.<名前>` | `name`, `visibility`, `changes`, `groups` (`<集まり>: { name, members_know_each_other, shared_description }`) |
-| `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
+| `groupings.<名前>` | `visibility`, `changes`, `groups` (`<集まり>: { members_know_each_other }`) |
+| `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
 | `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない。ねぐらと縄張りの中の通路で行き来できる場所だけ)。獣は世界の始まりからねぐらにいて、縄張りの外へは出ない |
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
-| `world_stages.<名前>` | `name`, `description`, `allowed_actions` (`all` か一覧), `when_entered`, `when_left` |
+| `world_stages.<名前>` | `allowed_actions` (`all` か一覧), `when_entered`, `when_left` |
 | `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots`, `voters`, `choices`, `when_decided`, `when_undecided` |
-| `outcomes.<名前>` | `name`, `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人) |
+| `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人) |
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
 | `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
-| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, announce_changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
+| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
 | `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger`, `death`, `departed_persons_act`, `name_tags`, `hearing`, `stealth`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
+
+書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。書くと、その欄の場所で、直し方を言って読み込みが止まる。
 
 値の書き方:
 
@@ -178,7 +180,7 @@ perception_defaults:
 - `rules` の値は [world_design.md](world_design.md) の `WorldRules` に書いた既定。介抱 (`tend`) のある世界にしてあり、介抱の無い世界は `tend: null` と書く
 - `refusal_texts.world_state` には、遊んでいる最中に世界の状態が変わって起きうる集約の断り (拾おうとした品物がもう無い、籠が満員など) の `error_code` を載せる。宣言を作るときの検査や、実装の誤りでしか起きない `error_code` は載せない。断りの文の人のプレースホルダーは `{actor}` だけ
 - `built_in_action_perceptions` の文には、人のほかに、行為が扱う物・行き先・話した中身の呼び名を書ける。刺激に変える役が埋める (#2058)
-- `surroundings_texts` の `people_here`・`bodies_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking`・`darkening` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)。同じ場所の獣は `monsters` の見出しの下に、`monster` (`{monster}`・`{health}`・`{doing}`)、死んでいれば `monster_dead` (`{monster}`)、暗くて形しか見えなければ `monster_in_the_dark` (穴なし) の行で出る。獣のいない場所には見出しも出さない (D2420)
+- `surroundings_texts` の `people_here`・`bodies_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)。同じ場所の獣は `monsters` の見出しの下に、`monster` (`{monster}`・`{health}`・`{doing}`)、死んでいれば `monster_dead` (`{monster}`)、暗くて形しか見えなければ `monster_in_the_dark` (穴なし) の行で出る。獣のいない場所には見出しも出さない (D2420)
 - `briefing_headings` は、入るときの案内で導入・前提・地図に付ける見出し。共通の部品では「この世界について」「この世界の前提」「この場所の造り」。3 つは違う見出しにする (#2229)。その人の立場は案内に入れず、Being が【ペルソナ】に出す (D2267)
 
 | 行為 | 書ける呼び名 | 人 |
@@ -365,7 +367,6 @@ monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4                            # 調べに行く・探すを 4 tick でやめて、ねぐらへ帰る
-    wander_chance: 0                             # ねぐらで眠っている
 monster_spawns:
   north_beast: { kind: mine_beast, count: 1, home: north_shaft, territory: [north_shaft, middle_fork] }
 ```

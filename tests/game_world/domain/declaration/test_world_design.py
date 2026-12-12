@@ -5,7 +5,6 @@ from typing import cast
 
 import pytest
 
-from ai_rpg_world.being.contract import Description
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration, TextArgument
 from ai_rpg_world.game_world.domain.action.trigger import Trigger
@@ -35,7 +34,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
@@ -56,7 +54,6 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.time_of_day import TimeOfDay
 from ai_rpg_world.game_world.domain.declaration.verb import (
     AnnouncementTo,
-    BuiltInActionPerceptions,
     DiscoverableDeclaration,
     DistantView,
     DistantViewsDeclaration,
@@ -165,18 +162,12 @@ _DAY_NIGHT = DayNightDeclaration(
         ),
     ),
 )
-_WEATHER = WeatherDeclaration(
-    initial=WeatherType.CLEAR, changes=NoChange(), announce_changes=False, obscuring=frozenset({WeatherType.FOG})
-)
-_ROLE = GroupingDeclaration(
-    grouping_id=GroupingId("role"), name=DisplayName("役"), visibility=MembershipVisibility.SELF_ONLY, changes=False
-)
+_WEATHER = WeatherDeclaration(initial=WeatherType.CLEAR, changes=NoChange(), obscuring=frozenset({WeatherType.FOG}))
+_ROLE = GroupingDeclaration(grouping_id=GroupingId("role"), visibility=MembershipVisibility.SELF_ONLY, changes=False)
 _WOLVES = GroupDeclaration(
     group_id=GroupId("wolves"),
     grouping=_ROLE,
-    name=DisplayName("狼"),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 _NO_FACTS = cast(WorldFacts, None)
 _NO_TRIGGER = cast(Trigger, None)
@@ -745,9 +736,7 @@ class TestLookingUpVerbs:
 
 
 def _flag(name: str, initially_raised: bool = False) -> FlagDeclaration:
-    return FlagDeclaration(
-        flag_id=FlagId(name), meaning=DescriptionText(f"{name} の意味"), initially_raised=initially_raised
-    )
+    return FlagDeclaration(flag_id=FlagId(name), initially_raised=initially_raised)
 
 
 def _flag_is_raised(flag: FlagDeclaration) -> FlagIsRaisedCondition:
@@ -840,13 +829,13 @@ class TestUndeclaredWorldTime:
         design = compose_world()
 
         with pytest.raises(NotDeclaredInThisWorldException):
-            design.day_night_declaration()
+            design.day_night.declared()
 
     def test_day_night_declaration_is_what_the_world_declared(self) -> None:
         """朝と夜を宣言した世界に昼夜の宣言を求めると、宣言した昼夜がそのまま返る。"""
         design = compose_world(day_night=_DAY_NIGHT)
 
-        assert design.day_night_declaration() == _DAY_NIGHT
+        assert design.day_night.declared() == _DAY_NIGHT
 
     def test_world_stage_without_stages_is_a_flaw(self) -> None:
         """段階を宣言していない世界で、操作の前提が WorldStageIs を見ると DesignFlaw になる。"""
@@ -1140,16 +1129,13 @@ class TestInitialWorld:
         lamp = item_spec("lamp")
         role = GroupingDeclaration(
             grouping_id=GroupingId("role"),
-            name=DisplayName("役"),
             visibility=MembershipVisibility.SELF_ONLY,
             changes=False,
         )
         miners = GroupDeclaration(
             group_id=GroupId("miners"),
             grouping=role,
-            name=DisplayName("鉱夫"),
             members_know_each_other=True,
-            shared_description=NoSharedDescription(),
         )
         alice = replace(
             character("alice", "hall"),
@@ -1211,25 +1197,14 @@ class TestInitialWorld:
 
         assert (person.hp, person.pack_capacity) == (HitPoints(150, 150), Capacity(30))
 
-    def test_only_initially_raised_flags_start_raised(self) -> None:
-        """initially_raised の旗 lamp_lit だけが最初に立ち、beast_awake は立っていない。"""
-        lamp_lit, beast_awake = _flag("lamp_lit", initially_raised=True), _flag("beast_awake")
-
-        initial = compose_world(nouns_=nouns(flags=(lamp_lit, beast_awake))).initial_world()
-
-        assert initial.raised_flags == frozenset({lamp_lit})
-
-    def test_stage_and_weather_start_as_declared(self) -> None:
-        """最初の段階は compose に渡した段階、天候は宣言の initial になり、どちらも無い世界では NoWorldStages と NoWeather になる。"""
+    def test_stage_starts_as_declared(self) -> None:
+        """最初の段階は compose に渡した段階になり、段階の無い世界では NoWorldStages になる。"""
         dawn = world_stage("dawn")
 
-        declared = compose_world(
-            nouns_=nouns(world_stages=(dawn,)), initial_stage=dawn, weather=_WEATHER
-        ).initial_world()
+        declared = compose_world(nouns_=nouns(world_stages=(dawn,)), initial_stage=dawn).initial_world()
         undeclared = compose_world().initial_world()
 
-        assert (declared.stage, declared.weather) == (dawn, WeatherState(WeatherType.CLEAR))
-        assert (undeclared.stage, undeclared.weather) == (NoWorldStages(), NoWeather())
+        assert (declared.stage, undeclared.stage) == (dawn, NoWorldStages())
 
 
 class TestDeclarationsKeptForTheRunningWorld:
@@ -1487,9 +1462,7 @@ class TestObjectLookConditions:
 
     def test_look_reading_the_actor_is_a_flaw(self) -> None:
         """水門の 2 つ目の見え方が行う人 (actor) が倒れているかを読むと、looks[1] の DesignFlaw になる。"""
-        gate_open = FlagDeclaration(
-            flag_id=FlagId("gate_open"), meaning=DescriptionText("水門が開いている"), initially_raised=True
-        )
+        gate_open = FlagDeclaration(flag_id=FlagId("gate_open"), initially_raised=True)
         gate_looks = _looking(
             "gate",
             FlagIsRaisedCondition(flag=gate_open, failure_text=NoText()),

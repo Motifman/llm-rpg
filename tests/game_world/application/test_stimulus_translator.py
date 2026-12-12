@@ -866,7 +866,6 @@ class TestStimulusTranslatorJointActions:
 
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
 

@@ -14,9 +14,9 @@ introduction:
 time: { day_night: null, weather: null }
 
 flags:
-  puzzle_solved: { meaning: 沈黙錠が解け、禁書扉が開いた }
-  lock_rejected_order: { meaning: この tick に、印のある本の語だけを、誤った順で唱えた }
-  lock_rejected_words: { meaning: この tick に、印のある本の語でない語を混ぜて唱えた }
+  puzzle_solved: {}  # 沈黙錠が解け、禁書扉が開いた
+  lock_rejected_order: {}  # この tick に、印のある本の語だけを、誤った順で唱えた
+  lock_rejected_words: {}  # この tick に、印のある本の語でない語を混ぜて唱えた
 
 spots:
   entrance_hall:
@@ -377,8 +377,8 @@ characters:
       background: 見習いとして働いていた元司書。
 
 outcomes:
-  reached_study: { name: 館長書斎に到達, announcement: "{each_person}は館長書斎にたどり着いた。禁書庫の封印は解かれた。" }
-  lost_in_the_dark: { name: 時間切れ, announcement: "書庫の灯が尽きた。{each_person}は館長書斎にたどり着けないまま、闇の中に取り残された。" }
+  reached_study: { announcement: "{each_person}は館長書斎にたどり着いた。禁書庫の封印は解かれた。" }  # 館長書斎に到達
+  lost_in_the_dark: { announcement: "書庫の灯が尽きた。{each_person}は館長書斎にたどり着けないまま、闇の中に取り残された。" }  # 時間切れ
 
 reactions:
   forbidden_door_opens:

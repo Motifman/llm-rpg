@@ -286,7 +286,6 @@ monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4
-    wander_chance: 0
 monster_spawns:
   tunnel_beasts: { kind: mine_beast, count: 1, home: north_tunnel, territory: UNDERGROUND }
 """.replace("UNDERGROUND", UNDERGROUND_TERRITORY)

@@ -44,7 +44,6 @@ from ai_rpg_world.game_world.domain.exception.trigger_exception import (
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
     DisplayName,
     InteractionId,
     ObjectId,
@@ -87,8 +86,6 @@ _KINDS = {
 def _stage(allowed: frozenset[ActionKind | InteractionId]) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        name=DisplayName("夜"),
-        description=DescriptionText("夜の説明"),
         allowed_actions=allowed,
     )
 

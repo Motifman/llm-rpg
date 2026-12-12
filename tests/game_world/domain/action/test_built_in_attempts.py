@@ -61,7 +61,6 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.person import StruckByPerson, WorldHappening
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
     DisplayName,
     GroupDecisionId,
     PersonId,
@@ -169,8 +168,6 @@ _TABLE = [
 def _stage(allowed: frozenset[ActionKind]) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        name=DisplayName("夜"),
-        description=DescriptionText("夜の説明"),
         allowed_actions=allowed,
     )
 
@@ -250,8 +247,6 @@ class TestPropertiesOfBuiltInAttempts:
         """段階の allowed_actions が AllActionsAllowed なら、どの組み込みの行為も許される。"""
         stage = WorldStageDeclaration(
             stage_id=WorldStageId("day"),
-            name=DisplayName("昼"),
-            description=DescriptionText("昼の説明"),
             allowed_actions=AllActionsAllowed(),
         )
 

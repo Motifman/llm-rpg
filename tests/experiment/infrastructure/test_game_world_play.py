@@ -96,7 +96,7 @@ class TestGameWorldPlay:
         mine_with_beasts(
             tmp_path,
             BEASTS.replace(
-                "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lamp_oil, count: 1 }]\n", 1
+                "    gives_up_after: 4\n", "    gives_up_after: 4\n    drops: [{ item_spec: lamp_oil, count: 1 }]\n", 1
             ),
         )
         play = _play(MurmuringActionChoosing(), round_limit=1, scenario=tmp_path / "mine_with_beasts.yaml")

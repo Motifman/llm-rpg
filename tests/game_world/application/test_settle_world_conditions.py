@@ -48,7 +48,6 @@ from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration import JointActionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
-from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.effect.combined_effects import ForEveryoneEffect, NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
@@ -56,7 +55,7 @@ from ai_rpg_world.game_world.domain.effect.item_effects import GiveItemEffect
 from ai_rpg_world.game_world.domain.objects_and_items import ItemCameIntoWorldEvent
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Notable
-from ai_rpg_world.game_world.domain.value_object import Capacity, Count, DescriptionText, FlagId, PersonId, WorldId
+from ai_rpg_world.game_world.domain.value_object import Capacity, Count, FlagId, PersonId, WorldId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.probability import Probability
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
@@ -79,10 +78,10 @@ _WORLD = WorldId("settle_world")
 _ALICE = PersonId("alice")
 _BOB = PersonId("bob")
 _ROPE = item_spec("rope")
-_BELL = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
-_DOOR = FlagDeclaration(FlagId("door_opened"), DescriptionText("扉が開いた"), initially_raised=False)
+_BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
+_DOOR = FlagDeclaration(FlagId("door_opened"), initially_raised=False)
 _BOB_WITH_FULL_PACK = replace(character("bob", "cave"), initial_items=(_ROPE.item_spec_id,), pack_capacity=Capacity(1))
-_ROCK_MOVED = FlagDeclaration(FlagId("rock_moved"), DescriptionText("岩が動いた"), initially_raised=False)
+_ROCK_MOVED = FlagDeclaration(FlagId("rock_moved"), initially_raised=False)
 _LEVERS = levers_at("cave")
 _LEFT, _RIGHT = _LEVERS
 _AFTER_TIME = SettleWorldConditionsCommand(SettlingOccasion.AFTER_WORLD_TIME_PASSED)

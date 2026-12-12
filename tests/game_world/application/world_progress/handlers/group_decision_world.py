@@ -14,15 +14,13 @@ from ai_rpg_world.game_world.application.world_progress.handlers.apply_group_dec
     ApplyGroupDecisionUnresolvedHandler,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.trigger import GroupDecisionResult, GroupDecisionUnresolved, Trigger
+from ai_rpg_world.game_world.domain.action.trigger import Trigger
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb import GroupDecisionRulesDeclaration
-from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
-from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.effect.world_progress_effects import StartGroupDecisionEffect
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, PersonId
+from ai_rpg_world.game_world.domain.value_object import FlagId, PersonId
 from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecision,
     GroupDecisionReachedEvent,
@@ -40,8 +38,8 @@ HARU = PersonId("haru")
 NATSU = PersonId("natsu")
 EXILE = group_decision("exile")
 ROLL_CALL = group_decision("roll_call")
-EXILED = FlagDeclaration(FlagId("someone_exiled"), DescriptionText("誰かが追放された"), initially_raised=False)
-STALLED = FlagDeclaration(FlagId("vote_stalled"), DescriptionText("投票が決まらなかった"), initially_raised=False)
+EXILED = FlagDeclaration(FlagId("someone_exiled"), initially_raised=False)
+STALLED = FlagDeclaration(FlagId("vote_stalled"), initially_raised=False)
 START_ROLL_CALL = StartGroupDecisionEffect(
     ROLL_CALL, voters=PeopleSelection(where=AlwaysHolds()), choices=PeopleSelection(where=AlwaysHolds())
 )

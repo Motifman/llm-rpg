@@ -41,40 +41,38 @@ time:
   weather:
     initial: snow
     changes: null
-    announce_changes: false
     obscuring: [blizzard, storm, fog]
 
 flags:
-  generator_running: { meaning: 発電機が回っている }
-  generator_warm: { meaning: 発電機が温まり、昇降機を動かせる }
-  generator_hum_heard: { meaning: 発電機が回りはじめた唸りを、全員に知らせた }
-  generator_warm_heard: { meaning: 発電機が温まった音を、近くの人に知らせた }
-  pump_pulse: { meaning: この tick にポンプが動いた }
-  gate_a_open: { meaning: 北の坑道の水門が開いている }
-  gate_b_open: { meaning: 南の坑道の水門が開いている }
-  gate_c_open: { meaning: 分岐の大水門が開いている }
-  flooded_south_entry: { meaning: 南の坑道と南の横坑の奥のあいだが水に浸かっている }
-  flooded_north_entry: { meaning: 北の竪坑の底と北の坑道のあいだが水に浸かっている }
-  flooded_shortcut: { meaning: 下層の近道が水に浸かっている }
-  fire_door_barred_north: { meaning: 防火扉の北側の閂が掛かっている }
-  fire_door_barred_south: { meaning: 防火扉の南側の閂が掛かっている }
-  timber_felled: { meaning: 古い支柱が倒れ、乗り場への遠回りが埋まった }
-  safe_opened: { meaning: 金庫が開いた }
-  small_fuel_taken: { meaning: 倉庫の木箱から、燃料が少し残った缶を取った }
-  spare_fuel_taken: { meaning: 掘り場の木箱から、燃料の缶を取った }
-  canary_taken: { meaning: 詰所の鳥籠を下ろした }
-  canary_watched: { meaning: この tick に誰かがカナリアの様子を見た }
-  gas_present: { meaning: 掘り場にガスが溜まっている }
-  lift_departed: { meaning: 昇降機の籠が上がった }
+  generator_running: {}  # 発電機が回っている
+  generator_warm: {}  # 発電機が温まり、昇降機を動かせる
+  generator_hum_heard: {}  # 発電機が回りはじめた唸りを、全員に知らせた
+  generator_warm_heard: {}  # 発電機が温まった音を、近くの人に知らせた
+  pump_pulse: {}  # この tick にポンプが動いた
+  gate_a_open: {}  # 北の坑道の水門が開いている
+  gate_b_open: {}  # 南の坑道の水門が開いている
+  gate_c_open: {}  # 分岐の大水門が開いている
+  flooded_south_entry: {}  # 南の坑道と南の横坑の奥のあいだが水に浸かっている
+  flooded_north_entry: {}  # 北の竪坑の底と北の坑道のあいだが水に浸かっている
+  flooded_shortcut: {}  # 下層の近道が水に浸かっている
+  fire_door_barred_north: {}  # 防火扉の北側の閂が掛かっている
+  fire_door_barred_south: {}  # 防火扉の南側の閂が掛かっている
+  timber_felled: {}  # 古い支柱が倒れ、乗り場への遠回りが埋まった
+  safe_opened: {}  # 金庫が開いた
+  small_fuel_taken: {}  # 倉庫の木箱から、燃料が少し残った缶を取った
+  spare_fuel_taken: {}  # 掘り場の木箱から、燃料の缶を取った
+  canary_taken: {}  # 詰所の鳥籠を下ろした
+  canary_watched: {}  # この tick に誰かがカナリアの様子を見た
+  gas_present: {}  # 掘り場にガスが溜まっている
+  lift_departed: {}  # 昇降機の籠が上がった
 
 groupings:
-  teams:
-    name: 所属
+  teams:  # 所属
     visibility: self_only
     changes: false
     groups:
-      team_north: { name: チーム北, members_know_each_other: false, shared_description: null }
-      team_south: { name: チーム南, members_know_each_other: false, shared_description: null }
+      team_north: { members_know_each_other: false }  # チーム北
+      team_south: { members_know_each_other: false }  # チーム南
 
 spots:
   north_shaft_head:
@@ -915,7 +913,6 @@ monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4
-    wander_chance: 0
 
 monster_spawns:
   north_beast: { kind: mine_beast, count: 1, home: north_tunnel, territory: [north_shaft_bottom, north_tunnel, miners_rest] }
@@ -1003,8 +1000,8 @@ characters:
       background: 鉱夫の家に育った娘。
 
 outcomes:
-  rescued: { name: 救出, announcement: "{each_person}は昇降機で外へ出た。" }
-  stranded: { name: 取り残された, announcement: "{each_person}は坑道に取り残された。" }
+  rescued: { announcement: "{each_person}は昇降機で外へ出た。" }  # 救出
+  stranded: { announcement: "{each_person}は坑道に取り残された。" }  # 取り残された
 
 person_interactions:
   strike:

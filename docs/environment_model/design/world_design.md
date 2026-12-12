@@ -17,7 +17,6 @@
 @dataclass(frozen=True)
 class FlagDeclaration:
     flag_id: FlagId
-    meaning: DescriptionText
     initially_raised: bool
 
 @final
@@ -165,9 +164,7 @@ class Lasts:                                # 世界に出てから ticks で、
 class GroupDeclaration:
     group_id: GroupId
     grouping: GroupingDeclaration
-    name: DisplayName
     members_know_each_other: bool
-    shared_description: DescriptionText | NoSharedDescription
 
     def members_can_change(self) -> bool: ...
 
@@ -175,7 +172,6 @@ class GroupDeclaration:
 @dataclass(frozen=True)
 class GroupingDeclaration:
     grouping_id: GroupingId
-    name: DisplayName
     visibility: MembershipVisibility        # EVERYONE / SELF_ONLY / NOBODY
     changes: bool
 
@@ -200,8 +196,6 @@ class CharacterDeclaration:
 @dataclass(frozen=True)
 class WorldStageDeclaration:
     stage_id: WorldStageId
-    name: DisplayName
-    description: DescriptionText
     allowed_actions: frozenset[ActionKind | InteractionId] | AllActionsAllowed
 
     def allows(self, kind: ActionKind) -> bool: ...                       # 組み込みの行為
@@ -219,7 +213,6 @@ class GroupDecisionDeclaration:
 @dataclass(frozen=True)
 class OutcomeDeclaration:
     outcome_id: OutcomeId
-    name: DisplayName                               # 「救出」
     announcement: TextWithUnassignedPeople # 「{each_person}は昇降機で外へ出た。」結末が決まった本人だけに、世界から外れていても、目立つ世界の知らせとして届ける。死んだ結末には知らせが無い (D2203)
 
 @final
@@ -272,7 +265,6 @@ class DeclaredNouns:
     def object_state_key(self, object_name: str, key: str, at: DesignLocation) -> ObjectStateKeyDeclaration: ...
     def item_spec(self, name: str, at: DesignLocation) -> ItemSpecDeclaration: ...
     def group(self, name: str, at: DesignLocation) -> GroupDeclaration: ...
-    def groups_in(self, grouping: GroupingDeclaration) -> tuple[GroupDeclaration, ...]: ...
     def character(self, name: str, at: DesignLocation) -> CharacterDeclaration: ...
     def world_stage(self, name: str, at: DesignLocation) -> WorldStageDeclaration: ...
     def world_stage_of(self, stage: WorldStageId) -> WorldStageDeclaration: ...   # 実行時に集約が持つ ID から引く
@@ -508,7 +500,6 @@ WorldEndingDeclaration = EndingDeclaration | NoEnding
 class WeatherDeclaration:
     initial: WeatherType
     changes: NoChange | ChangesEvery
-    announce_changes: bool
     obscuring: frozenset[WeatherType]       # 見通しの悪い天候。書かなければ嵐と霧
 
     def next_after(self, current: WeatherState, roll: Probability) -> WeatherState: ...
@@ -689,7 +680,6 @@ class SurroundingsTexts:                    # 行為ではなく、本人に直�
     bodies_here: TextWithUnassignedPeople   # 「{people}が倒れている。」。倒れている人と死んだ人。穴の決まりは people_here と同じ
     joiner: str                             # {people} に 2 人以上入るとき、人の穴どうしをつなぐ言葉 (共通の部品では「、」)。1 人のときは使わない。空でない 1 行
     waking: TextWithUnassignedPeople        # 「目が覚めた。」。介抱されて起きた本人へ。穴は書けない
-    darkening: TextWithUnassignedPeople     # 「辺りが暗くなった。」。明るさが下がった場所の人へ。穴は書けない
     scene: SceneTexts                       # 毎ターン渡す場面の文の見出しと決まった言い回し (「現在地と周囲」「物:」「行き先:」「落ちている品物:」「×」「真っ暗で、何も見えない。」、D2241)
 
     def scene_as_seen(self, *, people: tuple[PersonRef | Unidentified, ...], bodies: tuple[PersonRef | Unidentified, ...]) -> TextWithAssignedPeople: ...
@@ -769,9 +759,7 @@ class StartingPerson:                           # 登場人物の始まり。名
 @dataclass(frozen=True)
 class InitialWorld:                             # 宣言どうしを組み合わせないと作れない始まりの世界だけ。物の状態などは集約が宣言から作る
     people: tuple[StartingPerson, ...]
-    raised_flags: frozenset[FlagDeclaration]    # initially_raised の旗
     stage: WorldStageDeclaration | NoWorldStages
-    weather: WeatherState | NoWeather           # WeatherDeclaration.initial
 
 
 class WorldDesign:
@@ -897,7 +885,7 @@ infrastructure: YAML を読む (scenario_format.md)
 ```
 
 - 名詞の宣言は互いを宣言ではなく ID で指す (`SpotSectionDeclaration.reachable_objects`、`CharacterDeclaration.spawn_spot` など)。ID が宣言にあるかは `DeclaredNouns` が作るときに確かめ、無ければ `DesignFlaw` にする。`GroupDeclaration.grouping` だけは、分け方が集団を指さず循環しないので、宣言のまま持つ
-- `DeclaredNouns` は ID の有無のほかに、次も照らし合わせて `DesignFlaw` にする (#1995)。集まりの持つ分け方が `groupings` に無いか、同じ `grouping_id` の宣言と中身が違う (`groups_in` が返せなくなる)。区画の `reachable_objects` の物が区画と違う場所にある。登場人物の `initial_groups` に同じ分け方の集まりが 2 つある (`group_of` は 1 つしか返せない)
+- `DeclaredNouns` は ID の有無のほかに、次も照らし合わせて `DesignFlaw` にする (#1995)。集まりの持つ分け方が `groupings` に無いか、同じ `grouping_id` の宣言と中身が違う。区画の `reachable_objects` の物が区画と違う場所にある。登場人物の `initial_groups` に同じ分け方の集まりが 2 つある (`group_of` は 1 つしか返せない)
 - 宣言 1 つだけで判断できる誤り (通路の状態名の重複、両端が同じ場所の通路、`initial_state` が `states` に無い、区画の `reachable_objects` の重複、状態の鍵の重複、種類に合わない `initial`、状態の鍵の種類に合わない効果と条件 (旗の鍵に数を足す、など。#2062)) は、宣言の型が作るときにドメイン例外で断る。ほかの宣言と照らし合わせて分かる誤りは `DeclaredNouns` が確かめる。どちらで止めても作者に返るのは `DesignFlaw` で、宣言の型の例外は読み込む側が場所を付けて `DesignFlaw` に包む
 - `Unchanged` (雰囲気を変える効果で、変えない欄) と `NoCapacity` (区画の定員が無い) は、中身の無い型
 

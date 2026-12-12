@@ -45,65 +45,60 @@ rules:
 time: { day_night: null, weather: null }
 
 flags:
-  task_wind_instruments: { meaning: 風向風速計の較正が終わった }
-  task_observation_records: { meaning: 観測記録の照合が終わった }
-  task_hygiene_supplies: { meaning: 給食用衛生品の検数が終わった }
-  task_cultivation_stock: { meaning: 栽培棚の株の選別が終わった }
-  task_grow_light_wiring: { meaning: 照明設備の配線点検が終わった }
-  task_mainland_radio: { meaning: 本土連絡無線の試験が終わった }
-  task_heating_fuel: { meaning: 加温系の燃料残量照合が終わった }
-  task_fuel_pump: { meaning: 燃料ポンプの圧送試験が終わった }
-  task_weather: { meaning: 気象記録簿の転記が終わった }
-  task_first_aid: { meaning: 救急箱の点検が終わった }
-  task_cable_labels: { meaning: 配線番号の照合が終わった }
-  task_air_intake_flow: { meaning: 外気導入路の風量点検が終わった }
-  task_cold_storage: { meaning: 冷蔵庫の密閉点検が終わった }
-  task_inventory_ledger: { meaning: 棚卸し帳の照合が終わった }
-  task_generator: { meaning: 発電機の点検が終わった }
-  task_exhaust_filter: { meaning: 排気フィルターの清掃が終わった }
-  emergency_button_pressed: { meaning: 緊急招集ボタンが押され、まだ話し合いが始まっていない }
-  body_reported: { meaning: 倒れている者が知らされ、まだ話し合いが始まっていない }
-  meeting_held: { meaning: 話し合いが一度は開かれた }
-  meeting_open: { meaning: 話し合いが開かれていて、終わったことをまだ知らせていない }
-  someone_ejected: { meaning: 今回の投票で誰かが追放された }
+  task_wind_instruments: {}  # 風向風速計の較正が終わった
+  task_observation_records: {}  # 観測記録の照合が終わった
+  task_hygiene_supplies: {}  # 給食用衛生品の検数が終わった
+  task_cultivation_stock: {}  # 栽培棚の株の選別が終わった
+  task_grow_light_wiring: {}  # 照明設備の配線点検が終わった
+  task_mainland_radio: {}  # 本土連絡無線の試験が終わった
+  task_heating_fuel: {}  # 加温系の燃料残量照合が終わった
+  task_fuel_pump: {}  # 燃料ポンプの圧送試験が終わった
+  task_weather: {}  # 気象記録簿の転記が終わった
+  task_first_aid: {}  # 救急箱の点検が終わった
+  task_cable_labels: {}  # 配線番号の照合が終わった
+  task_air_intake_flow: {}  # 外気導入路の風量点検が終わった
+  task_cold_storage: {}  # 冷蔵庫の密閉点検が終わった
+  task_inventory_ledger: {}  # 棚卸し帳の照合が終わった
+  task_generator: {}  # 発電機の点検が終わった
+  task_exhaust_filter: {}  # 排気フィルターの清掃が終わった
+  emergency_button_pressed: {}  # 緊急招集ボタンが押され、まだ話し合いが始まっていない
+  body_reported: {}  # 倒れている者が知らされ、まだ話し合いが始まっていない
+  meeting_held: {}  # 話し合いが一度は開かれた
+  meeting_open: {}  # 話し合いが開かれていて、終わったことをまだ知らせていない
+  someone_ejected: {}  # 今回の投票で誰かが追放された
 
 groupings:
-  sides:
-    name: 立場
+  sides:  # 立場
     visibility: self_only
     changes: false
     groups:
-      crew: { name: クルー, members_know_each_other: false, shared_description: null }
-      keeper: { name: インポスター, members_know_each_other: true, shared_description: null }
-  duties:
-    name: 担当
+      crew: { members_know_each_other: false }  # クルー
+      keeper: { members_know_each_other: true }  # インポスター
+  duties:  # 担当
     visibility: self_only
     changes: false
     groups:
-      weather_duty: { name: 気象担当, members_know_each_other: false, shared_description: null }
-      comms_duty: { name: 通信担当, members_know_each_other: false, shared_description: null }
-      galley_duty: { name: 給食衛生担当, members_know_each_other: false, shared_description: null }
-      engine_duty: { name: 機関担当, members_know_each_other: false, shared_description: null }
-      botany_duty: { name: 栽培担当, members_know_each_other: false, shared_description: null }
-      record_duty: { name: 記録担当, members_know_each_other: false, shared_description: null }
-  emergency_calls:
-    name: 緊急招集
+      weather_duty: { members_know_each_other: false }  # 気象担当
+      comms_duty: { members_know_each_other: false }  # 通信担当
+      galley_duty: { members_know_each_other: false }  # 給食衛生担当
+      engine_duty: { members_know_each_other: false }  # 機関担当
+      botany_duty: { members_know_each_other: false }  # 栽培担当
+      record_duty: { members_know_each_other: false }  # 記録担当
+  emergency_calls:  # 緊急招集
     visibility: self_only
     changes: true
     groups:
-      used_emergency_call: { name: 緊急招集を使った者, members_know_each_other: false, shared_description: null }
-  strikes:
-    name: 襲撃
+      used_emergency_call: { members_know_each_other: false }  # 緊急招集を使った者
+  strikes:  # 襲撃
     visibility: self_only
     changes: true
     groups:
-      has_struck: { name: 一度襲った者, members_know_each_other: false, shared_description: null }
-  reports:
-    name: 知らせ
+      has_struck: { members_know_each_other: false }  # 一度襲った者
+  reports:  # 知らせ
     visibility: everyone
     changes: true
     groups:
-      reported_body: { name: 知らされた亡骸, members_know_each_other: false, shared_description: null }
+      reported_body: { members_know_each_other: false }  # 知らされた亡骸
 
 spots:
   observatory:
@@ -1281,17 +1276,15 @@ characters:
       background: 越冬隊の記録係。
 
 outcomes:
-  checks_completed: { name: 点検を終えた, announcement: "点検が 12 件終わり、本土への定時連絡に間に合った。{each_person}たちクルーの勝ちだ。" }
-  checks_not_stopped: { name: 点検を止められなかった, announcement: "点検が 12 件終わり、本土への定時連絡に間に合ってしまった。{each_person}たちインポスターの負けだ。" }
-  impostors_gone: { name: インポスターを追放した, announcement: "インポスターは一人も残っていない。{each_person}たちクルーの勝ちだ。" }
-  crew_outnumbered: { name: クルーが減りすぎた, announcement: "生き残ったクルーが、インポスターと同じ数まで減った。{each_person}たちクルーの負けだ。" }
-  crew_brought_down: { name: クルーを減らした, announcement: "生き残ったクルーが、インポスターと同じ数まで減った。{each_person}たちインポスターの勝ちだ。" }
-  ejected: { name: 追放された, announcement: "{each_person}は投票で追放され、この場から退いた。" }
+  checks_completed: { announcement: "点検が 12 件終わり、本土への定時連絡に間に合った。{each_person}たちクルーの勝ちだ。" }  # 点検を終えた
+  checks_not_stopped: { announcement: "点検が 12 件終わり、本土への定時連絡に間に合ってしまった。{each_person}たちインポスターの負けだ。" }  # 点検を止められなかった
+  impostors_gone: { announcement: "インポスターは一人も残っていない。{each_person}たちクルーの勝ちだ。" }  # インポスターを追放した
+  crew_outnumbered: { announcement: "生き残ったクルーが、インポスターと同じ数まで減った。{each_person}たちクルーの負けだ。" }  # クルーが減りすぎた
+  crew_brought_down: { announcement: "生き残ったクルーが、インポスターと同じ数まで減った。{each_person}たちインポスターの勝ちだ。" }  # クルーを減らした
+  ejected: { announcement: "{each_person}は投票で追放され、この場から退いた。" }  # 追放された
 
 world_stages:
-  free_time:
-    name: 自由時間
-    description: 各自が観測所の中を動き、点検を進める時間。
+  free_time:  # 自由時間。各自が観測所の中を動き、点検を進める時間。
     allowed_actions:
       - travel
       - speak
@@ -1330,9 +1323,7 @@ world_stages:
       - { interaction: loot_from_downed }
     when_entered: no_effect
     when_left: no_effect
-  meeting:
-    name: 話し合い
-    description: 全員が集会室に集まり、話し合って、追放する者を投票で決める時間。
+  meeting:  # 話し合い。全員が集会室に集まり、話し合って、追放する者を投票で決める時間。
     allowed_actions: [speak, cast_ballot, wait]
     when_entered: no_effect
     when_left: no_effect

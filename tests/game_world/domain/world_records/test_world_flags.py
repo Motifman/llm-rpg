@@ -10,7 +10,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration impor
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import NoNotice
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
 from ai_rpg_world.game_world.domain.exception.game_world_exception import RepeatedMementoKeyException
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, FlagId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import FlagId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.world_records import (
     FlagPosition,
@@ -24,9 +24,7 @@ _WORLD = WorldId("island")
 
 
 def _flag(flag_id: str, *, initially_raised: bool = False) -> FlagDeclaration:
-    return FlagDeclaration(
-        flag_id=FlagId(flag_id), meaning=DescriptionText(f"{flag_id}の旗"), initially_raised=initially_raised
-    )
+    return FlagDeclaration(flag_id=FlagId(flag_id), initially_raised=initially_raised)
 
 
 _BRIDGE_REPAIRED = _flag("bridge_repaired")

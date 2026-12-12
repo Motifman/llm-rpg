@@ -248,11 +248,11 @@ class TestSurroundingsTexts:
 
         assert (listed, bodies) == ("ここには{person_1}、{person_2}がいる。", "{person_1}が倒れている。")
 
-    def test_waking_and_darkening_have_default_texts(self, tmp_path: Path) -> None:
-        """目覚めの文は「目が覚めた。」、暗くなった知らせの文は「辺りが暗くなった。」が既定になる。"""
+    def test_waking_has_default_text(self, tmp_path: Path) -> None:
+        """目覚めの文は「目が覚めた。」が既定になる。"""
         texts = _load_smallest_scenario(tmp_path).design.surroundings_texts
 
-        assert (texts.waking.template, texts.darkening.template) == ("目が覚めた。", "辺りが暗くなった。")
+        assert texts.waking.template == "目が覚めた。"
 
 
 class TestDistantViews:

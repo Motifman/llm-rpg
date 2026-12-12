@@ -6,7 +6,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import (
     OutcomeDeclaration,
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, FlagId, GroupDecisionId, OutcomeId
+from ai_rpg_world.game_world.domain.value_object import DisplayName, FlagId, GroupDecisionId, OutcomeId
 
 
 class TestFlagDeclarationAsKey:
@@ -14,12 +14,8 @@ class TestFlagDeclarationAsKey:
 
     def test_declarations_with_same_fields_are_equal_and_hash_alike(self) -> None:
         """同じ欄を持つ 2 つの FlagDeclaration は等しく、集合では 1 つにまとまる。"""
-        first = FlagDeclaration(
-            flag_id=FlagId("power_on"), meaning=DescriptionText("電源が入った"), initially_raised=False
-        )
-        second = FlagDeclaration(
-            flag_id=FlagId("power_on"), meaning=DescriptionText("電源が入った"), initially_raised=False
-        )
+        first = FlagDeclaration(flag_id=FlagId("power_on"), initially_raised=False)
+        second = FlagDeclaration(flag_id=FlagId("power_on"), initially_raised=False)
 
         assert first == second
         assert len({first, second}) == 1
@@ -54,7 +50,6 @@ class TestOutcomeAnnouncement:
         """announcement の人のプレースホルダーは、宣言の時点では割り当てられずに残る。"""
         outcome = OutcomeDeclaration(
             outcome_id=OutcomeId("rescued"),
-            name=DisplayName("救出"),
             announcement=TextWithUnassignedPeople("{person}は昇降機で外へ出た。"),
         )
 
