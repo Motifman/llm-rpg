@@ -19,7 +19,7 @@ from ai_rpg_world.game_world.domain.exception.surroundings_exception import (
 )
 from ai_rpg_world.game_world.domain.lighting import Lighting, SeesClearly, SeesNothing, SeesShapes, SightQuality
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.people import PersonRef, TextWithUnassignedPeople, Unidentified
+from ai_rpg_world.game_world.domain.people import PersonHandle, PersonRef, TextWithUnassignedPeople, Unidentified
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
@@ -318,14 +318,19 @@ class SpotContents:
 class NeighborContents:
     spot: SpotId
     people: tuple[PresentPerson, ...]
+    bodies: tuple[PresentPerson, ...]
 
     @classmethod
     def around(cls, viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, view: PeopleAsSeen) -> NeighborContents:
-        people, _ = _people_and_bodies_at(viewer, spot, facts, view)
-        return cls(spot=spot.spot_id, people=people)
+        people, bodies = _people_and_bodies_at(viewer, spot, facts, view)
+        return cls(spot=spot.spot_id, people=people, bodies=bodies)
 
     def seen_with(self, sight: SightQuality) -> NeighborSight:
-        return NeighborSight(spot=self.spot, people=_present(person.seen_awake_with(sight) for person in self.people))
+        return NeighborSight(
+            spot=self.spot,
+            people=_present(person.seen_awake_with(sight) for person in self.people),
+            fallen=_present(body.seen_down_with(sight) for body in self.bodies),
+        )
 
 
 @final
@@ -333,24 +338,52 @@ class NeighborContents:
 class NeighborSight:
     spot: SpotId
     people: tuple[SeenPerson, ...]
+    fallen: tuple[SeenPerson, ...]
+
+    def identifies(self, person: PersonHandle) -> bool:
+        return any(person == named.handle for named in _named((*self.people, *self.fallen)))
 
     def line_in(self, wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
-        named = sorted(
-            (seen.person for seen in self.people if isinstance(seen.person, PersonRef)),
-            key=lambda person: person.handle.value,
-        )
-        shapes = sum(1 for seen in self.people if isinstance(seen.person, Unidentified))
+        # 遠目では死んでいるか分からないので、倒れた人と死んだ人を分けない
+        standing = _holes_for(_named(self.people), wording, holes)
+        fallen = _holes_for(_named(self.fallen), wording, holes)
         line = ""
-        if named:
-            keys = []
-            for person in named:
-                key = f"person_{len(holes) + 1}"
-                holes[key] = person
-                keys.append(f"{{{key}}}")
-            line += _filled(wording.seen_beyond, {"people": _letters(wording.seen_beyond_joiner).join(keys)})
-        if shapes:
+        if standing and fallen:
+            line += _filled(wording.seen_beyond_with_fallen, {"people": standing, "fallen": fallen})
+        elif standing:
+            line += _filled(wording.seen_beyond, {"people": standing})
+        elif fallen:
+            line += _filled(wording.fallen_seen_beyond, {"fallen": fallen})
+        shapes, fallen_shapes = _shapes(self.people), _shapes(self.fallen)
+        if shapes and fallen_shapes:
+            line += _letters(wording.shapes_beyond_with_fallen.format(count=shapes, fallen=fallen_shapes))
+        elif shapes:
             line += _letters(wording.shapes_beyond.format(count=shapes))
+        elif fallen_shapes:
+            line += _letters(wording.fallen_shapes_beyond.format(fallen=fallen_shapes))
         return line
+
+
+def _named(seen: tuple[SeenPerson, ...]) -> list[PersonRef]:
+    # 居場所の並びは保存から読み直すたびに変わる。文が揺れないように番号の順に並べる
+    return sorted(
+        (person.person for person in seen if isinstance(person.person, PersonRef)),
+        key=lambda person: person.handle.value,
+    )
+
+
+def _shapes(seen: tuple[SeenPerson, ...]) -> int:
+    return sum(1 for person in seen if isinstance(person.person, Unidentified))
+
+
+def _holes_for(people: list[PersonRef], wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
+    keys = []
+    for person in people:
+        key = f"person_{len(holes) + 1}"
+        holes[key] = person
+        keys.append(f"{{{key}}}")
+    joiner = wording.names_joiner_for_two if len(keys) == 2 else wording.names_joiner
+    return _letters(joiner).join(keys)
 
 
 class NamesInScene(Protocol):
@@ -462,6 +495,9 @@ class VisibleSurroundings:
 
     def identifies_people(self) -> bool:
         return _RULES[self.sight].identifies_people
+
+    def next_spot_where_seen(self, person: PersonHandle) -> SpotId | None:
+        return next((neighbor.spot for neighbor in self.neighbors if neighbor.identifies(person)), None)
 
     def destinations(self) -> tuple[SpotId, ...]:
         here = self.spot.spot_id

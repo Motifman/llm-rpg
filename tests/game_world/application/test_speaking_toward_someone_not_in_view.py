@@ -279,3 +279,25 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         )
 
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
+
+
+class TestSpeakingTowardSomeoneSeenNextDoor:
+    """to の相手が、見通せる通路の向こうに見えている人のとき、話し手に「去っていた」ではなく、どこにいるかが届くことを保証する (#2040)。"""
+
+    def test_sayo_is_told_gen_is_in_the_smithy(self, mine_village: WorldDesign) -> None:
+        """事務所のサヨが、開いた道の向こうの明るい鍛冶場に見えるゲンを to に選んで話すと、「ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
+
+        noticed = village.speaks(
+            _SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="金庫は空だった"
+        )
+
+        assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。"
+
+    def test_whisper_to_gen_next_door_is_refused_with_where_he_is(self, mine_village: WorldDesign) -> None:
+        """事務所のサヨが、鍛冶場に見えるゲンにささやこうとすると断られ、「ゲンは鍛冶場にいて、ここにはいないので、ささやけなかった。」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
+
+        noticed = village.speaks(_SAYO, reach="ささやく", to={"person": village.handle_of(_GEN)}, content="鍵が無い")
+
+        assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、ささやけなかった。"

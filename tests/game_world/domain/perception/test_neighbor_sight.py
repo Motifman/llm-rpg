@@ -10,9 +10,11 @@ import pytest
 from ai_rpg_world.being.contract import PersonInText, TextWithPeople
 from ai_rpg_world.game_world.domain.lighting import Lighting, SeesClearly, SeesNothing, SeesShapes, SightQuality
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.people import PersonHandle
 from ai_rpg_world.game_world.domain.perception.oneself import NotDoingAnything, Oneself
 from ai_rpg_world.game_world.domain.perception.perceiver import DepartedPerceiver, LivingPerceiver
 from ai_rpg_world.game_world.domain.perception.surroundings import (
+    Down,
     NeighborContents,
     NeighborSight,
     VisibleSurroundings,
@@ -56,8 +58,12 @@ class _Names:
         raise AssertionError("no items in these scenes")
 
 
-def _well_with(*handles: int) -> NeighborContents:
-    return NeighborContents(spot=_WELL, people=tuple(person(handle) for handle in handles))
+def _well_with(*handles: int, fallen: tuple[int, ...] = ()) -> NeighborContents:
+    return NeighborContents(
+        spot=_WELL,
+        people=tuple(person(handle) for handle in handles),
+        bodies=tuple(person(handle, condition=Down()) for handle in fallen),
+    )
 
 
 def _destination_line(surroundings: VisibleSurroundings) -> TextWithPeople:
@@ -221,3 +227,69 @@ class TestNeighborBesideTheRestOfTheScene:
         surroundings = _seen_over("open", _well_with(1).seen_with(SeesClearly()))
 
         assert surroundings.perceived_by(_VIEWER, surroundings_texts(), WorldTick(0)) == ()
+
+
+class TestManyAndFallenPeopleNextDoor:
+    """隣に 3 人以上いるときの並べ方と、隣で倒れている人 (死んだ人も含む) の出し方を保証する。"""
+
+    def test_three_people_are_joined_with_commas(self) -> None:
+        """明るい隣の 3 人は「と」でなく読点でつなぎ、「{1}、{2}、{3}の姿が見える」と出る。"""
+        line = _destination_line(_seen_over("open", _well_with(1, 2, 3).seen_with(SeesClearly())))
+
+        assert (
+            line.template
+            == '  - "to_well の通路" → "well の名前"（通行可）  {person_1}、{person_2}、{person_3}の姿が見える'
+        )
+
+    def test_fallen_person_is_told_apart_from_those_standing(self) -> None:
+        """明るい隣で 1 人が立ち 1 人が倒れていると、「{立つ人}の姿と、倒れている{倒れた人}が見える」と出る。"""
+        line = _destination_line(_seen_over("open", _well_with(1, fallen=(2,)).seen_with(SeesClearly())))
+
+        assert line.template == (
+            '  - "to_well の通路" → "well の名前"（通行可）  {person_1}の姿と、倒れている{person_2}が見える'
+        )
+        assert line.people["person_2"].handle == 2
+
+    def test_only_fallen_people_are_seen_lying(self) -> None:
+        """明るい隣に倒れている 2 人だけがいると、「倒れている{1}と{2}が見える」と出る。"""
+        line = _destination_line(_seen_over("open", _well_with(fallen=(1, 2)).seen_with(SeesClearly())))
+
+        assert (
+            line.template == '  - "to_well の通路" → "well の名前"（通行可）  倒れている{person_1}と{person_2}が見える'
+        )
+
+    def test_fallen_shapes_are_counted_apart_in_the_dusk(self) -> None:
+        """薄暗い隣で 1 人が立ち 1 人が倒れていると、「薄暗がりに人影が 1 つ、倒れた人影が 1 つ見える」と出る。"""
+        line = _destination_line(_seen_over("open", _well_with(1, fallen=(2,)).seen_with(SeesShapes())))
+
+        assert line.template == (
+            '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに人影が 1 つ、倒れた人影が 1 つ見える'
+        )
+
+    def test_only_fallen_shapes_in_the_dusk(self) -> None:
+        """薄暗い隣に倒れている 1 人だけがいると、「薄暗がりに倒れた人影が 1 つ見える」と出る。"""
+        line = _destination_line(_seen_over("open", _well_with(fallen=(1,)).seen_with(SeesShapes())))
+
+        assert line.template == '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに倒れた人影が 1 つ見える'
+
+
+class TestNextSpotWhereSeen:
+    """VisibleSurroundings.next_spot_where_seen が、通路の向こうに見分けて見えている人の居場所だけを答えることを保証する。"""
+
+    def test_person_named_next_door_is_found_there(self) -> None:
+        """明るい井戸に見えている 1 番は、井戸にいると答える。"""
+        surroundings = _seen_over("open", _well_with(1).seen_with(SeesClearly()))
+
+        assert surroundings.next_spot_where_seen(PersonHandle(1)) == _WELL
+
+    def test_fallen_person_named_next_door_is_found_there(self) -> None:
+        """明るい井戸に倒れて見えている 2 番も、井戸にいると答える。"""
+        surroundings = _seen_over("open", _well_with(fallen=(2,)).seen_with(SeesClearly()))
+
+        assert surroundings.next_spot_where_seen(PersonHandle(2)) == _WELL
+
+    def test_shape_next_door_is_not_known_by_name(self) -> None:
+        """薄暗い井戸の人影は、誰か分からないので、1 番がそこにいるとは答えない。"""
+        surroundings = _seen_over("open", _well_with(1).seen_with(SeesShapes()))
+
+        assert surroundings.next_spot_where_seen(PersonHandle(1)) is None
