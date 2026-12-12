@@ -13,8 +13,8 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.perception.oneself import NotDoingAnything, Oneself
 from ai_rpg_world.game_world.domain.perception.perceiver import DepartedPerceiver, LivingPerceiver
 from ai_rpg_world.game_world.domain.perception.surroundings import (
+    NeighborContents,
     NeighborSight,
-    SpotContents,
     VisibleSurroundings,
 )
 from ai_rpg_world.game_world.domain.person.life_state import Alive
@@ -26,10 +26,13 @@ from ai_rpg_world.game_world.domain.value_object import (
     HungerAmount,
     PersonId,
     SpotId,
+    WorldTick,
 )
 from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, OpenArea
 from tests.game_world.domain.perception._surroundings_builders import conditions, contents, passage, person, spot
 from tests.game_world.support.world_design_for_tests import clock_wording, surroundings_texts, world_words
+
+_VIEWER = PersonId("viewer")
 
 _WELL = SpotId("well")
 _ONESELF = Oneself(
@@ -53,16 +56,8 @@ class _Names:
         raise AssertionError("no items in these scenes")
 
 
-def _well_with(*handles: int) -> SpotContents:
-    return SpotContents(
-        spot=spot("well"),
-        passages=(),
-        sections=(),
-        objects=(),
-        ground_items=(),
-        people=tuple(person(handle) for handle in handles),
-        bodies=(),
-    )
+def _well_with(*handles: int) -> NeighborContents:
+    return NeighborContents(spot=_WELL, people=tuple(person(handle) for handle in handles))
 
 
 def _destination_line(surroundings: VisibleSurroundings) -> TextWithPeople:
@@ -144,7 +139,7 @@ class TestNeighborOnTheDestinationLine:
 
     def test_people_seen_clearly_are_named_on_the_line(self) -> None:
         """明るい隣の 2 人は、接続先の行に「{人}と{人}の姿が見える」と、名前の穴で出る。"""
-        neighbor = _well_with(2, 1).seen_from_next_spot_with(SeesClearly())
+        neighbor = _well_with(2, 1).seen_with(SeesClearly())
 
         assert _destination_line(_seen_over("open", neighbor)) == TextWithPeople(
             template='  - "to_well の通路" → "well の名前"（通行可）  {person_1}と{person_2}の姿が見える',
@@ -156,7 +151,7 @@ class TestNeighborOnTheDestinationLine:
 
     def test_people_seen_as_shapes_are_counted(self) -> None:
         """薄暗い隣の 2 人は、名前を出さず「薄暗がりに人影が 2 つ見える」と数だけ出る。"""
-        neighbor = _well_with(1, 2).seen_from_next_spot_with(SeesShapes())
+        neighbor = _well_with(1, 2).seen_with(SeesShapes())
 
         line = _destination_line(_seen_over("open", neighbor))
 
@@ -164,7 +159,7 @@ class TestNeighborOnTheDestinationLine:
 
     def test_people_in_the_dark_are_not_shown(self) -> None:
         """暗い隣にいる人は見えず、接続先の行は今までどおり通路と行き先だけになる。"""
-        neighbor = _well_with(1).seen_from_next_spot_with(SeesNothing())
+        neighbor = _well_with(1).seen_with(SeesNothing())
 
         line = _destination_line(_seen_over("open", neighbor))
 
@@ -172,8 +167,57 @@ class TestNeighborOnTheDestinationLine:
 
     def test_people_beyond_a_closed_passage_are_not_shown(self) -> None:
         """閉じた通路の行には、その先に見える人がいても出さない。"""
-        neighbor = _well_with(1).seen_from_next_spot_with(SeesClearly())
+        neighbor = _well_with(1).seen_with(SeesClearly())
 
         line = _destination_line(_seen_over("closed", neighbor))
 
         assert line.template == '  - "to_well の通路" → "well の名前"（通行不可 — 閉じている）'
+
+
+class TestNeighborBesideTheRestOfTheScene:
+    """隣の人が、同じ場所の人の一覧・別の通路の行・場面の観測と混ざらないことを保証する。"""
+
+    def test_people_here_are_numbered_after_the_people_next_door(self) -> None:
+        """隣の 1 人に person_1 を振ると、同じ場所の 1 人は person_2 になり、同じ人の穴として重ならない。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"),), people=(person(3),)),
+            conditions(),
+            neighbors=(_well_with(1).seen_with(SeesClearly()),),
+        )
+
+        here = surroundings.scene_with(surroundings_texts(), _Names(), world_words(), clock_wording(), _ONESELF).here
+
+        assert here is not None and isinstance(here.text, TextWithPeople)
+        assert {key: person.handle for key, person in here.text.people.items()} == {"person_1": 1, "person_2": 3}
+        assert '  - "{person_2}"' in here.text.template
+
+    def test_each_see_through_passage_to_the_neighbor_shows_the_people(self) -> None:
+        """同じ井戸へ開いた通路が 2 本あれば、隣の人は両方の行に出る。閉じた 3 本目の行には出ない。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(
+                passages=(
+                    passage("to_well", to="well"),
+                    passage("rope", to="well"),
+                    passage("hatch", to="well", state="closed"),
+                )
+            ),
+            conditions(),
+            neighbors=(_well_with(1).seen_with(SeesShapes()),),
+        )
+
+        here = surroundings.scene_with(surroundings_texts(), _Names(), world_words(), clock_wording(), _ONESELF).here
+
+        assert here is not None and isinstance(here.text, str)
+        assert [line for line in here.text.splitlines() if "well の名前" in line] == [
+            '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに人影が 1 つ見える',
+            '  - "rope の通路" → "well の名前"（通行可）  薄暗がりに人影が 1 つ見える',
+            '  - "hatch の通路" → "well の名前"（通行不可 — 閉じている）',
+        ]
+
+    def test_people_next_door_are_not_part_of_the_scene_observation(self) -> None:
+        """同じ場所に誰もいなければ、隣に人が見えていても、場面の観測 (perceived_by) は出さない。"""
+        surroundings = _seen_over("open", _well_with(1).seen_with(SeesClearly()))
+
+        assert surroundings.perceived_by(_VIEWER, surroundings_texts(), WorldTick(0)) == ()

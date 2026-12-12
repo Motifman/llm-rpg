@@ -35,7 +35,6 @@ _ONE_STEP_BRIGHTER: dict[Lighting, Lighting] = {
     Lighting.PITCH_DARK: Lighting.DARK,
 }
 
-# 通路の向こうは、同じ場所にいるより 1 段見えにくい。薄暗い隣の人は見分けられず、暗い隣は何も見えない (#2040)
 _SIGHT_FROM_NEXT_SPOT: dict[Lighting, SightQuality] = {
     Lighting.BRIGHT: SeesClearly(),
     Lighting.DUSKY: SeesShapes(),

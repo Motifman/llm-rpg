@@ -279,35 +279,16 @@ class SpotContents:
             )
         )
 
-    def seen_from_next_spot_with(self, sight: SightQuality) -> NeighborSight:
-        return NeighborSight(
-            spot=self.spot.spot_id,
-            people=_present(person.seen_awake_with(sight) for person in self.people),
-        )
-
     @classmethod
     def around(
         cls, viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, design: WorldDesign, view: PeopleAsSeen
     ) -> SpotContents:
-        people: list[PresentPerson] = []
-        bodies: list[PresentPerson] = []
-        monsters: list[MonsterReading] = []
-        for occupant, section in facts.whereabouts().sections_of_occupants_at(spot).items():
-            if isinstance(occupant, MonsterBody):
-                monsters.append(facts.monster(occupant.monster))
-                continue
-            if not isinstance(occupant, PersonBody) or occupant.person == viewer:
-                continue
-            inventory = facts.inventory(occupant.person)
-            vitals = facts.vitals(occupant.person)
-            present = PresentPerson(
-                person=view.ref_of(occupant.person),
-                section=section,
-                held_items=inventory.held_items(),
-                all_items=inventory.items(),
-                condition=_condition_of(vitals, facts.rules().fatigue),
-            )
-            (people if vitals.can_act() else bodies).append(present)
+        people, bodies = _people_and_bodies_at(viewer, spot, facts, view)
+        monsters = [
+            facts.monster(occupant.monster)
+            for occupant in facts.whereabouts().sections_of_occupants_at(spot)
+            if isinstance(occupant, MonsterBody)
+        ]
         passages = facts.passages()
         return cls(
             spot=spot,
@@ -326,10 +307,25 @@ class SpotContents:
                 if declared.spot_id == spot.spot_id
             ),
             ground_items=facts.ground_items(spot.spot_id).items(),
-            people=tuple(people),
-            bodies=tuple(bodies),
+            people=people,
+            bodies=bodies,
             monsters=tuple(_present_monster(monster, facts, design) for monster in monsters),
         )
+
+
+@final
+@dataclass(frozen=True)
+class NeighborContents:
+    spot: SpotId
+    people: tuple[PresentPerson, ...]
+
+    @classmethod
+    def around(cls, viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, view: PeopleAsSeen) -> NeighborContents:
+        people, _ = _people_and_bodies_at(viewer, spot, facts, view)
+        return cls(spot=spot.spot_id, people=people)
+
+    def seen_with(self, sight: SightQuality) -> NeighborSight:
+        return NeighborSight(spot=self.spot, people=_present(person.seen_awake_with(sight) for person in self.people))
 
 
 @final
@@ -370,6 +366,8 @@ class SurroundingsSenses(Protocol):
 
     def contents_at(self, spot: SpotId) -> SpotContents: ...
 
+    def neighbor_at(self, spot: SpotId) -> NeighborContents: ...
+
 
 @final
 @dataclass(frozen=True)
@@ -398,9 +396,7 @@ class VisibleSurroundings:
             contents,
             senses.conditions_at(spot),
             neighbors=tuple(
-                senses.contents_at(far).seen_from_next_spot_with(
-                    perceiver.sight_into_next_spot(senses.lighting_at(far))
-                )
+                senses.neighbor_at(far).seen_with(perceiver.sight_into_next_spot(senses.lighting_at(far)))
                 for far in contents.spots_seen_beyond()
             ),
         )
@@ -602,6 +598,27 @@ def _listed(heading: DisplayName, entries: tuple[str, ...]) -> list[str]:
     if not entries:
         return []
     return [_letters(heading.text), *(_letters(f"- {entry}") for entry in entries)]
+
+
+def _people_and_bodies_at(
+    viewer: PersonId, spot: SpotDeclaration, facts: WorldFacts, view: PeopleAsSeen
+) -> tuple[tuple[PresentPerson, ...], tuple[PresentPerson, ...]]:
+    people: list[PresentPerson] = []
+    bodies: list[PresentPerson] = []
+    for occupant, section in facts.whereabouts().sections_of_occupants_at(spot).items():
+        if not isinstance(occupant, PersonBody) or occupant.person == viewer:
+            continue
+        inventory = facts.inventory(occupant.person)
+        vitals = facts.vitals(occupant.person)
+        present = PresentPerson(
+            person=view.ref_of(occupant.person),
+            section=section,
+            held_items=inventory.held_items(),
+            all_items=inventory.items(),
+            condition=_condition_of(vitals, facts.rules().fatigue),
+        )
+        (people if vitals.can_act() else bodies).append(present)
+    return tuple(people), tuple(bodies)
 
 
 def _present_monster(monster: MonsterReading, facts: WorldFacts, design: WorldDesign) -> PresentMonster:
