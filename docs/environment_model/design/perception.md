@@ -536,6 +536,7 @@ class VisibleSurroundings:
     shops: tuple[SeenShop, ...]           # SeesClearly のときだけ。店は暗くても見える物体にならない (D2224)
     people: tuple[SeenPerson, ...]
     bodies: tuple[SeenPerson, ...]        # 倒れている人と死んだ人
+    distant_views: tuple[DescriptionText, ...]  # 場所の遠景 (DistantViewsDeclaration) のうち、いま条件の満たされた文。真っ暗なら seen_in_dark の文だけ (D2040-2)
     neighbors: tuple[NeighborSight, ...]  # 見通せる通路の向こうの場所 (隣) に見える人 (#2040)
 
     @classmethod
@@ -552,7 +553,8 @@ class VisibleSurroundings:
 
 - 見渡す (`LookAround`) と、見渡す人のいる場所の場面を返す。見渡す本人は場面の人に入れない。去った人 (`DepartedPerson`) は誰の場面にも出さない。倒れた体は、その場所の体 (`PersonBody`) のうち倒れた人と死んだ人。去った人が見渡すと、明るさに関わらず `SeesClearly` で見る。移動中の人、倒れている人、去った人として動かない世界の死んだ人には場面が無い (`NothingInView`) (#2154)
 - モンスター (`SeenMonster`) は [monster.md](monster.md)
-- 遠くの場所が見える仕組みは、#2040 で仕組みの違う 2 つに分けた。隣の場所が見えること (`NeighborSight`) は下の通り。作者が場所ごとに書く遠くの風景は、別の PR で足す
+- 遠くの風景は、場所ごとに作者が書いた文 (`DistantViewsDeclaration`。`DistantView` の `when`・`text`・`seen_in_dark` の並び) から、いま条件の満たされた文を書いた順に全部出す。条件は物の見え方と同じく世界の状態だけで決まるので、同じ場所の人には同じ景色が見える。真っ暗でなければ (明るい・薄暗い・暗い) 全部出し、真っ暗なときは暗くても見える印 (`seen_in_dark`) のある遠景だけを出す。物の `appearance.seen_in_dark` と同じ考え方。場面の無い人 (移動中・倒れている) には出ない。去った人は明るさに関わらず見る。座標・方角・目立ち方からの計算はしない (D2040-2)
+- 遠くの場所が見える仕組みは、#2040 で仕組みの違う 2 つに分けた。隣の場所が見えること (`NeighborSight`) と、作者が場所ごとに書く遠くの風景 (`DistantViewsDeclaration`)。どちらも下の通り
 - 隣の場所: 見えている通路 (現れていて、ここから出られる向き) のうち、いまの状態が見通せる (`PassageStateDeclaration.see_through`) ものの向こうの場所が隣になる (`SpotContents.spots_seen_beyond`)。同じ場所へ通路が 2 本あっても隣は 1 つ。隣にいる人を、隣の明るさの見え方 (`Perceiver.sight_into_next_spot`) で見て、その場所へ続く見通せる通路の接続先の行の後ろに出す。見分けられれば名前の穴で「ミオとゲンの姿が見える」(人の番号順。2 人は「と」、3 人以上は読点でつなぐ)、人影なら「薄暗がりに人影が 2 つ見える」、見えなければ何も足さない。倒れている人と死んだ人は、立っている人と分けて「ミオの姿と、倒れているゲンが見える」「薄暗がりに人影が 1 つ、倒れた人影が 1 つ見える」と出す。遠目では死んでいるか分からないので、死んだ人も「倒れている」。見通せない状態の通路の行には足さない。文は `SceneTexts` の `seen_beyond` / `seen_beyond_with_fallen` / `fallen_seen_beyond` / `names_joiner_for_two` / `names_joiner` / `shapes_beyond` / `shapes_beyond_with_fallen` / `fallen_shapes_beyond`
   ```
   接続先:

@@ -364,6 +364,8 @@ surroundings_texts:
     destination: '  - "{passage}" → "{spot}"（{status}）'
     passable: 通行可
     impassable: "通行不可 — {state}"
+    distant_views: "遠くに見えるもの:"
+    distant_view: "  - {view}"
     seen_beyond: "  {people}の姿が見える"
     seen_beyond_with_fallen: "  {people}の姿と、倒れている{fallen}が見える"
     fallen_seen_beyond: "  倒れている{fallen}が見える"
@@ -477,6 +479,7 @@ perception_defaults:
 
 defaults:
   flag: { initially_raised: false }
+  distant_view: { when: { all_of: [] }, seen_in_dark: false }
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   section: { capacity: null, reachable_objects: [] }
   section_access:

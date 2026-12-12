@@ -244,6 +244,7 @@ class _ScenarioLoading:
                 passage_traversals=verbs.passage_traversals,
                 world_stage_effects=verbs.world_stage_effects,
                 object_looks=verbs.object_looks,
+                distant_views=verbs.distant_views,
                 group_decision_rules=verbs.group_decision_rules,
                 happenings=verbs.happenings,
                 reactions=verbs.reactions,

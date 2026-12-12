@@ -10,6 +10,8 @@ import pytest
 
 from ai_rpg_world.game_world.domain import exception as game_world_exception
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind
+from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException, WorldRefusal
 from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
@@ -20,7 +22,7 @@ from ai_rpg_world.game_world.domain.perception import NoTarget
 from ai_rpg_world.game_world.domain.perception.salience import Background, Notable
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
-from ai_rpg_world.game_world.domain.value_object import Capacity, Damage, HitPoints, PersonId
+from ai_rpg_world.game_world.domain.value_object import Capacity, Damage, HitPoints, PersonId, SpotId
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 
@@ -251,6 +253,30 @@ class TestSurroundingsTexts:
         texts = _load_smallest_scenario(tmp_path).design.surroundings_texts
 
         assert (texts.waking.template, texts.darkening.template) == ("目が覚めた。", "辺りが暗くなった。")
+
+
+class TestDistantViews:
+    """ja_default.yaml を使う場所が、遠景を条件なしで書けて、「遠くに見えるもの:」の節で出せることを保証する。"""
+
+    def test_view_without_when_loads_and_holds(self, tmp_path: Path) -> None:
+        """坑道に when と seen_in_dark を書かない遠景を足すと、共通の部品の既定で、いつも満たされる条件 (子の無い all_of) と、暗いと見えない遠景になる。"""
+        text = _SMALLEST_SCENARIO.replace(
+            "    atmosphere: { lighting: dark }\n",
+            "    atmosphere: { lighting: dark }\n    distant_views:\n      - { text: 坑口の向こうに白い空が見える }\n",
+        )
+
+        loaded = _load_smallest_scenario(tmp_path, text)
+        views = loaded.design.distant_views_of(SpotId("tunnel"))
+
+        assert [view.text.text for view in views.views] == ["坑口の向こうに白い空が見える"]
+        assert views.views[0].when == AllOfCondition(children=(), failure_text=NoText())
+        assert views.views[0].seen_in_dark is False
+
+    def test_section_heading_and_line_are_the_default_texts(self, tmp_path: Path) -> None:
+        """遠景の節の見出しは「遠くに見えるもの:」、1 行は「  - 文」の形が既定になる。"""
+        scene = _load_smallest_scenario(tmp_path).design.surroundings_texts.scene
+
+        assert (scene.distant_views, scene.distant_view.format(view="谷")) == ("遠くに見えるもの:", "  - 谷")
 
 
 class TestBriefingHeadings:

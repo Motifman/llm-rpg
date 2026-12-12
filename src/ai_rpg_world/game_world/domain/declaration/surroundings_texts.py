@@ -35,6 +35,8 @@ SCENE_LINE_NAMES = {
     "destination": ("passage", "spot", "status"),
     "passable": (),
     "impassable": ("state",),
+    "distant_views": (),
+    "distant_view": ("view",),
     "seen_beyond": ("people",),
     "seen_beyond_with_fallen": ("people", "fallen"),
     "fallen_seen_beyond": ("fallen",),
@@ -99,6 +101,8 @@ class SceneTexts:
     destination: str
     passable: str
     impassable: str
+    distant_views: str
+    distant_view: str
     seen_beyond: str
     seen_beyond_with_fallen: str
     fallen_seen_beyond: str

@@ -168,6 +168,7 @@ def _design(
         passage_traversals=(),
         world_stage_effects=(),
         object_looks=(),
+        distant_views=(),
         group_decision_rules=(),
         happenings=(),
         reactions=(),

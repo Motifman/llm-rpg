@@ -11,6 +11,7 @@ from typing_extensions import assert_never
 from ai_rpg_world.being.contract import Here, Scene
 from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declaration import ObjectDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import DistantView
 from ai_rpg_world.game_world.domain.declaration.verb.object_looks_declaration import NoLook
 from ai_rpg_world.game_world.domain.exception.surroundings_exception import (
     HeldItemNotCarriedException,
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class _SightRule:
     shows_description: bool
+    shows_distant_views_unseen_in_dark: bool
     shows_people: bool
     identifies_people: bool
     shows_items: bool
@@ -68,6 +70,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
     {
         SeesClearly(): _SightRule(
             shows_description=True,
+            shows_distant_views_unseen_in_dark=True,
             shows_people=True,
             identifies_people=True,
             shows_items=True,
@@ -75,6 +78,7 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesShapes(): _SightRule(
             shows_description=True,
+            shows_distant_views_unseen_in_dark=True,
             shows_people=True,
             identifies_people=False,
             shows_items=False,
@@ -82,6 +86,8 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
         ),
         SeesNothing(): _SightRule(
             shows_description=False,
+            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う
+            shows_distant_views_unseen_in_dark=False,
             shows_people=False,
             identifies_people=False,
             shows_items=False,
@@ -250,6 +256,7 @@ class SpotContents:
     people: tuple[PresentPerson, ...]
     bodies: tuple[PresentPerson, ...]
     monsters: tuple[PresentMonster, ...] = ()
+    distant_views: tuple[DistantView, ...] = ()
 
     def __post_init__(self) -> None:
         here = self.spot.spot_id
@@ -310,6 +317,7 @@ class SpotContents:
             people=people,
             bodies=bodies,
             monsters=tuple(_present_monster(monster, facts, design) for monster in monsters),
+            distant_views=design.distant_views_of(spot.spot_id).seen_now(facts),
         )
 
 
@@ -416,6 +424,7 @@ class VisibleSurroundings:
     bodies: tuple[SeenPerson, ...]
     conditions: SceneConditions
     monsters: tuple[SeenMonster | MonsterInTheDark, ...] = ()
+    distant_views: tuple[DescriptionText, ...] = ()
     neighbors: tuple[NeighborSight, ...] = ()
 
     @classmethod
@@ -472,6 +481,11 @@ class VisibleSurroundings:
                     monster.seen_with(sight) for monster in sorted(contents.monsters, key=PresentMonster.listed_order)
                 )
                 if seen is not None
+            ),
+            distant_views=tuple(
+                view.text
+                for view in contents.distant_views
+                if view.seen_in_dark or rule.shows_distant_views_unseen_in_dark
             ),
             neighbors=neighbors,
         )
@@ -536,6 +550,7 @@ class VisibleSurroundings:
         holes: dict[str, PersonRef | Unidentified] = {}
         lines = [_letters(line) for line in written]
         lines += self._destination_lines(wording, names, holes)
+        lines += [_letters(line) for line in self._distant_view_lines(wording)]
         lines += self._object_lines(wording)
         lines += _listed(wording.ground_items, _counted(self.ground_items, names, wording.count_mark))
         lines += [_letters(line) for line in self._monster_lines(wording)]
@@ -590,6 +605,11 @@ class VisibleSurroundings:
                 line += neighbor.line_in(wording, holes)
             lines.append(line)
         return [_letters(wording.destinations), *lines] if lines else []
+
+    def _distant_view_lines(self, wording: SceneTexts) -> list[str]:
+        if not self.distant_views:
+            return []
+        return [wording.distant_views, *(wording.distant_view.format(view=view.text) for view in self.distant_views)]
 
     def _object_lines(self, wording: SceneTexts) -> list[str]:
         # 何も無いのと、暗くて見えないのとを、同じ沈黙に潰さない。暗さで消えた物があるかもしれないと分からないと、探し回って時間を使うため

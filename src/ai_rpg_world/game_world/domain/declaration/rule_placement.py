@@ -57,6 +57,11 @@ class RulePlacement:
             allows_chance=False,
         )
 
+    @classmethod
+    def in_distant_view(cls, location: DesignLocation) -> RulePlacement:
+        # 遠景は場所の景色なので、物の見え方と同じく、見る人によらず世界の状態だけで決まる条件に限る
+        return cls.in_object_look(location)
+
     def at_field(self, field: str) -> RulePlacement:
         return replace(self, location=replace(self.location, field=field))
 
