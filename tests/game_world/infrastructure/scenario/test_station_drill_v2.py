@@ -15,6 +15,8 @@ _OUTCOMES = (
     "crew_outnumbered",
     "crew_brought_down",
     "ejected",
+    "fuel_lost_by_crew",
+    "fuel_frozen_by_impostors",
 )
 _EVERYONE = ("mori", "sena", "kuze", "aoi", "hagi", "yura", "jin", "saki")
 
