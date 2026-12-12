@@ -240,6 +240,7 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 - 去った人は、同じ場所の見える刺激を、明るさとこっそりに関わらず `SeesClearly` で clear の文で見る。音は、その場所に届いていれば `HearsClearly` で聞く。ただし宛先でないささやきは、生きている人と同じくかすか。去った人も行為ができるので、生きている人どうしの秘密が筒抜けにならないようにする
 - 倒れている人は、見える刺激なら同じ場所にいること、音なら届くことだけで `NoticedLater` を受ける。明るさとこっそりの確率は見ない。文は、相手なら `target` の、ほかは `witness` の `noticed_later` で、`NotNoticedLater` なら `NotPerceived`
 - 去った人の行為を生きている人が見るときは、明るさの規則はふだんどおりで、文は `unseen_actor`。`SeesShapes` なら `unidentified()` で当てる
+- 誰にも見えない操作 (`witness: unseen`、`PerceptionDeclaration.witness` が `SeenByNoOne`) は、見える刺激 (`SightStimulus`) を作らない。同じ場所の生きている人にも、去った人にも、倒れている人 (起きてから気づく `noticed_later`) にも、操作したところは届かない。書いた音 (`SoundStimulus`) は今どおり作って届け、効果が起こした出来事・反応の知らせも今どおり届く。本人には成功の文が行為の結末として返る (D2486)
 
 移動中の人はどの場所にもいない。見える刺激には気づかず、区間の両端の場所で起きた「大きい」「とても大きい」音だけを隣の場所の音として聞く。聞こえ方は、その音の大きさを `loss_per_passage` 1 つぶん弱めて決める。
 

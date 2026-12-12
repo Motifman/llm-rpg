@@ -170,6 +170,13 @@ class WorldDesignReview:
         self.requirements(placement.at_field("success_text"), interaction.success_text.requirements())
         self.perception(placement, interaction.perceived_as)
 
+    def person_interaction(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
+        self.interaction(placement, interaction)
+        # 相手のいる操作は少なくとも相手には分かる。相手に何を届けるかを決めるまで見えなくできない
+        self.flaws += interaction.perceived_as.seen_by_no_one_flaws(
+            placement.at_field("perceived_as").location, "an interaction with a person is known to that person"
+        )
+
     def flags(self, declared: Iterable[FlagDeclaration]) -> None:
         raised = self._everything().raises_flags
         for location, requirements in self._read:

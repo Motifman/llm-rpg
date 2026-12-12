@@ -32,6 +32,7 @@ _TELLS_TARGET: Final = frozenset({"attacked"})
 
 
 def _require_fitting(row: str, perception: PerceptionDeclaration) -> None:
+    perception.require_seen_by_someone(f"the {row} perception is not an interaction with an object or item")
     unfilled = sorted(perception.placeholders() - _NAMEABLE[row])
     if unfilled:
         raise MonsterPerceptionNotFittingException(
