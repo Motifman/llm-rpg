@@ -287,6 +287,17 @@ world_words:
 belongings_texts:
   received: "{item}を手に入れた。"
 
+group_decision_texts:
+  ballot_cast: "まだ {remaining} 人が投票していない。"
+  votes_for: "{choice} {count} 票"
+  abstentions: "棄権 {count} 票"
+  no_ballots: "票は 1 つも入らなかった"
+  ballot: "{voter}→{choice}"
+  abstainers: "{voters}は棄権"
+  breakdown: "{ballots}。"
+  separator: "、"
+  name_separator: "・"
+
 search_texts:
   nothing_found: 辺りを探したが、何も見つからなかった。
 

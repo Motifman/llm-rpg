@@ -36,6 +36,10 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     WrittenTextStateKind,
 )
 from ai_rpg_world.game_world.domain.declaration.verb import DefaultDuration
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
+    GroupDecisionStartNotice,
+    NoAnnouncementWithoutCaller,
+)
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.salience import Background, Notable, Salience
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -85,6 +89,17 @@ def this_item(node: YamlNode) -> ThisItem:
 
 def people_text(node: YamlNode) -> TextWithUnassignedPeople:
     return node.build(lambda: TextWithUnassignedPeople(node.text()))
+
+
+def group_decision_start_notice(node: YamlNode) -> GroupDecisionStartNotice:
+    fields = node.fields("announcement", "announcement_without_caller")
+    without = fields.optional("announcement_without_caller")
+    return node.build(
+        lambda: GroupDecisionStartNotice(
+            announcement=people_text(fields.required("announcement")),
+            announcement_without_caller=NoAnnouncementWithoutCaller() if without is None else people_text(without),
+        )
+    )
 
 
 def display_name(node: YamlNode) -> DisplayName:

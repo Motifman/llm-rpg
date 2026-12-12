@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.character.group_declaration import (
@@ -86,6 +87,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody, Route, TravelInProgress
 from ai_rpg_world.game_world.domain.world_progress import Weather, WorldStage
 from tests.game_world.domain.whereabouts._builders import path, spot
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -341,7 +343,9 @@ class TestFactsSeeWhatAggregatesChanged:
         """追放の投票を始めると、facts の group_decision は開いていると答える。"""
         world = _world()
 
-        world.aggregates().group_decision(_EXILE_VOTE).start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}))
+        world.aggregates().group_decision(_EXILE_VOTE).start(
+            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), ANONYMOUS_START
+        )
 
         assert world.facts().group_decision(_EXILE_VOTE).is_open()
 

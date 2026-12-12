@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroupDecisionBallotAttempt,
     SpeechAttempt,
@@ -23,7 +24,7 @@ from ai_rpg_world.game_world.domain.world_progress import Abstain, VoteFor
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.application.action.world_for_action_tests import BatchesReceived
-from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     character,
     compose_world,
@@ -82,7 +83,9 @@ class WorldForSpeechAndBallots:
     def open_exile_vote(self) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().group_decision(EXILE).start(frozenset({HARU, NATSU}), frozenset({HARU, NATSU}))
+                session.aggregates()
+                .group_decision(EXILE)
+                .start(frozenset({HARU, NATSU}), frozenset({HARU, NATSU}), NoActingPerson(), ANONYMOUS_START)
             )
         )
 

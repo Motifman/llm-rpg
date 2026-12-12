@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptionsDeclaration
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, MonsterSpecId, ObjectId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
@@ -55,6 +56,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     display_name,
     duration,
     exertion,
+    group_decision_start_notice,
     people_text,
     ticks,
     words,
@@ -186,15 +188,19 @@ class VerbReader:
             lambda: self._perceptions.monster_perceptions_of_kind(MonsterSpecId(name), perceptions),
         )
 
-    def voters_and_choices(
+    def group_decision_start(
         self, decision: YamlNode, group_decisions: YamlNode
-    ) -> tuple[PeopleSelection, PeopleSelection]:
+    ) -> tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]:
         name = decision.text()
         declared = dict(group_decisions.entries()).get(name)
         if declared is None:
             raise decision.unreadable(f"group_decision {name!r} is not declared")
         fields = self._defaults.fill("group_decision", declared).fields(*GROUP_DECISION_FIELDS)
-        return self._conditions.people(fields.required("voters")), self._conditions.people(fields.required("choices"))
+        return (
+            self._conditions.people(fields.required("voters")),
+            self._conditions.people(fields.required("choices")),
+            group_decision_start_notice(fields.required("when_started")),
+        )
 
     def interaction(self, name: str, node: YamlNode, has_target: bool) -> InteractionDeclaration:
         fields = self._defaults.fill("interaction", node).fields(*_INTERACTION_FIELDS)
@@ -352,12 +358,16 @@ class VerbReader:
 
     def _group_decision_rules(self, name: str, node: YamlNode) -> GroupDecisionRulesDeclaration:
         fields = self._defaults.fill("group_decision", node).fields(*GROUP_DECISION_FIELDS)
+        decided = fields.required("when_decided").fields("announcement", "effect")
+        undecided = fields.required("when_undecided").fields("announcement", "effect")
         return GroupDecisionRulesDeclaration(
             decision=self._names.group_decision(YamlNode(name, node.path)),
             voters=self._conditions.people(fields.required("voters")),
             choices=self._conditions.people(fields.required("choices")),
-            when_decided=self._effects.read(fields.required("when_decided")),
-            when_undecided=self._effects.read(fields.required("when_undecided")),
+            when_decided=self._effects.read(decided.required("effect")),
+            when_undecided=self._effects.read(undecided.required("effect")),
+            decided_announcement=people_text(decided.required("announcement")),
+            undecided_announcement=people_text(undecided.required("announcement")),
         )
 
     def _happening(self, name: str, node: YamlNode) -> HappeningDeclaration:

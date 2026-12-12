@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration, WorldStageDeclaration
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
@@ -31,14 +32,22 @@ class StartGroupDecisionEffect:
     decision: GroupDecisionDeclaration
     voters: PeopleSelection
     choices: PeopleSelection
+    notice: GroupDecisionStartNotice
 
     def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
         world.group_decision(self.decision).start(
-            self.voters.select(facts, trigger), self.choices.select(facts, trigger)
+            self.voters.select(facts, trigger),
+            self.choices.select(facts, trigger),
+            trigger.acting_person(),
+            self.notice,
         )
 
     def requirements(self) -> Requirements:
-        return self.voters.requirements().combined_with(self.choices.requirements())
+        return (
+            self.voters.requirements()
+            .combined_with(self.choices.requirements())
+            .combined_with(self.notice.requirements())
+        )
 
 
 @final

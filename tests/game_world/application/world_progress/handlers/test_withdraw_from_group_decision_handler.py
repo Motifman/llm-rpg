@@ -8,6 +8,7 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
     WithdrawFromGroupDecisions,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.person import PersonDiedEvent, PersonFellEvent
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.world_progress import (
@@ -17,7 +18,7 @@ from ai_rpg_world.game_world.domain.world_progress import (
     VoteFor,
 )
 from tests.game_world.application.world_for_handler_tests import WiredWorld, falls, falls_and_dies, healthy
-from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
 AKI = PersonId("aki")
@@ -47,7 +48,7 @@ def _world_where_aki_and_haru_voted_for_natsu() -> tuple[WiredWorld, _Reached]:
         group_decision_rules=[everyone_votes_on(EXILE)],
     )
     decision = GroupDecision.not_started(EXILE)
-    decision.start(EVERYONE, EVERYONE)
+    decision.start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START)
     decision.cast(AKI, VoteFor(NATSU))
     decision.cast(HARU, VoteFor(NATSU))
     world = WiredWorld(design, decision, healthy(AKI), healthy(HARU), healthy(NATSU))

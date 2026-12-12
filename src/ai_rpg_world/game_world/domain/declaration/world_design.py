@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.declaration.belongings_texts import Belongin
 from ai_rpg_world.game_world.domain.declaration.briefing_headings import BriefingHeadings
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.group_decision_texts import GroupDecisionTexts
 from ai_rpg_world.game_world.domain.declaration.initial_world import InitialWorld
 from ai_rpg_world.game_world.domain.declaration.monster import (
     MonsterDoingTexts,
@@ -109,6 +110,12 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
+    from ai_rpg_world.game_world.domain.world_progress.group_decision import (
+        BallotCastEvent,
+        GroupDecisionReachedEvent,
+        GroupDecisionStartedEvent,
+        GroupDecisionUnresolvedEvent,
+    )
 
 _WORLD_LOCATION = DesignLocation("world", "world", "")
 _ALWAYS = AllOfCondition(children=(), failure_text=NoText())
@@ -150,6 +157,7 @@ class WorldDesign:
         surroundings_texts: SurroundingsTexts,
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
+        group_decision_texts: GroupDecisionTexts,
         search_texts: SearchTexts,
         name_learning_texts: NameLearningTexts,
         world_map_wording: WorldMapWording,
@@ -200,6 +208,7 @@ class WorldDesign:
         self._surroundings_texts = surroundings_texts
         self._clock_wording = clock_wording
         self._belongings_texts = belongings_texts
+        self._group_decision_texts = group_decision_texts
         self._search_texts = search_texts
         self._name_learning_texts = name_learning_texts
         self._world_map_wording = world_map_wording
@@ -244,6 +253,7 @@ class WorldDesign:
         surroundings_texts: SurroundingsTexts,
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
+        group_decision_texts: GroupDecisionTexts,
         search_texts: SearchTexts,
         name_learning_texts: NameLearningTexts,
         world_map_wording: WorldMapWording,
@@ -531,6 +541,7 @@ class WorldDesign:
             surroundings_texts=surroundings_texts,
             clock_wording=clock_wording,
             belongings_texts=belongings_texts,
+            group_decision_texts=group_decision_texts,
             search_texts=search_texts,
             name_learning_texts=name_learning_texts,
             world_map_wording=world_map_wording,
@@ -596,6 +607,34 @@ class WorldDesign:
 
     def monster_perceptions_of(self, spec: MonsterSpecId) -> MonsterPerceptions:
         return self._monster_perceptions_by_spec.get(spec, self._monster_perceptions)
+
+    def group_decision_started_stimuli(
+        self, started: GroupDecisionStartedEvent, facts: WorldFacts
+    ) -> tuple[Stimulus, ...]:
+        return (started.notice.announced(started.called_by, frozenset(facts.people()), facts.now()),)
+
+    def ballot_cast_stimuli(self, cast: BallotCastEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        return self._group_decision_texts.ballot_cast_to(cast.voter, cast.voters, cast.yet_to_cast, facts.now())
+
+    def group_decision_reached_stimuli(
+        self, reached: GroupDecisionReachedEvent, facts: WorldFacts
+    ) -> tuple[Stimulus, ...]:
+        rules = self.group_decision_rules(reached.decision_id)
+        return (
+            rules.announced_when_decided(
+                reached.chosen, reached.ballots, self._group_decision_texts, frozenset(facts.people()), facts.now()
+            ),
+        )
+
+    def group_decision_unresolved_stimuli(
+        self, unresolved: GroupDecisionUnresolvedEvent, facts: WorldFacts
+    ) -> tuple[Stimulus, ...]:
+        rules = self.group_decision_rules(unresolved.decision_id)
+        return (
+            rules.announced_when_undecided(
+                unresolved.ballots, self._group_decision_texts, frozenset(facts.people()), facts.now()
+            ),
+        )
 
     def monster_died_stimuli(self, died: MonsterDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))

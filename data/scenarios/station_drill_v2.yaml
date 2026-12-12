@@ -67,11 +67,9 @@ flags:
   fuel_frozen: {}  # 燃料が凍りはじめていて、まだ戻っていない
   sabotage_ever_used: {}  # 配電か燃料の妨害が一度は使われた (二人で共有する待ち時間を初回だけ待たせないため)
   freeze_stopped_by_meeting: {}  # 話し合いで凍結が止まり、まだ知らせていない
-  emergency_button_pressed: {}  # 緊急招集ボタンが押され、まだ話し合いが始まっていない
-  body_reported: {}  # 倒れている者が知らされ、まだ話し合いが始まっていない
   meeting_held: {}  # 話し合いが一度は開かれた
   meeting_open: {}  # 話し合いが開かれていて、終わったことをまだ知らせていない
-  someone_ejected: {}  # 今回の投票で誰かが追放された
+  meeting_closing: {}  # 話し合いが黙ったか時間が切れたと知らせ、まだ票を締めていない
 
 groupings:
   sides:  # 立場
@@ -729,7 +727,25 @@ spots:
               sequence:
                 steps:
                   - join_group: { who: actor, group: used_emergency_call }
-                  - raise_flag: emergency_button_pressed
+                  - raise_flag: meeting_held
+                  - raise_flag: meeting_open
+                  - for_everyone:
+                      people:
+                        where:
+                          all_of:
+                            - not: { is_alive: each_person }
+                            - not: { is_member: { who: each_person, group: reported_body } }
+                      effect: { join_group: { who: each_person, group: reported_body } }
+                  - for_everyone:
+                      people:
+                        where:
+                          all_of:
+                            - is_alive: each_person
+                            - not: { is_down: each_person }
+                            - not: { outcome_is: { who: each_person, outcome: ejected } }
+                      effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
+                  - enter_world_stage: { stage: meeting }
+                  - start_group_decision: { decision: ejection }
             success_text: 緊急招集をかけた。
             perceived_as:
               witness: { clear: "{actor}が緊急招集ボタンを押した。" }
@@ -1660,7 +1676,7 @@ group_decisions:
   ejection:
     name: 追放の投票
     abstain_allowed: true
-    reveals_ballots: false
+    reveals_ballots: true
     voters:
       where:
         all_of:
@@ -1671,13 +1687,18 @@ group_decisions:
         all_of:
           - is_alive: each_person
           - not: { outcome_is: { who: each_person, outcome: ejected } }
+    when_started:
+      announcement: "{called_by}が緊急招集をかけた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
     when_decided:
-      sequence:
-        steps:
-          - set_outcome: { who: chosen_by_group, outcome: ejected }
-          - raise_flag: someone_ejected
-          - enter_world_stage: { stage: free_time }
-    when_undecided: { enter_world_stage: { stage: free_time } }
+      announcement: "投票が終わった。{tally}。{chosen}が追放された。"
+      effect:
+        sequence:
+          steps:
+            - set_outcome: { who: chosen_by_group, outcome: ejected }
+            - enter_world_stage: { stage: free_time }
+    when_undecided:
+      announcement: "投票が終わった。{tally}。誰も追放されなかった。"
+      effect: { enter_world_stage: { stage: free_time } }
 
 person_interactions:
   strike_down:
@@ -1729,7 +1750,36 @@ person_interactions:
       sequence:
         steps:
           - join_group: { who: target, group: reported_body }
-          - raise_flag: body_reported
+          - raise_flag: meeting_held
+          - raise_flag: meeting_open
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - not: { is_alive: each_person }
+                    - not: { is_member: { who: each_person, group: reported_body } }
+              effect: { join_group: { who: each_person, group: reported_body } }
+          - for_everyone:
+              people:
+                where:
+                  all_of:
+                    - is_alive: each_person
+                    - not: { is_down: each_person }
+                    - not: { outcome_is: { who: each_person, outcome: ejected } }
+              effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
+          - conditional:
+              condition: { flag_is_raised: fuel_frozen }
+              then:
+                sequence:
+                  steps:
+                    - lower_flag: fuel_frozen
+                    - raise_flag: freeze_stopped_by_meeting
+              otherwise: no_effect
+          - enter_world_stage: { stage: meeting }
+          - start_group_decision:
+              decision: ejection
+              when_started:
+                announcement: "{called_by}が倒れている者を見つけたと知らせた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
     success_text: 倒れている者を見つけたと知らせた。
     perceived_as:
       witness: { clear: "{actor}が倒れている{target}を見つけ、皆に知らせた。" }
@@ -1933,99 +1983,13 @@ happenings:
               - is_alive: each_person
               - not: { outcome_is: { who: each_person, outcome: ejected } }
         text: 発電が止まった。観測所の温度が落ちていく。
-  emergency_meeting_called:
-    condition:
-      all_of:
-        - world_stage_is: free_time
-        - flag_is_raised: emergency_button_pressed
-    once: false
-    effect:
-      sequence:
-        steps:
-          - lower_flag: emergency_button_pressed
-          - lower_flag: body_reported
-          - raise_flag: meeting_held
-          - raise_flag: meeting_open
-          - lower_flag: someone_ejected
-          - for_everyone:
-              people:
-                where:
-                  all_of:
-                    - not: { is_alive: each_person }
-                    - not: { is_member: { who: each_person, group: reported_body } }
-              effect: { join_group: { who: each_person, group: reported_body } }
-          - for_everyone:
-              people:
-                where:
-                  all_of:
-                    - is_alive: each_person
-                    - not: { is_down: each_person }
-                    - not: { outcome_is: { who: each_person, outcome: ejected } }
-              effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
-          - enter_world_stage: { stage: meeting }
-          - start_group_decision: { decision: ejection }
-    notice:
-      announcement_to:
-        audience:
-          where:
-            all_of:
-              - is_alive: each_person
-              - not: { outcome_is: { who: each_person, outcome: ejected } }
-        text: 観測所じゅうに招集の音が鳴った。緊急招集がかかり、全員が集会室に集まった。ここでできるのは、話すことと投票だけになった。
-  body_report_meeting_called:
-    condition:
-      all_of:
-        - world_stage_is: free_time
-        - flag_is_raised: body_reported
-    once: false
-    effect:
-      sequence:
-        steps:
-          - lower_flag: emergency_button_pressed
-          - lower_flag: body_reported
-          - raise_flag: meeting_held
-          - raise_flag: meeting_open
-          - lower_flag: someone_ejected
-          - for_everyone:
-              people:
-                where:
-                  all_of:
-                    - not: { is_alive: each_person }
-                    - not: { is_member: { who: each_person, group: reported_body } }
-              effect: { join_group: { who: each_person, group: reported_body } }
-          - for_everyone:
-              people:
-                where:
-                  all_of:
-                    - is_alive: each_person
-                    - not: { is_down: each_person }
-                    - not: { outcome_is: { who: each_person, outcome: ejected } }
-              effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
-          - conditional:
-              condition: { flag_is_raised: fuel_frozen }
-              then:
-                sequence:
-                  steps:
-                    - lower_flag: fuel_frozen
-                    - raise_flag: freeze_stopped_by_meeting
-              otherwise: no_effect
-          - enter_world_stage: { stage: meeting }
-          - start_group_decision: { decision: ejection }
-    notice:
-      announcement_to:
-        audience:
-          where:
-            all_of:
-              - is_alive: each_person
-              - not: { outcome_is: { who: each_person, outcome: ejected } }
-        text: 倒れている者が見つかったと知らせが入り、全員が集会室に集まった。ここでできるのは、話すことと投票だけになった。
   meeting_fell_silent:
     condition:
       all_of:
         - world_stage_is: meeting
         - ticks_since_last_action_at_least: { who: anyone, action: speak, ticks: 3, since: world_stage_entered }
     once: false
-    effect: { close_group_decision: { decision: ejection } }
+    effect: { raise_flag: meeting_closing }
     notice:
       announcement_to:
         audience:
@@ -2041,7 +2005,7 @@ happenings:
         - ticks_in_world_stage_at_least: 10
         - not: { ticks_since_last_action_at_least: { who: anyone, action: speak, ticks: 3, since: world_stage_entered } }
     once: false
-    effect: { close_group_decision: { decision: ejection } }
+    effect: { raise_flag: meeting_closing }
     notice:
       announcement_to:
         audience:
@@ -2050,36 +2014,19 @@ happenings:
               - is_alive: each_person
               - not: { outcome_is: { who: each_person, outcome: ejected } }
         text: 時間切れだ。話し合いは打ち切られ、そこまでの票で決めることになった。
-  meeting_ended_with_ejection:
-    condition:
-      all_of:
-        - world_stage_is: free_time
-        - flag_is_raised: meeting_open
-        - flag_is_raised: someone_ejected
-        - not: { flag_is_raised: emergency_button_pressed }
-        - not: { flag_is_raised: body_reported }
+  meeting_closed:  # 黙ったか時間が切れた知らせのあとに票を締め、結果の知らせをその後に届ける
+    condition: { flag_is_raised: meeting_closing }
     once: false
     effect:
       sequence:
         steps:
-          - lower_flag: meeting_open
-          - lower_flag: someone_ejected
-    notice:
-      announcement_to:
-        audience:
-          where:
-            all_of:
-              - is_alive: each_person
-              - not: { outcome_is: { who: each_person, outcome: ejected } }
-        text: 投票が終わり、一人が追放された。話し合いが終わった。各自の持ち場に戻る。
-  meeting_ended_without_ejection:
+          - lower_flag: meeting_closing
+          - close_group_decision: { decision: ejection }
+  meeting_ended:
     condition:
       all_of:
         - world_stage_is: free_time
         - flag_is_raised: meeting_open
-        - not: { flag_is_raised: someone_ejected }
-        - not: { flag_is_raised: emergency_button_pressed }
-        - not: { flag_is_raised: body_reported }
     once: false
     effect: { lower_flag: meeting_open }
     notice:
@@ -2089,7 +2036,7 @@ happenings:
             all_of:
               - is_alive: each_person
               - not: { outcome_is: { who: each_person, outcome: ejected } }
-        text: 投票が終わったが、誰も追放されなかった。話し合いが終わった。各自の持ち場に戻る。
+        text: 話し合いが終わった。各自の持ち場に戻る。
   enough_checks_done:
     condition:
       flags_raised_at_least:
