@@ -321,7 +321,6 @@ class WorldDesign:
                 design_location("section_access", access.section.section_id, field=""), frozenset()
             )
             review.precondition(placement.at_field("entry_condition"), access.entry_condition)
-            review.perception(placement, access.perceived_as)
             review.author_text(placement.at_field("enter_text"), access.enter_text, ActionTextKey.ENTER_SECTION)
             review.author_text(placement.at_field("leave_text"), access.leave_text, ActionTextKey.LEAVE_SECTION)
         for traversal in passage_traversals:

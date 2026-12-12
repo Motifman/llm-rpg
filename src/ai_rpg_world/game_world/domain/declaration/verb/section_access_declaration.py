@@ -27,4 +27,3 @@ class SectionAccessDeclaration:
 
     def __post_init__(self) -> None:
         self.perceived_as.require_seen_by_someone("only interactions with objects and items can be unseen")
-        self.perceived_as.refuse_announcement("entering or leaving a section has no one chosen to announce to")

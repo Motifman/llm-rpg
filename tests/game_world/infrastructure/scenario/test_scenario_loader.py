@@ -443,7 +443,7 @@ class TestSpeechAndArrivalPerceptions:
         assert "speak" in flaws[0].reason
 
     def test_arrival_with_announcement_is_a_flaw_naming_arrival(self, tmp_path: Path) -> None:
-        """arrival の行に世界の知らせ (announcement) を書くと、組み込みの行為の知覚の表の DesignFlaw になり、理由に arrival が出る。"""
+        """arrival の行に世界の知らせ (announcement) を書くと、組み込みの行為の知覚の表の arrival.announcement を場所とする DesignFlaw になり、理由に出来事か反応の notice に書くことが出る。"""
         text = _LIFT_LANDING + (
             "built_in_action_perceptions:\n"
             "  arrival:\n"
@@ -453,8 +453,8 @@ class TestSpeechAndArrivalPerceptions:
 
         flaws = _flaws(tmp_path, text)
 
-        assert [flaw.location.field for flaw in flaws] == ["built_in_action_perceptions"]
-        assert "arrival" in flaws[0].reason
+        assert [flaw.location.field for flaw in flaws] == ["built_in_action_perceptions.arrival.announcement"]
+        assert "notice of a happening or reaction" in flaws[0].reason
 
     def test_item_joiner_is_read_from_the_common_part(self, tmp_path: Path) -> None:
         """取り込んだ共通の部品の item_joiner が、品物の呼び名をつなぐ言葉になる。"""

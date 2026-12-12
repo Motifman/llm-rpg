@@ -18,7 +18,6 @@ from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from tests.game_world.support.verb_declarations_for_tests import (
-    bell_rung_for_everyone,
     lever_pulled_quietly,
     seen_clearly_only,
 )
@@ -58,17 +57,12 @@ class TestSeenArrivingNames:
 
 
 class TestSeenArrivingParts:
-    """SeenArriving が、着いた先で見える・聞こえる文のほかの部品 (相手・知らせ・失敗) を書かせないことを保証する。"""
+    """SeenArriving が、着いた先で見える・聞こえる文のほかの部品 (相手・失敗) を書かせないことを保証する。"""
 
     def test_target_text_raises(self) -> None:
         """相手の文を書くと、瞬間移動には相手がいないので PartNotFittingSeenArrivingException を投げる。"""
         with pytest.raises(PartNotFittingSeenArrivingException, match="target"):
             SeenArriving(replace(lever_pulled_quietly(), target=seen_clearly_only("{actor}が出てきた。")))
-
-    def test_announcement_raises(self) -> None:
-        """知らせ (announcement) を書くと、着いた先の見え方では届けないので PartNotFittingSeenArrivingException を投げる。"""
-        with pytest.raises(PartNotFittingSeenArrivingException, match="announce"):
-            SeenArriving(bell_rung_for_everyone())
 
     def test_failure_text_raises(self) -> None:
         """失敗したときの文 (on_failure) を書くと、瞬間移動は失敗しないので PartNotFittingSeenArrivingException を投げる。"""

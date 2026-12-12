@@ -28,7 +28,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     HappeningNotice,
     InteractionDeclaration,
     NoNotice,
-    PerceptionDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration
@@ -137,9 +136,6 @@ class WorldDesignReview:
         self.flaws += self._world_time.flaws_of(placement.location, requirements)
         self._read.append((placement.location, requirements))
 
-    def perception(self, placement: RulePlacement, perception: PerceptionDeclaration) -> None:
-        self.requirements(placement.at_field("perceived_as"), perception.requirements())
-
     def notice(self, placement: RulePlacement, notice: HappeningNotice | NoNotice) -> None:
         self.requirements(placement, notice.requirements())
 
@@ -168,7 +164,6 @@ class WorldDesignReview:
         self.precondition(placement.at_field("precondition"), interaction.precondition)
         self.effect(placement.at_field("effect"), interaction.effect)
         self.requirements(placement.at_field("success_text"), interaction.success_text.requirements())
-        self.perception(placement, interaction.perceived_as)
 
     def person_interaction(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
         self.interaction(placement, interaction)

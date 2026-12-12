@@ -147,7 +147,7 @@ defaults:
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
 
-知覚の宣言の知らせ (`announcement`) は、どこに書いても誰にも届かない。知らせの相手は行為の前の世界で選ぶもので、操作や行為の知覚には選ぶ人がいないため。物・持ち物・人への操作 (`perceived_as`)・区画の出入り (`access.perceived_as`)・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方のどれに書いても `DesignFlaw` で止める (D2495)。操作の結果をほかの人に知らせるときは、操作が上げた旗などで起きる出来事・反応の `notice` に `announcement_to` を書く。共通の部品の `defaults.perception` の `announcement: null` はそのままでよく、`null` 以外を書いたときだけ止まる。
+知覚の宣言に知らせ (`announcement`) の欄は無い。知らせの相手は行為の前の世界で選ぶもので、操作や行為の知覚には選ぶ人がいないため。物・持ち物・人への操作 (`perceived_as`)・区画の出入り (`access.perceived_as`)・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方・`defaults.perception` のどれに `announcement` を書いても、`null` でも、その欄を場所とする `DesignFlaw` で止め、出来事か反応の `notice` に書くよう言う (D2495、D2497)。操作の結果をほかの人に知らせるときは、操作が上げた旗などで起きる出来事・反応の `notice` に `announcement_to` を書く。
 
 物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: `allows_stealth: true` と一緒に書く (こっそりは見ていた人が気づくかもしれない行為で、見ていた人がいない)、失敗の目撃の文 `on_failure` と一緒に書く、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`)・組み込みの行為 (`built_in_action_perceptions`)・獣の知覚 (`monster_perceptions`)・瞬間移動の着いたところの見え方 (`teleport` の `seen_arriving`、D2487) に書く、`defaults.perception` や `perception_defaults` に書く (書き忘れた操作が黙って見えなくなるので、操作ごとに書く)。
 
@@ -227,7 +227,7 @@ interactions:
 ```
 
 - 書かなければ、着いた先には何も届かない。共通の部品に既定の見え方は無い。会議で全員を集める `for_everyone` + `teleport` に書かなければ、「現れた」が全員分出ることは無い。招集は知らせ (`announcement_to`) で書く
-- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、知らせ (`announcement`)、失敗の文 (`on_failure`)、`witness: unseen` は書けない。書けば `DesignFlaw`
+- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、失敗の文 (`on_failure`)、`witness: unseen` は書けない。書けば `DesignFlaw`。知らせ (`announcement`) はほかの知覚と同じく欄が無い
 - `sound` を書かなければ、`perceived_as` と同じく `perception_defaults` の音が警告つきで入る。音を出さないときは `sound: null`
 - 見え方は、ふつうの目撃と同じ決まりで届く。明るければ誰か分かる文 (`clear`)、暗ければ人影の文 (`dim`)、真っ暗なら見えない (音は聞こえる)。見えた人には、同じことを伝える音を重ねない (D2268-20)。着いた本人には届かない
 - `for_everyone` で何人も移すと、着いた人 1 人ごとに、ほかの知覚と重なっても届く。音は何人来ても 1 つにまとまる。同じ行為をほかに見ていた人 (鐘を鳴らすところを見た人) には、真っ暗だと着いたことは届かない (D2487)

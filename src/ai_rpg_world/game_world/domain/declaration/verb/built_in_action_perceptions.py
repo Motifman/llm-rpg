@@ -9,14 +9,12 @@ from typing_extensions import assert_never
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechReach, Whisper
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.declaration.verb.noticed_on_waking import NoticedOnWaking
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
-    AnnouncementInBuiltInActionPerceptionException,
     NotBuiltInActionPerceptionException,
     PerceptionOfKindNotDeclaredException,
     TargetTextNotFittingTargetException,
@@ -61,11 +59,6 @@ class BuiltInActionPerceptions:
             perception.require_seen_by_someone(
                 f"the {row.name} perception is not an interaction with an object or item"
             )
-            # 知らせの相手は行為の前の世界で選ぶもので、組み込みの行為には選ぶ人がいない。書いても届かない。
-            if not isinstance(perception.announcement, NoAnnouncement):
-                raise AnnouncementInBuiltInActionPerceptionException(
-                    f"the {row.name} perception cannot announce to people chosen elsewhere"
-                )
             unfilled = sorted(perception.placeholders() - row.nameable)
             if unfilled:
                 raise UnfilledNameInBuiltInActionPerceptionException(

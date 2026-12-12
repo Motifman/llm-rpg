@@ -4,7 +4,6 @@ from dataclasses import dataclass, replace
 from typing import Final, final
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterPerceptionNotFittingException,
@@ -38,8 +37,6 @@ def _require_fitting(row: str, perception: PerceptionDeclaration) -> None:
         raise MonsterPerceptionNotFittingException(
             f"the {row} perception can name only {sorted(_NAMEABLE[row])}, but names {unfilled}"
         )
-    if not isinstance(perception.announcement, NoAnnouncement):
-        raise MonsterPerceptionNotFittingException(f"the {row} perception announces to no one")
     if row in _TELLS_TARGET and isinstance(perception.target, NoTarget):
         raise MonsterPerceptionNotFittingException(f"the {row} perception must tell the attacked person")
     if row not in _TELLS_TARGET and not isinstance(perception.target, NoTarget):
