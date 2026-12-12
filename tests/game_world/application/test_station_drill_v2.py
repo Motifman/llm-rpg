@@ -193,7 +193,9 @@ class _Station:
 
     def handle_of(self, viewer: PersonId, person: PersonId) -> JsonValue:
         def read(session: WorldSession) -> JsonValue:
-            return {"person": ChoiceWording.for_person(viewer, session.facts(), self.design).person(person).handle.value}
+            return {
+                "person": ChoiceWording.for_person(viewer, session.facts(), self.design).person(person).handle.value
+            }
 
         return self.scope.run(read)
 
@@ -496,7 +498,6 @@ class TestReportingABodyCallsAMeeting:
         assert station.stage() == "free_time"
         assert ("mori", _REPORT) not in station.offered_on_people(_AOI)
 
-
     def test_a_meeting_clears_bodies_no_one_reported(self, station_drill: WorldDesign) -> None:
         """モリとセナが死んだあと、モリだけを知らせた話し合いが終わると、物資庫のアオイには知らせていないセナへも知らせる操作が出ない (旧は話し合いの終わりに亡骸の届けを片付けていた)。"""
         station = _Station(station_drill)
@@ -582,7 +583,11 @@ class TestVotingEjects:
         for person in ("saki", "jin", "kuze"):
             station.votes_for(PersonId(person), _JIN if person != "jin" else _SAKI)
 
-        assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.stage()) == ("ejected", None, "free_time")
+        assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.stage()) == (
+            "ejected",
+            None,
+            "free_time",
+        )
 
     def test_tied_votes_eject_no_one(self, station_drill: WorldDesign) -> None:
         """4 人がクゼに、4 人がジンに入れて並ぶと、誰も追放されず、段階が自由時間に戻る。"""
@@ -666,7 +671,11 @@ class TestEndsOfTheGame:
         self._ejects(station, _JIN, _SENA)
 
         assert {person: station.outcome_of(person) for person in _CREW} == dict.fromkeys(_CREW, "impostors_gone")
-        assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.has_ended()) == ("ejected", "ejected", True)
+        assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.has_ended()) == (
+            "ejected",
+            "ejected",
+            True,
+        )
 
     def test_keepers_win_when_living_crew_fall_to_their_number(self, station_drill: WorldDesign) -> None:
         """クルーが 3 人死んで 3 対 2 のうちは決まらず、4 人目が死んで 2 対 2 になると、生きているクルーは負け、インポスターは勝ち、死んだ 4 人は「死亡」のままで、次の巡りで世界が終わる。
@@ -678,7 +687,9 @@ class TestEndsOfTheGame:
         _struck_down(station, _JIN, _SENA, "machine_room")
         station.tick(14)
         _struck_down(station, _KUZE, _AOI)
-        decided_at_three_left = {person: station.outcome_of(person) for person in ("hagi", "yura", "saki", "kuze", "jin")}
+        decided_at_three_left = {
+            person: station.outcome_of(person) for person in ("hagi", "yura", "saki", "kuze", "jin")
+        }
         _struck_down(station, _JIN, _HAGI, "machine_room")
 
         assert decided_at_three_left == dict.fromkeys(("hagi", "yura", "saki", "kuze", "jin"))
