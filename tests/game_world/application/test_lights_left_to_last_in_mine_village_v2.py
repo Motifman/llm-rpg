@@ -38,6 +38,7 @@ from tests.game_world.support.busy_for_tests import busy_until
 
 _MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _GEN = PersonId("gen")
+_NAMES = {PersonId("haru"): "ハル", PersonId("mio"): "ミオ", _GEN: "ゲン", PersonId("sayo"): "サヨ"}
 _LIGHT_LAMP = {"target": "カンテラ", "how": "油を足して灯す"}
 _MAKE_TORCH = {"target": "隅の布切れと油の瓶", "how": "布切れと油の瓶を使う"}
 _FLAME = 'カンテラの灯" — カンテラに灯した火。手に持っているあいだ辺りを照らす。油が尽きれば消える。'
@@ -69,7 +70,9 @@ class _Gen:
         self.design = design
 
         def place(session: WorldSession) -> None:
-            session.people_register().name(_GEN, DisplayName("ゲン"))
+            # 戸口の向こうのサヨも場面に出るので、run と同じく全員に名前を付けておく
+            for person, name in _NAMES.items():
+                session.people_register().name(person, DisplayName(name))
             session.aggregates().whereabouts().teleport(
                 PersonBody(_GEN), design.nouns.spot_of(SpotId(spot)), WorldTick(0)
             )

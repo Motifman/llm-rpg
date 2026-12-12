@@ -354,15 +354,19 @@ class Lighting(Enum):
     PITCH_DARK = "PITCH_DARK"
 
     def sight(self) -> SightQuality: ...
+    def sight_from_next_spot(self) -> SightQuality: ...   # 見通せる通路の向こうの場所 (隣) を見るとき。同じ場所より 1 段見えにくい (#2040)
 
 SightQuality = SeesClearly | SeesShapes | SeesNothing
 ```
 
-| 明るさ | 見え方 | 物体 | 人 |
-|---|---|---|---|
-| 明るい、薄暗い | `SeesClearly` | 見える | 見分けられる |
-| 暗い | `SeesShapes` | 暗くても見える物体だけ | 「誰か」(`Unidentified`) |
-| 真っ暗 | `SeesNothing` | 暗くても見える物体だけ | いるのも分からない |
+| 明るさ | 見え方 | 物体 | 人 | 隣から見たとき (`sight_from_next_spot`) |
+|---|---|---|---|---|
+| 明るい | `SeesClearly` | 見える | 見分けられる | `SeesClearly`。人を見分けられる |
+| 薄暗い | `SeesClearly` | 見える | 見分けられる | `SeesShapes`。人影の数だけ |
+| 暗い | `SeesShapes` | 暗くても見える物体だけ | 「誰か」(`Unidentified`) | `SeesNothing` |
+| 真っ暗 | `SeesNothing` | 暗くても見える物体だけ | いるのも分からない | `SeesNothing` |
+
+隣の見え方は、見る人の場所ではなく隣の場所の明るさで決める。真っ暗な場所から、明るい隣の人は見える。灯りを持った人が暗い隣にいれば、隣は薄暗くなり人影で見える。見る人ごとの違いは `Perceiver.sight_into_next_spot` が持ち、去った人 (`DepartedPerceiver`) は自分の場所と同じく明るさに関わらず `SeesClearly` で見る (#2040)。
 
 ## 音
 
@@ -512,6 +516,12 @@ class ContainedPassage:
 
 @final
 @dataclass(frozen=True)
+class NeighborSight:                      # 隣の場所に見える人。SpotContents.seen_from_next_spot_with(見え方) で作る (#2040)
+    spot: SpotId
+    people: tuple[SeenPerson, ...]        # 見分けられれば PersonRef、人影なら Unidentified
+
+@final
+@dataclass(frozen=True)
 class VisibleSurroundings:
     spot: SpotDeclaration
     sight: SightQuality
@@ -523,9 +533,10 @@ class VisibleSurroundings:
     shops: tuple[SeenShop, ...]           # SeesClearly のときだけ。店は暗くても見える物体にならない (D2224)
     people: tuple[SeenPerson, ...]
     bodies: tuple[SeenPerson, ...]        # 倒れている人と死んだ人
+    neighbors: tuple[NeighborSight, ...]  # 見通せる通路の向こうの場所 (隣) に見える人 (#2040)
 
     @classmethod
-    def seen_with(cls, sight: SightQuality, contents: SpotContents) -> "VisibleSurroundings": ...
+    def seen_with(cls, sight: SightQuality, contents: SpotContents, conditions: SceneConditions, neighbors: tuple[NeighborSight, ...] = ()) -> "VisibleSurroundings": ...
         # 現れていない物と通路 (hidden_until_revealed) は出さない。暗い・真っ暗では、暗くても見える物体 (seen_in_dark) だけ
         # 地面の品物と人の持ち物は SeesClearly のときだけ出す (暗いときは持ち物を出さない)。区画と通路は真っ暗でも出す (手探りで分かる)
 
@@ -534,7 +545,17 @@ class VisibleSurroundings:
 ```
 
 - 見渡す (`LookAround`) と、見渡す人のいる場所の場面を返す。見渡す本人は場面の人に入れない。去った人 (`DepartedPerson`) は誰の場面にも出さない。倒れた体は、その場所の体 (`PersonBody`) のうち倒れた人と死んだ人。去った人が見渡すと、明るさに関わらず `SeesClearly` で見る。移動中の人、倒れている人、去った人として動かない世界の死んだ人には場面が無い (`NothingInView`) (#2154)
-- モンスター (`SeenMonster`) は [monster.md](monster.md)。遠くの場所が見える仕組み (`DistantSight`) は #2040 で決めてから足す
+- モンスター (`SeenMonster`) は [monster.md](monster.md)
+- 遠くの場所が見える仕組みは、#2040 で仕組みの違う 2 つに分けた。隣の場所が見えること (`NeighborSight`) は下の通り。作者が場所ごとに書く遠くの風景は、別の PR で足す
+- 隣の場所: 見えている通路 (現れていて、ここから出られる向き) のうち、いまの状態が見通せる (`PassageStateDeclaration.see_through`) ものの向こうの場所が隣になる (`SpotContents.spots_seen_beyond`)。同じ場所へ通路が 2 本あっても隣は 1 つ。隣にいる人を、隣の明るさの見え方 (`Perceiver.sight_into_next_spot`) で見て、その場所へ続く見通せる通路の接続先の行の後ろに出す。見分けられれば名前の穴で「ミオとゲンの姿が見える」(穴の番号順)、人影なら「薄暗がりに人影が 2 つ見える」、見えなければ何も足さない。見通せない状態の通路の行には足さない。文は `SceneTexts` の `seen_beyond` / `seen_beyond_joiner` / `shapes_beyond`
+  ```
+  接続先:
+    - "鍛冶場への道" → "鍛冶場"（通行可）  ミオとゲンの姿が見える
+    - "中層への坑道" → "中層の分岐"（通行可）  薄暗がりに人影が 1 つ見える
+    - "防火扉" → "南の坑道"（通行不可 — 防火扉に閂が掛かっている）
+  ```
+- 隣に出すのは人だけ。物、地面の品物、店、モンスターは出さない。去った人は出さない。隣で起きた行為 (目撃・音以外の見える刺激) も届けない。届けると扉越しの目撃になり、明るさ・こっそり・距離の見え方を決め直す話になるため。隣の人は、着いたときなどに渡す場面の観測 (`perceived_by`) にも入れない (#2040)
+- 隣に見える人は行為の対象の候補にならない。候補は自分の場所の場面 (`people`、`bodies`) に出ているものに限る ([action.md](action.md))
 - 持ち物、体の状態、時刻は、見えているものではなく自分が知っていること。場面に入れず、知覚を通さずに集約から読む。複数の集約にまたがるものはドメインサービスにする
 - 店は物と同じ見え方の決まりに従う。明るい・薄暗いときだけ場面に出し、暗い・真っ暗では出さない。物の `seen_in_dark` にあたる例外は店に無い。場面に出ない店とは売り買いできない ([action.md](action.md))。店に預けた品は地面の品物でも人の持ち物でもないので、`ground_items` や `visible_items` に入れず、品目の数としてだけ出す (D2224)
 - 場面は「何が見えるか」だけを持つ。「何ができるか」は `AvailableActions` ([action.md](action.md)) が持ち、行為の対象の候補は場面に出ているものに限る
