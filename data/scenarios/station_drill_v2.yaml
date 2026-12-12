@@ -123,7 +123,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: weather_duty }
                     - not: { object_count_at_least: { key: weather_instruments.steps_done, count: 3 } }
@@ -168,7 +168,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: record_duty }
                     - not: { object_count_at_least: { key: observation_records.steps_done, count: 3 } }
@@ -310,7 +310,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: galley_duty }
                     - not: { object_count_at_least: { key: medical_supply_shelf.steps_done, count: 3 } }
@@ -361,7 +361,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: botany_duty }
                     - not: { object_count_at_least: { key: cultivation_rack.steps_done, count: 3 } }
@@ -406,7 +406,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: comms_duty }
                     - not: { object_count_at_least: { key: grow_lights.steps_done, count: 3 } }
@@ -457,7 +457,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: comms_duty }
                     - not: { object_count_at_least: { key: mainland_radio.steps_done, count: 3 } }
@@ -511,7 +511,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: botany_duty }
                     - not: { object_count_at_least: { key: fuel_heater.steps_done, count: 3 } }
@@ -556,7 +556,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: engine_duty }
                     - not: { object_count_at_least: { key: fuel_pump.steps_done, count: 3 } }
@@ -687,7 +687,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: crew }
                     - not: { object_count_at_least: { key: weather_log.steps_done, count: 3 } }
@@ -732,7 +732,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: crew }
                     - not: { object_count_at_least: { key: first_aid_cabinet.steps_done, count: 3 } }
@@ -789,7 +789,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: crew }
                     - not: { object_count_at_least: { key: cable_label_chart.steps_done, count: 3 } }
@@ -834,7 +834,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: weather_duty }
                     - not: { object_count_at_least: { key: air_intake_duct.steps_done, count: 3 } }
@@ -940,7 +940,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: galley_duty }
                     - not: { object_count_at_least: { key: cold_storage_seal.steps_done, count: 3 } }
@@ -985,7 +985,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: record_duty }
                     - not: { object_count_at_least: { key: inventory_ledger.steps_done, count: 3 } }
@@ -1036,7 +1036,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: engine_duty }
                     - not: { object_count_at_least: { key: generator.steps_done, count: 3 } }
@@ -1081,7 +1081,7 @@ spots:
             actor_requirement: living_or_departed
             precondition:
               any_of:
-                - all_of: [{ is_member: { who: actor, group: keeper } }, { is_alive: actor }]
+                - is_member: { who: actor, group: keeper }
                 - all_of:
                     - is_member: { who: actor, group: crew }
                     - not: { object_count_at_least: { key: exhaust_filter.steps_done, count: 3 } }
