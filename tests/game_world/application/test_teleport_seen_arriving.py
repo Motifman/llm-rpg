@@ -271,14 +271,22 @@ class TestSeenArrivingForEveryone:
 
         assert observatory.arrivals_seen_in_machine_room() == 2
 
-    def test_someone_already_moved_sees_the_one_who_came_after(self, tmp_path: Path) -> None:
-        """先に移ったハルには、あとから機関室に這い出してきたソラが見える。ハル本人の着いたところはハルに届かない。"""
+    def test_bell_ringer_sees_the_other_one_moved(self, tmp_path: Path) -> None:
+        """鐘を鳴らしたハルには、自分の着いたところは届かず、一緒に機関室へ移されたソラが這い出してきた文が届く。"""
         observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
 
         observatory.rings_the_bell(_HARU)
 
         assert observatory.observations.templates_of(_HARU) == [_CRAWLED_OUT]
         assert observatory.observations.actors_of(_HARU) == [_SORA]
+
+    def test_one_who_saw_the_bell_is_told_only_the_bell(self, tmp_path: Path) -> None:
+        """鐘を鳴らすのを見たソラには、同じ行為から出た知覚のうち鐘の目撃だけが届き、ハルの着いたところは届かない (D2268-20)。"""
+        observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
+
+        observatory.rings_the_bell(_HARU)
+
+        assert observatory.observations.templates_of(_SORA) == ["{actor}が鐘を鳴らした。"]
 
     def test_one_already_there_is_told_one_of_the_arrivals(self, tmp_path: Path) -> None:
         """機関室にいたミオには、鐘を鳴らす 1 つの行為から出た知覚のうち 1 つだけ、先に着いたハルの這い出してきた文が届く (D2268-20)。"""

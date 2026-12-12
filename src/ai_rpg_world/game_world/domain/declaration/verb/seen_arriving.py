@@ -53,6 +53,6 @@ class SeenArriving:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
-            # 着いた本人には目撃の文を届けない。着いたことは、瞬間移動させた操作の成功の文や知らせが伝える
+            # 着いた本人には、自分の着いたところの目撃は届けない
             withheld_from=frozenset({arriving.person}),
         )

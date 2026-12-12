@@ -197,6 +197,27 @@ class TestTeleportSeenArriving:
         assert isinstance(effect, TeleportEffect) and isinstance(effect.seen_arriving, SeenArriving)
         assert effect.seen_arriving.perception.sound == Silent()
 
+    @pytest.mark.parametrize(
+        ("part", "at", "reason"),
+        [
+            (
+                "announcement: { audience: { where: { all_of: [] } }, text: 誰かが来た。, salience: notable }",
+                "effect.teleport.seen_arriving",
+                "cannot announce",
+            ),
+            ("on_failure: { clear: 何も起きなかった。 }", "effect.teleport.seen_arriving", "does not fail"),
+            ("target: { clear: '{actor}が出てきた。' }", "effect.teleport.seen_arriving.target", "no target"),
+        ],
+    )
+    def test_part_not_fitting_a_teleport_is_unreadable(self, part: str, at: str, reason: str) -> None:
+        """知らせ・失敗の文・相手の文を書くと、瞬間移動には合わないので、seen_arriving の場所を付けた Unreadable になる。"""
+        with pytest.raises(Unreadable, match=reason) as raised:
+            _read(
+                f"teleport: {{ who: actor, to: hall, seen_arriving: {{ witness: {{ clear: '{{actor}}が現れた。' }}, {part} }} }}"
+            )
+
+        assert raised.value.flaw.location == DesignLocation("happening", "dusk", at)
+
     def test_naming_the_origin_is_unreadable_at_seen_arriving(self) -> None:
         """目撃の文に {origin} を書くと、瞬間移動には来た道が無いので、seen_arriving の場所を付けた Unreadable になる。"""
         with pytest.raises(Unreadable) as raised:
