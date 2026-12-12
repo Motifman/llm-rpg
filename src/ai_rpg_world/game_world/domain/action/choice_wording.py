@@ -146,7 +146,7 @@ class ChoiceWording:
         return tuple(self._argument(argument, items) for argument in declared)
 
     def _argument(self, argument: ArgumentDeclaration, items: tuple[ItemInstanceId, ...]) -> OfferedInput:
-        value = OfferedValue(argument.name.value, argument.kind.writes.text)
+        value = OfferedValue(argument.name.value, argument.writes.text)
         if isinstance(argument.kind, TextArgument):
-            return OfferedFreeText(value, writes=argument.kind.writes)
-        return OfferedItemPick(value, tuple(self.item(value, item) for item in items), argument.kind.writes)
+            return OfferedFreeText(value, writes=argument.writes)
+        return OfferedItemPick(value, tuple(self.item(value, item) for item in items), argument.writes)

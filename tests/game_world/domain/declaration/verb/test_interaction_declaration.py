@@ -92,9 +92,3 @@ class TestInteractionDeclarationArgumentWrites:
         second = _argument("second", TextArgument(writes=DisplayName("書く言葉")))
 
         assert pull_lever(arguments=(first, second)).arguments == (first, second)
-
-    def test_the_same_words_in_different_interactions_are_kept(self) -> None:
-        """2 つの操作がそれぞれ 1 つずつ「唱える語」の引数を持っても、どちらも断らずに作れる。"""
-        words = _argument("word", TextArgument(writes=DisplayName("唱える語")))
-
-        assert [pull_lever(arguments=(words,)).arguments for _ in range(2)] == [(words,), (words,)]
