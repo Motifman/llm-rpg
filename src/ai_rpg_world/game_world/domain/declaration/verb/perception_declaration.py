@@ -60,6 +60,10 @@ class PerceptionDeclaration:
     on_failure: SightTextsDeclaration | NoFailureWitness
     salience: Salience
 
+    def __post_init__(self) -> None:
+        if isinstance(self.on_failure, SightTextsDeclaration):
+            self.require_seen_by_someone("its failure is seen")
+
     def seen_at(
         self,
         where: SpotId,
@@ -179,9 +183,9 @@ class PerceptionDeclaration:
             )
         return self.target.target_of(target, people, names)
 
-    def require_seen_by_someone(self, what: str) -> None:
+    def require_seen_by_someone(self, why: str) -> None:
         if isinstance(self.witness, SeenByNoOne):
-            raise SeenByNoOneNotAllowedException(f"{what} cannot be unseen")
+            raise SeenByNoOneNotAllowedException(f"witness cannot be unseen: {why}")
 
     def seen_by_no_one_flaws(self, location: DesignLocation, why: str) -> list[DesignFlaw]:
         if isinstance(self.witness, SeenByNoOne):

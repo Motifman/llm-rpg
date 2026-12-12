@@ -135,21 +135,54 @@ class TestUnseenWhereItCannotBe:
         ] == [("person_interaction", "shove", "perceived_as", True)]
 
     def test_unseen_on_section_access_stops_loading(self, tmp_path: Path) -> None:
-        """区画 vault の出入りの witness に unseen と書くと、その witness の欄で止まる。"""
+        """区画 vault の出入りの witness に unseen と書くと、その出入り (access) を場所とし、unseen にできないと言う DesignFlaw で止まる。"""
         text = control_room_text().replace("    atmosphere: { lighting: bright }\n  engine_room:\n", _VAULT, 1)
 
         flaws = _flaws(tmp_path, text)
 
-        assert [
-            ("access.perceived_as.witness" in str(flaw), "only for interactions" in flaw.reason) for flaw in flaws
-        ] == [(True, True)]
+        assert [("section 'vault' access" in str(flaw), "cannot be unseen" in flaw.reason) for flaw in flaws] == [
+            (True, True)
+        ]
 
     def test_unseen_on_built_in_action_stops_loading(self, tmp_path: Path) -> None:
-        """組み込みの行為「探る」(search) の witness に unseen と書くと、その witness の欄で止まる。"""
+        """組み込みの行為「探る」(search) の witness に unseen と書くと、unseen にできないと言い search を名指す DesignFlaw で止まる。"""
         text = control_room_text() + "built_in_action_perceptions:\n  search:\n    witness: unseen\n    sound: null\n"
 
         flaws = _flaws(tmp_path, text)
 
-        assert [("search.witness" in str(flaw), "only for interactions" in flaw.reason) for flaw in flaws] == [
-            (True, True)
+        assert [("cannot be unseen" in flaw.reason and "SEARCH" in flaw.reason) for flaw in flaws] == [True]
+
+    def test_unseen_on_monster_perception_stops_loading(self, tmp_path: Path) -> None:
+        """獣が去るときの知覚 (monster_perceptions.left) の witness に unseen と書くと、unseen にできないと言い left を名指す DesignFlaw で止まる。"""
+        text = control_room_text() + "monster_perceptions:\n  left:\n    witness: unseen\n    sound: null\n"
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [("cannot be unseen" in flaw.reason and "left" in flaw.reason) for flaw in flaws] == [True]
+
+    def test_unseen_with_failure_witness_stops_loading(self, tmp_path: Path) -> None:
+        """witness: unseen と失敗の目撃の文 (on_failure) を同じ操作に書くと、失敗が見えると言う DesignFlaw で止まる。"""
+        failure = '          on_failure: { clear: "{actor}が端末を操作したが、何も起きなかった。" }\n'
+
+        flaws = _flaws(tmp_path, control_room_text(UNSEEN_WITNESS, SILENT, failure))
+
+        assert [("cut_power" in str(flaw), "failure is seen" in flaw.reason) for flaw in flaws] == [(True, True)]
+
+    def test_unseen_filled_from_defaults_stops_loading(self, tmp_path: Path) -> None:
+        """共通の部品の defaults.perception に witness: unseen と書いても、witness を書かない操作は見えない操作にならず、共通の部品のその欄を場所とする DesignFlaw で止まる。"""
+        path = write_control_room(tmp_path, control_room_text(witness=""))
+        common = tmp_path / "common.yaml"
+        common.write_text(
+            common.read_text(encoding="utf-8").replace(
+                "  perception: { seen_in_dark: false,", "  perception: { witness: unseen, seen_in_dark: false,", 1
+            ),
+            encoding="utf-8",
+        )
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(path)
+
+        assert [str(flaw) for flaw in raised.value.flaws] == [
+            "common.yaml: world 'world' defaults.perception.witness: "
+            "witness: unseen must be written in the declaration itself, not in defaults"
         ]

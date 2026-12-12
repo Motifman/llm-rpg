@@ -57,13 +57,12 @@ class PerceptionReader:
         self._conditions = conditions
         self._warnings = warnings
 
-    def perception(
-        self, node: YamlNode, has_target: bool, target_is_down: bool = False, may_be_unseen: bool = False
-    ) -> PerceptionDeclaration:
+    def perception(self, node: YamlNode, has_target: bool, target_is_down: bool = False) -> PerceptionDeclaration:
         fields = self._defaults.fill("perception", node).fields(*_PERCEPTION_FIELDS)
+        written_here = isinstance(node.value, dict) and _WITNESS in node.value
         return node.build(
             lambda: PerceptionDeclaration(
-                witness=self._witness(self._written_or_default(fields, _WITNESS), may_be_unseen),
+                witness=self._witness(self._written_or_default(fields, _WITNESS), written_here),
                 target=self._noticed_on_waking(fields) if target_is_down else self._target(fields, has_target),
                 sound=self._sound_or_silent(self._written_or_default(fields, _SOUND)),
                 seen_in_dark=fields.required("seen_in_dark").boolean(),
@@ -158,11 +157,12 @@ class PerceptionReader:
         )
         return default
 
-    def _witness(self, node: YamlNode, may_be_unseen: bool) -> SightTextsDeclaration | SeenByNoOne:
+    def _witness(self, node: YamlNode, written_here: bool) -> SightTextsDeclaration | SeenByNoOne:
         if node.value != _SEEN_BY_NO_ONE:
             return self.sight_texts(node)
-        if not may_be_unseen:
-            raise node.unreadable("witness: unseen can be written only for interactions")
+        # 既定から埋まると、書き忘れた操作が黙って誰にも見えなくなる
+        if not written_here:
+            raise node.unreadable("witness: unseen must be written in the declaration itself, not in defaults")
         return SeenByNoOne()
 
     def _target(self, fields: YamlFields, has_target: bool) -> SightTextsDeclaration | NoTarget:

@@ -24,3 +24,6 @@ class SectionAccessDeclaration:
     duration: Ticks | DefaultDuration
     entry_condition: Condition
     perceived_as: PerceptionDeclaration
+
+    def __post_init__(self) -> None:
+        self.perceived_as.require_seen_by_someone("only interactions with objects and items can be unseen")

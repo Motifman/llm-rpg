@@ -58,6 +58,9 @@ class BuiltInActionPerceptions:
                 f"BuiltInActionPerceptions.by_kind must not declare {not_built_in}, which are not perceived through it"
             )
         for row, perception in self.rows():
+            perception.require_seen_by_someone(
+                f"the {row.name} perception is not an interaction with an object or item"
+            )
             # 知らせの相手は行為の前の世界で選ぶもので、組み込みの行為には選ぶ人がいない。書いても届かない。
             if not isinstance(perception.announcement, NoAnnouncement):
                 raise AnnouncementInBuiltInActionPerceptionException(
