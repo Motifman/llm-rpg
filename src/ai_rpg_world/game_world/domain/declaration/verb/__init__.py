@@ -39,6 +39,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.passage_traversal_declarati
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import (
     NoFailureWitness,
     PerceptionDeclaration,
+    SeenByNoOne,
     Silent,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
@@ -70,6 +71,7 @@ __all__ = [
     "ItemUseDeclaration",
     "JointActionDeclaration",
     "NoFailureWitness",
+    "SeenByNoOne",
     "NoLook",
     "NoNotice",
     "ObjectInteractionDeclaration",

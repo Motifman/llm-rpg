@@ -302,7 +302,7 @@ class WorldDesign:
                 on_item.interaction,
             )
         for interaction in person_interactions:
-            review.interaction(
+            review.person_interaction(
                 RulePlacement.in_person_interaction(
                     design_location("person_interaction", interaction.interaction_id, field=""),
                     _declared_arguments(interaction),

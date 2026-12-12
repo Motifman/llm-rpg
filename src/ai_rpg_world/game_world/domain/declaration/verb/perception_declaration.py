@@ -11,7 +11,11 @@ from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import Ann
 from ai_rpg_world.game_world.domain.declaration.verb.noticed_on_waking import NoticedOnWaking
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
-from ai_rpg_world.game_world.domain.exception.perception_exception import PerceptionTargetNotGivenException
+from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
+from ai_rpg_world.game_world.domain.exception.perception_exception import (
+    PerceptionTargetNotGivenException,
+    SeenByNoOneNotAllowedException,
+)
 from ai_rpg_world.game_world.domain.people import NameInText
 from ai_rpg_world.game_world.domain.perception import (
     Noise,
@@ -41,14 +45,24 @@ class NoFailureWitness:
 
 @final
 @dataclass(frozen=True)
+class SeenByNoOne:
+    pass
+
+
+@final
+@dataclass(frozen=True)
 class PerceptionDeclaration:
-    witness: SightTextsDeclaration
+    witness: SightTextsDeclaration | SeenByNoOne
     target: SightTextsDeclaration | NoticedOnWaking | NoTarget
     sound: SoundDeclaration | Silent
     seen_in_dark: bool
     announcement: AnnouncementTo | NoAnnouncement
     on_failure: SightTextsDeclaration | NoFailureWitness
     salience: Salience
+
+    def __post_init__(self) -> None:
+        if isinstance(self.on_failure, SightTextsDeclaration):
+            self.require_seen_by_someone("its failure is seen")
 
     def seen_at(
         self,
@@ -64,27 +78,31 @@ class PerceptionDeclaration:
         withheld_from: frozenset[PersonId] = frozenset(),
     ) -> tuple[Stimulus, ...]:
         people = {"actor": actor.person} | ({"target": target} if isinstance(target, PersonId) else {})
-        involved = tuple(people.values())
-        sight_target = self._sight_target(where, target, people, names)
-        sight = SightStimulus(
-            where=where,
-            witness=self.witness.about_named(people, names),
-            target=sight_target,
-            seen_in_dark=self.seen_in_dark,
-            manner=manner,
-            actor_departed=actor.is_departed(),
-            involved=involved,
-            salience=self.salience,
-            always_delivered=False,
-            at=at,
-            present=present,
-            withheld_from=withheld_from,
-            addressee=target,
+        sights: tuple[Stimulus, ...] = (
+            ()
+            if isinstance(self.witness, SeenByNoOne)
+            else (
+                SightStimulus(
+                    where=where,
+                    target=self._sight_target(where, target, people, names),
+                    witness=self.witness.about_named(people, names),
+                    seen_in_dark=self.seen_in_dark,
+                    manner=manner,
+                    actor_departed=actor.is_departed(),
+                    involved=tuple(people.values()),
+                    salience=self.salience,
+                    always_delivered=False,
+                    at=at,
+                    present=present,
+                    withheld_from=withheld_from,
+                    addressee=target,
+                ),
+            )
         )
         if isinstance(self.sound, Silent):
-            return (sight,)
+            return sights
         heard = self.sound.heard_at(where, people, names, source, self.salience, at)
-        return (sight, replace(heard, present=present, withheld_from=withheld_from, addressee=target))
+        return (*sights, replace(heard, present=present, withheld_from=withheld_from, addressee=target))
 
     def seen_without_person_at(
         self,
@@ -95,23 +113,29 @@ class PerceptionDeclaration:
         target: PersonId | NoTarget = NoTarget(),
     ) -> tuple[Stimulus, ...]:
         people = {"target": target} if isinstance(target, PersonId) else {}
-        sight = SightStimulus(
-            where=where,
-            witness=self.witness.about_named(people, names),
-            target=self._sight_target(where, target, people, names),
-            seen_in_dark=self.seen_in_dark,
-            manner=Openly(),
-            actor_departed=False,
-            involved=tuple(people.values()),
-            salience=self.salience,
-            always_delivered=False,
-            at=at,
-            addressee=target,
+        sights: tuple[Stimulus, ...] = (
+            ()
+            if isinstance(self.witness, SeenByNoOne)
+            else (
+                SightStimulus(
+                    where=where,
+                    target=self._sight_target(where, target, people, names),
+                    witness=self.witness.about_named(people, names),
+                    seen_in_dark=self.seen_in_dark,
+                    manner=Openly(),
+                    actor_departed=False,
+                    involved=tuple(people.values()),
+                    salience=self.salience,
+                    always_delivered=False,
+                    at=at,
+                    addressee=target,
+                ),
+            )
         )
         if isinstance(self.sound, Silent):
-            return (sight,)
+            return sights
         heard = self.sound.heard_at(where, people, names, Noise(), self.salience, at)
-        return (sight, replace(heard, made_by=made_by, addressee=target))
+        return (*sights, replace(heard, made_by=made_by, addressee=target))
 
     def failure_seen_at(
         self,
@@ -159,14 +183,23 @@ class PerceptionDeclaration:
             )
         return self.target.target_of(target, people, names)
 
+    def require_seen_by_someone(self, why: str) -> None:
+        if isinstance(self.witness, SeenByNoOne):
+            raise SeenByNoOneNotAllowedException(f"witness cannot be unseen: {why}")
+
+    def seen_by_no_one_flaws(self, location: DesignLocation, why: str) -> list[DesignFlaw]:
+        if isinstance(self.witness, SeenByNoOne):
+            return [DesignFlaw(location, f"witness cannot be unseen: {why}")]
+        return []
+
     def requirements(self) -> Requirements:
         if isinstance(self.announcement, NoAnnouncement):
             return Requirements.nothing()
         return self.announcement.requirements()
 
     def placeholders(self) -> frozenset[str]:
-        names = set(self.witness.placeholders())
-        for part in (self.target, self.sound, self.on_failure):
+        names: set[str] = set()
+        for part in (self.witness, self.target, self.sound, self.on_failure):
             if isinstance(part, (SightTextsDeclaration, SoundDeclaration, NoticedOnWaking)):
                 names |= part.placeholders()
         if isinstance(self.announcement, AnnouncementTo):
