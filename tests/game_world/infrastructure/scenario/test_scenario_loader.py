@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAtSpotCondition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, NoDayNight, NoWeather
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
@@ -1209,14 +1210,14 @@ class TestObjectLooks:
                 when=FlagIsRaisedCondition(
                     flag=nouns.flag("lift_departed", DesignLocation("flag", "lift_departed", "")), failure_text=NoText()
                 ),
-                text=DescriptionText("鍵穴の鍵は抜かれている"),
+                text=TextWithWorldValues.plain(TextWithUnassignedPeople("鍵穴の鍵は抜かれている")),
             ),
             ObjectLook(
                 when=FlagIsRaisedCondition(
                     flag=nouns.flag("generator_running", DesignLocation("flag", "generator_running", "")),
                     failure_text=NoText(),
                 ),
-                text=DescriptionText("小さな灯りがともっている"),
+                text=TextWithWorldValues.plain(TextWithUnassignedPeople("小さな灯りがともっている")),
             ),
         )
 

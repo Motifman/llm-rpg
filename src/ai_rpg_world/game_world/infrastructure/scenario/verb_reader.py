@@ -242,7 +242,8 @@ class VerbReader:
         fields = node.fields("when", "text")
         return node.build(
             lambda: ObjectLook(
-                when=self._conditions.read(fields.required("when")), text=description(fields.required("text"))
+                when=self._conditions.read(fields.required("when")),
+                text=self._conditions.text_with_world_values(fields.required("text")),
             )
         )
 

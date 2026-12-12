@@ -37,6 +37,12 @@ spots:
         description: 壁に掛かった当番表。
         state_keys:
           note: { kind: written_text, initial: null }
+        looks:
+          - when: { all_of: [] }
+            text:
+              text: 「{written}」と書いてある
+              reads:
+                written: { object_value: duty_roster.note, when_empty: 何も書かれていない }
         interactions:
           write_note:
             display_label: 当番表に書く

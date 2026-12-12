@@ -78,7 +78,7 @@ precondition:
 | `flags.<名前>` | `meaning`, `initially_raised` |
 | `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `sections`, `objects`, `discoverables` |
 | `spots.<場所>.sections.<名前>` | `name`, `capacity` (`null` は定員なし), `reachable_objects`, `access` (`enter_label`, `leave_label`, `enter_text`, `leave_text`, `exertion`, `duration`, `entry_condition`, `perceived_as`) |
-| `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。書かなければ空) |
+| `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。`text` には世界の値を差し込める。書かなければ空) |
 | `spots.<場所>.discoverables.<名前>` | `found_text` (見つけた本人が知ったことになる。書ける名前は `{actor}` だけで、「。」で終える。1 回で複数見つかると宣言の順につなぐ), `condition`, `when_found`, `finding` (`once_in_world` / `once_per_person`) |
 | 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
 | `passages.<名前>` | `name`, `description`, `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss }`), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
@@ -106,10 +106,11 @@ precondition:
 - 状態の鍵を指すときは `<物か品物>.<鍵>` (`lift_panel.power`、`lamp.lit`)
 - 行為は組み込みの行為の名前か `{ interaction: <名前> }`。人の結末は結末の名前か `died`
 - `exertion` は `uses_body` / `does_not_use_body`、`actor_requirement` は `living_only` / `living_or_departed`、`salience` は `notable` / `background`、`duration` は tick の数か `default`、操作の引数は `<名前>: { text: <何を書くか> }` / `<名前>: item`。自分で書く値は、何を書くか (例: 金庫の番号) を【現在選べる対象引数】で案内するので、`text` とだけは書けない。何を書くかは【選べる操作】の行で半角の括弧に入れて出るので、半角の `(` `)` は書けず、読み込みで断る (#2476)。断りの文は引数を何を書くかの言葉で呼ぶので、1 つの操作の中で 2 つの引数に同じ言葉を書くと (`text` と `item` の間でも)、読み込みで断る。別の操作の引数となら同じ言葉でよい (#2482)
-- 操作の `success_text` には、世界の今の値を差し込める。文を `{ text, reads }` と書き、`text` の `{名前}` の穴に、`reads` の同じ名前の読み方で読んだ値が入る (D2485)。効果を当てた後に読む
+- 操作の `success_text` と物の見え方 (`looks`) の `text` には、世界の今の値を差し込める。文を `{ text, reads }` と書き、`text` の `{名前}` の穴に、`reads` の同じ名前の読み方で読んだ値が入る (D2485)。`success_text` は効果を当てた後、`looks` は場面を組むときに読む
   - 読み方は `{ people_count: { where: <条件> } }` (選んだ人の数。`people_count_at_least` の `people` と同じ書き方) と `{ object_value: <物>.<鍵>, when_empty: <文> }` (数・在庫は数字、書いた文は本文)
   - 書いた文の鍵は空になりうるので `when_empty` が必須。数・在庫・人数には `when_empty` を書けない。旗と選択肢は値に言葉が無いので読めず、値ごとに `looks` を並べて書く
-  - `reads` に無く人の名前でもない穴、穴の無い読み方、`actor` などの人の名前を付けた読み方は、読み込みで断る
+  - `reads` に無く人の名前でもない穴、穴の無い読み方、`actor` などの人の名前を付けた読み方は、読み込みで断る。`looks` には人の穴を書けない
+  - `looks` の `text` も穴を持つ文として読むので、文字としての `{` `}` は `{{` `}}` と書く (`success_text` と同じ)
   - 計算はしない。「あと何分」のような値は、値ごとに `looks` を並べて書く
 
 ```yaml
