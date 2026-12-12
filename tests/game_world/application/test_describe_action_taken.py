@@ -157,13 +157,13 @@ class TestDescribeActionTaken:
         assert "昇降機の起動鍵だ" in _noticed(result)
 
     def test_safe_number_of_only_whitespace_is_refused_as_nothing_written(self, mine_village: WorldDesign) -> None:
-        """ゲンが金庫の番号に全角の空白と改行だけを書くと、行動は通らず、今までの空白だけのときと同じく、引数 code に書く文字が無かったと知らされる。"""
+        """ゲンが金庫の番号に全角の空白と改行だけを書くと、行動は通らず、シナリオが書いた「何を書くか」の金庫の番号に書く文字が無かったと知らされる。"""
         gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="\u3000\n")
 
         assert result.taken.accepted is False
-        assert "「code」に書く文字が無かった。" in _noticed(result)
+        assert "「金庫の番号」に書く文字が無かった。" in _noticed(result)
 
     def test_lighting_the_lamp_carried_gives_the_authors_text_for_the_lamp(self, mine_village: WorldDesign) -> None:
         """ゲンが持っているカンテラを灯すと、本文は、持ち物のカンテラの操作に作者が書いた成功の文になる。"""

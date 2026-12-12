@@ -20,7 +20,7 @@ _ALICE = PersonId("alice")
 _BOB = PersonId("bob")
 _ROPE = item_spec("rope")
 _LOOT = (ArgumentDeclaration(ArgumentName("loot"), ItemArgument(writes=DisplayName("品物の名前"))),)
-_LOOT_VALUE = OfferedValue("loot", "loot")
+_LOOT_VALUE = OfferedValue("loot", "品物の名前")
 
 
 def _opened_world() -> tuple[WorldDesign, WorldSession]:

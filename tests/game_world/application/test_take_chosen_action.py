@@ -273,14 +273,26 @@ class TestTakeChosenAction:
         assert office.acted() == [SpeechAttempt(_GEN, Whisper(_SAYO), SpeechContent("番号を知っているか"))]
 
     def test_a_blank_code_is_guided_instead_of_taken(self, mine_village: WorldDesign) -> None:
-        """番号を空白だけで書くと確定せず、書く文字が無いことを伝える案内が返る。"""
+        """番号を空白だけで書くと確定せず、シナリオが書いた「何を書くか」(金庫の番号) で、書く文字が無いことを伝える案内が返る。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="  ")
 
         assert reply == TurnGuidance(
-            _GEN, "「code」に書く文字が無かった。", f"「操作する」で「金庫」「{_OPEN_SAFE}」を選んだ", WorldTick(0)
+            _GEN,
+            "「金庫の番号」に書く文字が無かった。",
+            f"「操作する」で「金庫」「{_OPEN_SAFE}」を選んだ",
+            WorldTick(0),
         )
+
+    def test_blank_speech_content_is_still_called_by_the_built_in_label(self, mine_village: WorldDesign) -> None:
+        """話す行動の中身を空白だけで書くと、組み込みの行動の表示で「「中身」に書く文字が無かった。」と案内する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="  ")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「中身」に書く文字が無かった。"
 
     def test_an_item_with_the_same_name_as_others_is_taken_from_the_first_listed(
         self, mine_village: WorldDesign
@@ -537,7 +549,7 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert reply.text == f"「壊す」は選べなかった。「操作」に選べるのは「{_OPEN_SAFE}」。"
 
     def test_a_step_with_no_candidates_says_none(self, mine_village: WorldDesign) -> None:
-        """持ち物の見えないサヨから「倒れている相手の持ち物を奪う」でカンテラを選ぶと、item に選べるのは (なし) と案内する。"""
+        """持ち物の見えないサヨから「倒れている相手の持ち物を奪う」でカンテラを選ぶと、シナリオが書いた「何を書くか」で「奪う品の名前」に選べるのは (なし) と案内する。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses(
@@ -545,7 +557,20 @@ class TestGuidanceListsWhatCouldBeChosen:
         )
 
         assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「カンテラ」は選べなかった。「item」に選べるのは (なし)。"
+        assert reply.text == "「カンテラ」は選べなかった。「奪う品の名前」に選べるのは (なし)。"
+
+    def test_an_item_argument_not_written_as_a_name_is_called_by_what_the_scenario_writes(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """品物を選ぶシナリオの引数に名前の文字でない値を書くと、シナリオが書いた「何を書くか」(奪う品の名前) で、品物を名前で選んでいないことと選べる候補を案内する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses(
+            "interact", target=_person(office.handle_of_sayo()), how="倒れている相手の持ち物を奪う", item=3
+        )
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「奪う品の名前」の品物を名前で選んでいなかった。「奪う品の名前」に選べるのは (なし)。"
 
     def test_a_person_among_the_targets_is_called_by_the_name_gen_sees(self, mine_village: WorldDesign) -> None:
         """事務所に無い「机」を操作しようとすると、相手が物も人も含むと分かる言い方で、物の名前と、サヨを印の番号ではなくゲンに見えている呼び名で並べる。"""
