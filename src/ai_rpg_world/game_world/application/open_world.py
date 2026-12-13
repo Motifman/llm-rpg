@@ -39,6 +39,14 @@ class OpenWorld:
 
     def __call__(self, command: OpenWorldCommand) -> None:
         self._store.start_world(_aggregates_at_start(command.world_id, command.design))
+        # 反応の真偽は世界の状態を読んで決まるので、置き終えた世界で書き留める。書き留める前の一手で真になると反応が起きない (#2514)
+        session = self._store.session()
+        try:
+            session.scenario_progress().note_reaction_truths_at_world_start(command.design.reactions(), session.facts())
+        except BaseException:
+            session.roll_back()
+            raise
+        session.commit()
 
 
 def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[AggregateWithMemento, ...]:

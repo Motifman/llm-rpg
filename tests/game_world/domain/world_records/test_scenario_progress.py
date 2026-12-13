@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 import pytest
 
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
+from ai_rpg_world.game_world.domain.condition.chance_condition import ChanceCondition
 from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import NotCondition
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import TickAtLeastCondition
 from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import NoNotice
@@ -13,6 +17,7 @@ from ai_rpg_world.game_world.domain.exception.game_world_exception import Repeat
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, Ticks, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
+from ai_rpg_world.game_world.domain.value_object.probability import Probability
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, OpenArea
 from ai_rpg_world.game_world.domain.world_records import (
@@ -25,6 +30,10 @@ from ai_rpg_world.game_world.domain.world_records import (
     ScenarioProgressMemento,
 )
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
+from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 
 _WORLD = WorldId("harbor")
 
@@ -139,6 +148,45 @@ class TestScenarioProgressReactions:
         progress.note_reaction_truth(_DOOR_CLOSED, False)
 
         assert not progress.reaction_changed(_LAMP_LIT, True)
+
+
+class _FactsWithoutDice:
+    def random(self) -> object:
+        raise AssertionError("the world start must not draw chance")
+
+
+_ALWAYS = ReactionDeclaration(ReactionId("always"), AlwaysHolds(), NoEffect(), NoEffect())
+_NEVER = ReactionDeclaration(ReactionId("never"), NotCondition(AlwaysHolds(), NoText()), NoEffect(), NoEffect())
+_DRAFT = ReactionDeclaration(ReactionId("draft"), ChanceCondition(Probability(1.0), NoText()), NoEffect(), NoEffect())
+
+
+class TestScenarioProgressReactionTruthsAtWorldStart:
+    """ScenarioProgress.note_reaction_truths_at_world_start が、世界の始まりの状態で反応の真偽を書き留め、偶然の条件だけは書き留めないことを保証する。"""
+
+    def test_false_at_start_changes_when_it_first_holds(self) -> None:
+        """始まりに偽の反応は偽を書き留めるので、その次に真を見たら変わったと答える。"""
+        progress = ScenarioProgress.start(_WORLD)
+
+        progress.note_reaction_truths_at_world_start((_NEVER,), cast("WorldFacts", _FactsWithoutDice()))
+
+        assert progress.reaction_changed(_NEVER, True)
+
+    def test_true_at_start_does_not_change_while_it_holds(self) -> None:
+        """始まりにすでに真の反応は真を書き留めるので、真のままなら変わっておらず、偽を見たら変わったと答える。"""
+        progress = ScenarioProgress.start(_WORLD)
+
+        progress.note_reaction_truths_at_world_start((_ALWAYS,), cast("WorldFacts", _FactsWithoutDice()))
+
+        assert not progress.reaction_changed(_ALWAYS, True)
+        assert progress.reaction_changed(_ALWAYS, False)
+
+    def test_chance_reaction_is_left_unnoted_without_drawing(self) -> None:
+        """偶然を使う反応は、くじを引かずに書き留めないまま残し、ほかの反応の真偽だけを書き留める。"""
+        progress = ScenarioProgress.start(_WORLD)
+
+        progress.note_reaction_truths_at_world_start((_DRAFT, _NEVER), cast("WorldFacts", _FactsWithoutDice()))
+
+        assert progress.memento().reaction_truths == frozenset({ReactionLastTruth(ReactionId("never"), False)})
 
 
 class TestNeverFired:
