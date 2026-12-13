@@ -11,11 +11,6 @@ from ai_rpg_world.game_world.domain.whereabouts.occupant import DepartedPerson
 
 @final
 class DeadPeopleSettled:
-    """死んだ人について、世界のほかの部分が同じ確定の中で追いついているかを確かめる。
-
-    死を確定してから、結末・居場所・投票をあとのハンドラで追いつかせると、その間に読む処理が食い違った世界を見る (#2532)。
-    """
-
     @staticmethod
     def require(facts: WorldFacts) -> None:
         gaps = tuple(DeadPeopleSettled._gaps(facts))
