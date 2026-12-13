@@ -6,9 +6,11 @@ from pathlib import Path
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT))
 
+import scripts.fuzz_scenario_with_random_agents as fuzz  # noqa: E402
 from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     DECISION_CLOSED,
     DECISION_STARTED,
+    DEFAULT_ROUNDS,
     DIED,
     FELL,
     OUTCOME_DECIDED,
@@ -16,6 +18,9 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     STAGE_CHANGED,
     FuzzResult,
     PathsTakenCounted,
+    main,
+    paths_not_declared,
+    rounds_for,
     run_random_agents_in_game_world,
     summarize,
 )
@@ -33,8 +38,11 @@ from ai_rpg_world.game_world.domain.world_progress.group_decision import (  # no
     GroupDecisionUnresolvedEvent,
 )
 from ai_rpg_world.game_world.domain.world_progress.world_stage import WorldStageChangedEvent  # noqa: E402
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario  # noqa: E402
 
 _STATION_DRILL_V2 = _REPO_ROOT / "data" / "scenarios" / "station_drill_v2.yaml"
+_MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
+_FORBIDDEN_LIBRARY_V2 = _REPO_ROOT / "data" / "scenarios" / "forbidden_library_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
 _WORLD = WorldId("station#1")
 _HAL = PersonId("hal")
@@ -101,8 +109,14 @@ class TestPathsTakenCounted:
         assert counts == _taken(stage=1, outcome=2)
 
 
-def _result(seed: int, paths_taken: dict[str, int] | None) -> FuzzResult:
-    return FuzzResult(scenario="station_drill_v2", seed=seed, max_world_ticks=40, paths_taken=paths_taken)
+def _result(seed: int, paths_taken: dict[str, int] | None, not_declared: frozenset[str] = frozenset()) -> FuzzResult:
+    return FuzzResult(
+        scenario="station_drill_v2",
+        seed=seed,
+        max_world_ticks=40,
+        paths_taken=paths_taken,
+        paths_not_declared=not_declared,
+    )
 
 
 class TestPathsTakenInTheReport:
@@ -126,6 +140,19 @@ class TestPathsTakenInTheReport:
         assert "  死んだ: 0 回 (この道筋は見ていない)" in lines
         assert "  投票が締まった: 0 回 (この道筋は見ていない)" in lines
 
+    def test_paths_the_scenario_does_not_declare_are_told_apart_from_paths_not_taken(self) -> None:
+        """シナリオが宣言していない道筋は、シードの行でもまとめでも「シナリオに無い」と出し、「見ていない」とは出さない。"""
+        not_declared = frozenset({DECISION_STARTED, DECISION_CLOSED})
+        results = [_result(0, _taken(), not_declared), _result(1, _taken(), not_declared)]
+
+        line = results[0].report()
+        summary = summarize(results).splitlines()
+
+        assert "投票が開いた:シナリオに無い,投票が締まった:シナリオに無い" in line
+        assert "  投票が開いた: シナリオに無い" in summary
+        assert "  投票が締まった: シナリオに無い" in summary
+        assert "  段階が変わった: 0 回 (この道筋は見ていない)" in summary
+
     def test_old_world_results_show_no_paths(self) -> None:
         """道筋を数えない古い世界の結果だけなら、まとめに通った道筋の節を出さない。"""
         summary = summarize([_result(0, None)])
@@ -142,3 +169,55 @@ class TestPathsTakenInTheGameWorldFuzz:
 
         assert result.paths_taken is not None
         assert (result.paths_taken[STAGE_CHANGED], result.paths_taken[DECISION_STARTED]) == (1, 1)
+
+
+class TestPathsNotDeclared:
+    """paths_not_declared が、世界の宣言 (段階・投票) からシナリオに無い道筋を決めることを保証する。"""
+
+    def test_mine_village_v2_declares_neither_stages_nor_group_decisions(self) -> None:
+        """段階も投票も宣言しない廃坑の山村 v2 では、段階が変わった・投票が開いた・投票が締まったがシナリオに無い。"""
+        nouns = load_scenario(_MINE_VILLAGE_V2).design.nouns
+
+        assert paths_not_declared(nouns) == {STAGE_CHANGED, DECISION_STARTED, DECISION_CLOSED}
+
+    def test_station_drill_v2_declares_every_path(self) -> None:
+        """段階と投票を宣言する観測所 v2 では、シナリオに無い道筋は無い。"""
+        nouns = load_scenario(_STATION_DRILL_V2).design.nouns
+
+        assert paths_not_declared(nouns) == frozenset()
+
+    def test_fuzz_run_of_mine_village_v2_carries_the_paths_it_does_not_declare(self) -> None:
+        """廃坑の山村 v2 を 1 巡り回した結果は、段階と投票の 3 つの道筋をシナリオに無いものとして持つ。"""
+        result = run_random_agents_in_game_world(_MINE_VILLAGE_V2, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert result.paths_not_declared == {STAGE_CHANGED, DECISION_STARTED, DECISION_CLOSED}
+
+
+class TestRoundsPerScenario:
+    """fuzz の巡りの数が、明示した --ticks を優先し、省くとシナリオごとの表で決まることを保証する。"""
+
+    def test_forbidden_library_v2_defaults_to_90_rounds(self) -> None:
+        """--ticks を省くと、禁書庫 v2 は結末の決まる tick 80 を越える 90 巡りになる。"""
+        assert rounds_for(_FORBIDDEN_LIBRARY_V2, None) == 90
+
+    def test_scenario_not_in_the_table_uses_the_default(self) -> None:
+        """表に無い廃坑の山村 v2 は、--ticks を省くと既定の 40 巡りになる。"""
+        assert (rounds_for(_MINE_VILLAGE_V2, None), DEFAULT_ROUNDS) == (40, 40)
+
+    def test_explicit_ticks_win_over_the_table(self) -> None:
+        """--ticks に 5 を渡すと、表に載った禁書庫 v2 でも 5 巡りになる。"""
+        assert rounds_for(_FORBIDDEN_LIBRARY_V2, 5) == 5
+
+    def test_main_runs_each_scenario_with_its_own_rounds(self, monkeypatch) -> None:
+        """--ticks を省いて禁書庫 v2 と廃坑の山村 v2 を渡すと、main はそれぞれ 90 巡りと 40 巡りで回す。"""
+        asked: dict[str, int] = {}
+
+        def fake(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path) -> FuzzResult:
+            asked[scenario.stem] = max_world_ticks
+            return FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
+
+        monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake)
+
+        code = main(["--scenario", str(_FORBIDDEN_LIBRARY_V2), "--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0"])
+
+        assert (code, asked) == (0, {"forbidden_library_v2": 90, "mine_village_v2": 40})
