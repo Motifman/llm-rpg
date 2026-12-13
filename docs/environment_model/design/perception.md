@@ -255,6 +255,7 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 | 時間帯 (`DayPhaseDeclaration.announcement`) | `TimeOfDayChangedEvent` | 宣言の `audience` で選んだ人。`EveryoneAwake` なら起きている全員で、死んで去った人として動く人と移動中の人を含む。どちらでも倒れている人と、結末が決まって世界から外れた人は外す。`StimulusTranslator` が、その tick を進め終えた世界から選ぶ (D2330) | `Background` | 相手に入れないので、届かず、ためもしない |
 | 投票の始まり (`GroupDecisionStartNotice`) と結果 (`GroupDecisionRulesDeclaration` の `decided_announcement` / `undecided_announcement`) | `GroupDecisionStartedEvent` / `GroupDecisionReachedEvent` / `GroupDecisionUnresolvedEvent` | 世界にいる全員 (`WorldFacts.people`)。死んで去った人として動く人を含み、結末が決まって世界から外れた人は外す。始まりの文の `{called_by}` は始めた操作をした人 (D2503) | `Notable` | `NoticedLater` でためて、目が覚めたときに届く |
 | 票を入れたときの残りの人数 (`GroupDecisionTexts.ballot_cast`) | `BallotCastEvent` | 入れた人を除く、投票する人。最後の 1 票では作らない (D2503) | `Background` | `NoticedLater` でためて、目が覚めたときに届く |
+| 候補が外れて票が戻ったこと (`GroupDecisionTexts.choice_withdrawn`) | `ChoiceWithdrawnEvent` | 外れた候補に入れていて、票が戻った人 (`returned_to`) だけ。同じ時間の経過で投票から外れる人は含めない。誰も入れていなければ作らない (D2528) | `Notable` | 相手に入らない (倒れた人は投票する人から外れている) |
 
 - 例: 籠が上がってハルとサヨが外へ出たとき、坑道の奥のゲンには「ゲンは坑道に取り残された」だけが届き、ハルの結末は届かない。籠が上がる様子は、作者が出来事の知らせに書いて周りに伝える。結末の知らせは数えないので、同じ発火の籠の音を聞いたゲンにも両方届く
 - 時間帯が変わって明るさも変わったときは、明るさの知らせ (`DeliverDarkeningHandler`、`DeliverSurroundingsOnBrighteningHandler`) と作者の時間帯の文の両方が届く。作者の文が明るさに触れるとは限らないため。重なりが気になれば、作者が文を直す

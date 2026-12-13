@@ -107,7 +107,7 @@ class TestChoiceWithdrawnNotice:
         )
 
     def test_ballots_coming_back_wake_those_waiting(self) -> None:
-        """票が戻った知らせは目立つ知らせ (Notable) として届く。待っている人も起きて入れ直せるようにするため。"""
+        """票が戻った知らせは目立つ知らせ (Notable) にする。目立つ知らせは待っている人を起こすので、待っていた人も入れ直せる。"""
         (told,) = group_decision_texts().choice_withdrawn_to(_MORI, frozenset({_SENA}), _NOW)
 
         assert told.salience == Notable()
