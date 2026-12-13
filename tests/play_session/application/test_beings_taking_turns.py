@@ -1211,6 +1211,53 @@ class _SlowAfterTheFirst(ActionChoosingCompletion):
         return _murmur(f"murmur_{call}")
 
 
+class _FirstReturnsThenTheRestFail(ActionChoosingCompletion):
+    """最初の呼び出しはすぐ一言つぶやき、それより後の呼び出しは少し待ってから決めた例外で落ちる。"""
+
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+        self._lock = threading.Lock()
+        self._calls = 0
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        with self._lock:
+            self._calls += 1
+            call = self._calls
+        if call == 1:
+            return _murmur("murmur_1")
+        time.sleep(0.05)
+        raise self._error
+
+
+def _play_ending_after_the_first_turn(completion: ActionChoosingCompletion) -> PlayStopped:
+    session = MineVillageSession(round_limit=1).started()
+    ended_after_the_first = cast(
+        WorldHasEnded,
+        lambda command: any(isinstance(e, TurnFinishedEvent) for e in session.turn_round_events),
+    )
+    takers = BeingsTakingTurnsAtOnce(session.turn_steps(completion))
+    return session.play_rounds(takers, world_has_ended=ended_after_the_first)(PlayRoundsCommand(WORLD))
+
+
+class TestLettingGoWhileCallsFail:
+    """世界が終わって考え中の選択を捨てるとき、LLM の呼び出しの失敗だけを捨てた選択に残し、ほかの例外は隠さずに上げることを保証する。"""
+
+    def test_failed_llm_calls_are_kept_as_the_reasons_of_the_discarded_choices(self) -> None:
+        """最初の人のターンのあとで世界が終わり、考え中の 3 人の呼び出しが LLM の呼び出しの失敗で落ちると、3 人の捨てた選択にその文が残る。"""
+        stopped = _play_ending_after_the_first_turn(
+            _FirstReturnsThenTheRestFail(ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds"))
+        )
+
+        assert [d.failure for d in stopped.discarded] == ["LlmApiCallException: no reply in 95 seconds"] * 3
+
+    def test_exception_other_than_a_failed_llm_call_is_raised_while_letting_go(self) -> None:
+        """最初の人のターンのあとで世界が終わり、考え中の呼び出しが LLM の呼び出しの失敗でない例外 (KeyError) で落ちると、捨てた選択に紛れさせず、遊びの外まで上がる。"""
+        with pytest.raises(KeyError):
+            _play_ending_after_the_first_turn(_FirstReturnsThenTheRestFail(KeyError("tool_call_id")))
+
+
 class TestLettingGoUnderTheCap:
     """上限より多くの人にターンがあるとき、巡りの途中で世界が終わると、まだ始めていない呼び出しを取り消すことを保証する。"""
 
