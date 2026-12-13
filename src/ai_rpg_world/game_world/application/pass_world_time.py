@@ -5,6 +5,7 @@ from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster import Monster
 from ai_rpg_world.game_world.domain.monster.what_monsters_sense_in_world import WhatMonstersSenseInWorld
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
+from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 
 
 def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
@@ -19,19 +20,12 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     world.whereabouts().advance_travels(facts.passages().closed_passages(), now)
     rules = facts.rules()
     people_in_world = facts.outcomes().people_in_world()
-    outcomes = world.outcomes()
     life_states = {}
     for person in people_in_world:
         vitals = world.vitals(person)
         vitals.pass_time(now, rules.death, rules.hunger)
         life_states[person] = vitals.life_state()
-        # 同じ確定の落ち着かせが世界の終わりを判定するので、確定のあとに動くハンドラでは間に合わない (D2512)
-        outcomes.decide_if_dead(person, life_states[person])
-        # 同じ確定の知覚の受け口が死んだ人を去った人として居場所から引くので、ハンドラで置くと間に合わない (D2531)
-        world.whereabouts().place_departed_if_dead(person, life_states[person], rules.departed_persons_act)
-    # 同じ確定の落ち着かせが票を締めるので、ハンドラで外すと死んだ人が選ばれる (D2527)
-    for declaration in facts.nouns().all_group_decisions():
-        world.group_decision(declaration).withdraw_people(life_states)
+    WorldCatchesUpWithDeaths.catch_up(life_states, facts, world)
     items = ItemsRunningOut(world)
     for person in people_in_world:
         items.run_out_carried_by(person, now)

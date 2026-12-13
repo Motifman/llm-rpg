@@ -28,7 +28,7 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
 )
 
 from ai_rpg_world.eventing import new_event_stamp  # noqa: E402
-from ai_rpg_world.game_world.domain.person.life_state import Starvation  # noqa: E402
+from ai_rpg_world.game_world.domain.person.life_state import DiedAfterFalling, Starvation  # noqa: E402
 from ai_rpg_world.game_world.domain.person.person_outcomes import (  # noqa: E402
     DeclaredOutcome,
     Died,
@@ -84,7 +84,7 @@ class TestPathsTakenCounted:
         """人が倒れたイベントと死んだイベントを 1 件ずつ渡すと、倒れた 1 回・死んだ 1 回で、ほかの道筋は 0 回になる。"""
         counts = _counted(
             PersonFellEvent(**new_event_stamp(), person=_HAL, fell_at=_NOW, cause=Starvation()),
-            PersonDiedEvent(**new_event_stamp(), person=_HAL, died_at=_NOW),
+            PersonDiedEvent(**new_event_stamp(), person=_HAL, died_at=_NOW, how=DiedAfterFalling()),
         )
 
         assert counts == _taken(fell=1, died=1)

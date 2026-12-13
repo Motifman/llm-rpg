@@ -662,7 +662,7 @@ class WorldDesign:
 
     def person_died_stimuli(self, died: PersonDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_of(PersonBody(died.person))
-        return self._person_perceptions.died_at(where, died.person, died.died_at)
+        return self._person_perceptions.died_at(where, died.person, died.died_at, died.how)
 
     def monster_attacked_stimuli(self, attacked: MonsterAttackedPersonEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(attacked.monster))

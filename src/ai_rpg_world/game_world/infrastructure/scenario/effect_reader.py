@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenAr
 from ai_rpg_world.game_world.domain.effect.body_effects import (
     DamageEffect,
     HealEffect,
+    KillEffect,
     RestEffect,
     ReviveEffect,
     SatisfyHungerEffect,
@@ -122,6 +123,7 @@ class EffectReader:
             "for_everyone": self._for_everyone,
             "for_someone": self._for_someone,
             "damage": self._damage,
+            "kill": self._kill,
             "heal": self._heal,
             "revive": self._revive,
             "satisfy_hunger": self._satisfy_hunger,
@@ -201,6 +203,9 @@ class EffectReader:
         return DamageEffect(
             who=self._subject(fields.required("who")), amount=Damage(fields.required("amount").integer())
         )
+
+    def _kill(self, node: KindedNode) -> Effect:
+        return KillEffect(who=self._subject(node.fields("who").required("who")))
 
     def _heal(self, node: KindedNode) -> Effect:
         fields = node.fields("who", "amount")

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Actor, NamedPerson, SubjectKind, Target
@@ -8,11 +11,20 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoDayNig
 from ai_rpg_world.game_world.domain.effect.body_effects import (
     DamageEffect,
     HealEffect,
+    KillEffect,
     RestEffect,
     ReviveEffect,
     SatisfyHungerEffect,
 )
-from ai_rpg_world.game_world.domain.person import Alive, Down, PersonVitals, StruckByPerson, WorldHappening
+from ai_rpg_world.game_world.domain.person import (
+    Alive,
+    Dead,
+    Died,
+    Down,
+    PersonVitals,
+    StruckByPerson,
+    WorldHappening,
+)
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     FatigueAmount,
@@ -23,10 +35,17 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
+from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody
+from ai_rpg_world.game_world.domain.world_consistency import DeadPeopleSettled
+from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, character, vitals
+from tests.game_world.domain.whereabouts._builders import spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.declarations_for_tests import HappeningForTests
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
+from tests.game_world.support.world_design_for_tests import group_decision
 from tests.game_world.support.world_in_memory import world_in_memory
+from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 
 def _world(*people_vitals: PersonVitals, ticks: int = 0) -> WorldSession:
@@ -34,6 +53,73 @@ def _world(*people_vitals: PersonVitals, ticks: int = 0) -> WorldSession:
     for _ in range(ticks):
         world.clock().advance(NoDayNight())
     return world
+
+
+_EXILE = group_decision("exile")
+_PLAZA = spot("plaza")
+
+
+def _world_where_the_departed_act(ticks: int = 0) -> WorldSession:
+    world = world_in_memory(
+        world=WORLD,
+        rules=replace(world_rules_for_tests(), departed_persons_act=True),
+        people=(ALICE, BOB),
+        spots=(_PLAZA,),
+        vitals=(vitals(ALICE), vitals(BOB)),
+        group_decisions=(_EXILE,),
+    )
+    for person in (ALICE, BOB):
+        world.aggregates().whereabouts().place(PersonBody(person), _PLAZA)
+    for _ in range(ticks):
+        world.clock().advance(NoDayNight())
+    return world
+
+
+def _bob_kills_alice(world: WorldSession) -> None:
+    KillEffect(Target()).apply(world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=BOB, target=ALICE))
+
+
+class TestKillEffect:
+    """KillEffect が、相手をその場で死なせ、結末・去った人・投票を同じ操作のうちに死に追いつかせることを保証する。"""
+
+    def test_target_dies_at_once_with_death_as_outcome(self) -> None:
+        """tick 3 に Bob が Alice を殺すと、Alice は倒れずに Dead(died_at=3) になり、結末は Died に決まる。"""
+        world = _world_where_the_departed_act(ticks=3)
+
+        _bob_kills_alice(world)
+
+        assert (
+            world.aggregates().vitals(ALICE).life_state(),
+            world.facts().outcomes().outcome_of(ALICE),
+        ) == (Dead(died_at=WorldTick(3)), Died())
+
+    def test_killed_person_is_placed_as_departed_beside_the_body(self) -> None:
+        """去った人が動く世界で Bob が広場の Alice を殺すと、去った Alice が広場に置かれる。"""
+        world = _world_where_the_departed_act()
+
+        _bob_kills_alice(world)
+
+        assert world.facts().whereabouts().spot_of(DepartedPerson(ALICE)) == _PLAZA.spot_id
+
+    def test_killed_person_leaves_an_open_vote_and_ballots_for_her_come_back(self) -> None:
+        """開いている投票で Bob が Alice に入れていたとき、Bob が Alice を殺すと、Alice は選ばれる人からも投票する人からも外れ、Bob の票は戻る。"""
+        world = _world_where_the_departed_act()
+        exile = world.aggregates().group_decision(_EXILE)
+        exile.start(frozenset({ALICE, BOB}), frozenset({ALICE, BOB}), NoActingPerson(), ANONYMOUS_START)
+        exile.cast(BOB, VoteFor(ALICE))
+
+        _bob_kills_alice(world)
+
+        assert world.facts().group_decision(_EXILE).involves(ALICE) is False
+        assert exile.memento().ballots == frozenset()
+
+    def test_world_is_consistent_about_the_killed_person(self) -> None:
+        """Bob が Alice を殺した直後の世界は、死んだ人についての辻褄の検査 (DeadPeopleSettled) に通る。"""
+        world = _world_where_the_departed_act()
+
+        _bob_kills_alice(world)
+
+        DeadPeopleSettled.require(world.facts())
 
 
 class TestDamageEffect:

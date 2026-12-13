@@ -23,6 +23,8 @@ from ai_rpg_world.game_world.domain.person import (
     BodyChange,
     Busy,
     Dead,
+    DiedAfterFalling,
+    DiedOnTheSpot,
     Down,
     FatigueLevelChangedEvent,
     HungerLevelChangedEvent,
@@ -323,7 +325,7 @@ class TestPassTimeDeath:
         assert vitals.is_dead()
         [event] = vitals.get_events()
         assert isinstance(event, PersonDiedEvent)
-        assert (event.person, event.died_at) == (_ALICE, WorldTick(7))
+        assert (event.person, event.died_at, event.how) == (_ALICE, WorldTick(7), DiedAfterFalling())
 
     def test_dead_person_changes_nothing_as_time_passes(self) -> None:
         """死んだ人は時が過ぎても何も変わらず、イベントをためない。"""
@@ -338,6 +340,33 @@ class TestPassTimeDeath:
         """起きている人と倒れた人は is_dead が偽。"""
         assert not _vitals().is_dead()
         assert not _fallen().is_dead()
+
+
+class TestDieOnTheSpot:
+    """die_on_the_spot が、生きている人を倒れる間も無くその場で死なせることを保証する。"""
+
+    def test_living_person_dies_at_once_without_falling(self) -> None:
+        """体力 10 のアリスが tick 4 にその場で死ぬと、Dead(died_at=4) と体力 0 になり、その場で死んだ PersonDiedEvent だけをためる (倒れた・傷ついたイベントは出ない)。"""
+        vitals = _vitals(current=10)
+
+        vitals.die_on_the_spot(WorldTick(4))
+
+        assert (vitals.memento().life_state, vitals.hp()) == (
+            Dead(died_at=WorldTick(4)),
+            HitPoints(current=0, maximum=10),
+        )
+        [event] = vitals.get_events()
+        assert isinstance(event, PersonDiedEvent)
+        assert (event.person, event.died_at, event.how) == (_ALICE, WorldTick(4), DiedOnTheSpot())
+
+    def test_fallen_person_cannot_die_on_the_spot(self) -> None:
+        """倒れている人をその場で死なせようとすると PersonNotAliveException で断り、倒れたままでイベントもためない。"""
+        vitals = _fallen(at=5)
+
+        with pytest.raises(PersonNotAliveException):
+            vitals.die_on_the_spot(WorldTick(6))
+
+        assert (vitals.memento().life_state, vitals.get_events()) == (Down(fell_at=WorldTick(5), cause=_STRUCK), [])
 
 
 class TestIsDown:

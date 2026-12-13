@@ -53,3 +53,18 @@ class Dead:
 
 
 LifeState = Alive | Down | Dead
+
+
+@final
+@dataclass(frozen=True)
+class DiedAfterFalling:
+    pass
+
+
+@final
+@dataclass(frozen=True)
+class DiedOnTheSpot:
+    pass
+
+
+HowPersonDied = DiedAfterFalling | DiedOnTheSpot

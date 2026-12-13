@@ -18,6 +18,8 @@ from ai_rpg_world.game_world.domain.people.text_about_people import TextAboutPeo
 from ai_rpg_world.game_world.domain.person.life_state import (
     Alive,
     Dead,
+    DiedAfterFalling,
+    DiedOnTheSpot,
     Down,
     FallCause,
     LifeState,
@@ -204,7 +206,13 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
             self._grow_hungry(now, hunger)
         if isinstance(self._life_state, Down) and now >= self._life_state.fell_at + death.grace:
             self._life_state = Dead(died_at=now)
-            self._add(PersonDiedEvent, died_at=now)
+            self._add(PersonDiedEvent, died_at=now, how=DiedAfterFalling())
+
+    def die_on_the_spot(self, now: WorldTick) -> None:
+        self._require_alive("die on the spot")
+        self._hp = HitPoints(current=0, maximum=self._hp.maximum)
+        self._life_state = Dead(died_at=now)
+        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
 
     def add_status_effect(self, effect: StatusEffect) -> None:
         self._require_alive("receive a status effect")
