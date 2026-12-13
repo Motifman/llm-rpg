@@ -5,6 +5,7 @@ import pytest
 from ai_rpg_world.being.contract import PersonInText, TextWithPeople, UnidentifiedPerson
 from ai_rpg_world.game_world.domain.exception.people_exception import (
     MalformedTemplateException,
+    PlaceholderNamesTwoPeopleException,
     PlaceholdersAndPeopleMismatchException,
 )
 from ai_rpg_world.game_world.domain.people import (
@@ -131,3 +132,24 @@ class TestTextWithAssignedPeopleForBeing:
         )
 
         assert named.for_being() == PersonInText(handle=1, appearance="旅装の女", visible_name="ミオ")
+
+
+class TestTextWithAssignedPeopleFollowedBy:
+    """TextWithAssignedPeople.followed_by が、2 つの文をつなぎ、同じ置き場所が別の人を指すときはつながないことを保証する。"""
+
+    def test_texts_and_people_are_joined(self) -> None:
+        """「{a}に声をかけた。」に「{b}が振り向いた。」を続けると、文がつながり、a と b の両方の人を持つ。"""
+        joined = TextWithAssignedPeople(template="{a}に声をかけた。", people={"a": _ref(1)}).followed_by(
+            TextWithAssignedPeople(template="{b}が振り向いた。", people={"b": _ref(2)})
+        )
+
+        assert joined == TextWithAssignedPeople(
+            template="{a}に声をかけた。{b}が振り向いた。", people={"a": _ref(1), "b": _ref(2)}
+        )
+
+    def test_same_placeholder_for_two_people_is_refused(self) -> None:
+        """前の文の {a} が 1 番の人、後の文の {a} が 2 番の人を指すと、PlaceholderNamesTwoPeopleException を投げる。"""
+        first = TextWithAssignedPeople(template="{a}が来た。", people={"a": _ref(1)})
+
+        with pytest.raises(PlaceholderNamesTwoPeopleException):
+            first.followed_by(TextWithAssignedPeople(template="{a}が去った。", people={"a": _ref(2)}))

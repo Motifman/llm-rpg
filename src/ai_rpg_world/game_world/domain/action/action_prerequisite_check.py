@@ -4,7 +4,13 @@ from typing import Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, PreconditionRefusal
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableAction, Doable, NotInThisStage, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import (
+    AvailableAction,
+    Doable,
+    HiddenAction,
+    NotInThisStage,
+    NotNow,
+)
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroupDecisionBallotAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
     ActorCannotAct,
@@ -65,11 +71,14 @@ class ActionPrerequisiteCheck:
         precondition: ActionPrecondition[_Attempt],
         facts: WorldFacts,
         refusal_texts: RefusalTexts,
-    ) -> tuple[AvailableAction, ...]:
+    ) -> tuple[AvailableAction | HiddenAction, ...]:
         failure = precondition.unmet_precondition(attempt, facts)
-        # 条件で切り替わる操作 (水門を開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても存在ごと伏せる
+        # 条件で切り替わる操作 (水門を開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても候補から伏せる
         if attempt.hidden_while_unmet() and isinstance(failure, FailureReason):
-            return ()
+            # 段階や手が離せないことで断るときは、伏せた操作の理由よりそちらが先に効く
+            if self.refusal(attempt, facts, refusal_texts) is not None:
+                return ()
+            return (HiddenAction(attempt, refusal_texts.precondition_text(failure, attempt.actor)),)
         return (self._available(attempt, failure, facts, refusal_texts),)
 
     def _available(

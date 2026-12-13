@@ -1656,3 +1656,177 @@ class TestMeetingNoticesReachEveryone:
         read = station.read_by(_SENA)
         lapsed = read.index("誰も口を開かなくなった。話し合いは流れ、そこまでの票で決めることになった。")
         assert read[lapsed + 1] == "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。"
+
+
+class TestChoosingAnOperationThatIsHidden:
+    """伏せた操作を名前で選ぶと、返る文が選んだ物・人の名前と断る理由を言い、伏せた操作を【選べる操作】に出さないまま次の手へ移れることを保証する (#2539)。"""
+
+    def test_check_of_another_duty_beside_a_body_names_the_check_and_why(self, station_drill: WorldDesign) -> None:
+        """気象担当のモリが、倒れたユラのいる燃料庫で栽培担当の加温系燃料計を (操作の名前を書き違えて) 選ぶと、「選んだ人」とは言わず、計器の名前と担当でないことを言ってから、選べるユラを並べる。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _YURA, "fuel_bay")
+        station.put(_KUZE, "storage")
+        station.put(_MORI, "fuel_bay")
+
+        reply = station.chooses(_MORI, "interact", target="加温系燃料計", how="燃料残量を照合する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert _as_read(reply.text) == (
+            "「加温系燃料計」には、いまできる操作が無かった。その点検は自分の担当ではなかった。"
+            "「相手」(物も人も)に選べるのは「ユラ」。"
+        )
+
+    def test_check_of_another_duty_with_nothing_offered_names_the_check_and_why(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """気象担当のモリが、ほかに誰もいない燃料庫で加温系燃料計を選ぶと、「選べるものは無かった」ではなく、計器の名前と担当でないことを言う。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "fuel_bay")
+
+        reply = station.chooses(_MORI, "interact", target="加温系燃料計", how="燃料残量を照合する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「加温系燃料計」には、いまできる操作が無かった。その点検は自分の担当ではなかった。"
+
+    def test_summary_of_a_hidden_check_keeps_the_named_check(self, station_drill: WorldDesign) -> None:
+        """ほかに誰もいない燃料庫でモリが加温系燃料計を選ぶと、本人の行動の要約にも、書いた計器と操作の名前が「「操作する」で「加温系燃料計」「燃料残量を照合する」を選んだ」と残る。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "fuel_bay")
+
+        reply = station.chooses(_MORI, "interact", target="加温系燃料計", how="燃料残量を照合する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.summary == "「操作する」で「加温系燃料計」「燃料残量を照合する」を選んだ"
+
+    def test_shared_check_finished_by_someone_else_says_it_is_done(self, station_drill: WorldDesign) -> None:
+        """セナが救急箱の点検を 3 手順済ませたあと、サキが同じ操作を選ぶと、救急箱への「救急箱を点検する」はいまできず、点検はもう終わっていたと言ってから、集会室で選べる物を並べる。"""
+        station = _Station(station_drill)
+        station.checks_three_times(_SENA, "hall", "救急箱", "救急箱を点検する")
+        station.put(_SAKI, "hall")
+
+        reply = station.chooses(_SAKI, "interact", target="救急箱", how="救急箱を点検する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == (
+            "「救急箱」に「救急箱を点検する」は、いまできなかった。救急箱の点検はもう終わっていた。"
+            "「相手」(物も人も)に選べるのは「当番表」「緊急招集ボタン」「気象記録簿」。"
+        )
+
+    def test_own_duty_check_already_finished_says_it_is_done(self, station_drill: WorldDesign) -> None:
+        """気象担当のモリが風向風速計の較正を 3 手順済ませたあと、もう一度選ぶと、担当でないとは言わず、点検はもう終わっていたと言う。"""
+        station = _Station(station_drill)
+        station.checks_three_times(_MORI, "observatory", "風向風速計", "風向風速計を較正する")
+
+        reply = station.chooses(_MORI, "interact", **_CALIBRATE)
+
+        assert isinstance(reply, TurnGuidance)
+        assert "風向風速計の点検はもう終わっていた。" in _as_read(reply.text)
+        assert "担当ではなかった" not in _as_read(reply.text)
+
+    def test_strike_before_the_wait_is_over_names_the_person_and_why(self, station_drill: WorldDesign) -> None:
+        """クゼがユラを襲ったあと、間を置かずにモリを「人を襲う」で選ぶと、モリをモリと呼んでいまできないと言い、まだ間を置かなければならないと言う。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _YURA)
+        station.put(_MORI, "storage")
+
+        reply = station.does_to(_KUZE, _MORI, _STRIKE)
+
+        assert isinstance(reply, TurnGuidance)
+        assert _as_read(reply.text).startswith(
+            "「モリ」に「人を襲う」は、いまできなかった。まだ間を置かなければ、次は襲えなかった。「相手」(物も人も)に選べるのは"
+        )
+
+    def test_crew_choosing_to_strike_learns_nothing_about_the_target(self, station_drill: WorldDesign) -> None:
+        """クルーのモリが、インポスターのクゼにもクルーのセナにも「人を襲う」を選ぶと、どちらにも同じ「そんな真似はできなかった。」が返り、相手の側は分からない。"""
+        station = _Station(station_drill)
+        for person in (_MORI, _KUZE, _SENA):
+            station.put(person, "storage")
+
+        toward_keeper = _as_read(station.does_to(_MORI, _KUZE, _STRIKE).text)
+        toward_crew = _as_read(station.does_to(_MORI, _SENA, _STRIKE).text)
+
+        assert toward_keeper.startswith("「クゼ」に「人を襲う」は、いまできなかった。そんな真似はできなかった。")
+        assert toward_crew.startswith("「セナ」に「人を襲う」は、いまできなかった。そんな真似はできなかった。")
+
+    def test_person_with_hidden_operations_of_different_reasons_is_named_without_a_reason(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """襲うのも知らせるのも伏せられたモリを、どちらでもない操作の名前で選ぶと、理由が 2 つに分かれるので、モリの名前といまできる操作が無いことだけを言う。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _YURA)
+        station.put(_MORI, "storage")
+
+        reply = station.does_to(_KUZE, _MORI, "刺す")
+
+        assert isinstance(reply, TurnGuidance)
+        read = _as_read(reply.text)
+        assert read.startswith("「モリ」には、いまできる操作が無かった。「相手」(物も人も)に選べるのは")
+        assert ("間を置かなければ" in read, "報告することは何もなかった" in read) == (False, False)
+
+    def test_terminal_operation_hidden_beside_an_offered_one_says_why_and_lists_the_offered(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """クゼが照明を落としたあと、もう一度「照明を落とす」を選ぶと、端末がまだ受け付けないと言ってから、いま選べる「隔壁を降ろす」だけを並べる。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+
+        reply = station.uses_terminal(_KUZE, _CUT_POWER)
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == (
+            "「制御端末」に「照明を落とす」は、いまできなかった。端末はまだ操作を受け付けなかった。"
+            "「操作」に選べるのは「隔壁を降ろす」。"
+        )
+
+    def test_unknown_operation_on_an_object_with_an_offered_one_is_told_as_before(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """照明を落としたあとのクゼが、端末に無い「配電を落とす」を選ぶと、端末には選べる操作があるので伏せた操作の理由は言わず、書き違えとして選べる操作を並べる。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+
+        reply = station.uses_terminal(_KUZE, "配電を落とす")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「配電を落とす」は選べなかった。「操作」に選べるのは「隔壁を降ろす」。"
+
+    def test_hidden_check_is_not_listed(self, station_drill: WorldDesign) -> None:
+        """気象担当のモリの燃料庫の【選べる操作】には、伏せた加温系燃料計の操作が並ばない。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "fuel_bay")
+
+        assert "加温系燃料計" not in station.listed_choices(_MORI)
+
+    def test_meeting_refusal_comes_before_the_hidden_reason(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだに燃料庫のモリが加温系燃料計を選ぶと、担当でないことは言わない (段階が許さないことが先に効く)。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.put(_MORI, "fuel_bay")
+
+        reply = station.chooses(_MORI, "interact", target="加温系燃料計", how="加温系の燃料残量を照合する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert "担当ではなかった" not in _as_read(reply.text)
+
+
+class TestVotingAgainByName:
+    """投票を済ませた人が、【選べる操作】に並ぶ名前で票の先を書くと、選べないと言われず、もう票を入れていたと断られることを保証する (#2539)。"""
+
+    def test_second_ballot_written_by_name_is_refused_as_already_cast(self, station_drill: WorldDesign) -> None:
+        """セナがクゼに投票したあと、ツールの呼び出しで choice に「ジン」と書くと、世界に人として届き「もう票を入れていた。」と断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_SENA, _KUZE)
+        choices = OfferActionChoices(station.scope, station.design)(OfferActionChoicesCommand(_SENA))
+        tools = ActionTools(choices, OfferedBeingTools(), _as_read_name, recall_limit=3)
+        move = tools.move_from(call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"})
+        assert move is not None
+
+        reply = station.chooses(_SENA, "vote", **dict(move.arguments))
+
+        assert isinstance(reply, ActionRefused)
+        assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople("もう票を入れていた。"), {})
+
+
+def _as_read_name(person: object) -> str:
+    return person.visible_name if isinstance(person, PersonInText) and person.visible_name else "誰か"
