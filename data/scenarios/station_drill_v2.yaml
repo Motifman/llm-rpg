@@ -119,13 +119,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: weather_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: weather_instruments.steps_done, count: 3 } }
                   failure_text: 風向風速計の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -164,13 +167,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: record_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: observation_records.steps_done, count: 3 } }
                   failure_text: 観測記録簿の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -347,13 +353,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: galley_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: medical_supply_shelf.steps_done, count: 3 } }
                   failure_text: 給食用衛生品棚の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -398,13 +407,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: botany_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: cultivation_rack.steps_done, count: 3 } }
                   failure_text: 栽培棚の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -443,13 +455,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: comms_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: grow_lights.steps_done, count: 3 } }
                   failure_text: 照明設備の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -494,13 +509,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: comms_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: mainland_radio.steps_done, count: 3 } }
                   failure_text: 本土連絡無線機の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -548,13 +566,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: botany_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: fuel_heater.steps_done, count: 3 } }
                   failure_text: 加温系燃料計の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -593,13 +614,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: engine_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: fuel_pump.steps_done, count: 3 } }
                   failure_text: 燃料ポンプの点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -762,13 +786,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: crew }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: weather_log.steps_done, count: 3 } }
                   failure_text: 気象記録簿の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -807,13 +834,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: crew }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: first_aid_cabinet.steps_done, count: 3 } }
                   failure_text: 救急箱の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -864,13 +894,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: crew }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: cable_label_chart.steps_done, count: 3 } }
                   failure_text: 配線番号表の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -909,13 +942,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: weather_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: air_intake_duct.steps_done, count: 3 } }
                   failure_text: 外気導入路の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -1015,13 +1051,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: galley_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: cold_storage_seal.steps_done, count: 3 } }
                   failure_text: 冷蔵庫の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -1060,13 +1099,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: record_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: inventory_ledger.steps_done, count: 3 } }
                   failure_text: 棚卸し帳の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -1146,13 +1188,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: engine_duty }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: generator.steps_done, count: 3 } }
                   failure_text: 発電機の点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }
@@ -1191,13 +1236,16 @@ spots:
             hidden_while_unmet: true
             actor_requirement: living_or_departed
             precondition:
-              any_of:
-                - is_member: { who: actor, group: keeper }
-                - all_of:
+              all_of:
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - is_member: { who: actor, group: crew }
+                  failure_text: その点検は自分の担当ではなかった。
+                - any_of:
+                    - is_member: { who: actor, group: keeper }
                     - not: { object_count_at_least: { key: exhaust_filter.steps_done, count: 3 } }
                   failure_text: 排気フィルターの点検はもう終わっていた。
-              failure_text: その点検は自分の担当ではなかった。
+              failure_text: その点検はできなかった。
             effect:
               conditional:
                 condition: { is_member: { who: actor, group: keeper } }

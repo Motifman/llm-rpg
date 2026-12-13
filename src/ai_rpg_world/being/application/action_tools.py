@@ -123,7 +123,8 @@ class ActionTools:
             given.pop(self._being_tools.memo, None)
         details = _details_written(given.pop(DETAILS, None)) if choice.takes_details else None
         flat = {**(details or {}), **given}
-        picked = _picked_names(choice.values)
+        # いまできない行にだけ並ぶ人も、選んだ値なので人の印に戻す
+        picked = _picked_names(choice.values) | {u.argument for u in choice.unavailable if u.argument is not None}
         return AgentMove(
             call_id=call_id,
             tool_name=tool_name,
