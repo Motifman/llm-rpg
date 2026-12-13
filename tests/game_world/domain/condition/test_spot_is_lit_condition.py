@@ -7,7 +7,7 @@ import pytest
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
-from ai_rpg_world.game_world.domain.condition.spot_lit_condition import SpotIsLitCondition
+from ai_rpg_world.game_world.domain.condition.spot_is_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ChoiceName,
     ChoiceStateKind,
@@ -59,7 +59,7 @@ def _room_lit_as(lighting: Lighting) -> SpotDeclaration:
     return replace(_ROOM, atmosphere=replace(_ROOM.atmosphere, lighting=lighting))
 
 
-def _room(lighting: Lighting, *, lantern: str = "none") -> WorldSession:
+def _room(lighting: Lighting, *, carries_lantern: bool = False, holds_lantern: bool = False) -> WorldSession:
     room = _room_lit_as(lighting)
     lit_lantern = Item.come_into_world(ItemInstanceId("lantern-1"), _LANTERN, WorldTick(0))
     world = world_in_memory(
@@ -72,16 +72,17 @@ def _room(lighting: Lighting, *, lantern: str = "none") -> WorldSession:
         items=(lit_lantern,),
     )
     world.aggregates().whereabouts().place(PersonBody(ALICE), room)
-    if lantern != "none":
+    if carries_lantern or holds_lantern:
         inventory = world.aggregates().inventory(ALICE)
         inventory.receive(lit_lantern.item_id, lit_lantern.spec_id, WorldTick(0))
-        if lantern == "hand":
+        if holds_lantern:
             inventory.hold(lit_lantern.item_id, HandsNeeded(1))
     return world
 
 
-def _is_lit(world: WorldSession, lighting: Lighting) -> bool:
-    return SpotIsLitCondition(spot=_room_lit_as(lighting), failure_text=NoText()).holds(world.facts(), _BY_ALICE)
+def _is_lit(world: WorldSession) -> bool:
+    # 条件には明るいと宣言した場所を渡す。宣言の値ではなく、世界の今の雰囲気を読むことも確かめるため
+    return SpotIsLitCondition(spot=_ROOM, failure_text=NoText()).holds(world.facts(), _BY_ALICE)
 
 
 class TestSpotIsLitCondition:
@@ -98,19 +99,19 @@ class TestSpotIsLitCondition:
     )
     def test_lit_only_where_the_scene_shows_objects(self, lighting: Lighting, expected: bool) -> None:
         """灯りを持つ人のいない部屋は、明るい・薄暗いなら真、暗い・真っ暗なら偽になる (場面で物が見えるのは明るい・薄暗いだけ)。"""
-        assert _is_lit(_room(lighting), lighting) is expected
+        assert _is_lit(_room(lighting)) is expected
 
     @pytest.mark.parametrize("lighting", [Lighting.DARK, Lighting.PITCH_DARK])
     def test_lit_lantern_in_hand_lights_a_dark_room(self, lighting: Lighting) -> None:
         """停電で暗い・真っ暗になった部屋でも、そこにいる人が灯ったランタンを手に持っていれば真になる。"""
-        assert _is_lit(_room(lighting, lantern="hand"), lighting) is True
+        assert _is_lit(_room(lighting, holds_lantern=True)) is True
 
     def test_lit_lantern_in_the_pack_does_not_light_the_room(self) -> None:
         """灯ったランタンでも荷の中にしまっていれば、暗い部屋は偽のまま。"""
-        assert _is_lit(_room(Lighting.DARK, lantern="pack"), Lighting.DARK) is False
+        assert _is_lit(_room(Lighting.DARK, carries_lantern=True)) is False
 
     def test_reads_no_subject_and_no_declared_time_or_weather(self) -> None:
-        """場所の明るさだけを読むので、主語も時間帯・天候の宣言も要らず、物の見え方や出来事にも置ける。"""
+        """場所の明るさだけを読むので、主語も、時間帯・天候の宣言も要らない。"""
         condition = SpotIsLitCondition(spot=_ROOM, failure_text=NoText())
 
         assert condition.requirements() == Requirements.nothing()

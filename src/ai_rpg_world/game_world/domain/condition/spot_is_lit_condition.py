@@ -9,7 +9,7 @@ from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration
 from ai_rpg_world.game_world.domain.lighting import LightingConditions
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.perception.surroundings import scene_shows_objects_unseen_in_dark
+from ai_rpg_world.game_world.domain.perception.scene_sight_rules import scene_shows_objects_unseen_in_dark
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger

@@ -11,7 +11,7 @@ from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition,
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.condition.person_conditions import HasItemCondition, IsInSectionCondition
-from ai_rpg_world.game_world.domain.condition.spot_lit_condition import SpotIsLitCondition
+from ai_rpg_world.game_world.domain.condition.spot_is_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.condition.subject import Actor, EachPerson, NamedPerson
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     CountStateKind,

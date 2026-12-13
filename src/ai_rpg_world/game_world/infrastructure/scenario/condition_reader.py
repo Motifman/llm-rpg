@@ -49,7 +49,7 @@ from ai_rpg_world.game_world.domain.condition.person_conditions import (
     PeopleCountAtLeastCondition,
     SearchCountAtLeastCondition,
 )
-from ai_rpg_world.game_world.domain.condition.spot_lit_condition import SpotIsLitCondition
+from ai_rpg_world.game_world.domain.condition.spot_is_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.condition.subject import Anyone, Subject
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
