@@ -183,7 +183,7 @@ class TestSeenInTheSamePlace:
         assert _DIED not in world.observations.templates_of(_HARU)
 
     def test_the_dead_herself_is_not_told(self) -> None:
-        """死んだサヨ本人には、自分が死んだ文は届かない。"""
+        """死んだサヨ本人には、自分が死んだ文は届かない。去った人が動かない世界では、死んだ人はもともと受け取る人に入らない (本人に渡さない決まりは TestSeenByTheDeparted が見張る)。"""
         world = _World()
         world.faints(_SAYO)
 
