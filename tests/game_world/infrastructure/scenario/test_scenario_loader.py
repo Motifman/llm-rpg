@@ -32,6 +32,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     InteractionId,
     ObjectId,
+    OutcomeId,
     PassageId,
     PersonId,
     SpotId,
@@ -1752,3 +1753,102 @@ class TestToldWhenNotAllowed:
             _mine("world_stage", "waiting", "told_when_not_allowed"),
             True,
         )
+
+
+_STRIKE = """person_interactions:
+  shove:
+    display_label: 突き飛ばす
+    precondition: { is_alive: target, failure_text: 相手はもう動かなかった。 }
+    effect: no_effect
+    success_text: 突き飛ばした。
+    perceived_as:
+      witness: { clear: "WITNESS" }
+"""
+
+
+class TestPeopleNamedInAnnouncementsAndPerceptions:
+    """結末・時間帯の知らせと、操作の知覚の文に、その文で当てる人のいない穴 (書き違い) を書くと、run の途中で落ちる前に読み込みで止めることを保証する。"""
+
+    def test_outcome_without_each_person_loads(self, tmp_path: Path) -> None:
+        """結末の文に {each_person} を書かない「坑道に取り残された。」は、読み込みで止まらない。"""
+        text = _LIFT_LANDING.replace("{each_person}は坑道に取り残された。", "坑道に取り残された。")
+
+        assert _load(tmp_path, text).design.nouns.outcome_of(OutcomeId("stranded")).announcement == (
+            TextWithUnassignedPeople("坑道に取り残された。")
+        )
+
+    def test_outcome_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
+        """結末の文に書き違えた {each_peson} を書くと、outcomes.stranded の DesignFlaw になり、理由に {each_person} を書くか穴を消す直し方が出る。"""
+        text = _LIFT_LANDING.replace("{each_person}は坑道に取り残された。", "{each_peson}は坑道に取り残された。")
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location.name for flaw in flaws] == ["stranded"]
+        assert "{each_person}" in flaws[0].reason and "remove" in flaws[0].reason
+
+    def test_day_phase_announcement_naming_a_person_stops_loading(self, tmp_path: Path) -> None:
+        """時間帯の知らせに {each_person} を書くと、当てる人がいないので time.day_night.phases.morning の DesignFlaw になる。"""
+        text = _with_morning_audience("everyone_awake").replace(
+            "announcement: 空が白み、朝になった。", 'announcement: "{each_person}は朝を迎えた。"'
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [str(flaw.location.field) for flaw in flaws] == ["time.day_night.phases.morning"]
+
+    def test_object_interaction_perception_naming_a_target_stops_loading(self, tmp_path: Path) -> None:
+        """物への操作の見え方に、相手のいない {target} を書くと、その操作の perceived_as を場所とする DesignFlaw になり、理由に書ける穴 {actor} が出る。"""
+        text = _LIFT_LANDING.replace(
+            '"{actor}が昇降機の操作盤に鍵を差し、把手を引いた。"', '"{actor}が{target}の前で把手を引いた。"'
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location.field for flaw in flaws] == ["perceived_as"]
+        assert flaws[0].location.name == "lift_panel/start_lift"
+        assert "['actor']" in flaws[0].reason and "['target']" in flaws[0].reason
+
+    def test_item_interaction_perception_naming_a_target_stops_loading(self, tmp_path: Path) -> None:
+        """持ち物への操作の見え方に、相手のいない {target} を書くと、その操作の perceived_as を場所とする DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace(
+            "lift_key: { name: 昇降機の鍵, description: 小さな真鍮の鍵。 }",
+            "lift_key:\n    name: 昇降機の鍵\n    description: 小さな真鍮の鍵。\n    interactions:\n      polish_key:\n"
+            "        display_label: 鍵を磨く\n        precondition: { all_of: [], failure_text: 磨けなかった。 }\n        effect: no_effect\n"
+            "        success_text: 鍵を磨いた。\n        perceived_as:\n"
+            '          witness: { clear: "{actor}が{target}の前で鍵を磨いた。" }\n',
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [
+            ("lift_key/polish_key", "perceived_as")
+        ]
+        assert "['target']" in flaws[0].reason
+
+    def test_section_access_perception_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
+        """区画への出入りの見え方に書き違えた {actr} を書くと、その区画の perceived_as の DesignFlaw になり、{section} は書いてよい。"""
+        text = _LIFT_LANDING.replace('"{actor}が昇降機の籠に乗り込んだ。"', '"{actr}が{section}に乗り込んだ。"')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [("cage", "perceived_as")]
+        assert "['actr']" in flaws[0].reason
+
+    def test_person_interaction_perception_may_name_actor_and_target(self, tmp_path: Path) -> None:
+        """人への操作の見え方には {actor} と {target} を書いてよく、読み込みで止まらない。"""
+        text = _LIFT_LANDING.replace(
+            "ending:", _STRIKE.replace("WITNESS", "{actor}が{target}を突き飛ばした。") + "ending:"
+        )
+
+        assert _load(tmp_path, text).design.person_interaction(InteractionId("shove")) is not None
+
+    def test_person_interaction_perception_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
+        """人への操作の見え方に書き違えた {targt} を書くと、その操作の perceived_as の DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace(
+            "ending:", _STRIKE.replace("WITNESS", "{actor}が{targt}を突き飛ばした。") + "ending:"
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [("shove", "perceived_as")]
+        assert "['targt']" in flaws[0].reason
