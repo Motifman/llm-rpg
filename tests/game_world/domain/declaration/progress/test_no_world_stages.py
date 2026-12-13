@@ -35,8 +35,10 @@ class TestNoWorldStages:
         assert NoWorldStages().refusal_of(kind) is None
 
     def test_refuses_no_interaction(self) -> None:
-        """作者が宣言したどの操作の InteractionId を問われても断らず、refusal_of は None を返す。"""
-        assert NoWorldStages().refusal_of(InteractionId("pull_lever")) is None
+        """作者が宣言した操作を種類と InteractionId で問われても断らず、refusal_of_interaction は None を返す。"""
+        assert (
+            NoWorldStages().refusal_of_interaction(ActionKind.INTERACT_WITH_OBJECT, InteractionId("pull_lever")) is None
+        )
 
     def test_refuses_no_tool(self) -> None:
         """どの行為の種類の組を問われても、refusal_of_every は None を返す。"""

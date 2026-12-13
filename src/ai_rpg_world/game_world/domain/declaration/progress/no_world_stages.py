@@ -15,7 +15,10 @@ if TYPE_CHECKING:
 @final
 @dataclass(frozen=True)
 class NoWorldStages:
-    def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None:
+    def refusal_of(self, action: ActionKind) -> NotAllowedInThisStage | None:
+        return None
+
+    def refusal_of_interaction(self, kind: ActionKind, interaction: InteractionId) -> NotAllowedInThisStage | None:
         return None
 
     def refusal_of_every(self, actions: tuple[ActionKind, ...]) -> NotAllowedInThisStage | None:

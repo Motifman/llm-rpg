@@ -52,6 +52,7 @@ from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, Died
+from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     FlagId,
@@ -493,22 +494,46 @@ def _struck_down(station: _Station, keeper: PersonId, crew: PersonId, spot: str 
 
 
 class TestEveryOperationIsAllowedInFreeTime:
-    """段階の allowed_actions は操作を名前でしか許さないので、宣言した操作が 1 つも自由時間から漏れていないことを保証する。"""
+    """自由時間は作者の操作を種類で許すので、宣言したどの操作も自由時間に許され、話し合いでは断られることを保証する。"""
 
-    def test_free_time_lists_every_declared_interaction(self, station_drill: WorldDesign) -> None:
-        """YAML の場所の物・人・持ち物への操作に書いたどの操作 (34 個) も、自由時間の allowed_actions に名前で入っている。"""
+    def _declared(self) -> dict[str, ActionKind]:
         written = read_yaml_document(_STATION_DRILL.read_text(encoding="utf-8")).value
-        declared = {
-            name
+        on_objects = {
+            name: ActionKind.INTERACT_WITH_OBJECT
             for spot in written["spots"].values()
             for obj in (spot.get("objects") or {}).values()
             for name in (obj.get("interactions") or {})
-        } | set(written["person_interactions"])
-        declared |= {name for item in written["item_specs"].values() for name in (item.get("interactions") or {})}
+        }
+        on_items = {
+            name: ActionKind.INTERACT_WITH_CARRIED_ITEM
+            for item in written["item_specs"].values()
+            for name in (item.get("interactions") or {})
+        }
+        on_people = dict.fromkeys(written["person_interactions"], ActionKind.INTERACT_WITH_PERSON)
+        return on_objects | on_items | on_people
+
+    def test_free_time_allows_every_declared_interaction(self, station_drill: WorldDesign) -> None:
+        """YAML の物・持ち物・人への操作に書いたどの操作 (34 個) も、名前を並べなくても、自由時間の段階は断らない。"""
+        declared = self._declared()
         free_time = station_drill.nouns.world_stage_of(WorldStageId("free_time"))
 
         assert len(declared) == 34
-        assert {name for name in declared if free_time.refusal_of(InteractionId(name)) is not None} == set()
+        assert {
+            name
+            for name, kind in declared.items()
+            if free_time.refusal_of_interaction(kind, InteractionId(name)) is not None
+        } == set()
+
+    def test_meeting_refuses_every_declared_interaction(self, station_drill: WorldDesign) -> None:
+        """話し合いの段階は、YAML に書いたどの操作 (34 個) も断る。"""
+        declared = self._declared()
+        meeting = station_drill.nouns.world_stage_of(WorldStageId("meeting"))
+
+        assert {
+            name
+            for name, kind in declared.items()
+            if meeting.refusal_of_interaction(kind, InteractionId(name)) is not None
+        } == set(declared)
 
 
 class TestKeepersStrikeTheCrew:

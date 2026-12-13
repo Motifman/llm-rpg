@@ -12,7 +12,10 @@ from ai_rpg_world.game_world.domain.value_object import InteractionId, WorldStag
 @final
 @dataclass(frozen=True)
 class AllActionsAllowed:
-    def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None:
+    def refusal_of(self, action: ActionKind) -> NotAllowedInThisStage | None:
+        return None
+
+    def refusal_of_interaction(self, kind: ActionKind, interaction: InteractionId) -> NotAllowedInThisStage | None:
         return None
 
 
@@ -22,8 +25,13 @@ class ListedActionsAllowed:
     actions: frozenset[ActionKind | InteractionId]
     told_when_not_allowed: TextWithUnassignedPeople
 
-    def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None:
+    def refusal_of(self, action: ActionKind) -> NotAllowedInThisStage | None:
         if action in self.actions:
+            return None
+        return NotAllowedInThisStage(self.told_when_not_allowed)
+
+    def refusal_of_interaction(self, kind: ActionKind, interaction: InteractionId) -> NotAllowedInThisStage | None:
+        if kind in self.actions or interaction in self.actions:
             return None
         return NotAllowedInThisStage(self.told_when_not_allowed)
 
@@ -34,8 +42,11 @@ class WorldStageDeclaration:
     stage_id: WorldStageId
     allowed_actions: ListedActionsAllowed | AllActionsAllowed
 
-    def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None:
+    def refusal_of(self, action: ActionKind) -> NotAllowedInThisStage | None:
         return self.allowed_actions.refusal_of(action)
+
+    def refusal_of_interaction(self, kind: ActionKind, interaction: InteractionId) -> NotAllowedInThisStage | None:
+        return self.allowed_actions.refusal_of_interaction(kind, interaction)
 
     def refusal_of_every(self, actions: tuple[ActionKind, ...]) -> NotAllowedInThisStage | None:
         refusals = [self.refusal_of(action) for action in actions]

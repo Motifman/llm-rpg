@@ -128,7 +128,7 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
         return False
 
     def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
-        return stage.refusal_of(self.interaction.interaction_id)
+        return stage.refusal_of_interaction(self.kind(), self.interaction.interaction_id)
 
     def items_handled(self) -> tuple[ItemInstanceId, ...]:
         return self.arguments.items()

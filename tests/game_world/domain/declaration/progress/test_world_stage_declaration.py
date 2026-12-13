@@ -56,25 +56,64 @@ class TestRefusalOf:
         assert stage.refusal_of(ActionKind.SPEAK) is None
         assert stage.refusal_of(ActionKind.TRAVEL) == NotAllowedInThisStage(_TOLD)
 
-    def test_interaction_listed_is_not_refused(self) -> None:
-        """allowed_actions に InteractionId("bite") があれば、"bite" は断らず、"vote" は NotAllowedInThisStage で断る。"""
-        stage = _stage(frozenset({InteractionId("bite")}))
-
-        assert stage.refusal_of(InteractionId("bite")) is None
-        assert stage.refusal_of(InteractionId("vote")) == NotAllowedInThisStage(_TOLD)
-
-    def test_interaction_kind_does_not_allow_any_interaction_by_itself(self) -> None:
-        """allowed_actions に INTERACT_WITH_PERSON があっても、作者の操作は InteractionId で照らすので "bite" は断る。"""
-        stage = _stage(frozenset({ActionKind.INTERACT_WITH_PERSON}))
-
-        assert stage.refusal_of(InteractionId("bite")) == NotAllowedInThisStage(_TOLD)
-
     def test_all_actions_allowed_refuses_no_kind_and_no_interaction(self) -> None:
         """allowed_actions が AllActionsAllowed なら、どの ActionKind も InteractionId も断らない。"""
         stage = _stage(AllActionsAllowed())
 
         assert all(stage.refusal_of(kind) is None for kind in ActionKind)
-        assert stage.refusal_of(InteractionId("bite")) is None
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("bite")) is None
+
+
+class TestRefusalOfInteraction:
+    """WorldStageDeclaration.refusal_of_interaction が、作者の操作を、その種類か名前のどちらかが allowed_actions にあれば許すことを保証する。"""
+
+    def test_listed_kind_allows_every_interaction_of_that_kind(self) -> None:
+        """allowed_actions に INTERACT_WITH_PERSON だけがあれば、名前を書いていない "bite" も "hit" も人への操作なら断らない。"""
+        stage = _stage(frozenset({ActionKind.INTERACT_WITH_PERSON}))
+
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("bite")) is None
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("hit")) is None
+
+    def test_listed_kind_does_not_allow_interactions_of_another_kind(self) -> None:
+        """allowed_actions に INTERACT_WITH_OBJECT だけがあれば、人への操作 "bite" と持ち物への操作 "read" は今できることを持つ NotAllowedInThisStage で断る。"""
+        stage = _stage(frozenset({ActionKind.INTERACT_WITH_OBJECT}))
+
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("bite")) == (
+            NotAllowedInThisStage(_TOLD)
+        )
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_CARRIED_ITEM, InteractionId("read")) == (
+            NotAllowedInThisStage(_TOLD)
+        )
+
+    def test_listed_name_allows_only_that_interaction(self) -> None:
+        """allowed_actions に InteractionId("bite") だけがあれば、人への操作のうち "bite" は断らず、"hit" は NotAllowedInThisStage で断る。"""
+        stage = _stage(frozenset({InteractionId("bite")}))
+
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("bite")) is None
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("hit")) == (
+            NotAllowedInThisStage(_TOLD)
+        )
+
+    def test_kind_and_name_together_allow_either(self) -> None:
+        """INTERACT_WITH_OBJECT と InteractionId("bite") を両方書くと、物への操作は全部、人への操作は "bite" だけを許し、"hit" は断る。"""
+        stage = _stage(frozenset({ActionKind.INTERACT_WITH_OBJECT, InteractionId("bite")}))
+
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_OBJECT, InteractionId("pull")) is None
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("bite")) is None
+        assert stage.refusal_of_interaction(ActionKind.INTERACT_WITH_PERSON, InteractionId("hit")) == (
+            NotAllowedInThisStage(_TOLD)
+        )
+
+    def test_built_in_kinds_do_not_allow_interactions(self) -> None:
+        """allowed_actions が組み込みの行為 (SPEAK・CAST_BALLOT・WAIT) だけなら、どの種類の作者の操作も NotAllowedInThisStage で断る。"""
+        stage = _stage(frozenset({ActionKind.SPEAK, ActionKind.CAST_BALLOT, ActionKind.WAIT}))
+
+        for kind in (
+            ActionKind.INTERACT_WITH_OBJECT,
+            ActionKind.INTERACT_WITH_CARRIED_ITEM,
+            ActionKind.INTERACT_WITH_PERSON,
+        ):
+            assert stage.refusal_of_interaction(kind, InteractionId("pull")) == NotAllowedInThisStage(_TOLD)
 
 
 class TestRefusalOfEvery:
