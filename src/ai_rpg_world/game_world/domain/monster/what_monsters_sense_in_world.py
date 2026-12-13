@@ -38,7 +38,7 @@ class WhatMonstersSenseInWorld:
             for occupant in self._facts.whereabouts().occupants_at(self._facts.nouns().spot_of(spot))
             for person in occupant.people_seen_by_monsters()
         )
-        # 居場所は保存の形が集合なので、読み直すたびに並びが変わる。獣が誰を選ぶかが並びに左右されないよう名前で並べる (#2429)
+        # 獣が誰を選ぶかを、人を世界に置いた順に左右させず、名前の順で決める (#2429)
         return tuple(
             sorted(
                 (

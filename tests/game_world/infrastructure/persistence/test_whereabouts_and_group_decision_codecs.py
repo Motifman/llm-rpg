@@ -232,31 +232,30 @@ class TestRoundTrip:
     )
     def test_every_occupant_and_location_survives_a_round_trip(self, entry: OccupantLocation) -> None:
         """体のある人・去った人・獣の体、開けた場所・区画・移動中の、どの組み合わせも読み戻すと同じになる。"""
-        memento = WhereaboutsMemento(_WORLD, frozenset({entry}))
+        memento = WhereaboutsMemento(_WORLD, (entry,))
 
         assert _round_trip(memento) == memento
 
-    def test_monster_body_is_written_under_its_tag_among_people_in_id_order(self) -> None:
-        """人 2 人と獣 1 匹の居場所は、獣を monster_body の印で書き、人の ID と獣の ID を合わせた順 (alice、bear_1、carol) に並べる。"""
+    def test_occupants_are_written_and_read_in_the_order_placed(self) -> None:
+        """carol、獣の bear_1、alice の順に置いた居場所は、獣を monster_body の印で書き、ID の順に並べ替えずに置いた順のまま書いて、同じ順で読み戻す。"""
         here = AtSpot(SpotId("cave"), OpenArea())
         memento = WhereaboutsMemento(
             _WORLD,
-            frozenset(
-                {
-                    OccupantLocation(PersonBody(PersonId("carol")), here),
-                    OccupantLocation(MonsterBody(MonsterId("bear_1")), here),
-                    OccupantLocation(PersonBody(_ALICE), here),
-                }
+            (
+                OccupantLocation(PersonBody(PersonId("carol")), here),
+                OccupantLocation(MonsterBody(MonsterId("bear_1")), here),
+                OccupantLocation(PersonBody(_ALICE), here),
             ),
         )
 
         state = json.loads(GAME_WORLD_CODECS.stored(memento).state)
 
         assert [location["occupant"] for location in state["locations"]] == [
-            {"person_body": {"person": "alice"}},
-            {"monster_body": {"monster": "bear_1"}},
             {"person_body": {"person": "carol"}},
+            {"monster_body": {"monster": "bear_1"}},
+            {"person_body": {"person": "alice"}},
         ]
+        assert _round_trip(memento).locations == memento.locations
 
     def test_travel_keeps_the_order_of_passages(self) -> None:
         """移動中の通路の列は、道順 (shore, tunnel) のまま書いて読む。"""
@@ -316,18 +315,6 @@ class TestRoundTrip:
         ("memento", "listed", "sort_key"),
         [
             (
-                WhereaboutsMemento(
-                    _WORLD,
-                    frozenset(
-                        OccupantLocation(occupant(PersonId(f"p{n}")), AtSpot(SpotId("beach"), OpenArea()))
-                        for n in range(4)
-                        for occupant in (PersonBody, DepartedPerson)
-                    ),
-                ),
-                "locations",
-                lambda item: [(fields["person"], tag) for tag, fields in item["occupant"].items()],
-            ),
-            (
                 PassageStatesMemento(
                     _WORLD,
                     frozenset(
@@ -357,7 +344,7 @@ class TestRoundTrip:
                 lambda item: item["voter"],
             ),
         ],
-        ids=["whereabouts", "passage_states", "spot_atmospheres", "group_decision_ballots"],
+        ids=["passage_states", "spot_atmospheres", "group_decision_ballots"],
     )
     def test_sets_are_written_in_key_order(self, memento: object, listed: str, sort_key: Callable[[Any], Any]) -> None:
         """8 件の集合は、集合の走査順に依らず、持ち主のキーの昇順に並べて書く。同じ memento がいつも同じ JSON の文字列になる。"""

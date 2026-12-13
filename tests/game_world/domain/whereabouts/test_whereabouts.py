@@ -759,7 +759,7 @@ class TestWhereaboutsMemento:
             ticks_left_on_passage=Ticks(1),
             departed_from=SpotId("plaza"),
         )
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, position)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, position),))
 
         with pytest.raises(UndeclaredNounException):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -781,7 +781,7 @@ class TestWhereaboutsMemento:
     )
     def test_memento_at_an_undeclared_place_is_rejected(self, location: AtSpot | TravelPosition) -> None:
         """宣言に無い場所 attic・宣言に無い区画 trapdoor・attic を出たことになっている移動のどれかを持つ memento から作り直すと UndeclaredNounException を投げる。"""
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, location)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, location),))
 
         with pytest.raises(UndeclaredNounException):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -789,7 +789,7 @@ class TestWhereaboutsMemento:
     def test_memento_in_a_section_of_another_spot_is_rejected(self) -> None:
         """広場の区画 bench に井戸でいることになっている memento から作り直すと OccupantNotAtSectionSpotException を投げる。"""
         location = AtSpot(spot=SpotId("well"), section=SpotSectionId("bench"))
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, location)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, location),))
 
         with pytest.raises(OccupantNotAtSectionSpotException):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -822,7 +822,7 @@ class TestWhereaboutsMemento:
             ticks_left_on_passage=Ticks(ticks_left),
             departed_from=SpotId(departed_from),
         )
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, position)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, position),))
 
         with pytest.raises(expected):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -854,13 +854,33 @@ class TestWhereaboutsMemento:
         with pytest.raises(RepeatedMementoKeyException):
             WhereaboutsMemento(
                 world_id=WORLD,
-                locations=frozenset(
-                    {
-                        OccupantLocation(ALICE, AtSpot(spot=SpotId("plaza"), section=OpenArea())),
-                        OccupantLocation(ALICE, AtSpot(spot=SpotId("well"), section=OpenArea())),
-                    }
+                locations=(
+                    OccupantLocation(ALICE, AtSpot(spot=SpotId("plaza"), section=OpenArea())),
+                    OccupantLocation(ALICE, AtSpot(spot=SpotId("well"), section=OpenArea())),
                 ),
             )
+
+
+class TestWhereaboutsOccupantOrder:
+    """同じ場所にいる人の並びが、来た順ではなく世界に置いた順で決まり、memento を通しても変わらないことを保証する。"""
+
+    def test_leaving_and_coming_back_keeps_the_place_in_the_order(self) -> None:
+        """alice・bob・carol の順に広場へ置き、alice が井戸へ行って広場へ戻っても、広場の並びは alice・bob・carol のまま。"""
+        whereabouts = _whereabouts((ALICE, "plaza"), (BOB, "plaza"), (CAROL, "plaza"))
+
+        whereabouts.teleport(ALICE, WELL, _NOW)
+        whereabouts.teleport(ALICE, PLAZA, _NOW)
+
+        assert whereabouts.occupants_at(PLAZA) == (ALICE, BOB, CAROL)
+
+    def test_memento_keeps_the_order_placed(self) -> None:
+        """p7 から p0 へ逆の順に 8 人を広場へ置いた居場所は、memento から作り直しても p7 から p0 の順に並ぶ。"""
+        placed = tuple(PersonBody(PersonId(f"p{n}")) for n in reversed(range(8)))
+        whereabouts = _whereabouts(*((person, "plaza") for person in placed))
+
+        rebuilt = Whereabouts.from_memento(whereabouts.memento(), DESIGN.nouns)
+
+        assert rebuilt.occupants_at(PLAZA) == placed
 
 
 class TestWhereaboutsArrivalOrigin:
