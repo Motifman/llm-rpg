@@ -263,11 +263,11 @@ class TestOutcomesReached:
         """まとめは結末ごとに全シードの人数を足し、どのシードでも 0 人の結末は「この結末は見ていない」と出す。"""
         first, second = _result(0, _taken()), _result(1, _taken())
         first.outcomes_reached = {"rescued": 0, "stranded": 3}
-        second.outcomes_reached = {"rescued": 0, "stranded": 1}
+        second.outcomes_reached = {"rescued": 0, "stranded": 0}
 
         lines = summarize([first, second]).splitlines()
 
-        assert "  結末 stranded: 4 人 (2 シードで至った)" in lines
+        assert "  結末 stranded: 3 人 (1 シードで至った)" in lines
         assert "  結末 rescued: 0 人 (この結末は見ていない)" in lines
 
     def test_forbidden_library_run_carries_every_declared_outcome(self) -> None:

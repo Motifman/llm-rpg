@@ -35,7 +35,7 @@ def _scene(here: str, *ways: tuple[str, str], items: tuple[str, ...] = ()) -> st
     lines += [f'  - "{here}と{to}の道" → "{to}"（{state}）' for to, state in ways]
     lines.append("所持アイテム:")
     lines += [f'  - "{item}" — 説明。' for item in items]
-    lines += ["身体の状態:", "  HP: 良好（100/100）", "", "【直近の出来事】", "- 「昇降機の起動鍵」を落とした。"]
+    lines += ["身体の状態:", "  HP: 良好（100/100）", "", "【直近の出来事】", "- [行動] 「昇降機の起動鍵」を落とした", '  呼び出し: drop_item(item="昇降機の起動鍵")']
     return "\n".join(lines)
 
 
@@ -131,7 +131,7 @@ class TestChainFollowing:
         assert (first, arrived[0]) == (("travel_to", {"destination": "井戸", "inner_thought": "決めた手順をたどる"}), "interact")
 
     def test_a_holding_step_repeats_until_the_item_is_in_the_belongings(self) -> None:
-        """「起動鍵を持つまで」の手順は、所持アイテムに起動鍵が出るまで同じ操作を選ぶ。直近の出来事に名前が出ても済んだとしない。"""
+        """「起動鍵を持つまで」の手順は、所持アイテムに起動鍵が出るまで同じ操作を選ぶ。直近の出来事の呼び出しの行に名前が出ても済んだとしない。"""
         following, _ = _following(
             _chain(
                 ChainStep("interact", {"target": "金庫"}, Holding("昇降機の起動鍵")),
