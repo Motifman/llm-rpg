@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.action.action_arguments import ChosenArgumen
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt, LivingOrDeparted
 from ai_rpg_world.game_world.domain.action.action_prerequisite_check import ActionPrerequisiteCheck, CommonRulesOnly
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, PreconditionRefusal
+from ai_rpg_world.game_world.domain.action.available_actions import AvailableAction, NotInThisStage, NotNow
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
@@ -40,7 +41,11 @@ from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechCo
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
-from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration, WorldStageDeclaration
+from ai_rpg_world.game_world.domain.declaration.progress import (
+    GroupDecisionDeclaration,
+    ListedActionsAllowed,
+    WorldStageDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
 from ai_rpg_world.game_world.domain.exception.action_exception import ActionRefusedException
 from ai_rpg_world.game_world.domain.objects_and_items import PersonInventory
@@ -199,10 +204,13 @@ class TestReach:
         assert _reason(attempt, world) is None
 
 
+_TOLD = TextWithUnassignedPeople("今できるのは、話すことだけだ。")
+
+
 def _stage(allowed: frozenset[ActionKind | InteractionId]) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        allowed_actions=allowed,
+        allowed_actions=ListedActionsAllowed(allowed, _TOLD),
     )
 
 
@@ -221,7 +229,7 @@ class TestStage:
         world = _world_in_stage(_stage(frozenset({ActionKind.SPEAK})))
 
         assert _reason(_speak(), world) is None
-        assert _reason(SpotSearchAttempt(ALICE), world) == NotAllowedInThisStage()
+        assert _reason(SpotSearchAttempt(ALICE), world) == NotAllowedInThisStage(_TOLD)
 
     def test_interaction_is_checked_by_interaction_id(self) -> None:
         """段階が InteractionId("bite") だけを許すとき、噛む操作は断らず、INTERACT_WITH_PERSON だけでは殴る操作を NotAllowedInThisStage で断る。"""
@@ -234,7 +242,40 @@ class TestStage:
         )
 
         assert _reason(bite, world) is None
-        assert _reason(hit, world) == NotAllowedInThisStage()
+        assert _reason(hit, world) == NotAllowedInThisStage(_TOLD)
+
+    def test_offered_sets_aside_an_attempt_the_stage_does_not_allow(self) -> None:
+        """段階が SPEAK だけを許すとき、offered は探すことを NotNow ではなく NotInThisStage として返す (【選べる操作】に出さない)。"""
+        world = _world_in_stage(_stage(frozenset({ActionKind.SPEAK})))
+        attempt = SpotSearchAttempt(ALICE)
+
+        assert _CHECK.offered(attempt, CommonRulesOnly(), world.facts(), TEXTS) == (
+            AvailableAction(attempt=attempt, standing=NotInThisStage()),
+        )
+
+    def test_offered_keeps_other_refusals_listed_as_not_now(self) -> None:
+        """段階が探すことを許し、本人が手を離せないときは、offered は探すことを NotInThisStage にせず NotNow の理由つきで返す。"""
+        world = _world_in_stage(_stage(frozenset({ActionKind.SEARCH})))
+        world.aggregates().vitals(ALICE).start_action(busy_until(WorldTick(5)))
+        attempt = SpotSearchAttempt(ALICE)
+
+        assert _CHECK.offered(attempt, CommonRulesOnly(), world.facts(), TEXTS) == (
+            AvailableAction(
+                attempt=attempt,
+                standing=NotNow(
+                    TextAboutPeople(TextWithUnassignedPeople("{actor}は BUSY でできない。"), {"actor": ALICE})
+                ),
+            ),
+        )
+
+    def test_ballot_the_stage_does_not_allow_is_set_aside(self) -> None:
+        """段階が CAST_BALLOT を許さないとき、available_ballot は票を NotInThisStage として返す。"""
+        world = _world_in_stage(_stage(frozenset({ActionKind.SPEAK})))
+        ballot = GroupDecisionBallotAttempt(ALICE, EXILE, VoteFor(BOB))
+
+        assert _CHECK.available_ballot(ballot, world.facts(), TEXTS) == AvailableAction(
+            attempt=ballot, standing=NotInThisStage()
+        )
 
 
 class TestActorCannotAct:
@@ -332,7 +373,7 @@ class TestOrderOfRules:
         world = _world_in_stage(_stage(frozenset({ActionKind.SPEAK})))
         world.aggregates().vitals(ALICE).start_action(busy_until(WorldTick(5)))
 
-        assert _reason(SpotSearchAttempt(ALICE), world) == NotAllowedInThisStage()
+        assert _reason(SpotSearchAttempt(ALICE), world) == NotAllowedInThisStage(_TOLD)
 
 
 class TestCarriedItem:

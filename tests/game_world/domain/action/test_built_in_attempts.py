@@ -34,6 +34,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     TravelAttempt,
     WaitAttempt,
 )
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.manner import Openly, Stealthily
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason, WaitReason
@@ -41,6 +42,7 @@ from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
 from ai_rpg_world.game_world.domain.declaration.progress import (
     AllActionsAllowed,
     GroupDecisionDeclaration,
+    ListedActionsAllowed,
     WorldStageDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
@@ -58,6 +60,7 @@ from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     SubjectNotInTriggerException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person import StruckByPerson, WorldHappening
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
@@ -165,10 +168,13 @@ _TABLE = [
 ]
 
 
+_TOLD = TextWithUnassignedPeople("今できるのは、話すことだけだ。")
+
+
 def _stage(allowed: frozenset[ActionKind]) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        allowed_actions=allowed,
+        allowed_actions=ListedActionsAllowed(allowed, _TOLD),
     )
 
 
@@ -209,11 +215,11 @@ class TestPropertiesOfBuiltInAttempts:
 
     @pytest.mark.parametrize("row", _TABLE, ids=str)
     def test_is_allowed_only_in_stages_listing_its_kind(self, row: _Row) -> None:
-        """組み込みの行為は、段階の allowed_actions に自分の ActionKind があるときだけ許される。"""
+        """組み込みの行為は、段階の allowed_actions に自分の ActionKind があれば断られず、無ければ段階の言う今できることを持つ NotAllowedInThisStage で断られる。"""
         others = frozenset(ActionKind) - {row.kind}
 
-        assert row.attempt.is_allowed_in(_stage(frozenset({row.kind})))
-        assert not row.attempt.is_allowed_in(_stage(others))
+        assert row.attempt.refusal_in(_stage(frozenset({row.kind}))) is None
+        assert row.attempt.refusal_in(_stage(others)) == NotAllowedInThisStage(_TOLD)
 
     @pytest.mark.parametrize("row", _TABLE, ids=str)
     def test_answers_its_actor_as_the_acting_person(self, row: _Row) -> None:
@@ -236,7 +242,7 @@ class TestPropertiesOfBuiltInAttempts:
 
     def test_world_without_stages_allows_every_built_in_attempt(self) -> None:
         """段階を宣言しない世界 (NoWorldStages) では、どの組み込みの行為も許される。"""
-        assert all(row.attempt.is_allowed_in(NoWorldStages()) for row in _TABLE)
+        assert all(row.attempt.refusal_in(NoWorldStages()) is None for row in _TABLE)
 
     @pytest.mark.parametrize("row", _TABLE, ids=str)
     def test_is_done_as_its_own_kind_only(self, row: _Row) -> None:
@@ -250,7 +256,7 @@ class TestPropertiesOfBuiltInAttempts:
             allowed_actions=AllActionsAllowed(),
         )
 
-        assert all(row.attempt.is_allowed_in(stage) for row in _TABLE)
+        assert all(row.attempt.refusal_in(stage) is None for row in _TABLE)
 
 
 class TestWhisperNeedsTheListenerNearby:

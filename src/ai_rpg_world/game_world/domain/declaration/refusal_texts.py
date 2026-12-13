@@ -5,7 +5,11 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import final
 
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusal, CommonRuleRefusalKind
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
+    CommonRuleRefusal,
+    CommonRuleRefusalKind,
+    NotAllowedInThisStage,
+)
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.exception.action_exception import (
@@ -40,7 +44,10 @@ class RefusalTexts:
         object.__setattr__(self, "world_state", MappingProxyType(dict(self.world_state)))
 
     def common_rule_text(self, refusal: CommonRuleRefusal, actor: PersonId) -> TextAboutPeople:
-        return _about_actor(self.common_rules[refusal.kind()], actor)
+        text = self.common_rules[refusal.kind()]
+        if isinstance(refusal, NotAllowedInThisStage):
+            text = text.followed_by(refusal.told_when_not_allowed)
+        return _about_actor(text, actor)
 
     def world_state_text(self, code: RefusalCode, actor: PersonId) -> TextAboutPeople:
         return _about_actor(self.world_state.get(code, self.unlisted), actor)

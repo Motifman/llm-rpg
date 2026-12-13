@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.game_world.domain.action.argument_declaration import ItemArgument, TextArgument
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
@@ -36,6 +36,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     PersonId,
     SpotId,
     SpotSectionId,
+    WorldStageId,
 )
 from ai_rpg_world.game_world.infrastructure.scenario.character_briefing import CharacterBriefing
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
@@ -1691,3 +1692,52 @@ _SCENARIOS = Path(__file__).parents[4] / "data" / "scenarios"
 def test_every_scenario_in_data_loads(scenario: Path) -> None:
     """data/scenarios の YAML のシナリオ (廃坑の山村 v2・禁書庫 v2 など) は、どれも誤りなく読み込める (#2476)。"""
     assert load_scenario(scenario).design is not None
+
+
+def _with_waiting_stage(stage_fields: str) -> str:
+    return (
+        _LIFT_LANDING
+        + "initial_stage: waiting\nworld_stages:\n  waiting:\n"
+        + stage_fields
+        + "    when_entered: { no_effect: null }\n    when_left: { no_effect: null }\n"
+    )
+
+
+class TestToldWhenNotAllowed:
+    """段階の told_when_not_allowed が、許す行為を一覧で書いた段階にだけ書け、断るときに続ける文として読まれることを保証する (#2511)。"""
+
+    def test_listed_stage_reads_the_text_into_its_refusal(self, tmp_path: Path) -> None:
+        """allowed_actions を [speak] と書き、told_when_not_allowed に「今できるのは、話すことだけだ。」と書くと、移動はその文を持つ NotAllowedInThisStage で断られる。"""
+        loaded = _load(
+            tmp_path,
+            _with_waiting_stage(
+                "    allowed_actions: [speak]\n    told_when_not_allowed: 今できるのは、話すことだけだ。\n"
+            ),
+        )
+
+        stage = loaded.design.nouns.world_stage_of(WorldStageId("waiting"))
+
+        assert stage.refusal_of(ActionKind.TRAVEL) == NotAllowedInThisStage(
+            TextWithUnassignedPeople("今できるのは、話すことだけだ。")
+        )
+
+    def test_listed_stage_without_the_text_stops_the_load(self, tmp_path: Path) -> None:
+        """allowed_actions を一覧で書き told_when_not_allowed を書かないと、その欄の場所に DesignFlaw が 1 件出て、書くべき欄の名前を言う。"""
+        (flaw,) = _flaws(tmp_path, _with_waiting_stage("    allowed_actions: [speak]\n"))
+
+        assert (flaw.location, "told_when_not_allowed" in flaw.reason) == (
+            _mine("world_stage", "waiting", "told_when_not_allowed"),
+            True,
+        )
+
+    def test_stage_allowing_all_with_the_text_stops_the_load(self, tmp_path: Path) -> None:
+        """allowed_actions を all と書いて told_when_not_allowed も書くと、何も断らないので、その欄の場所に消すよう言う DesignFlaw が 1 件出る。"""
+        (flaw,) = _flaws(
+            tmp_path,
+            _with_waiting_stage("    allowed_actions: all\n    told_when_not_allowed: 何でもできる。\n"),
+        )
+
+        assert (flaw.location, "Delete it" in flaw.reason) == (
+            _mine("world_stage", "waiting", "told_when_not_allowed"),
+            True,
+        )

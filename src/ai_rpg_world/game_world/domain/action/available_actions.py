@@ -22,11 +22,18 @@ class NotNow:
     reason: TextAboutPeople
 
 
+# 並べると選んで断られるだけなので【選べる操作】に出さない。選ばれたら、今できることを言って断る (#2511)
+@final
+@dataclass(frozen=True)
+class NotInThisStage:
+    pass
+
+
 @final
 @dataclass(frozen=True)
 class AvailableAction:
     attempt: ActionAttempt
-    standing: Doable | NotNow
+    standing: Doable | NotNow | NotInThisStage
 
 
 @final

@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.domain.action.action_attempt import (
 )
 from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import ActionFixedBeforeEffect
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
 from ai_rpg_world.game_world.domain.action.manner import Manner
 from ai_rpg_world.game_world.domain.action.offered_action import (
@@ -127,8 +127,8 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def is_waiting(self) -> bool:
         return False
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool:
-        return stage.allows_interaction(self.interaction.interaction_id)
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
+        return stage.refusal_of(self.interaction.interaction_id)
 
     def items_handled(self) -> tuple[ItemInstanceId, ...]:
         return self.arguments.items()
