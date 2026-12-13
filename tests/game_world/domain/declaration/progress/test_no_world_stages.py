@@ -38,6 +38,10 @@ class TestNoWorldStages:
         """作者が宣言したどの操作の InteractionId を問われても断らず、refusal_of は None を返す。"""
         assert NoWorldStages().refusal_of(InteractionId("pull_lever")) is None
 
+    def test_refuses_no_tool(self) -> None:
+        """どの行為の種類の組を問われても、refusal_of_every は None を返す。"""
+        assert NoWorldStages().refusal_of_every(tuple(ActionKind)) is None
+
     def test_declaration_in_answers_itself(self) -> None:
         """declaration_in は、名詞の宣言に段階が 1 つも無くても、自分自身を返す。"""
         assert NoWorldStages().declaration_in(_nouns()) == NoWorldStages()

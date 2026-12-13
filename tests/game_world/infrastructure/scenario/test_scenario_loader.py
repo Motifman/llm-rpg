@@ -1741,3 +1741,14 @@ class TestToldWhenNotAllowed:
             _mine("world_stage", "waiting", "told_when_not_allowed"),
             True,
         )
+
+    def test_blank_text_stops_the_load(self, tmp_path: Path) -> None:
+        """told_when_not_allowed を空白だけで書くと、断りの文に何も続かないので、その欄の場所に DesignFlaw が 1 件出る。"""
+        (flaw,) = _flaws(
+            tmp_path, _with_waiting_stage("    allowed_actions: [speak]\n    told_when_not_allowed: '  '\n")
+        )
+
+        assert (flaw.location, "must not be blank" in flaw.reason) == (
+            _mine("world_stage", "waiting", "told_when_not_allowed"),
+            True,
+        )

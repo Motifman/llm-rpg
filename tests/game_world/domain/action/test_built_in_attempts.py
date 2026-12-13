@@ -36,6 +36,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
 )
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.manner import Openly, Stealthily
+from ai_rpg_world.game_world.domain.action.offered_action import ActionChoiceKind
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason, WaitReason
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
@@ -243,6 +244,13 @@ class TestPropertiesOfBuiltInAttempts:
     def test_world_without_stages_allows_every_built_in_attempt(self) -> None:
         """段階を宣言しない世界 (NoWorldStages) では、どの組み込みの行為も許される。"""
         assert all(row.attempt.refusal_in(NoWorldStages()) is None for row in _TABLE)
+
+    @pytest.mark.parametrize("row", [row for row in _TABLE if hasattr(type(row.attempt), "_CHOICE")], ids=str)
+    def test_its_tool_answers_its_kind_among_built_in_kinds(self, row: _Row) -> None:
+        """ツールで選ぶ組み込みの行為は、そのツール (ActionChoiceKind) の built_in_kinds() に自分の ActionKind が入っている。段階がツールを丸ごと許さないかを、この種類で照らすため。"""
+        choice = type(row.attempt)._CHOICE  # type: ignore[attr-defined]
+
+        assert row.kind in choice.built_in_kinds() or choice is ActionChoiceKind.INTERACT
 
     @pytest.mark.parametrize("row", _TABLE, ids=str)
     def test_is_done_as_its_own_kind_only(self, row: _Row) -> None:

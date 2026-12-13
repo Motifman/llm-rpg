@@ -37,5 +37,11 @@ class WorldStageDeclaration:
     def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None:
         return self.allowed_actions.refusal_of(action)
 
+    def refusal_of_every(self, actions: tuple[ActionKind, ...]) -> NotAllowedInThisStage | None:
+        refusals = [self.refusal_of(action) for action in actions]
+        if not refusals or None in refusals:
+            return None
+        return refusals[0]
+
     def is_declared(self) -> bool:
         return True

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
@@ -661,15 +662,15 @@ class TestMeetingListsOnlyWhatItAllows:
     """話し合いの段階が許さない操作は【選べる操作】に並ばず、選べば今できることを言って断られ、ツールの一覧は段階で変わらないことを保証する (#2511)。"""
 
     def test_free_time_lists_the_checks_in_the_hall(self, station_drill: WorldDesign) -> None:
-        """自由時間に集会室にいるモリの【選べる操作】には、緊急招集ボタンと救急箱への操作が並び、投票は並ばない。"""
+        """自由時間に集会室にいるモリの【選べる操作】には、緊急招集ボタンと救急箱への操作が並ぶ。"""
         station = _Station(station_drill)
         station.put(_MORI, "hall")
 
         listed = station.listed_choices(_MORI)
 
-        assert ("緊急招集ボタン" in listed, "救急箱" in listed, "vote" in listed) == (True, True, False)
+        assert ("緊急招集ボタン" in listed, "救急箱" in listed) == (True, True)
 
-    def test_meeting_lists_only_speech_ballot_and_waiting(self, station_drill: WorldDesign) -> None:
+    def test_meeting_lists_the_ballot_but_not_the_checks(self, station_drill: WorldDesign) -> None:
         """モリが緊急招集ボタンを押して話し合いになると、モリの【選べる操作】には緊急招集ボタンも救急箱も並ばず、追放の投票は並ぶ。"""
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
@@ -692,6 +693,46 @@ class TestMeetingListsOnlyWhatItAllows:
             ),
             {},
         )
+
+    def test_choosing_vote_in_free_time_is_refused_with_what_one_can_do(self, station_drill: WorldDesign) -> None:
+        """自由時間にモリが投票を選ぶと、決めごとが開いていなくても「選べるものは無かった」ではなく、自由時間に今できることを言って断られる。"""
+        station = _Station(station_drill)
+
+        reply = station.chooses(_MORI, "vote", decision="追放の投票", choice=station.handle_of(_MORI, _KUZE))
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == (
+            "今は、それはできなかった。"
+            "自由時間にできるのは、観測所の中を動くこと、話すこと、物を拾う・置く・渡すこと、点検などの操作だ。"
+        )
+
+    def test_misspelled_check_in_a_meeting_is_refused_with_what_one_can_do(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだにセナが「緊急招集ボタソ」と書き違えて操作を選ぶと、並べていない物を「選べる」と案内せず、話し合いで今できることを言って断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "interact", target="緊急招集ボタソ", how="緊急招集ボタンを押す")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == (
+            "今は、それはできなかった。話し合いのあいだにできるのは、話すことと、追放の投票と、待つことだけだ。"
+        )
+
+    def test_misspelled_target_is_guided_only_to_what_the_stage_lists(self, tmp_path: Path) -> None:
+        """話し合いが当番表を読むことだけは許す観測所で、セナが話し合い中に「緊急招集ボタソ」と書き違えると、案内は当番表だけを選べると言い、並べていない緊急招集ボタンを挙げない。"""
+        shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
+        written = _STATION_DRILL.read_text(encoding="utf-8").replace(
+            "    allowed_actions: [speak, cast_ballot, wait]\n",
+            "    allowed_actions: [speak, cast_ballot, wait, { interaction: read_board }]\n",
+        )
+        (tmp_path / "station.yaml").write_text(written, encoding="utf-8")
+        station = _Station(load_scenario(tmp_path / "station.yaml").design)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "interact", target="緊急招集ボタソ", how="緊急招集ボタンを押す")
+
+        assert isinstance(reply, TurnGuidance)
+        assert ("「当番表」" in str(reply.text), "緊急招集ボタン" in str(reply.text)) == (True, False)
 
     def test_tool_definitions_do_not_change_with_the_stage(self, station_drill: WorldDesign) -> None:
         """自由時間に集会室にいるモリと、話し合いになったあとのモリとで、ツールの定義 (名前・説明・引数) は同じ。"""

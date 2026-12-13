@@ -8,10 +8,11 @@ from ai_rpg_world.being.contract import AgentMove, JsonValue, TextWithPeople
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_entrances import ActionEntrances
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions
+from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, NotInThisStage
 from ai_rpg_world.game_world.domain.action.built_in_attempts import SpeechAttempt
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.choices_at_one_step import ChoicesAtOneStep
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.offered_action import (
     LISTENER,
     REACH,
@@ -84,16 +85,22 @@ class _Chosen:
 @final
 class ChosenActionReading:
     def __init__(
-        self, actor: PersonId, offers: tuple[tuple[ActionAttempt, OfferedAction], ...], wording: ChoiceWording
+        self,
+        actor: PersonId,
+        offers: tuple[tuple[ActionAttempt, OfferedAction], ...],
+        wording: ChoiceWording,
+        set_aside: tuple[ActionAttempt, ...] = (),
     ) -> None:
         self._actor = actor
         self._offers = offers
         self._wording = wording
+        self._set_aside = set_aside
 
     @classmethod
     def of(cls, actor: PersonId, available: AvailableActions, wording: ChoiceWording) -> ChosenActionReading:
         offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
-        return cls(actor, offers, wording)
+        set_aside = tuple(action.attempt for action in available.actions if isinstance(action.standing, NotInThisStage))
+        return cls(actor, offers, wording, set_aside)
 
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
         kind = next((kind for kind in ActionChoiceKind if kind.choice_name == move.tool_name), None)
@@ -114,13 +121,22 @@ class ChosenActionReading:
         inline_speech = self._inline_speech(kind, arguments.get(SAY_INLINE.name))
         if isinstance(inline_speech, _Misfit):
             return inline_speech
+        stage = self._wording.facts.world_stage().declaration_in(self._wording.facts.nouns())
         if not offers:
-            return _Misfit(f"「{kind.label}」で選べるものは無かった。")
+            refused = stage.refusal_of_every(kind.built_in_kinds())
+            return _Misfit(f"「{kind.label}」で選べるものは無かった。") if refused is None else self._told(refused)
         unfound = self._unfound_listener(kind, offers, arguments.get(LISTENER.name))
         if unfound is None:
             chosen = _chosen(kind, offers, arguments, self._elsewhere(kind))
         else:
             chosen = self._chosen_toward_unfound(kind, offers, arguments, unfound)
+        listed = [offer for offer in offers if offer[0] not in self._set_aside]
+        # 段階が並べない候補を、書き違えの案内で「選べる」と言わない
+        if isinstance(chosen, _Misfit) and not listed:
+            refused = offers[0][0].refusal_in(stage)
+            return chosen if refused is None else self._told(refused)
+        if isinstance(chosen, _Misfit) and len(listed) < len(offers) and unfound is None:
+            chosen = _chosen(kind, listed, arguments, self._elsewhere(kind))
         if isinstance(chosen, _Misfit):
             return chosen
         return ChosenActionAttempts(chosen.attempt, inline_speech, chosen.warnings)
@@ -155,11 +171,16 @@ class ChosenActionReading:
             return chosen
         return _Misfit(refusal.seen_by(self._wording.people).for_being())
 
+    def _told(self, refusal: NotAllowedInThisStage) -> _Misfit:
+        text = self._wording.design.refusal_texts.common_rule_text(refusal, self._actor)
+        return _Misfit(text.seen_by(self._wording.people).for_being())
+
     def _elsewhere(self, kind: ActionChoiceKind) -> _Elsewhere:
         # 品物の名前は使う・置く・しまうなど多くの行動に並ぶので、どの道具かを言っても直し方にならない
         names = [
             (step.value.name, step.candidate.text, offered.kind)
-            for _, offered in self._offers
+            for attempt, offered in self._offers
+            if attempt not in self._set_aside
             for step in offered.steps
             if isinstance(step.candidate, DisplayName) and isinstance(step.item, NotAnItem)
         ]

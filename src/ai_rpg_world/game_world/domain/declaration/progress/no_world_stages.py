@@ -18,6 +18,9 @@ class NoWorldStages:
     def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None:
         return None
 
+    def refusal_of_every(self, actions: tuple[ActionKind, ...]) -> NotAllowedInThisStage | None:
+        return None
+
     def declaration_in(self, nouns: DeclaredNouns) -> NoWorldStages:
         return self
 

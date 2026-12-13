@@ -658,7 +658,7 @@ class NounReader:
                 stage_id=WorldStageId(name),
                 allowed_actions=ListedActionsAllowed(
                     actions=frozenset[ActionKind | InteractionId](action(item) for item in allowed.items()),
-                    told_when_not_allowed=TextWithUnassignedPeople.literal(told.text()),
+                    told_when_not_allowed=TextWithUnassignedPeople.literal(_told_when_not_allowed(told)),
                 ),
             )
         )
@@ -775,6 +775,13 @@ def _being(node: YamlNode) -> dict[str, object]:
         if written is not None:
             being[key] = tuple(_persona_text(item) for item in written.items())
     return being
+
+
+def _told_when_not_allowed(node: YamlNode) -> str:
+    text = node.text()
+    if not text.strip():
+        raise node.unreadable("told_when_not_allowed must not be blank: write what one can do in this stage")
+    return text
 
 
 def _persona_text(node: YamlNode) -> str:

@@ -77,6 +77,28 @@ class TestRefusalOf:
         assert stage.refusal_of(InteractionId("bite")) is None
 
 
+class TestRefusalOfEvery:
+    """WorldStageDeclaration.refusal_of_every が、渡した行為の種類を 1 つも許さないときだけ断ることを保証する (ツールを丸ごと許さないかの判定)。"""
+
+    def test_refuses_when_no_kind_is_allowed(self) -> None:
+        """SPEAK だけを許す段階に (ENTER_SECTION, LEAVE_SECTION) を問うと、今できることを持つ NotAllowedInThisStage で断る。"""
+        stage = _stage(frozenset({ActionKind.SPEAK}))
+
+        assert stage.refusal_of_every((ActionKind.ENTER_SECTION, ActionKind.LEAVE_SECTION)) == NotAllowedInThisStage(
+            _TOLD
+        )
+
+    def test_does_not_refuse_when_one_kind_is_allowed(self) -> None:
+        """LEAVE_SECTION を許す段階に (ENTER_SECTION, LEAVE_SECTION) を問うと、1 つでも許すので断らない。"""
+        stage = _stage(frozenset({ActionKind.LEAVE_SECTION}))
+
+        assert stage.refusal_of_every((ActionKind.ENTER_SECTION, ActionKind.LEAVE_SECTION)) is None
+
+    def test_does_not_refuse_an_empty_tuple(self) -> None:
+        """種類で照らさないツール (操作する) の空の組を問うと、断らない。"""
+        assert _stage(frozenset({ActionKind.SPEAK})).refusal_of_every(()) is None
+
+
 class TestWorldStageDeclarationIsDeclared:
     """WorldStageDeclaration.is_declared が、段階を宣言した世界であることを答えることを保証する。"""
 
