@@ -637,6 +637,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "GroupDecision.withdraw_person": lambda: _with(
         _open_decision(), lambda d: d.withdraw_person(_BOB, Dead(died_at=_NOW))
     ),
+    "GroupDecision.withdraw_people": lambda: _with(
+        _open_decision(), lambda d: d.withdraw_people({_BOB: Dead(died_at=_NOW)})
+    ),
     "GroupDecision.close": lambda: _with(_open_decision(), lambda d: d.close()),
     "Weather.change": lambda: _with(
         Weather.from_declaration(

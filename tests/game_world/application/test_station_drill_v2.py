@@ -862,6 +862,39 @@ class TestVotingEjects:
         assert (stages[8], stages[9]) == ("meeting", "free_time")
 
 
+class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
+    """倒れた人の死の猶予が尽きる巡りに票が締まっても、死んだ人は選ばれず、話し合いは自由時間に戻ることを保証する。"""
+
+    def _station_with_grace(self, tmp_path: Path, grace: int) -> _Station:
+        shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
+        written = _STATION_DRILL.read_text(encoding="utf-8").replace(
+            "death: { grace: 0 }", f"death: {{ grace: {grace} }}"
+        )
+        (tmp_path / "station.yaml").write_text(written, encoding="utf-8")
+        return _Station(load_scenario(tmp_path / "station.yaml").design)
+
+    def _mori_falls_and_five_vote_for_her(self, station: _Station) -> None:
+        station.put(_KUZE, "hall")
+        station.put(_MORI, "hall")
+        station.does_to(_KUZE, _MORI, _STRIKE)
+        station.chooses(_SENA, "interact", **_PRESS)
+        for person in ("sena", "aoi", "hagi", "yura", "saki"):
+            station.votes_for(PersonId(person), _MORI)
+
+    def test_meeting_returns_to_free_time_without_ejecting_the_dead(self, tmp_path: Path) -> None:
+        """死の猶予を 3 にした観測所で、倒れたモリに 5 人が入れ、誰も話さないまま 3 巡り目にモリが死ぬと同時に票が締まると、モリは「死亡」のまま追放されず、誰も追放されずに自由時間に戻る。"""
+        station = self._station_with_grace(tmp_path, 3)
+        self._mori_falls_and_five_vote_for_her(station)
+
+        station.tick(3)
+
+        assert (station.is_dead(_MORI), station.stage(), station.read_by(_SENA)[-1]) == (
+            True,
+            "free_time",
+            "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。",
+        )
+
+
 class TestEndsOfTheGame:
     """インポスターが残らなければクルーの勝ち、生きているクルーがインポスターと同数以下になればインポスターの勝ちで、死んだ人と追放された人の結末は変わらないことを保証する。"""
 

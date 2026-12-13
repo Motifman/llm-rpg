@@ -127,12 +127,11 @@ class TestGameWorldPlayRegistersEveryHandler:
         assert {"PlaceDepartedPersonHandler", "WriteEpisodesHandler", "PassObservationToBeingHandler"} <= names
 
     def test_events_are_read_from_the_union_in_the_type_argument(self) -> None:
-        """受けるイベントの読み取りは空振りしない。WithdrawFromGroupDecisionHandler は PersonFellEvent と PersonDiedEvent の 2 つ、WriteBackstoryHandler は型の別名 RangeToSummarize を通して 2 つを受ける。"""
+        """受けるイベントの読み取りは空振りしない。WithdrawFromGroupDecisionHandler は PersonFellEvent の 1 つ、WriteBackstoryHandler は型の別名 RangeToSummarize を通して 2 つを受ける。"""
         handlers = {handler.__name__: handler for handler in _handlers_of_the_new_world()}
 
         assert {event.__name__ for event in _events_handled_by(handlers["WithdrawFromGroupDecisionHandler"])} == {
-            "PersonFellEvent",
-            "PersonDiedEvent",
+            "PersonFellEvent"
         }
         assert {event.__name__ for event in _events_handled_by(handlers["WriteBackstoryHandler"])} == {
             "ShortTermMemoryRangeFilledEvent",

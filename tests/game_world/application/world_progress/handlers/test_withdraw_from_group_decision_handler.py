@@ -9,7 +9,7 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
-from ai_rpg_world.game_world.domain.person import PersonDiedEvent, PersonFellEvent
+from ai_rpg_world.game_world.domain.person import PersonFellEvent
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecision,
@@ -54,7 +54,6 @@ def _world_where_aki_and_haru_voted_for_natsu() -> tuple[WiredWorld, _Reached]:
     world = WiredWorld(design, decision, healthy(AKI), healthy(HARU), healthy(NATSU))
     handler = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope))
     world.distributor.register_handler(PersonFellEvent, handler)
-    world.distributor.register_handler(PersonDiedEvent, handler)
     reached = _Reached()
     world.distributor.register_receiver(reached)
     return world, reached
@@ -89,11 +88,3 @@ class TestWithdrawFromGroupDecisionHandler:
         world.scope.run(falls(NATSU))
 
         assert reached.chosen == [NATSU]
-
-    def test_second_reaction_to_the_same_death_changes_nothing(self) -> None:
-        """ナツが倒れた同じ確定で死ぬと、倒れたことへの反応で外し終わり、死んだことへの反応は何も確定しないので、受け口に届くまとまりは元の確定と最初の反応の 2 つだけ。"""
-        world, reached = _world_where_aki_and_haru_voted_for_natsu()
-
-        world.scope.run(falls_and_dies(NATSU))
-
-        assert reached.batches == 2

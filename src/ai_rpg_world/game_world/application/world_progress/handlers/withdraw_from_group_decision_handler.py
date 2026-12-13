@@ -7,13 +7,13 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
     WithdrawFromGroupDecisions,
     WithdrawFromGroupDecisionsCommand,
 )
-from ai_rpg_world.game_world.domain.person import PersonDiedEvent, PersonFellEvent
+from ai_rpg_world.game_world.domain.person import PersonFellEvent
 
 
 @final
-class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent | PersonDiedEvent]):
+class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent]):
     def __init__(self, withdraw_from_group_decisions: WithdrawFromGroupDecisions) -> None:
         self._withdraw_from_group_decisions = withdraw_from_group_decisions
 
-    def handle(self, event: PersonFellEvent | PersonDiedEvent) -> None:
+    def handle(self, event: PersonFellEvent) -> None:
         self._withdraw_from_group_decisions(WithdrawFromGroupDecisionsCommand(event.person))
