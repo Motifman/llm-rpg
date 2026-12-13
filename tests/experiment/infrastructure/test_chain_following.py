@@ -60,18 +60,21 @@ class _Inner(ActionChoosingCompletion):
         return ActionChoosingReply(tool_call=ToolCallReply(tool_name="inner", arguments={}, call_id="inner"))
 
 
-_TOOLS = [{"type": "function", "function": {"name": name}} for name in ("travel_to", "interact", "wait")]
-
-
 def _following(chain: ActionChain, clock: list[int] | None = None) -> tuple[ChainFollowing, _Inner]:
     inner = _Inner()
     now = clock if clock is not None else [0]
     return ChainFollowing(inner, chain, lambda: now[0]), inner
 
 
-def _choose(following: ChainFollowing, user: str, system: str = _SYSTEM) -> tuple[str, dict[str, Any]]:
+def _choose(
+    following: ChainFollowing,
+    user: str,
+    system: str = _SYSTEM,
+    tools: tuple[str, ...] = ("travel_to", "interact", "wait"),
+) -> tuple[str, dict[str, Any]]:
+    offered = [{"type": "function", "function": {"name": name}} for name in tools]
     reply = following.choose_action(
-        [{"role": "system", "content": system}, {"role": "user", "content": user}], _TOOLS, reasoning_off=True
+        [{"role": "system", "content": system}, {"role": "user", "content": user}], offered, reasoning_off=True
     )
     assert reply.tool_call is not None
     return reply.tool_call.tool_name, dict(reply.tool_call.arguments)
@@ -107,6 +110,16 @@ class TestWayFinding:
 
         assert (around, finding.next_place(_SYSTEM, CandidateTable.read(_AT_SQUARE), "事務所")) == ("倉庫", "井戸")
 
+    def test_ways_seen_closed_elsewhere_are_looked_at_again_when_no_way_is_left(self) -> None:
+        """井戸からも倉庫からも事務所への道が塞がっていたと見たあと、広場から事務所への道が無くなるので、ほかの場所で見た塞がりを忘れて井戸を通る。"""
+        finding = WayFinding()
+        for at, back in (("井戸", "広場"), ("倉庫", "広場")):
+            finding.next_place(
+                _SYSTEM, CandidateTable.read(_scene(at, (back, "通行可"), ("事務所", "崩れている"))), back
+            )
+
+        assert finding.next_place(_SYSTEM, CandidateTable.read(_AT_SQUARE), "事務所") == "井戸"
+
     def test_a_neighbour_goal_is_chosen_as_it_is(self) -> None:
         """目的地が（通行可）の隣なら、その場所を選ぶ。"""
         assert WayFinding().next_place(_SYSTEM, CandidateTable.read(_AT_SQUARE), "倉庫") == "倉庫"
@@ -129,6 +142,20 @@ class TestChainFollowing:
         clock[0] = 40
 
         assert (before, _choose(following, _AT_SQUARE)[0]) == ("wait", "interact")
+
+    def test_before_its_round_without_wait_offered_the_inner_choosing_chooses(self) -> None:
+        """巡りが from_round に届く前に wait が候補に無いと、手順を始めず、中の選び手が選ぶ。"""
+        following, inner = _following(_chain(ChainStep("interact", {"target": "金庫"}), from_round=40), [39])
+
+        assert (_choose(following, _AT_SQUARE, tools=("interact",))[0], inner.asked) == ("inner", 1)
+
+    def test_a_step_whose_tool_is_not_offered_waits_without_moving_on(self) -> None:
+        """手順の道具が候補に無い手番は、待って、手順を進めない。道具が候補に戻ると、その手順を選ぶ。"""
+        following, _ = _following(_chain(ChainStep("interact", {"target": "発電機"}), ChainStep("wait", {})))
+
+        not_offered = _choose(following, _AT_SQUARE, tools=("travel_to", "wait"))[0]
+
+        assert (not_offered, _choose(following, _AT_SQUARE)[0]) == ("wait", "interact")
 
     def test_travel_steps_head_for_the_next_place_until_arrived(self) -> None:
         """行き先が事務所の手順は、着くまで隣の場所を選んで進み、事務所に着いたら次の手順へ移る。"""

@@ -15,7 +15,7 @@ from ai_rpg_world.being.application.choose_action import (
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable
 from ai_rpg_world.game_world.domain.action.offered_action import ActionChoiceKind
 
-CHAIN_THOUGHT = "決めた手順をたどる"
+_CHAIN_THOUGHT = "決めた手順をたどる"
 _WORLD_MAP_HEADING = "【この場所の造り】"
 _MAP_LINE = re.compile(r"^  (?P<at>\S+)(?: \([^)]*\))? → (?P<exits>.+)$", re.MULTILINE)
 _EXIT_COST = " まで "
@@ -54,8 +54,6 @@ class Holding:
 @final
 @dataclass(frozen=True)
 class ChainStep:
-    """``done_when`` が無い手順は、1 度選んだら済んだとする。"""
-
     tool: str
     arguments: Mapping[str, Any]
     done_when: ArrivedAt | Holding | None = None
@@ -64,8 +62,6 @@ class ChainStep:
 @final
 @dataclass(frozen=True)
 class ActionChain:
-    """``persona`` は、その人の system の文にだけ出る名乗り。最後の手順は、済んだあとも選び続ける。"""
-
     persona: str
     from_round: int
     steps: tuple[ChainStep, ...]
@@ -99,6 +95,19 @@ class WayFinding:
                 self._closed.discard((here, neighbour))
             else:
                 self._closed.add((here, neighbour))
+        came_from = self._ways_from(here, world_map)
+        if goal not in came_from:
+            # よそで見た塞がりは、水が引くなどして開いているかもしれない。行き場が無いまま止まらないよう、見直しに行く
+            self._closed = {way for way in self._closed if way[0] == here}
+            came_from = self._ways_from(here, world_map)
+        if goal not in came_from or goal == here:
+            return goal
+        step = goal
+        while came_from[step] != here:
+            step = came_from[step]  # type: ignore[assignment]
+        return step
+
+    def _ways_from(self, here: str, world_map: Mapping[str, Sequence[str]]) -> dict[str, str | None]:
         came_from: dict[str, str | None] = {here: None}
         queue = deque([here])
         while queue:
@@ -107,12 +116,7 @@ class WayFinding:
                 if neighbour not in came_from and (place, neighbour) not in self._closed:
                     came_from[neighbour] = place
                     queue.append(neighbour)
-        if goal not in came_from or goal == here:
-            return goal
-        step = goal
-        while came_from[step] != here:
-            step = came_from[step]  # type: ignore[assignment]
-        return step
+        return came_from
 
 
 @dataclass
@@ -134,22 +138,23 @@ class ChainFollowing(ActionChoosingCompletion):
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
-        if self._chain.persona not in messages[0]["content"]:
+        offered = _offered(tools)
+        waiting = self._clock() < self._chain.from_round
+        if self._chain.persona not in messages[0]["content"] or (waiting and _WAIT not in offered):
             return self._inner.choose_action(messages, tools, reasoning_off=reasoning_off)
         with self._lock:
             self._calls += 1
-            name, arguments = self._next_call(messages[0]["content"], messages[-1]["content"], _offered(tools))
+            name, arguments = (
+                (_WAIT, {}) if waiting else self._next_call(messages[0]["content"], messages[-1]["content"], offered)
+            )
             call_id = f"chain_{self._calls}"
         return ActionChoosingReply(
             tool_call=ToolCallReply(
-                tool_name=name, arguments={**arguments, "inner_thought": CHAIN_THOUGHT}, call_id=call_id
+                tool_name=name, arguments={**arguments, "inner_thought": _CHAIN_THOUGHT}, call_id=call_id
             )
         )
 
     def _next_call(self, system_text: str, user_text: str, offered: Sequence[str]) -> tuple[str, dict[str, Any]]:
-        # 籠が早く上がると run が終わり、ほかの人が倒れてから死ぬまでの道筋を通らないので、決めた巡りまで待つ (#2543)
-        if self._clock() < self._chain.from_round and _WAIT in offered:
-            return _WAIT, {}
         steps = self._chain.steps
         progress = self._progress
         while progress.step < len(steps) - 1:
@@ -158,6 +163,9 @@ class ChainFollowing(ActionChoosingCompletion):
                 break
             progress.step += 1
         step = steps[progress.step]
+        # 道具が候補に無い手番に選ぶと、断られたのに済んだことになり、手順が先へずれる
+        if step.tool not in offered and _WAIT in offered:
+            return _WAIT, {}
         if step.done_when is None and progress.step < len(steps) - 1:
             progress.step += 1
         arguments = dict(step.arguments)

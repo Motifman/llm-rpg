@@ -305,5 +305,5 @@ class TestChainInTheGameWorldFuzz:
             for _ in range(2)
         )
 
-        assert any(action.who == "ハル" and action.tool == "travel_to" for action in first.actions)
+        assert any(action.arguments.get("inner_thought") == "決めた手順をたどる" for action in first.actions)
         assert [action.describe() for action in first.actions] == [action.describe() for action in second.actions]
