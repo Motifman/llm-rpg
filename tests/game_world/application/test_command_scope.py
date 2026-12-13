@@ -12,7 +12,7 @@ from ai_rpg_world.game_world.domain.exception.world_progress_exception import Wo
 from ai_rpg_world.game_world.domain.objects_and_items import Item, ItemInstanceId, ItemLeftWorldEvent
 from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonOutcomes
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
-from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding
+from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding, WorldStage
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.changes_recorded import ChangesRecorded
 from tests.game_world.application.world_for_handler_tests import WORLD as HANDLER_WORLD
@@ -31,7 +31,7 @@ from tests.game_world.application.world_for_scope_tests import (
     raised,
     store_holding,
 )
-from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot
+from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot, world_stage
 
 
 def _raise_bell_then_end_world(session: WorldSession) -> None:
@@ -287,3 +287,17 @@ class TestCommandScopeRequiresConsistentWorld:
         assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is True
         assert len(receiver.batches) == 1
         assert handler.handled == 1
+
+    def test_stage_entered_without_its_effects_is_rolled_back_before_commit(self) -> None:
+        """夜明けに入って効果を当てないまま確定しようとすると、WorldInconsistentException が呼び出し元に届き、範囲は巻き戻って夜のままで、受け口には何も配られない (#2534)。"""
+        night, dawn = world_stage("night"), world_stage("dawn")
+        design = compose_world(nouns(world_stages=[night, dawn]), initial_stage=night)
+        world = WiredWorld(design, WorldStage.from_initial_stage(HANDLER_WORLD, night, WorldTick(0)))
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+
+        with pytest.raises(WorldInconsistentException, match="world stage dawn is entered but"):
+            world.scope.run(lambda session: session.aggregates().world_stage().enter(dawn, WorldTick(0)))
+
+        assert world.read(lambda session: session.aggregates().world_stage().current().value) == "night"
+        assert receiver.batches == []
