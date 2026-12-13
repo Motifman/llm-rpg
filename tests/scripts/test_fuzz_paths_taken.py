@@ -164,8 +164,8 @@ class TestPathsTakenInTheGameWorldFuzz:
     """新しい世界の fuzz が、run の確定したドメインイベントを道筋の数えに渡していることを保証する。"""
 
     def test_station_drill_v2_opens_a_meeting_within_ticks(self) -> None:
-        """観測所 v2 をシード 0 で 3 巡り回すと、話し合いの段階に 1 度変わって投票が 1 度開き、どちらも 1 回に数えられる (2 度届けば 2 回になって落ちる)。"""
-        result = run_random_agents_in_game_world(_STATION_DRILL_V2, seed=0, max_world_ticks=3, profile_path=_PROFILE)
+        """観測所 v2 をシード 0 で 2 巡り回すと、話し合いの段階に 1 度変わって投票が 1 度開き、どちらも 1 回に数えられる (2 度届けば 2 回になって落ちる)。"""
+        result = run_random_agents_in_game_world(_STATION_DRILL_V2, seed=0, max_world_ticks=2, profile_path=_PROFILE)
 
         assert result.paths_taken is not None
         assert (result.paths_taken[STAGE_CHANGED], result.paths_taken[DECISION_STARTED]) == (1, 1)

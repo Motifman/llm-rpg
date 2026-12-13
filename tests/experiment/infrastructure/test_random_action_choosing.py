@@ -5,6 +5,7 @@ import random
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import (
     RANDOM_TEXT,
     CandidateTable,
+    RandomActionChoosing,
     choose_random_call,
 )
 
@@ -136,3 +137,112 @@ class TestChooseRandomCall:
 
         assert call is not None and call["arguments"]["destination"] in CandidateTable.read(_PROMPT).scene_names
         assert bare == {"name": "travel_to", "arguments": {"destination": RANDOM_TEXT}}
+
+
+_CROSSROADS = """【現在地と周囲】
+現在地: 中層の分岐 (初めて訪れた)
+接続先:
+  - "分岐と機械室の道" → "機械室"（通行可）
+  - "分岐と大水門の道" → "大水門"（通行可）
+  - "下層の近道" → "乗り場"（通行不可 — 水に浸かっている）
+同じ場所にいるプレイヤー:
+  - "サヨ"
+
+【選べる操作】
+"サヨ": "殴りかかる"
+※ 行き先・人・品物・物は、【現在地と周囲】の "" の中の文字をそのまま引数に書く。
+"""
+
+
+def _travel_tools() -> list[dict[str, object]]:
+    return [
+        _tool("travel_to", "destination", required=("destination",)),
+        _tool("interact", "target", "how", required=("target",)),
+    ]
+
+
+def _destinations(calls: list[dict[str, object] | None]) -> set[str]:
+    return {c["arguments"]["destination"] for c in calls if c and c["name"] == "travel_to"}  # type: ignore[index]
+
+
+class TestCandidateTableReadsThePlace:
+    """CandidateTable.read が、現在地の名前と、いま通れる接続先の行き先を読むことを保証する。"""
+
+    def test_current_place_is_read_without_the_first_visit_mark(self) -> None:
+        """「現在地: 中層の分岐 (初めて訪れた)」から、印を外した「中層の分岐」を現在地として読む。"""
+        assert CandidateTable.read(_CROSSROADS).here == "中層の分岐"
+
+    def test_only_passable_destinations_are_read_in_the_order_listed(self) -> None:
+        """接続先のうち（通行可）の行の → の先だけを、並んだ順に読み、通行不可の乗り場は読まない。"""
+        assert CandidateTable.read(_CROSSROADS).open_destinations == ("機械室", "大水門")
+
+
+class TestTravelLeansToPlacesNotYetVisited:
+    """choose_random_call が、行き先を、まだ訪れていない通れる場所から選ぶことを保証する。"""
+
+    def test_travel_goes_only_to_passable_places_not_yet_visited(self) -> None:
+        """機械室を訪れたことがあると、travel_to の行き先は 40 シードのどれでも、まだ訪れていない大水門になる。"""
+        calls = [
+            choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools(), visited=["機械室"])
+            for seed in range(40)
+        ]
+
+        assert _destinations(calls) == {"大水門"}
+
+    def test_travel_is_chosen_more_often_than_a_tool_whose_arguments_are_unlisted(self) -> None:
+        """まだ訪れていない行き先があると、travel_to は、候補を並べた操作と同じ重みで選ばれ、40 シードの半分近くになる。"""
+        calls = [choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools()) for seed in range(40)]
+
+        assert sum(c is not None and c["name"] == "travel_to" for c in calls) >= 12
+
+    def test_when_every_passable_place_was_visited_destinations_come_from_the_scene_names(self) -> None:
+        """通れる行き先をどれも訪れていると、行き先は前と同じく場面の名前から選び、通れない乗り場や人の名前も試す。"""
+        calls = [
+            choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools(), visited=["機械室", "大水門"])
+            for seed in range(200)
+        ]
+
+        assert _destinations(calls) - {"機械室", "大水門"}
+
+
+_MACHINE_ROOM = """【現在地と周囲】
+現在地: 機械室 (初めて訪れた)
+接続先:
+  - "分岐と機械室の道" → "中層の分岐"（通行可）
+
+【選べる操作】
+なし
+"""
+
+
+def _ask(chooser: RandomActionChoosing, system: str, user: str) -> str | None:
+    reply = chooser.choose_action(
+        [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        [_tool("travel_to", "destination", required=("destination",))],
+        reasoning_off=True,
+    )
+    return None if reply.tool_call is None else reply.tool_call.arguments["destination"]
+
+
+class TestRandomActionChoosingRemembersPlacesPerPerson:
+    """RandomActionChoosing が、現在地に出た場所を、最初の文 (system) ごとに訪れた場所として覚えることを保証する。"""
+
+    def test_person_who_stood_in_the_machine_room_heads_elsewhere(self) -> None:
+        """機械室を現在地に見た人は、分岐に来ると、40 シードのどれでも機械室ではなく大水門へ向かう。"""
+        destinations = set()
+        for seed in range(40):
+            chooser = RandomActionChoosing(seed)
+            _ask(chooser, "ハル", _MACHINE_ROOM)
+            destinations.add(_ask(chooser, "ハル", _CROSSROADS))
+
+        assert destinations == {"大水門"}
+
+    def test_places_seen_by_someone_else_do_not_count(self) -> None:
+        """ハルが機械室を見ても、最初の文の違うミオは、分岐から機械室へも向かう。"""
+        destinations = set()
+        for seed in range(40):
+            chooser = RandomActionChoosing(seed)
+            _ask(chooser, "ハル", _MACHINE_ROOM)
+            destinations.add(_ask(chooser, "ミオ", _CROSSROADS))
+
+        assert destinations == {"機械室", "大水門"}
