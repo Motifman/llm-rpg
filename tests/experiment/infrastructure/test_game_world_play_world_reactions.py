@@ -13,18 +13,21 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.person import Died, WorldHappening
-from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     FlagId,
     GroupDecisionId,
     PersonId,
     SpotId,
-    Ticks,
     WorldStageId,
 )
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson
@@ -80,7 +83,7 @@ def _mine_with_stages_and_vote(root: Path) -> Path:
     mine = (
         (_SCENARIOS / "mine_village_v2.yaml")
         .read_text(encoding="utf-8")
-        .replace("rules:\n", "rules:\n  departed_persons_act: true\n", 1)
+        .replace("rules:\n", "rules:\n  departed_persons_act: true\n  death: { grace: 1 }\n", 1)
         .replace("flags:\n", "flags:\n" + _FLAGS, 1)
     )
     scenario.write_text(mine + _STAGES_AND_VOTE, encoding="utf-8")
@@ -88,6 +91,11 @@ def _mine_with_stages_and_vote(root: Path) -> Path:
 
 
 def _started_play(root: Path) -> tuple[GameWorldPlay, DeclaredNouns]:
+    play, design = _started_play_of_design(root)
+    return play, design.nouns
+
+
+def _started_play_of_design(root: Path) -> tuple[GameWorldPlay, WorldDesign]:
     scenario = _mine_with_stages_and_vote(root)
     loaded = load_scenario(scenario)
     play = GameWorldPlay(
@@ -103,7 +111,7 @@ def _started_play(root: Path) -> tuple[GameWorldPlay, DeclaredNouns]:
         round_limit=1,
     )
     play._start(play._start_command)
-    return play, loaded.design.nouns
+    return play, loaded.design
 
 
 def _read(play: GameWorldPlay, question: Callable[[WorldSession], _Answer]) -> _Answer:
@@ -123,11 +131,6 @@ def _haru_falls(session: WorldSession) -> None:
     session.aggregates().vitals(HARU).take_damage(Damage(10_000), session.facts().now(), WorldHappening())
 
 
-def _haru_dies_where_he_fell(session: WorldSession) -> None:
-    facts = session.facts()
-    session.aggregates().vitals(HARU).pass_time(facts.now(), DeathRule(grace=Ticks(0)), facts.rules().hunger)
-
-
 class TestGameWorldPlayWorldReactions:
     """GameWorldPlay の run の配線で、人が倒れたこと・死んだこと・段階の変化・投票の結果への反応が世界に当たることを保証する。"""
 
@@ -143,14 +146,15 @@ class TestGameWorldPlayWorldReactions:
         assert (HARU in vote.voters, HARU in vote.choices) == (False, True)
 
     def test_person_who_died_is_decided_dead_placed_as_departed_and_no_longer_chosen(self, tmp_path: Path) -> None:
-        """去った人が動く世界で、全員が全員から選ぶ投票にミオがハルへ入れ、北の竪坑の口でハルが倒れたあと、別の確定でハルが死ぬと、ハルの結末は Died、竪坑の口に去ったハルが置かれ、ハルは選ばれる人から外れてミオの票は戻る。"""
-        play, nouns = _started_play(tmp_path)
+        """去った人が動き、倒れて 1 tick で死ぬ世界で、全員が全員から選ぶ投票にミオがハルへ入れ、北の竪坑の口でハルが倒れたあと、時間が 1 つ進んでハルが死ぬと、ハルの結末は Died、竪坑の口に去ったハルが置かれ、ハルは選ばれる人から外れてミオの票は戻る。"""
+        play, design = _started_play_of_design(tmp_path)
+        nouns = design.nouns
         rider = _rider(nouns)
         play._scope.run(lambda session: rider(session).start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START))
         play._scope.run(lambda session: rider(session).cast(MIO, VoteFor(HARU)))
         play._scope.run(_haru_falls)
 
-        play._scope.run(_haru_dies_where_he_fell)
+        AcceptWorldTimePassage(play._scope, design)(AcceptWorldTimePassageCommand())
 
         def after_death(session: WorldSession) -> tuple[object, ...]:
             aggregates = session.aggregates()

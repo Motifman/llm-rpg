@@ -22,6 +22,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonOutcomesMemento,
     Undecided,
 )
+from ai_rpg_world.game_world.domain.person.life_state import Alive, Dead, Down, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import OutcomeId, PersonId, WorldId, WorldTick
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
 from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot
@@ -151,6 +152,42 @@ _DESIGN = compose_world(
         outcomes=(_ESCAPED.outcome,),
     )
 )
+
+
+class TestDecideIfDead:
+    """decide_if_dead が、死んだ人の結末だけを、死んだ tick の Died に決めることを保証する。"""
+
+    def test_dead_person_is_decided_died_at_the_tick_of_death(self) -> None:
+        """5 tick 目に死んだアリスを渡すと、結末は Died に決まり、5 tick 目の PersonOutcomeDecidedEvent をためる。"""
+        outcomes = _outcomes()
+
+        outcomes.decide_if_dead(_ALICE, Dead(died_at=WorldTick(5)))
+
+        assert outcomes.outcome_of(_ALICE) == Died()
+        [event] = outcomes.get_events()
+        assert isinstance(event, PersonOutcomeDecidedEvent)
+        assert (event.person, event.outcome, event.at) == (_ALICE, Died(), WorldTick(5))
+
+    @pytest.mark.parametrize("life_state", [Alive(), Down(fell_at=WorldTick(3), cause=WorldHappening())])
+    def test_living_or_fallen_person_stays_undecided(self, life_state: Alive | Down) -> None:
+        """生きている人と、倒れただけでまだ死んでいない人は、結末が決まらずイベントもためない。"""
+        outcomes = _outcomes()
+
+        outcomes.decide_if_dead(_ALICE, life_state)
+
+        assert outcomes.is_undecided(_ALICE)
+        assert outcomes.get_events() == []
+
+    def test_person_already_decided_died_is_left_as_it_is(self) -> None:
+        """前の tick に Died と決まったアリスを、次の時間の経過でもう一度渡しても、断らずに Died のままで、イベントもためない。"""
+        outcomes = _outcomes()
+        outcomes.decide(_ALICE, Died(), WorldTick(5))
+        outcomes.clear_events()
+
+        outcomes.decide_if_dead(_ALICE, Dead(died_at=WorldTick(5)))
+
+        assert outcomes.outcome_of(_ALICE) == Died()
+        assert outcomes.get_events() == []
 
 
 class TestPersonOutcomesMemento:

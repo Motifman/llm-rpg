@@ -887,10 +887,7 @@ class TestEndsOfTheGame:
         )
 
     def test_keepers_win_when_living_crew_fall_to_their_number(self, station_drill: WorldDesign) -> None:
-        """クルーが 3 人死んで 3 対 2 のうちは決まらず、4 人目が死んで 2 対 2 になると、生きているクルーは負け、インポスターは勝ち、死んだ 4 人は「死亡」のままで、次の巡りで世界が終わる。
-
-        4 人目の「死亡」は確定のあとにハンドラが決めるので、全員の結末が揃ったと分かるのは次の落ち着かせになる。
-        """
+        """クルーが 3 人死んで 3 対 2 のうちは決まらず、4 人目が死んで 2 対 2 になると、生きているクルーは負け、インポスターは勝ち、死んだ 4 人は「死亡」になり、4 人目が死んだ巡りで世界が終わる (#2512)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _MORI)
         _struck_down(station, _JIN, _SENA, "machine_room")
@@ -909,7 +906,6 @@ class TestEndsOfTheGame:
             "jin": "crew_brought_down",
         }
         assert all(station.is_dead(PersonId(person)) for person in ("mori", "sena", "aoi", "hagi"))
-        station.tick()
         assert station.has_ended()
 
     def test_one_keeper_left_wins_against_one_crew(self, station_drill: WorldDesign) -> None:

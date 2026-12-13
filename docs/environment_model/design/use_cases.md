@@ -15,6 +15,7 @@ class AdvanceWorldTick:
 def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     # 単独のユースケースは持たない。AcceptWorldTimePassage が落ち着かせと 1 つの確定にして呼ぶ (#2346、D2449)
     # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger) (世界にいる人。PersonOutcomes.people_in_world)
+    #   → PersonOutcomes.decide_if_dead (死んだ人の結末を同じ確定で Died にし、同じ確定の終わりの判定に間に合わせる。D2512)
     # → 品物の時間 (Lasts の時間が過ぎた品物を、持っている人の PersonInventory か置かれた場所の GroundItems から手放させ、Item.run_out)
     #   荷の品物は、世界にいる人の分だけ。結末が決まって世界から外れた人は、体も荷の品物も時間が止まる (D2211)
     #   店に預けた品と受け取った品も進める (Shop.let_run_out)。持ち主が世界から外れた店は止める (D2224)
@@ -180,7 +181,6 @@ class CastBallot:
 
 # ハンドラ (どれも確定の後に、自分の巻き戻しの範囲で動く。互いの順番に頼らない)
 
-class DecideDeathOutcomeHandler(EventHandler[PersonDiedEvent]): ...   # 結末を Died にする
 class PlaceDepartedPersonHandler(EventHandler[PersonDiedEvent]): ...   # departed_persons_act の世界だけ。体は残し、去った人を体のある場所に置く
 class ApplyWorldStageChangeHandler(EventHandler[WorldStageChangedEvent]): ...   # 出る段階の when_left、入る段階の when_entered
 class ApplyGroupDecisionReachedHandler(EventHandler[GroupDecisionReachedEvent]): ...   # when_decided

@@ -326,10 +326,10 @@ class TestRefusedHandlersInTheRunRecord:
     def test_refused_handlers_are_listed_by_name_and_error_code(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """遊びの結果に DecideDeathOutcomeHandler が OUTCOME_ALREADY_DECIDED で 2 回、NoteMonsterKillHandler が別の error_code で 1 回断られたとあると、run_end には合計 3 と名前の順に並んだ 2 行が、report.md には合計と内訳の 1 行が残る。"""
+        """遊びの結果に ApplyGroupDecisionReachedHandler が OUTCOME_ALREADY_DECIDED で 2 回、NoteMonsterKillHandler が別の error_code で 1 回断られたとあると、run_end には合計 3 と名前の順に並んだ 2 行が、report.md には合計と内訳の 1 行が残る。"""
         refused = {
             ("NoteMonsterKillHandler", "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED"): 1,
-            ("DecideDeathOutcomeHandler", "GAME_WORLD.OUTCOME_ALREADY_DECIDED"): 2,
+            ("ApplyGroupDecisionReachedHandler", "GAME_WORLD.OUTCOME_ALREADY_DECIDED"): 2,
         }
         monkeypatch.setattr(
             game_world_run,
@@ -344,7 +344,7 @@ class TestRefusedHandlersInTheRunRecord:
             "total": 3,
             "counts": [
                 {
-                    "handler": "DecideDeathOutcomeHandler",
+                    "handler": "ApplyGroupDecisionReachedHandler",
                     "error_code": "GAME_WORLD.OUTCOME_ALREADY_DECIDED",
                     "count": 2,
                 },
@@ -356,7 +356,7 @@ class TestRefusedHandlersInTheRunRecord:
             ],
         }
         assert (
-            "- handlers refused by the world: 3 (DecideDeathOutcomeHandler GAME_WORLD.OUTCOME_ALREADY_DECIDED: 2, "
+            "- handlers refused by the world: 3 (ApplyGroupDecisionReachedHandler GAME_WORLD.OUTCOME_ALREADY_DECIDED: 2, "
             "NoteMonsterKillHandler GAME_WORLD.MONSTER_KILL_ALREADY_NOTED: 1)\n"
         ) in (out / "report.md").read_text()
 

@@ -76,8 +76,6 @@ from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_
 from ai_rpg_world.game_world.application.perception.handlers.deliver_surroundings_on_arrival_handler import (
     DeliverSurroundingsOnArrivalHandler,
 )
-from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
-from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import DecideDeathOutcomeHandler
 from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
     PlaceDepartedPersonHandler,
 )
@@ -278,7 +276,6 @@ def _register_world_reactions(
 ) -> None:
     distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
     distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
-    distributor.register_handler(PersonDiedEvent, DecideDeathOutcomeHandler(DecideDeathOutcome(scope)))
     distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(scope)))
     withdraw = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope))
     distributor.register_handler(PersonFellEvent, withdraw)

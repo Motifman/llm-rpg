@@ -4,10 +4,6 @@ from collections.abc import Callable
 
 import pytest
 
-from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
-from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import (
-    DecideDeathOutcomeHandler,
-)
 from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
     PlaceDepartedPersonHandler,
 )
@@ -20,7 +16,7 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
-from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonFellEvent, PersonOutcomes
+from ai_rpg_world.game_world.domain.person import PersonDiedEvent, PersonFellEvent, PersonOutcomes
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor
@@ -60,9 +56,6 @@ def _world_with_handlers_in(order: str) -> WiredWorld:
     distributor = world.distributor
     registrations: list[Callable[[], None]] = [
         lambda: distributor.register_handler(
-            PersonDiedEvent, DecideDeathOutcomeHandler(DecideDeathOutcome(world.scope))
-        ),
-        lambda: distributor.register_handler(
             PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(world.scope))
         ),
         lambda: distributor.register_handler(PersonDiedEvent, withdraw),
@@ -77,25 +70,23 @@ def _state_after_natsu_died(session: WorldSession) -> tuple[object, ...]:
     world = session.aggregates()
     exile = world.group_decision(EXILE).memento()
     return (
-        world.outcomes().outcome_of(NATSU),
         frozenset(world.whereabouts().occupants_at(SQUARE)),
         (exile.open, exile.ballots, exile.choices),
     )
 
 
 class TestHandlersOfPersonDied:
-    """人が死んだことに反応する 3 つのハンドラが、互いの登録の順に頼らないことを保証する。"""
+    """人が死んだことに反応する 2 つのハンドラが、互いの登録の順に頼らないことを保証する。"""
 
     @pytest.mark.parametrize("order", ["declared", "reversed"])
     def test_every_reaction_to_a_death_applies_whatever_the_order(self, order: str) -> None:
-        """アキとハルがナツに入れたあと、去った人の動く世界でナツが倒れて死ぬと、どの順に登録しても、結末は Died、広場にはナツの体と去ったナツがいて、2 人の票は戻り、ナツは選ばれる人から外れる。"""
+        """アキとハルがナツに入れたあと、去った人の動く世界でナツが倒れて死ぬと、どの順に登録しても、広場にはナツの体と去ったナツがいて、2 人の票は戻り、ナツは選ばれる人から外れる。"""
         world = _world_with_handlers_in(order)
 
         world.scope.run(falls_and_dies(NATSU))
 
         assert world.distributor.refused_handlers == {}
         assert world.read(_state_after_natsu_died) == (
-            Died(),
             frozenset({*(PersonBody(person) for person in EVERYONE), DepartedPerson(NATSU)}),
             (True, frozenset(), frozenset({AKI, HARU})),
         )
