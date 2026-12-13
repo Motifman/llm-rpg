@@ -129,6 +129,55 @@ def classify(finding: FuzzFinding, known_holes: Sequence[KnownHole]) -> FuzzFind
     return finding
 
 
+#: 0 failed でも、通っていない道筋は何も見ていない (#2533)。数えるのは、run が確定した世界のドメインイベント。
+FELL = "倒れた"
+DIED = "死んだ"
+STAGE_CHANGED = "段階が変わった"
+DECISION_STARTED = "投票が開いた"
+DECISION_CLOSED = "投票が締まった"
+OUTCOME_DECIDED = "結末が決まった人"
+PATHS = (FELL, DIED, STAGE_CHANGED, DECISION_STARTED, DECISION_CLOSED, OUTCOME_DECIDED)
+
+
+class PathsTakenCounted:
+    def __init__(self) -> None:
+        from ai_rpg_world.game_world.domain.person.person_outcomes import PersonOutcomeDecidedEvent
+        from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent, PersonFellEvent
+        from ai_rpg_world.game_world.domain.world_progress.group_decision import (
+            GroupDecisionReachedEvent,
+            GroupDecisionStartedEvent,
+            GroupDecisionUnresolvedEvent,
+        )
+        from ai_rpg_world.game_world.domain.world_progress.world_stage import WorldStageChangedEvent
+
+        self._path_of: tuple[tuple[type, str], ...] = (
+            (PersonFellEvent, FELL),
+            (PersonDiedEvent, DIED),
+            (WorldStageChangedEvent, STAGE_CHANGED),
+            (GroupDecisionStartedEvent, DECISION_STARTED),
+            (GroupDecisionReachedEvent, DECISION_CLOSED),
+            (GroupDecisionUnresolvedEvent, DECISION_CLOSED),
+            (PersonOutcomeDecidedEvent, OUTCOME_DECIDED),
+        )
+        self._counts = {path: 0 for path in PATHS}
+
+    def receive(self, events: Iterable[object]) -> None:
+        for event in events:
+            for event_type, path in self._path_of:
+                if isinstance(event, event_type):
+                    self._counts[path] += 1
+
+    def counts(self) -> dict[str, int]:
+        return dict(self._counts)
+
+
+def describe_path(path: str, count: int, seeds: int) -> str:
+    unit = "人" if path == OUTCOME_DECIDED else "回"
+    if count == 0:
+        return f"{path}: 0 {unit} (この道筋は見ていない)"
+    return f"{path}: {count} {unit} ({seeds} シードで通った)"
+
+
 @dataclass
 class FuzzResult:
     scenario: str
@@ -141,6 +190,8 @@ class FuzzResult:
     strangers_seen: int = 0
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
     async_event_delivery_failures: dict[str, int] = field(default_factory=dict)
+    #: 道筋ごとに通った回数。古い世界では数えないので None。
+    paths_taken: dict[str, int] | None = None
 
     @property
     def failed(self) -> bool:
@@ -161,6 +212,8 @@ class FuzzResult:
             known += " async_failures=" + ",".join(
                 f"{reason}:{count}" for reason, count in sorted(self.async_event_delivery_failures.items())
             )
+        if self.paths_taken is not None:
+            known += " paths=" + ",".join(f"{path}:{self.paths_taken[path]}" for path in PATHS)
         if not self.failed:
             return f"OK   {head}{known}"
         lines = [f"FAIL {head}{known}"]
@@ -722,7 +775,12 @@ def run_random_agents_in_game_world(
                 turns_at_once=False,
             )
             holder["play"] = play
-            played = play.play()
+            paths = PathsTakenCounted()
+            play.watch_committed_events(paths)
+            try:
+                played = play.play()
+            finally:
+                result.paths_taken = paths.counts()
         # 1 つのシードで落ちても、残りのシードとまとめの行は出す
         except Exception as exc:
             result.findings.append(FuzzFinding("exception", now(), _describe_exception(exc)))
@@ -811,7 +869,23 @@ def summarize(results: Sequence[FuzzResult]) -> str:
         lines.append(
             f"{scenario} [{kind}] seeds={len(seeds)} (first: seed {first_seed} tick {first_tick}) {shape[:200]}"
         )
+    lines += paths_taken_lines(results)
     return "\n".join(lines)
+
+
+def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
+    by_scenario: dict[str, list[dict[str, int]]] = {}
+    for result in results:
+        if result.paths_taken is not None:
+            by_scenario.setdefault(result.scenario, []).append(result.paths_taken)
+    lines: list[str] = []
+    for scenario, taken in by_scenario.items():
+        lines.append(f"== {scenario}: 通った道筋 ({len(taken)} run の合計)")
+        for path in PATHS:
+            total = sum(counts[path] for counts in taken)
+            seeds = sum(counts[path] > 0 for counts in taken)
+            lines.append(f"  {describe_path(path, total, seeds)}")
+    return lines
 
 
 if __name__ == "__main__":
