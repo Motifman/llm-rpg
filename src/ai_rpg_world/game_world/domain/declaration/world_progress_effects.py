@@ -58,11 +58,23 @@ class WorldProgressEffects:
             result = decision.result_awaiting_effect()
             if isinstance(result, ChosenByVote):
                 decision.note_result_took_effect()
-                _apply(rules.when_decided, facts, world, GroupDecisionResult(rules.decision, chosen=result.chosen))
+                _apply(
+                    rules.when_decided,
+                    f"when_decided of group decision {rules.decision.decision_id.value}",
+                    facts,
+                    world,
+                    GroupDecisionResult(rules.decision, chosen=result.chosen),
+                )
                 took_effect = True
             elif isinstance(result, NoOneChosenByVote):
                 decision.note_result_took_effect()
-                _apply(rules.when_undecided, facts, world, GroupDecisionUnresolved(rules.decision))
+                _apply(
+                    rules.when_undecided,
+                    f"when_undecided of group decision {rules.decision.decision_id.value}",
+                    facts,
+                    world,
+                    GroupDecisionUnresolved(rules.decision),
+                )
                 took_effect = True
         return took_effect
 
@@ -74,16 +86,26 @@ class WorldProgressEffects:
         stage.note_changes_took_effect(changes)
         for change in changes:
             trigger = WorldStageChanged(before=change.before, after=change.after, at=change.at)
-            _apply(self._world_stage_effects(change.before).when_left, facts, world, trigger)
-            _apply(self._world_stage_effects(change.after).when_entered, facts, world, trigger)
+            _apply(
+                self._world_stage_effects(change.before).when_left,
+                f"when_left of world stage {change.before.value}",
+                facts,
+                world,
+                trigger,
+            )
+            _apply(
+                self._world_stage_effects(change.after).when_entered,
+                f"when_entered of world stage {change.after.value}",
+                facts,
+                world,
+                trigger,
+            )
         return bool(changes)
 
 
-def _apply(effect: Effect, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
+def _apply(effect: Effect, which: str, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
     # 断りを行為の断りとして受け取られると、票を入れた人の行為ごと巻き戻る。作者の書き誤りなので run を止める
     try:
         effect.apply(facts, world, trigger)
     except WorldRefusal as refusal:
-        raise WorldProgressEffectRefusedException(
-            f"{type(trigger).__name__} effect was refused: {refusal.error_code}: {refusal}"
-        ) from refusal
+        raise WorldProgressEffectRefusedException(f"{which} was refused: {refusal.error_code}: {refusal}") from refusal

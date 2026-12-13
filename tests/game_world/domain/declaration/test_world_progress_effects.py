@@ -175,7 +175,7 @@ class TestResultsOfGroupDecisionsTakeEffect:
         assert took_effect_again is False
 
     def test_refused_effect_stops_with_an_exception_that_is_not_a_refusal_and_keeps_nothing(self) -> None:
-        """when_decided が追放の旗を立ててから同じ投票を 2 度始めて、2 度目が開いている投票として断られると、断りではない WorldProgressEffectRefusedException で止まり、ハルの票も追放の旗も残らず、投票は開いたまま。"""
+        """when_decided が追放の旗を立ててから同じ投票を 2 度始めて、2 度目が開いている投票として断られると、断りではない WorldProgressEffectRefusedException で止まり、文に投票の ID・when_decided・断りのエラーコードが出る。ハルの票も追放の旗も残らず、投票は開いたまま。"""
         restart_exile = StartGroupDecisionEffect(
             EXILE,
             voters=PeopleSelection(where=AlwaysHolds()),
@@ -186,7 +186,9 @@ class TestResultsOfGroupDecisionsTakeEffect:
             when_decided=SequenceEffect(steps=(RaiseFlagEffect(EXILED), restart_exile, restart_exile))
         )
 
-        with pytest.raises(WorldProgressEffectRefusedException):
+        with pytest.raises(
+            WorldProgressEffectRefusedException, match="when_decided of group decision exile was refused: GAME_WORLD"
+        ):
             world.scope.run(_then_take_effect(design, _haru_votes_for(NATSU)))
 
         assert (world.read(_raised(EXILED)), world.read(lambda s: s.aggregates().group_decision(EXILE).is_open())) == (
@@ -261,6 +263,28 @@ class TestWorldStageChangesTakeEffect:
 
         with pytest.raises(WorldProgressEffectsDidNotSettleException):
             world.scope.run(_then_take_effect(design, _stages_enter(DAWN)))
+
+    @pytest.mark.parametrize(
+        ("refused", "named"),
+        [
+            ("night_left", "when_left of world stage night"),
+            ("dawn_entered", "when_entered of world stage dawn"),
+        ],
+    )
+    def test_refused_stage_effect_stops_naming_the_stage_and_the_effect(self, refused: str, named: str) -> None:
+        """夜を出る効果か夜明けに入る効果が、開いている追放の投票をもう一度始めて断られると、WorldProgressEffectRefusedException で止まり、文にどの段階のどの効果が断られたかが出て、段階は夜のまま。"""
+        restart_exile = StartGroupDecisionEffect(
+            EXILE,
+            voters=PeopleSelection(where=AlwaysHolds()),
+            choices=PeopleSelection(where=AlwaysHolds()),
+            notice=ANONYMOUS_START,
+        )
+        world, design, _ = _world(**{refused: restart_exile})
+
+        with pytest.raises(WorldProgressEffectRefusedException, match=f"{named} was refused: GAME_WORLD"):
+            world.scope.run(_then_take_effect(design, _stages_enter(DAWN)))
+
+        assert world.read(lambda session: session.aggregates().world_stage().memento().current) == NIGHT.stage_id
 
     def test_nothing_to_take_effect_answers_false(self) -> None:
         """票も段階も変わっていない確定で当てようとすると、何も当たらず、当てたものは無いと答える。"""
