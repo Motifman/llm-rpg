@@ -24,7 +24,7 @@ from ai_rpg_world.game_world.domain.action.action_attempt import (
 )
 from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import ActionFixedBeforeEffect
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_section_access import DeclaredSectionAccess
 from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
@@ -179,8 +179,8 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def is_waiting(self) -> bool:
         return False
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool:
-        return stage.allows(self._KIND)
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
+        return stage.refusal_of(self._KIND)
 
     def done_as(self) -> frozenset[ActionKind | InteractionId]:
         return frozenset({self._KIND})

@@ -386,8 +386,8 @@ class WorldStage:                                 # 世界に 1 つ (WorldStage 
     def current(self) -> WorldStageId: ...
     def entered_at(self) -> WorldTick: ...
     def declaration_in(self, nouns: DeclaredNouns) -> WorldStageDeclaration: ...
-        # 今の段階の宣言。段階の無い世界の NoWorldStages も declaration_in で自分自身を返し、allows / allows_interaction でどの行為も許すと答える
-        # 共通の前提は attempt.is_allowed_in(facts.world_stage().declaration_in(facts.nouns())) と、段階の有無を見分けずに尋ねる
+        # 今の段階の宣言。段階の無い世界の NoWorldStages も declaration_in で自分自身を返し、refusal_of でどの行為も断らないと答える
+        # 共通の前提は attempt.refusal_in(facts.world_stage().declaration_in(facts.nouns())) と、段階の有無を見分けずに尋ねる
 
 
 class GroupDecision:                              # 集団の決定の宣言ごとに 1 つ

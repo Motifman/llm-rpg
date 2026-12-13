@@ -2,11 +2,20 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.being.contract import AgentMove, JsonValue, Observation, PersonInText, TextWithPeople
+from ai_rpg_world.being.application.action_tools import ActionTools
+from ai_rpg_world.being.contract import (
+    AgentMove,
+    JsonValue,
+    Observation,
+    OfferedBeingTools,
+    PersonInText,
+    TextWithPeople,
+)
 from ai_rpg_world.experiment.infrastructure.game_world_play import _register_world_reactions
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
@@ -25,6 +34,7 @@ from ai_rpg_world.game_world.application.list_available_actions import (
     ListAvailableActionsCommand,
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
+from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices, OfferActionChoicesCommand
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import (
@@ -40,6 +50,7 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
 )
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.lighting import Lighting
+from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, Died
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
@@ -289,6 +300,16 @@ class _Station:
             if isinstance(action.attempt, PersonInteractionAttempt)
         }
 
+    def listed_choices(self, person: PersonId) -> str:
+        choices = OfferActionChoices(self.scope, self.design)(OfferActionChoicesCommand(person))
+        table = ActionTools(choices, OfferedBeingTools(), lambda person: "誰か", recall_limit=3).candidate_table()
+        assert table is not None
+        return str(table.text)
+
+    def tool_definitions(self, person: PersonId) -> tuple[dict[str, object], ...]:
+        choices = OfferActionChoices(self.scope, self.design)(OfferActionChoicesCommand(person))
+        return ActionTools(choices, OfferedBeingTools(), lambda person: "誰か", recall_limit=3).definitions()
+
     def offered_objects(self, person: PersonId) -> set[str]:
         actions = ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(person))
         return {
@@ -487,7 +508,7 @@ class TestEveryOperationIsAllowedInFreeTime:
         free_time = station_drill.nouns.world_stage_of(WorldStageId("free_time"))
 
         assert len(declared) == 34
-        assert {name for name in declared if not free_time.allows_interaction(InteractionId(name))} == set()
+        assert {name for name in declared if free_time.refusal_of(InteractionId(name)) is not None} == set()
 
 
 class TestKeepersStrikeTheCrew:
@@ -635,6 +656,102 @@ class TestEmergencyButton:
         assert isinstance(too_soon, ActionRefused)
         assert "さっき話し合いが終わったばかり" in str(too_soon.outcome.noticed)
         assert isinstance(in_time, ActionDone)
+
+
+class TestMeetingListsOnlyWhatItAllows:
+    """話し合いの段階が許さない操作は【選べる操作】に並ばず、選べば今できることを言って断られ、ツールの一覧は段階で変わらないことを保証する (#2511)。"""
+
+    def test_free_time_lists_the_checks_in_the_hall(self, station_drill: WorldDesign) -> None:
+        """自由時間に集会室にいるモリの【選べる操作】には、緊急招集ボタンと救急箱への操作が並ぶ。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "hall")
+
+        listed = station.listed_choices(_MORI)
+
+        assert ("緊急招集ボタン" in listed, "救急箱" in listed) == (True, True)
+
+    def test_meeting_lists_the_ballot_but_not_the_checks(self, station_drill: WorldDesign) -> None:
+        """モリが緊急招集ボタンを押して話し合いになると、モリの【選べる操作】には緊急招集ボタンも救急箱も並ばず、追放の投票は並ぶ。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        listed = station.listed_choices(_MORI)
+
+        assert ("緊急招集ボタン" in listed, "救急箱" in listed, "追放の投票" in listed) == (False, False, True)
+
+    def test_choosing_a_check_in_a_meeting_is_refused_with_what_one_can_do(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだにセナが緊急招集ボタンを押そうとすると、共通の断りの文に続けて、話し合いで今できることを言って断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "interact", **_PRESS)
+
+        assert isinstance(reply, ActionRefused)
+        assert reply.outcome.noticed == TextAboutPeople(
+            TextWithUnassignedPeople(
+                "今は、それはできなかった。話し合いのあいだにできるのは、話すことと、追放の投票と、待つことだけだ。"
+            ),
+            {},
+        )
+
+    def test_choosing_vote_in_free_time_is_refused_with_what_one_can_do(self, station_drill: WorldDesign) -> None:
+        """自由時間にモリが投票を選ぶと、決めごとが開いていなくても「選べるものは無かった」ではなく、自由時間に今できることを言って断られる。"""
+        station = _Station(station_drill)
+
+        reply = station.chooses(_MORI, "vote", decision="追放の投票", choice=station.handle_of(_MORI, _KUZE))
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == (
+            "今は、それはできなかった。"
+            "自由時間にできるのは、観測所の中を動くこと、話すこと、物を拾う・置く・渡すこと、点検などの操作だ。"
+        )
+
+    def test_misspelled_check_in_a_meeting_is_refused_with_what_one_can_do(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだにセナが「緊急招集ボタソ」と書き違えて操作を選ぶと、並べていない物を「選べる」と案内せず、話し合いで今できることを言って断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "interact", target="緊急招集ボタソ", how="緊急招集ボタンを押す")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == (
+            "今は、それはできなかった。話し合いのあいだにできるのは、話すことと、追放の投票と、待つことだけだ。"
+        )
+
+    def test_object_name_given_to_vote_is_not_sent_to_interact_in_a_meeting(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだにセナが投票の決めごとに「緊急招集ボタン」と書くと、話し合いが並べない「操作する」へは案内せず、決めごとに選べるのは「追放の投票」だと言う。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "vote", decision="緊急招集ボタン")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「緊急招集ボタン」は選べなかった。「決めごと」に選べるのは「追放の投票」。"
+
+    def test_misspelled_target_is_guided_only_to_what_the_stage_lists(self, tmp_path: Path) -> None:
+        """話し合いが当番表を読むことだけは許す観測所で、セナが話し合い中に「緊急招集ボタソ」と書き違えると、案内は当番表だけを選べると言い、並べていない緊急招集ボタンを挙げない。"""
+        shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
+        written = _STATION_DRILL.read_text(encoding="utf-8").replace(
+            "    allowed_actions: [speak, cast_ballot, wait]\n",
+            "    allowed_actions: [speak, cast_ballot, wait, { interaction: read_board }]\n",
+        )
+        (tmp_path / "station.yaml").write_text(written, encoding="utf-8")
+        station = _Station(load_scenario(tmp_path / "station.yaml").design)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "interact", target="緊急招集ボタソ", how="緊急招集ボタンを押す")
+
+        assert isinstance(reply, TurnGuidance)
+        assert ("「当番表」" in str(reply.text), "緊急招集ボタン" in str(reply.text)) == (True, False)
+
+    def test_tool_definitions_do_not_change_with_the_stage(self, station_drill: WorldDesign) -> None:
+        """自由時間に集会室にいるモリと、話し合いになったあとのモリとで、ツールの定義 (名前・説明・引数) は同じ。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "hall")
+        in_free_time = station.tool_definitions(_MORI)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        assert station.tool_definitions(_MORI) == in_free_time
 
 
 class TestVotingEjects:

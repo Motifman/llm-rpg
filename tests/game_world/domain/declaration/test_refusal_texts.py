@@ -49,7 +49,10 @@ class TestCommonRuleKinds:
             (NotTogether(), CommonRuleRefusalKind.NOT_TOGETHER),
             (OutOfReach(), CommonRuleRefusalKind.OUT_OF_REACH),
             (TooTired(), CommonRuleRefusalKind.TOO_TIRED),
-            (NotAllowedInThisStage(), CommonRuleRefusalKind.NOT_ALLOWED_IN_THIS_STAGE),
+            (
+                NotAllowedInThisStage(TextWithUnassignedPeople("話すだけだ。")),
+                CommonRuleRefusalKind.NOT_ALLOWED_IN_THIS_STAGE,
+            ),
             (NoOneFoundInTheDark(), CommonRuleRefusalKind.NO_ONE_FOUND_IN_THE_DARK),
         ],
         ids=lambda value: type(value).__name__,
@@ -86,6 +89,20 @@ class TestRefusalTexts:
 
         assert texts.common_rule_text(TooTired(), ALICE) == TextAboutPeople(
             TextWithUnassignedPeople("疲れすぎて動けない。"), {}
+        )
+
+    def test_stage_refusal_follows_common_text_with_what_the_stage_allows(self) -> None:
+        """段階が許さない行為の断りは、共通の文「今は、それはできなかった。」のあとに、段階の宣言が言う今できること「今できるのは、話すことと投票だけだ。」を続ける。"""
+        texts = RefusalTexts(
+            common_rules=_common_rules(NOT_ALLOWED_IN_THIS_STAGE="今は、それはできなかった。"),
+            world_state={},
+            hidden=HIDDEN,
+            unlisted=UNLISTED,
+        )
+        refusal = NotAllowedInThisStage(TextWithUnassignedPeople("今できるのは、話すことと投票だけだ。"))
+
+        assert texts.common_rule_text(refusal, ALICE) == TextAboutPeople(
+            TextWithUnassignedPeople("今は、それはできなかった。今できるのは、話すことと投票だけだ。"), {}
         )
 
     def test_missing_common_rule_text_raises(self) -> None:

@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
     NoOneFoundInTheDark,
+    NotAllowedInThisStage,
     NotCarrying,
     NotTogether,
     OutOfReach,
@@ -187,7 +188,7 @@ class ActionAttempt(Protocol):
 
     def is_waiting(self) -> bool: ...
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool: ...
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None: ...
 
     def done_as(self) -> frozenset[ActionKind | InteractionId]: ...
 

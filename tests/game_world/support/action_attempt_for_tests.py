@@ -22,7 +22,7 @@ from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import Act
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.offered_action import OfferedAction
 from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct
@@ -115,8 +115,8 @@ class ActionAttemptForTests(ActionAttempt):
     def is_waiting(self) -> bool:
         return self.action_kind is ActionKind.WAIT
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool:
-        return stage.allows(self.action_kind)
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
+        return stage.refusal_of(self.action_kind)
 
     def done_as(self) -> frozenset[ActionKind | InteractionId]:
         return frozenset({self.action_kind})
