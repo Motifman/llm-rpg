@@ -58,11 +58,10 @@ def _world_with_handlers_in(order: str) -> WiredWorld:
         lambda: distributor.register_handler(
             PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(world.scope))
         ),
-        lambda: distributor.register_handler(PersonDiedEvent, withdraw),
+        lambda: distributor.register_handler(PersonFellEvent, withdraw),
     ]
     for register in registrations if order == "declared" else reversed(registrations):
         register()
-    world.distributor.register_handler(PersonFellEvent, withdraw)
     return world
 
 
@@ -76,7 +75,7 @@ def _state_after_natsu_died(session: WorldSession) -> tuple[object, ...]:
 
 
 class TestHandlersOfPersonDied:
-    """人が死んだことに反応する 2 つのハンドラが、互いの登録の順に頼らないことを保証する。"""
+    """倒れて死んだことに反応する、死んだ人を置くハンドラと投票から外すハンドラが、互いの登録の順に頼らないことを保証する。"""
 
     @pytest.mark.parametrize("order", ["declared", "reversed"])
     def test_every_reaction_to_a_death_applies_whatever_the_order(self, order: str) -> None:

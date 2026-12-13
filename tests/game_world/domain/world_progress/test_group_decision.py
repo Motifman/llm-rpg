@@ -491,6 +491,22 @@ class TestGroupDecisionWithdrawPerson:
         assert decision.memento() == after_first
 
 
+class TestGroupDecisionWithdrawPeople:
+    """GroupDecision.withdraw_people が、同時に死んだ人を全員選ばれる人から外してから、投票する人から外すことを保証する。"""
+
+    def test_two_who_died_together_are_not_chosen_by_the_ballots_left(self) -> None:
+        """alice と bob が dave に入れ、carol だけがまだ入れていないときに carol と dave が同時に死ぬと、2 人の票は戻り、集計されずに開いたままになる。"""
+        decision = _started(choices=frozenset({_ALICE, _BOB, _CAROL, _DAVE}))
+        decision.cast(_ALICE, VoteFor(_DAVE))
+        decision.cast(_BOB, VoteFor(_DAVE))
+        decision.clear_events()
+
+        decision.withdraw_people({_CAROL: Dead(died_at=WorldTick(4)), _DAVE: Dead(died_at=WorldTick(4))})
+
+        assert decision.is_open() is True
+        assert decision.memento().choices == frozenset({_ALICE, _BOB})
+
+
 class TestGroupDecisionClose:
     """GroupDecision.close が、全員を待たずにそれまでの票で集計することを保証する。"""
 

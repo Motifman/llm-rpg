@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
@@ -223,12 +224,16 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         self._tally_if_everyone_cast()
 
     def withdraw_person(self, person: PersonId, life_state: LifeState) -> None:
-        if isinstance(life_state, Alive):
-            return
-        # 選ばれる人から先に外す。投票する人から先に外すと、残りの票がそろってその場で集計され、死んだ人が選ばれる。
-        if isinstance(life_state, Dead):
-            self.withdraw_choice(person)
-        self.withdraw_voter(person)
+        self.withdraw_people({person: life_state})
+
+    def withdraw_people(self, life_states: Mapping[PersonId, LifeState]) -> None:
+        # 死んだ人を全員、選ばれる人から先に外す。投票する人から先に外すと、残りの票がそろってその場で集計され、まだ外していない死んだ人が選ばれる。
+        for person, life_state in life_states.items():
+            if isinstance(life_state, Dead):
+                self.withdraw_choice(person)
+        for person, life_state in life_states.items():
+            if not isinstance(life_state, Alive):
+                self.withdraw_voter(person)
 
     def withdraw_choice(self, choice: PersonId) -> None:
         if not self._open or choice not in self._choices:

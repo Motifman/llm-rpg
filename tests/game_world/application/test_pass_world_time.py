@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.application.person.handlers.place_departed_person_h
 )
 from ai_rpg_world.game_world.application.person.place_departed_person import PlaceDepartedPerson
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
@@ -83,13 +84,16 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     Route,
     TravelBlockedEvent,
 )
+from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.domain.whereabouts._builders import CLOSED, door
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     character,
     clock_wording,
     compose_world,
+    group_decision,
     item_spec,
     lasting,
     nouns,
@@ -106,10 +110,12 @@ _MINE = SpotId("mine")
 _LAMP = replace(item_spec("lamp"), lasts=lasting(5, "ランプの油が切れた"))
 _ROPE = item_spec("rope")
 _AKI = PersonId("aki")
+_NATSU = PersonId("natsu")
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
+_EXILE = group_decision("exile")
 _Read = TypeVar("_Read")
 _Event = TypeVar("_Event", bound=DomainEvent)
 
@@ -133,7 +139,9 @@ class _World:
                 item_specs=item_specs,
                 characters=characters,
                 outcomes=(_RESCUED,),
+                group_decisions=(_EXILE,),
             ),
+            group_decision_rules=(everyone_votes_on(_EXILE),),
             world_rules=rules,
             weather=weather,
             day_night=day_night,
@@ -308,6 +316,20 @@ class TestAcceptWorldTimePassageVitals:
         decided = world.events_of(PersonOutcomeDecidedEvent)
         assert [(event.person, event.outcome, event.at) for event in decided] == [(_HARU, Died(), WorldTick(2))]
 
+    def test_person_who_dies_leaves_the_choices_of_an_open_vote_without_any_handler(self) -> None:
+        """3 人が飢えて倒れた 1 tick 目のあとに開いた投票でアキがハルに入れると、ハンドラを 1 つも配線しなくても、3 人が死ぬ 2 tick 目の時間の経過で、アキの票は戻り、ハルは選ばれる人から外れる。"""
+        world = _World(
+            characters=(character("aki", "plaza"), character("haru", "plaza"), character("natsu", "plaza")),
+            rules=_starving_rules(),
+        )
+        world.pass_ticks(1)
+        world.scope.run(lambda session: _vote_opened_and_aki_votes_for_haru(session))
+
+        world.pass_ticks(1)
+
+        exile = world.read(lambda session: session.aggregates().group_decision(_EXILE).memento())
+        assert (_HARU in exile.choices, exile.ballots) == (False, frozenset())
+
     def test_person_who_falls_is_still_undecided_until_death(self) -> None:
         """飢えて倒れた 1 tick 目は、猶予が残っているので、ハルの結末はまだ決まらない。"""
         world = _World(characters=(character("haru", "plaza"),), rules=_starving_rules())
@@ -316,6 +338,12 @@ class TestAcceptWorldTimePassageVitals:
 
         assert world.read(lambda session: session.facts().outcomes().is_undecided(_HARU))
         assert world.events_of(PersonOutcomeDecidedEvent) == []
+
+
+def _vote_opened_and_aki_votes_for_haru(session: WorldSession) -> None:
+    exile = session.aggregates().group_decision(_EXILE)
+    exile.start(frozenset({_AKI, _HARU, _NATSU}), frozenset({_AKI, _HARU, _NATSU}), NoActingPerson(), ANONYMOUS_START)
+    exile.cast(_AKI, VoteFor(_HARU))
 
 
 def _starving_rules(departed_persons_act: bool = False) -> WorldRules:

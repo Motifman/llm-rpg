@@ -277,9 +277,7 @@ def _register_world_reactions(
     distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
     distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
     distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(scope)))
-    withdraw = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope))
-    distributor.register_handler(PersonFellEvent, withdraw)
-    distributor.register_handler(PersonDiedEvent, withdraw)
+    distributor.register_handler(PersonFellEvent, WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope)))
     distributor.register_handler(
         WorldStageChangedEvent, ApplyWorldStageChangeHandler(ApplyWorldStageChange(scope, design))
     )
