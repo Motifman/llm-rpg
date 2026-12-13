@@ -274,23 +274,31 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
 
     def withdraw_people(self, life_states: Mapping[PersonId, LifeState]) -> None:
         # 死んだ人を全員、選ばれる人から先に外す。投票する人から先に外すと、残りの票がそろってその場で集計され、まだ外していない死んだ人が選ばれる。
+        leaving = frozenset(person for person, life_state in life_states.items() if not isinstance(life_state, Alive))
         for person, life_state in life_states.items():
             if isinstance(life_state, Dead):
-                self.withdraw_choice(person)
-        for person, life_state in life_states.items():
-            if not isinstance(life_state, Alive):
+                self._withdraw_choice(person, leaving)
+        for person in life_states:
+            if person in leaving:
                 self.withdraw_voter(person)
 
     def withdraw_choice(self, choice: PersonId) -> None:
+        self._withdraw_choice(choice, frozenset())
+
+    def _withdraw_choice(self, choice: PersonId, leaving: frozenset[PersonId]) -> None:
         if not self._open or choice not in self._choices:
             return
         self._choices.remove(choice)
-        returned_to = frozenset(voter for voter, ballot in self._ballots.items() if ballot == VoteFor(choice))
-        for voter in returned_to:
+        cast_for_choice = frozenset(voter for voter, ballot in self._ballots.items() if ballot == VoteFor(choice))
+        for voter in cast_for_choice:
             del self._ballots[voter]
+        # 票が戻った人には入れ直せると知らせるので、同時に投票から外れる人は戻った人に数えない
         self.add_event(
             ChoiceWithdrawnEvent(
-                **new_event_stamp(), decision_id=self._decision_id, choice=choice, returned_to=returned_to
+                **new_event_stamp(),
+                decision_id=self._decision_id,
+                choice=choice,
+                returned_to=cast_for_choice - leaving,
             )
         )
 
