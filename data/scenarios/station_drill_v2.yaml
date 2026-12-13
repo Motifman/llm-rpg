@@ -1663,7 +1663,7 @@ world_stages:
       - { interaction: cut_power }
       - { interaction: seal_bulkhead }
       - { interaction: freeze_fuel }
-    told_when_not_allowed: 自由時間にできるのは、観測所の中を動くこと、話すこと、物を扱うこと、点検などの操作だ。投票は話し合いのときにする。
+    told_when_not_allowed: 自由時間にできるのは、観測所の中を動くこと、話すこと、物を拾う・置く・渡すこと、点検などの操作だ。
     when_entered: no_effect
     when_left: no_effect
   meeting:  # 話し合い。全員が集会室に集まり、話し合って、追放する者を投票で決める時間。
