@@ -76,14 +76,17 @@ def _listed(rest: str) -> list[_Listed]:
 
 @dataclass(frozen=True)
 class CandidateTable:
-    """``under_names`` は「"カンテラ": …」の行、``under_tools`` は「vote "決めごと": …」「"籠": … (set_sub_location)」の行。"""
+    """``under_names`` は「"カンテラ": …」の行、``under_tools`` は「vote "決めごと": …」「"籠": … (set_sub_location)」の行。
+
+    ``here`` は「現在地:」の場所、``open_destinations`` は接続先のうち（通行可）の行き先。
+    """
 
     under_names: Mapping[str, _Row]
     under_tools: Mapping[tuple[str, str | None], _Row]
     scene_names: tuple[str, ...]
     unreadable_lines: tuple[str, ...]
-    here: str | None = None
-    open_destinations: tuple[str, ...] = ()
+    here: str | None
+    open_destinations: tuple[str, ...]
 
     @classmethod
     def read(cls, text: str) -> CandidateTable:
