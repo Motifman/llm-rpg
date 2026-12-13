@@ -14,7 +14,7 @@ class ActionAttempt(Protocol):
     def argument(self, name: ArgumentName) -> TextArgumentValue | ItemInstanceId: ...   # 引数の無い行為と、行為でないきっかけは ArgumentNotInTriggerException
     def fall_cause_for(self, victim: PersonId) -> FallCause: ...   # acting_person() が答える人で、傷ついたのがその人以外なら StruckByPerson、それ以外は WorldHappening()。action/ の共通の関数を呼ぶ
     def can_start_while_busy(self) -> bool: ...               # 前の行為を行っているあいだに始められるか。話すことだけが真
-    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None: ...   # 組み込みの行為は stage.refusal_of(ActionKind)、作者の操作は stage.refusal_of(InteractionId) に尋ねる。NoWorldStages はどの行為も断らない
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None: ...   # 組み込みの行為は stage.refusal_of(ActionKind)、作者の操作は stage.refusal_of_interaction(自分の種類, InteractionId) に尋ねる。NoWorldStages はどの行為も断らない
     def done_as(self) -> frozenset[ActionKind | InteractionId]: ...   # 最後に行った行為として記録する鍵。組み込みの行為は {kind}、作者の操作は {kind, interaction_id}
     def operates(self, obj: ObjectId, interaction: InteractionId) -> bool: ...   # その物体のその操作か。物体の操作だけが真を返す。二人で合わせる操作の帳簿が部分を決めるのに使う (D2173)
 

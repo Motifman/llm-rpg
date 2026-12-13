@@ -138,12 +138,27 @@ class TestPropertiesReadFromTheDeclaration:
         assert not attempt.is_waiting()
 
     @pytest.mark.parametrize("target", _BUILDERS)
-    def test_is_allowed_by_interaction_id_not_by_kind(self, target: str) -> None:
-        """操作は、段階の allowed_actions に自分の InteractionId があるときだけ許され、ActionKind だけでは許されない。"""
+    def test_is_allowed_by_its_interaction_id(self, target: str) -> None:
+        """段階の allowed_actions に自分の InteractionId があれば、操作は断られず、別の InteractionId だけなら断られる。"""
         attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
 
         assert attempt.refusal_in(_stage(frozenset({InteractionId("pull")}))) is None
-        assert attempt.refusal_in(_stage(frozenset({_KINDS[target]}))) == NotAllowedInThisStage(_TOLD)
+        assert attempt.refusal_in(_stage(frozenset({InteractionId("push")}))) == NotAllowedInThisStage(_TOLD)
+
+    @pytest.mark.parametrize("target", _BUILDERS)
+    def test_is_allowed_by_the_kind_of_what_it_acts_on(self, target: str) -> None:
+        """段階の allowed_actions に自分の ActionKind (物・持ち物・人への操作) があれば、名前を書かなくても操作は断られない。"""
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+
+        assert attempt.refusal_in(_stage(frozenset({_KINDS[target]}))) is None
+
+    @pytest.mark.parametrize("target", _BUILDERS)
+    def test_is_refused_when_only_other_interaction_kinds_are_listed(self, target: str) -> None:
+        """段階の allowed_actions に自分以外の操作の種類しか無ければ、操作は今できることを持つ NotAllowedInThisStage で断られる。"""
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        others = frozenset(kind for kind in _KINDS.values() if kind is not _KINDS[target])
+
+        assert attempt.refusal_in(_stage(others)) == NotAllowedInThisStage(_TOLD)
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_world_without_stages_allows_the_interaction(self, target: str) -> None:

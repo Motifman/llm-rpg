@@ -1629,40 +1629,9 @@ world_stages:
       - drop
       - hold
       - put_away
-      - { interaction: calibrate_wind_instruments }
-      - { interaction: reconcile_observation_records }
-      - { interaction: view_room_occupancy }
-      - { interaction: count_catering_hygiene_supplies }
-      - { interaction: select_cultivation_stock }
-      - { interaction: inspect_grow_light_wiring }
-      - { interaction: test_mainland_radio }
-      - { interaction: reconcile_heating_fuel }
-      - { interaction: test_fuel_pump }
-      - { interaction: read_board }
-      - { interaction: write_note }
-      - { interaction: read_note }
-      - { interaction: press_emergency_button }
-      - { interaction: log_weather }
-      - { interaction: inspect_first_aid }
-      - { interaction: verify_cable_labels }
-      - { interaction: measure_air_intake_flow }
-      - { interaction: take_lantern }
-      - { interaction: find_cutter }
-      - { interaction: inspect_cold_storage }
-      - { interaction: count_supplies }
-      - { interaction: check_generator }
-      - { interaction: clean_exhaust_filter }
-      - { interaction: strike_down }
-      - { interaction: report_body }
-      - { interaction: loot_from_downed }
-      - { interaction: enter_vent_to_storage }
-      - { interaction: enter_vent_to_observatory }
-      - { interaction: open_thaw_valve }
-      - { interaction: open_oil_feed_valve }
-      - { interaction: restore_power }
-      - { interaction: cut_power }
-      - { interaction: seal_bulkhead }
-      - { interaction: freeze_fuel }
+      - interact_with_object
+      - interact_with_carried_item
+      - interact_with_person
     told_when_not_allowed: 自由時間にできるのは、観測所の中を動くこと、話すこと、物を拾う・置く・渡すこと、点検などの操作だ。
     when_entered: no_effect
     when_left: no_effect

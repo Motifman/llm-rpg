@@ -198,8 +198,9 @@ class WorldStageDeclaration:
     stage_id: WorldStageId
     allowed_actions: ListedActionsAllowed | AllActionsAllowed
 
-    # 組み込みの行為は ActionKind、作者の操作は InteractionId で照らす。INTERACT_WITH_* の ActionKind では作者の操作を許さない
-    def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None: ...
+    def refusal_of(self, action: ActionKind) -> NotAllowedInThisStage | None: ...   # 組み込みの行為
+    # 作者の操作は、その種類 (INTERACT_WITH_OBJECT / _CARRIED_ITEM / _PERSON) か InteractionId のどちらかが一覧にあれば許す (#2509)
+    def refusal_of_interaction(self, kind: ActionKind, interaction: InteractionId) -> NotAllowedInThisStage | None: ...
 
 @final
 @dataclass(frozen=True)
