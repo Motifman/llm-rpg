@@ -1154,7 +1154,7 @@ class TestBulkhead:
         )
 
 
-_SEAL_EFFECT_ON_PASSAGES = """              - raise_flag: bulkhead_ever_sealed
+_SEAL_EFFECT_ON_PASSAGES = """              - raise_flag: bulkhead_sealed
               - change_passage_state: { passage: observatory_to_medbay, state: sealed }
               - change_passage_state: { passage: observatory_to_comms, state: sealed }
 """
@@ -1184,7 +1184,7 @@ def _station_with_bulkhead_as_a_reaction(tmp_path: Path) -> WorldDesign:
     assert text.count(_SEAL_EFFECT_ON_PASSAGES) == 1 and text.count(_RISE_EFFECT_ON_PASSAGES) == 1
     assert "\nreactions:" not in text
     copied = (
-        text.replace(_SEAL_EFFECT_ON_PASSAGES, "              - raise_flag: bulkhead_ever_sealed\n")
+        text.replace(_SEAL_EFFECT_ON_PASSAGES, "              - raise_flag: bulkhead_sealed\n")
         .replace(_RISE_EFFECT_ON_PASSAGES, "          - lower_flag: bulkhead_sealed\n")
         .replace(
             "includes: [common/ja_default.yaml]", f"includes: [{_STATION_DRILL.parent / 'common' / 'ja_default.yaml'}]"

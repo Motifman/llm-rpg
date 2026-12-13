@@ -643,8 +643,10 @@ class TestAnActionWithArgumentsItDoesNotTakeIsTakenWithAWarning:
         assert reply.warnings == ("「待つ」では「reason」「相手」を指定できないので、使わなかった。",)
 
     def test_an_action_refused_by_its_condition_still_carries_the_warning(self, mine_village: WorldDesign) -> None:
-        """続けて手を伸ばせない時刻にサヨの荷から item を書いて抜き取ろうとすると、条件で断られた返事にも item の警告が付く。"""
+        """サヨの荷から一度抜き取った直後に、item を書いてもう一度抜き取ろうとすると、条件で断られた返事にも item の警告が付く。"""
         office = _Office(mine_village)
+        first = office.gen_chooses("interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る")
+        assert isinstance(first, ActionDone)
 
         reply = office.gen_chooses(
             "interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る", item="起動鍵"

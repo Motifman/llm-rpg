@@ -198,9 +198,9 @@ FatigueAtLeastCondition(who: Subject, value: FatigueAmount)
 SearchCountAtLeastCondition(who: Subject, count: Count)   # その人が今いる場所の回数。移動の途中なら偽
 ItemAgeAtLeastCondition(item: ItemSubject, ticks: Ticks)
 ItemValueIsCondition(item: ItemSubject, key: ItemStateKeyDeclaration, value: StateValue)
-TicksSinceLastActionAtLeastCondition(who: Subject | Anyone, action: ActionKind | InteractionId, ticks: Ticks, since: SinceStart | SinceWorldStageEntered)
-    # 起点は 最後に行った tick と since の基準 の遅いほう。まだ行っていなければ基準から数える
-    # SinceStart の基準は WorldTick(0)、SinceWorldStageEntered は今の段階に入った tick (段階の無い世界では NotDeclaredInThisWorldException)
+TicksSinceLastActionAtLeastCondition(who: Subject | Anyone, action: ActionKind | InteractionId, ticks: Ticks, since: SinceLastDone | SinceWorldStageEntered)
+    # SinceLastDone は最後に行った tick から数え、まだ行っていなければ真 (待ち時間に使うので、一度もしていない行為を待たせない。D2516)
+    # SinceWorldStageEntered は 最後に行った tick と今の段階に入った tick の遅いほうから数え、段階の中でまだなら段階の入りから数える (段階の無い世界では NotDeclaredInThisWorldException)
 ArgumentEqualsCondition(argument: ArgumentName, expected: str)   # 操作の宣言の arguments にある文の引数だけ
 MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が一度でも人に倒されていれば真。宣言ではなく ID で、湧きが宣言にあるかは compose が確かめる (monster.md)
 HappeningHasFiredCondition(happening: HappeningId)        # 宣言ではなく ID。自分を読む出来事 (5 tick ごとに襲う) を作れるように。ID が宣言にあるかは compose が確かめる (#2057)

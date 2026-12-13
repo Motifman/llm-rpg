@@ -21,7 +21,7 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
 )
 from ai_rpg_world.game_world.domain.condition.item_conditions import ItemAgeAtLeastCondition, ItemValueIsCondition
 from ai_rpg_world.game_world.domain.condition.latest_action_conditions import (
-    SinceStart,
+    SinceLastDone,
     SinceWorldStageEntered,
     TicksSinceLastActionAtLeastCondition,
 )
@@ -96,8 +96,8 @@ from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import YamlNode
 
 _Text = TextWithUnassignedPeople | NoText
 _DIED = "died"
-_SINCE: dict[str, SinceStart | SinceWorldStageEntered] = {
-    "start": SinceStart(),
+_SINCE: dict[str, SinceLastDone | SinceWorldStageEntered] = {
+    "last_done": SinceLastDone(),
     "world_stage_entered": SinceWorldStageEntered(),
 }
 

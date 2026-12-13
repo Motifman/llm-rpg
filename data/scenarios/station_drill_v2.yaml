@@ -63,9 +63,7 @@ flags:
   task_exhaust_filter: {}  # 排気フィルターの清掃が終わった
   power_out: {}  # 配電が落ちている
   bulkhead_sealed: {}  # 観測室の二つの隔壁が降りている
-  bulkhead_ever_sealed: {}  # 隔壁が一度は降ろされた (隔壁の待ち時間を初回だけ待たせないため)
   fuel_frozen: {}  # 燃料が凍りはじめていて、まだ戻っていない
-  sabotage_ever_used: {}  # 配電か燃料の妨害が一度は使われた (二人で共有する待ち時間を初回だけ待たせないため)
   freeze_stopped_by_meeting: {}  # 話し合いで凍結が止まり、まだ知らせていない
   meeting_held: {}  # 話し合いが一度は開かれた
   meeting_open: {}  # 話し合いが開かれていて、終わったことをまだ知らせていない
@@ -93,11 +91,6 @@ groupings:
     changes: true
     groups:
       used_emergency_call: { members_know_each_other: false }  # 緊急招集を使った者
-  strikes:  # 襲撃
-    visibility: self_only
-    changes: true
-    groups:
-      has_struck: { members_know_each_other: false }  # 一度襲った者
   reports:  # 知らせ
     visibility: everyone
     changes: true
@@ -306,7 +299,7 @@ spots:
               all_of:
                 - object_value_is: { key: observatory_vent.opened, value: true }
                 - spot_is_lit: observatory
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: enter_vent_to_storage }, ticks: 6, since: start } }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: enter_vent_to_storage }, ticks: 6, since: last_done } }
             text: 格子の縁の埃が乱れている
         interactions:
           enter_vent_to_storage:
@@ -1108,7 +1101,7 @@ spots:
               all_of:
                 - object_value_is: { key: storage_vent.opened, value: true }
                 - spot_is_lit: storage
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: enter_vent_to_observatory }, ticks: 6, since: start } }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: enter_vent_to_observatory }, ticks: 6, since: last_done } }
             text: 格子の縁の埃が乱れている
         interactions:
           enter_vent_to_observatory:
@@ -1238,56 +1231,56 @@ spots:
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 0, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 1, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 0, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 1, since: last_done } }
             text: 凍結まであと 9 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 1, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 2, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 1, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 2, since: last_done } }
             text: 凍結まであと 8 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 2, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 3, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 2, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 3, since: last_done } }
             text: 凍結まであと 7 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 3, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 4, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 3, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 4, since: last_done } }
             text: 凍結まであと 6 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 4, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 5, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 4, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 5, since: last_done } }
             text: 凍結まであと 5 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 5, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 6, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 5, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 6, since: last_done } }
             text: 凍結まであと 4 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 6, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 7, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 6, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 7, since: last_done } }
             text: 凍結まであと 3 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 7, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 8, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 7, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 8, since: last_done } }
             text: 凍結まであと 2 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
           - when:
               all_of:
                 - flag_is_raised: fuel_frozen
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 8, since: start }
-                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 9, since: start } }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 8, since: last_done }
+                - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 9, since: last_done } }
             text: 凍結まであと 1 ターンぶん。燃料庫の解氷弁と機関室の送油弁を、二人で同時に開けなければならない
       oil_feed_valve:
         name: 送油弁
@@ -1408,11 +1401,8 @@ item_specs:
         precondition:
           all_of:
             - not: { flag_is_raised: power_out }
-            - any_of:
-                - not: { flag_is_raised: sabotage_ever_used }
-                - all_of:
-                    - ticks_since_last_action_at_least: { who: anyone, action: { interaction: cut_power }, ticks: 25, since: start }
-                    - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 25, since: start }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: cut_power }, ticks: 25, since: last_done }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 25, since: last_done }
           failure_text: 端末はまだ操作を受け付けなかった。
         effect:
           sequence:
@@ -1427,7 +1417,6 @@ item_specs:
               - change_atmosphere: { spot: comms, lighting: dark }
               - change_atmosphere: { spot: fuel_bay, lighting: dark }
               - raise_flag: power_out
-              - raise_flag: sabotage_ever_used
         success_text: 制御端末の表示が切り替わり、観測所の配電が落ちた。
         exertion: does_not_use_body
         perceived_as:
@@ -1438,15 +1427,12 @@ item_specs:
         hidden_while_unmet: true
         precondition:
           all_of:
-            - any_of:
-                - not: { flag_is_raised: bulkhead_ever_sealed }
-                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: seal_bulkhead }, ticks: 10, since: start }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: seal_bulkhead }, ticks: 10, since: last_done }
           failure_text: 端末はまだ操作を受け付けなかった。
         effect:
           sequence:
             steps:
               - raise_flag: bulkhead_sealed
-              - raise_flag: bulkhead_ever_sealed
               - change_passage_state: { passage: observatory_to_medbay, state: sealed }
               - change_passage_state: { passage: observatory_to_comms, state: sealed }
         success_text: 重い音を立てて隔壁が降りた。しばらくは誰もあの扉を通れない。
@@ -1461,17 +1447,13 @@ item_specs:
           all_of:
             - not: { flag_is_raised: fuel_frozen }
               failure_text: 燃料の凍結は既に始まっていた。
-            - any_of:
-                - not: { flag_is_raised: sabotage_ever_used }
-                - all_of:
-                    - ticks_since_last_action_at_least: { who: anyone, action: { interaction: cut_power }, ticks: 25, since: start }
-                    - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 25, since: start }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: cut_power }, ticks: 25, since: last_done }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 25, since: last_done }
           failure_text: 端末はまだ操作を受け付けなかった。
         effect:
           sequence:
             steps:
               - raise_flag: fuel_frozen
-              - raise_flag: sabotage_ever_used
         success_text: 端末から凍結防止系を止めた。燃料が凍りはじめる。
         exertion: does_not_use_body
         perceived_as:
@@ -1685,19 +1667,10 @@ person_interactions:
           failure_text: 素手では無理だった。
         - is_alive: target
           failure_text: 相手はもう動かなかった。
-        - any_of:
-            - not: { is_member: { who: actor, group: has_struck } }
-            - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike_down }, ticks: 15, since: start }
+        - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike_down }, ticks: 15, since: last_done }
           failure_text: まだ間を置かなければ、次は襲えなかった。
       failure_text: 人を襲えなかった。
-    effect:
-      sequence:
-        steps:
-          - conditional:
-              condition: { is_member: { who: actor, group: has_struck } }
-              then: no_effect
-              otherwise: { join_group: { who: actor, group: has_struck } }
-          - damage: { who: target, amount: 100 }
+    effect: { damage: { who: target, amount: 100 } }
     success_text: 刃物を突き立てた。
     perceived_as:
       witness:
@@ -1806,7 +1779,7 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: power_out
-        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: cut_power }, ticks: 1, since: start } }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: cut_power }, ticks: 1, since: last_done } }
     once: false
     effect: no_effect
     notice:
@@ -1821,7 +1794,7 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: bulkhead_sealed
-        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: seal_bulkhead }, ticks: 1, since: start } }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: seal_bulkhead }, ticks: 1, since: last_done } }
     once: false
     effect: no_effect
     notice:
@@ -1836,7 +1809,7 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: bulkhead_sealed
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: seal_bulkhead }, ticks: 4, since: start }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: seal_bulkhead }, ticks: 4, since: last_done }
     once: false
     effect:
       sequence:
@@ -1849,8 +1822,8 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: fuel_frozen
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 1, since: start }
-        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 2, since: start } }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 1, since: last_done }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 2, since: last_done } }
     once: false
     effect: no_effect
     notice:
@@ -1865,8 +1838,8 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: fuel_frozen
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 3, since: start }
-        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 4, since: start } }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 3, since: last_done }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 4, since: last_done } }
     once: false
     effect: no_effect
     notice:
@@ -1881,8 +1854,8 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: fuel_frozen
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 5, since: start }
-        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 6, since: start } }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 5, since: last_done }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 6, since: last_done } }
     once: false
     effect: no_effect
     notice:
@@ -1897,8 +1870,8 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: fuel_frozen
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 7, since: start }
-        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 8, since: start } }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 7, since: last_done }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 8, since: last_done } }
     once: false
     effect: no_effect
     notice:
@@ -1925,7 +1898,7 @@ happenings:
     condition:
       all_of:
         - flag_is_raised: fuel_frozen
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 9, since: start }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: freeze_fuel }, ticks: 9, since: last_done }
     once: true
     effect:
       sequence:

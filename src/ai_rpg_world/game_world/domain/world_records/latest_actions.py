@@ -11,7 +11,15 @@ from ai_rpg_world.game_world.domain.exception.world_records_exception import Lat
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import InteractionId, ItemSpecId, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    InteractionId,
+    ItemSpecId,
+    PersonId,
+    SpotId,
+    Ticks,
+    WorldId,
+    WorldTick,
+)
 from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
 if TYPE_CHECKING:
@@ -25,6 +33,9 @@ if TYPE_CHECKING:
 class NeverDone:
     def later_of(self, baseline: WorldTick) -> WorldTick:
         return baseline
+
+    def has_passed(self, ticks: Ticks, now: WorldTick) -> bool:
+        return True
 
 
 @final
