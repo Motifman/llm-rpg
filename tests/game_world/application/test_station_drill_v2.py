@@ -903,16 +903,19 @@ class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
             station.votes_for(PersonId(person), _MORI)
 
     def test_meeting_returns_to_free_time_without_ejecting_the_dead(self, tmp_path: Path) -> None:
-        """死の猶予を 3 にした観測所で、倒れたモリに 5 人が入れ、誰も話さないまま 3 巡り目にモリが死ぬと同時に票が締まると、モリは「死亡」のまま追放されず、誰も追放されずに自由時間に戻る。"""
+        """死の猶予を 3 にした観測所で、倒れたモリに 5 人が入れ、誰も話さないまま 3 巡り目にモリが死ぬと同時に票が締まると、モリは「死亡」のまま追放されず、誰も追放されずに自由時間に戻り、同じ時間の経過のうちに話し合いが終わったと届く。"""
         station = self._station_with_grace(tmp_path, 3)
         self._mori_falls_and_five_vote_for_her(station)
 
         station.tick(3)
 
-        assert (station.is_dead(_MORI), station.stage(), station.read_by(_SENA)[-1]) == (
+        assert (station.is_dead(_MORI), station.stage(), station.read_by(_SENA)[-2:]) == (
             True,
             "free_time",
-            "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。",
+            [
+                "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。",
+                "話し合いが終わった。各自の持ち場に戻る。",
+            ],
         )
 
 

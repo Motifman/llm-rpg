@@ -496,6 +496,20 @@ def _open_decision() -> GroupDecision:
     return decision
 
 
+def _closed_decision() -> GroupDecision:
+    decision = _open_decision()
+    decision.close()
+    _cleared(decision)
+    return decision
+
+
+def _entered_stage() -> WorldStage:
+    stage = WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), _NOW)
+    stage.enter(_stage("dawn"), WorldTick(1))
+    _cleared(stage)
+    return stage
+
+
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
@@ -642,6 +656,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _open_decision(), lambda d: d.withdraw_people({_BOB: Dead(died_at=_NOW)})
     ),
     "GroupDecision.close": lambda: _with(_open_decision(), lambda d: d.close()),
+    "GroupDecision.note_result_took_effect": lambda: _with(_closed_decision(), lambda d: d.note_result_took_effect()),
     "Weather.change": lambda: _with(
         Weather.from_declaration(
             _WORLD,
@@ -657,6 +672,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "WorldStage.enter": lambda: _with(
         WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), _NOW),
         lambda s: s.enter(_stage("dawn"), WorldTick(1)),
+    ),
+    "WorldStage.note_changes_took_effect": lambda: _with(
+        _entered_stage(), lambda s: s.note_changes_took_effect(s.changes_awaiting_effect())
     ),
     "WorldFlags.raise_flag": lambda: _with(WorldFlags.start(_WORLD), lambda f: f.raise_flag(_BELL_RUNG, _TICK_PASSING)),
     "WorldFlags.lower_flag": lambda: _with(WorldFlags.start(_WORLD), lambda f: f.lower_flag(_GATE_SHUT, _TICK_PASSING)),

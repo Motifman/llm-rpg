@@ -91,6 +91,7 @@ from ai_rpg_world.game_world.domain.world_progress.group_decision import (
     BallotCastEvent,
     ChoiceWithdrawnEvent,
     GroupDecisionReachedEvent,
+    GroupDecisionResultTookEffectEvent,
     GroupDecisionStartedEvent,
     GroupDecisionUnresolvedEvent,
     VoterWithdrawnEvent,
@@ -107,6 +108,7 @@ from ai_rpg_world.game_world.domain.world_progress.world_ending import (
 )
 from ai_rpg_world.game_world.domain.world_progress.world_stage import (
     WorldStageChangedEvent,
+    WorldStageChangesTookEffectEvent,
 )
 from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
     JointActionCompletedEvent,
@@ -259,6 +261,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         GoldPaidEvent,
         GroundItemPlacedEvent,
         GroundItemTakenEvent,
+        GroupDecisionResultTookEffectEvent,
         HungerLevelChangedEvent,
         ItemCameIntoWorldEvent,
         ItemGivenUpEvent,
@@ -304,6 +307,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         WorldFlagLoweredEvent,
         WorldFlagRaisedEvent,
         WorldStageChangedEvent,
+        WorldStageChangesTookEffectEvent,
         WorldTickAdvancedEvent,
     }
 )
