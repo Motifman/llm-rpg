@@ -234,6 +234,9 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
             for person in occupant.people_seen_by_monsters()
         )
 
+    def has_placed(self, occupant: Occupant) -> bool:
+        return occupant in self._locations
+
     def location_of(self, occupant: Occupant) -> Location:
         if occupant not in self._locations:
             raise OccupantNotPlacedException(f"{occupant} is not in {self._world_id.value}")

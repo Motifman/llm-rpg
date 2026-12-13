@@ -45,6 +45,7 @@ from ai_rpg_world.application.llm.services.world_llm_turn.truncated_output_retry
     CallOutcomeWatch,
 )
 from ai_rpg_world.being.application.choose_action import (
+    ActionChoosingCallFailed,
     ActionChoosingCompletion,
     ActionChoosingReply,
     ToolCallReply,
@@ -1150,14 +1151,17 @@ class LiteLLMClient(
         prompt_capture_context: Any | None = None,
     ) -> ActionChoosingReply:
         watch = CallOutcomeWatch(None)
-        call = self.invoke(
-            messages,
-            tools,
-            "required",
-            metrics_sink=watch,
-            reasoning_effort=RETRY_REASONING_EFFORT if reasoning_off else None,
-            prompt_capture_context=prompt_capture_context,
-        )
+        try:
+            call = self.invoke(
+                messages,
+                tools,
+                "required",
+                metrics_sink=watch,
+                reasoning_effort=RETRY_REASONING_EFFORT if reasoning_off else None,
+                prompt_capture_context=prompt_capture_context,
+            )
+        except LlmApiCallException as error:
+            raise ActionChoosingCallFailed(f"{type(error).__name__}: {error}") from error
         tool_call = (
             None
             if call is None

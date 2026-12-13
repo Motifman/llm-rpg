@@ -5,6 +5,7 @@ from typing import Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession, WorldStore
+from ai_rpg_world.game_world.domain.world_consistency import DeadPeopleSettled
 
 _Result = TypeVar("_Result")
 
@@ -55,6 +56,8 @@ class CommandScope:
         session = self._store.session()
         try:
             result = work(session)
+            # 食い違った世界を world.sqlite に残さず、受け口とハンドラにも読ませないよう、確定する前に止めて巻き戻す (#2532)
+            DeadPeopleSettled.require(session.facts())
             with_changes.write()
         except BaseException:
             session.roll_back()

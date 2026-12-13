@@ -5,7 +5,8 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.being.application.choose_action import ActionChoosingReply, ToolCallReply
+from ai_rpg_world.application.llm.exceptions import LlmApiCallException
+from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply, ToolCallReply
 from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 
@@ -67,6 +68,37 @@ class TestLiteLLMClientChooseAction:
         reply = _client(monkeypatch, invoke).choose_action([], [], reasoning_off=True)
 
         assert invoke.calls[0]["reasoning_effort"] == "none" and not reply.cut_off_while_reasoning
+
+
+def _failing_invoke(failure: Exception) -> Any:
+    def invoke(messages: Any, tools: Any, tool_choice: Any, **kwargs: Any) -> dict[str, Any] | None:
+        raise failure
+
+    return invoke
+
+
+class TestFailedCallOfChooseAction:
+    """LiteLLMClient.choose_action が、LLM の呼び出しの失敗だけを Being の契約の ActionChoosingCallFailed に包み、ほかの例外は包まないことを保証する。"""
+
+    def test_failed_llm_call_becomes_action_choosing_call_failed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """invoke が LlmApiCallException (時間切れ・429・認証など) を投げると、元の型の名前と本文を持った ActionChoosingCallFailed になる。"""
+        failure = LlmApiCallException("LLM API call failed: rate limited", error_code="LLM_RATE_LIMIT")
+        client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-dummy")
+        monkeypatch.setattr(client, "invoke", _failing_invoke(failure))
+
+        with pytest.raises(ActionChoosingCallFailed) as raised:
+            client.choose_action([], [], reasoning_off=False)
+
+        assert str(raised.value) == "LlmApiCallException: LLM API call failed: rate limited"
+        assert raised.value.__cause__ is failure
+
+    def test_other_exception_is_not_wrapped(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """invoke が LLM の呼び出しの失敗でない例外 (KeyError) を投げると、包まずにそのまま上がる。"""
+        client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-dummy")
+        monkeypatch.setattr(client, "invoke", _failing_invoke(KeyError("tool_call_id")))
+
+        with pytest.raises(KeyError):
+            client.choose_action([], [], reasoning_off=False)
 
 
 class TestPromptCaptureOfChooseAction:

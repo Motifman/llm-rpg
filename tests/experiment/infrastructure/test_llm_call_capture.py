@@ -15,6 +15,7 @@ from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
     reconstruct_request,
 )
 from ai_rpg_world.being.application.choose_action import (
+    ActionChoosingCallFailed,
     ActionChoosingReply,
     ChooseAction,
     ChooseActionCommand,
@@ -148,7 +149,7 @@ class TestLlmCallsInThePromptDataset:
                 self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
             ) -> ActionChoosingReply:
                 if "あなたはゲン、" in messages[0]["content"]:
-                    raise TimeoutError("no reply in 95 seconds")
+                    raise ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds")
                 return super().choose_action(messages, tools, reasoning_off=reasoning_off)
 
         _play(_stub_writers(_GenFails()), LlmCallCapture(), round_limit=1).play(prompts=_sink(tmp_path), run_id="t")

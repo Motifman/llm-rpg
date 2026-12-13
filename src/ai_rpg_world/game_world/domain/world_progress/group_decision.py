@@ -256,6 +256,9 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
     def is_open(self) -> bool:
         return self._open
 
+    def involves(self, person: PersonId) -> bool:
+        return self._open and (person in self._voters or person in self._choices)
+
     def ballot_choices_for(self, voter: PersonId, people: tuple[PersonId, ...]) -> tuple[VoteFor | Abstain, ...]:
         if not self._open or voter not in self._voters:
             return ()

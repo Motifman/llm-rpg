@@ -2,16 +2,22 @@ from __future__ import annotations
 
 import pytest
 
+from ai_rpg_world.eventing import EventHandler
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.exception.game_world_exception import CountBelowZeroException
+from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.exception.world_progress_exception import WorldAlreadyEndedException
 from ai_rpg_world.game_world.domain.objects_and_items import Item, ItemInstanceId, ItemLeftWorldEvent
-from ai_rpg_world.game_world.domain.value_object import WorldTick
+from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonOutcomes
+from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.changes_recorded import ChangesRecorded
+from tests.game_world.application.world_for_handler_tests import WORLD as HANDLER_WORLD
+from tests.game_world.application.world_for_handler_tests import WiredWorld, falls_and_dies, healthy
+from tests.game_world.application.world_for_handler_tests import rules as handler_world_rules
 from tests.game_world.application.world_for_scope_tests import (
     BELL,
     DOOR,
@@ -25,6 +31,7 @@ from tests.game_world.application.world_for_scope_tests import (
     raised,
     store_holding,
 )
+from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot
 
 
 def _raise_bell_then_end_world(session: WorldSession) -> None:
@@ -223,3 +230,60 @@ class TestChangesCommittedWithTheWorld:
 
         assert raised(store, BELL) is False
         assert changes.calls == ["write", "discard"]
+
+
+_NATSU = PersonId("natsu")
+
+
+def _world_of_natsu() -> WiredWorld:
+    design = compose_world(
+        nouns(spots=[spot("cave")], characters=[character("natsu", "cave")]),
+        world_rules=handler_world_rules(departed_persons_act=False),
+    )
+    return WiredWorld(design, PersonOutcomes.start(HANDLER_WORLD, (_NATSU,)), healthy(_NATSU))
+
+
+def _natsu_dies_with_outcome(session: WorldSession) -> None:
+    falls_and_dies(_NATSU)(session)
+    session.aggregates().outcomes().decide(_NATSU, Died(), WorldTick(0))
+
+
+class _OnPersonDied(EventHandler[PersonDiedEvent]):
+    def __init__(self) -> None:
+        self.handled = 0
+
+    def handle(self, event: PersonDiedEvent) -> None:
+        self.handled += 1
+
+
+class TestCommandScopeRequiresConsistentWorld:
+    """CommandScope.run が、確定しようとする世界の辻褄が合わないとき、確定せずに巻き戻して止めることを保証する。"""
+
+    def test_inconsistent_world_is_rolled_back_before_commit_and_delivers_nothing(self) -> None:
+        """ナツが死んで結末を決めないまま確定しようとすると、WorldInconsistentException が呼び出し元に届き、範囲は巻き戻ってナツは生きたままで、受け口にもハンドラにも何も配られない。"""
+        world = _world_of_natsu()
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+        handler = _OnPersonDied()
+        world.distributor.register_handler(PersonDiedEvent, handler)
+
+        with pytest.raises(WorldInconsistentException, match="natsu is dead but has no outcome"):
+            world.scope.run(falls_and_dies(_NATSU))
+
+        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is False
+        assert receiver.batches == []
+        assert handler.handled == 0
+
+    def test_consistent_commit_reaches_receivers_and_handlers(self) -> None:
+        """ナツが死んだ同じ確定で結末も決めれば、死は確定し、受け口に 1 つの束が届き、死んだことのハンドラが 1 回動く。"""
+        world = _world_of_natsu()
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+        handler = _OnPersonDied()
+        world.distributor.register_handler(PersonDiedEvent, handler)
+
+        world.scope.run(_natsu_dies_with_outcome)
+
+        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is True
+        assert len(receiver.batches) == 1
+        assert handler.handled == 1

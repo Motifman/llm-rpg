@@ -12,12 +12,13 @@ from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.person import PersonFellEvent
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.world_progress import (
+    Ballot,
     GroupDecision,
     GroupDecisionMemento,
     GroupDecisionReachedEvent,
     VoteFor,
 )
-from tests.game_world.application.world_for_handler_tests import WiredWorld, falls, falls_and_dies, healthy
+from tests.game_world.application.world_for_handler_tests import WiredWorld, falls, healthy
 from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
@@ -38,7 +39,7 @@ class _Reached:
         self.chosen += [event.chosen for event in events if isinstance(event, GroupDecisionReachedEvent)]
 
 
-def _world_where_aki_and_haru_voted_for_natsu() -> tuple[WiredWorld, _Reached]:
+def _world_where_votes_were_cast_for_natsu(*, by: tuple[PersonId, ...] = (AKI, HARU)) -> tuple[WiredWorld, _Reached]:
     design = compose_world(
         nouns(
             spots=[spot("square")],
@@ -49,8 +50,8 @@ def _world_where_aki_and_haru_voted_for_natsu() -> tuple[WiredWorld, _Reached]:
     )
     decision = GroupDecision.not_started(EXILE)
     decision.start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START)
-    decision.cast(AKI, VoteFor(NATSU))
-    decision.cast(HARU, VoteFor(NATSU))
+    for voter in by:
+        decision.cast(voter, VoteFor(NATSU))
     world = WiredWorld(design, decision, healthy(AKI), healthy(HARU), healthy(NATSU))
     handler = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope))
     world.distributor.register_handler(PersonFellEvent, handler)
@@ -64,26 +65,26 @@ def _exile(session: WorldSession) -> GroupDecisionMemento:
 
 
 class TestWithdrawFromGroupDecisionHandler:
-    """倒れた人・死んだ人を、開いている集団の決定から体の状態に合わせて外す挙動を保証する。"""
+    """倒れた人を、開いている集団の決定の投票する人から外し、選ばれる人には残す挙動を保証する。死んだ人を外すのは時間の経過の中 (D2527)。"""
 
-    def test_ballots_for_person_who_fell_and_died_return_and_they_are_not_chosen(self) -> None:
-        """アキとハルがナツに入れ、ナツだけがまだ入れていないときに、ナツが倒れた同じ確定で死ぬと、2 人の票は戻り、ナツは選ばれず、投票は開いたまま。"""
-        world, reached = _world_where_aki_and_haru_voted_for_natsu()
+    def test_person_who_fell_before_others_cast_leaves_voters_and_the_vote_stays_open(self) -> None:
+        """アキだけがナツに入れ、ハルとナツがまだ入れていないときに、ナツが倒れるだけだと、ナツは投票する人から外れて選ばれる人に残り、ハルの票を待って投票は開いたまま。"""
+        world, reached = _world_where_votes_were_cast_for_natsu(by=(AKI,))
 
-        world.scope.run(falls_and_dies(NATSU))
+        world.scope.run(falls(NATSU))
 
         exile = world.read(_exile)
         assert reached.chosen == []
         assert (exile.open, exile.ballots, exile.voters, exile.choices) == (
             True,
-            frozenset(),
+            frozenset({Ballot(AKI, VoteFor(NATSU))}),
             frozenset({AKI, HARU}),
-            frozenset({AKI, HARU}),
+            EVERYONE,
         )
 
     def test_person_who_fell_leaves_voters_and_stays_a_choice(self) -> None:
         """アキとハルがナツに入れ、ナツだけがまだ入れていないときに、ナツが倒れるだけだと、ナツは投票する人から外れ、残りの票でナツが選ばれる。"""
-        world, reached = _world_where_aki_and_haru_voted_for_natsu()
+        world, reached = _world_where_votes_were_cast_for_natsu()
 
         world.scope.run(falls(NATSU))
 

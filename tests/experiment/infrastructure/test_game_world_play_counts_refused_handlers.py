@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.person import PersonDiedEvent, WorldHappenin
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, Ticks
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 HARU = PersonId("haru")
@@ -32,14 +33,7 @@ class _RefusesEveryDeath(EventHandler[PersonDiedEvent]):
 
 
 def _dies(person: PersonId) -> Callable[[WorldSession], None]:
-    def work(session: WorldSession) -> None:
-        aggregates = session.aggregates()
-        now = session.facts().now()
-        vitals = aggregates.vitals(person)
-        vitals.take_damage(Damage(10_000), now, WorldHappening())
-        vitals.pass_time(now, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
-
-    return work
+    return lambda session: die_with_the_world_caught_up(session, person)
 
 
 class _ChoosingThatFirstKills(ActionChoosingCompletion):

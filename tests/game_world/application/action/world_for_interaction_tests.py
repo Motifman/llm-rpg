@@ -61,6 +61,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.world_design_for_tests import (
     character,
@@ -182,14 +183,7 @@ class WorldForInteractions:
         return found
 
     def let_die(self, person: PersonId) -> None:
-        def die(session: WorldSession) -> None:
-            facts = session.facts()
-            vitals = session.aggregates().vitals(person)
-            vitals.take_damage(Damage(1000), facts.now(), WorldHappening())
-            rules = facts.rules()
-            vitals.pass_time(facts.now() + rules.death.grace, rules.death, rules.hunger)
-
-        self.scope.run(die)
+        self.scope.run(lambda session: die_with_the_world_caught_up(session, person))
 
     def read(self) -> WorldSession:
         return self.store.session()

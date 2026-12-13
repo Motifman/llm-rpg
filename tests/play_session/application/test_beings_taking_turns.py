@@ -10,6 +10,7 @@ from typing import Any, cast
 import pytest
 
 from ai_rpg_world.being.application.choose_action import (
+    ActionChoosingCallFailed,
     ActionChoosingCompletion,
     ActionChoosingReply,
     ToolCallReply,
@@ -24,6 +25,7 @@ from ai_rpg_world.game_world.application.deliver_perception import DeliverPercep
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import WorldConditionsSettling
+from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.perception.oneself import Oneself
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.value_object import (
@@ -115,18 +117,24 @@ class _AnswersByPerson(ActionChoosingCompletion):
 
 
 class _FailingFor(_AnswersByPerson):
-    """決めた人の呼び出しだけを、LLM の時間切れのように例外で落とす。"""
+    """決めた人の呼び出しだけを、決めた例外 (既定は LLM の呼び出しの時間切れ) で落とす。"""
 
-    def __init__(self, session: MineVillageSession, failing: PersonId) -> None:
+    def __init__(
+        self,
+        session: MineVillageSession,
+        failing: PersonId,
+        error: Exception = ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds"),
+    ) -> None:
         super().__init__(session, {})
         self._failing = failing
+        self._error = error
 
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
         reply = super().choose_action(messages, tools, reasoning_off=reasoning_off)
         if self.asked[-1] == self._failing:
-            raise TimeoutError("no reply in 95 seconds")
+            raise self._error
         return reply
 
 
@@ -167,7 +175,7 @@ class _DoorBreaksAndGenFails(_DoorBreaksWhileGenChooses):
     ) -> ActionChoosingReply:
         reply = super().choose_action(messages, tools, reasoning_off=reasoning_off)
         if self.asked[-1] == _GEN:
-            raise TimeoutError("no reply in 95 seconds")
+            raise ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds")
         return reply
 
 
@@ -379,9 +387,17 @@ class TestBeingsTakingTurnsOneByOne:
 
         finished = [e for e in session.turn_round_events if isinstance(e, TurnFinishedEvent)]
         [gens] = [e for e in finished if e.person == _GEN]
-        assert gens.outcome == ChoiceFailed("TimeoutError: no reply in 95 seconds")
+        assert gens.outcome == ChoiceFailed("LlmApiCallException: no reply in 95 seconds")
         assert len(finished) == 4
         assert _answered_attempts(session, _GEN) == []
+
+    def test_exception_other_than_a_failed_llm_call_stops_the_play(self) -> None:
+        """ゲンが選ぶ途中で LLM の呼び出しの失敗でない例外 (世界の辻褄の検査の WorldInconsistentException) が出ると、選べなかったターンに数えず、巡りの外まで抜けて遊びが止まる。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = _FailingFor(session, _GEN, WorldInconsistentException("gen is dead but has no outcome"))
+
+        with pytest.raises(WorldInconsistentException, match="gen is dead but has no outcome"):
+            session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
 
 
 def _gen_in_the_office(session: WorldSession) -> None:
@@ -958,14 +974,24 @@ class TestBeingsTakingTurnsAtOnce:
     def test_failed_call_is_a_failed_turn_and_the_others_still_take_theirs(self) -> None:
         """ゲンの呼び出しが例外で落ちても、ほかの 3 人の行為は確定し、ゲンのターンは選べなかったターンとして残る。"""
         session = MineVillageSession(round_limit=1).started()
-        completion = _ThinkingAtOnce({_GEN: [_Planned(TimeoutError("no reply in 95 seconds"))]})
+        completion = _ThinkingAtOnce(
+            {_GEN: [_Planned(ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds"))]}
+        )
 
         session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
         assert completion.timed_out == []
 
         outcomes = {e.person: e.outcome for e in _finished_turns(session)}
-        assert outcomes.pop(_GEN) == ChoiceFailed("TimeoutError: no reply in 95 seconds")
+        assert outcomes.pop(_GEN) == ChoiceFailed("LlmApiCallException: no reply in 95 seconds")
         assert len(outcomes) == 3 and _answered_attempts(session, _GEN) == []
+
+    def test_exception_other_than_a_failed_llm_call_stops_the_play(self) -> None:
+        """並べて考える途中のゲンに LLM の呼び出しの失敗でない例外 (世界の辻褄の検査の WorldInconsistentException) が出ると、選べなかったターンに数えず、巡りの外まで抜けて遊びが止まる。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = _ThinkingAtOnce({_GEN: [_Planned(WorldInconsistentException("gen is dead but has no outcome"))]})
+
+        with pytest.raises(WorldInconsistentException, match="gen is dead but has no outcome"):
+            session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
 
     def test_what_gen_perceives_from_his_own_action_reaches_him_before_his_turn_ends(self) -> None:
         """ゲンがカンテラを灯すと、自分の行為で届いた「カンテラの灯を手に入れた。」は預からず、ゲンのターンを終えるより前に渡る。"""
@@ -1183,6 +1209,53 @@ class _SlowAfterTheFirst(ActionChoosingCompletion):
         if call > 1:
             time.sleep(0.05)
         return _murmur(f"murmur_{call}")
+
+
+class _FirstReturnsThenTheRestFail(ActionChoosingCompletion):
+    """最初の呼び出しはすぐ一言つぶやき、それより後の呼び出しは少し待ってから決めた例外で落ちる。"""
+
+    def __init__(self, error: Exception) -> None:
+        self._error = error
+        self._lock = threading.Lock()
+        self._calls = 0
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        with self._lock:
+            self._calls += 1
+            call = self._calls
+        if call == 1:
+            return _murmur("murmur_1")
+        time.sleep(0.05)
+        raise self._error
+
+
+def _play_ending_after_the_first_turn(completion: ActionChoosingCompletion) -> PlayStopped:
+    session = MineVillageSession(round_limit=1).started()
+    ended_after_the_first = cast(
+        WorldHasEnded,
+        lambda command: any(isinstance(e, TurnFinishedEvent) for e in session.turn_round_events),
+    )
+    takers = BeingsTakingTurnsAtOnce(session.turn_steps(completion))
+    return session.play_rounds(takers, world_has_ended=ended_after_the_first)(PlayRoundsCommand(WORLD))
+
+
+class TestLettingGoWhileCallsFail:
+    """世界が終わって考え中の選択を捨てるとき、LLM の呼び出しの失敗だけを捨てた選択に残し、ほかの例外は隠さずに上げることを保証する。"""
+
+    def test_failed_llm_calls_are_kept_as_the_reasons_of_the_discarded_choices(self) -> None:
+        """最初の人のターンのあとで世界が終わり、考え中の 3 人の呼び出しが LLM の呼び出しの失敗で落ちると、3 人の捨てた選択にその文が残る。"""
+        stopped = _play_ending_after_the_first_turn(
+            _FirstReturnsThenTheRestFail(ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds"))
+        )
+
+        assert [d.failure for d in stopped.discarded] == ["LlmApiCallException: no reply in 95 seconds"] * 3
+
+    def test_exception_other_than_a_failed_llm_call_is_raised_while_letting_go(self) -> None:
+        """最初の人のターンのあとで世界が終わり、考え中の呼び出しが LLM の呼び出しの失敗でない例外 (KeyError) で落ちると、捨てた選択に紛れさせず、遊びの外まで上がる。"""
+        with pytest.raises(KeyError):
+            _play_ending_after_the_first_turn(_FirstReturnsThenTheRestFail(KeyError("tool_call_id")))
 
 
 class TestLettingGoUnderTheCap:

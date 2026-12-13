@@ -29,7 +29,7 @@ from ai_rpg_world.game_world.domain.world_progress import (
     VoteFor,
 )
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
-from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld
+from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld, healthy
 from tests.game_world.support.verb_declarations_for_tests import (
     ANONYMOUS_START,
     DECIDED_ANNOUNCEMENT,
@@ -88,7 +88,9 @@ def exile_vote_world(*, when_decided: Effect, when_undecided: Effect) -> tuple[W
     exile.cast(AKI, VoteFor(NATSU))
     roll_call = GroupDecision.not_started(ROLL_CALL)
     roll_call.start(frozenset({AKI}), frozenset({AKI}), NoActingPerson(), ANONYMOUS_START)
-    world = WiredWorld(design, exile, roll_call, WorldFlags.start(WORLD))
+    world = WiredWorld(
+        design, exile, roll_call, WorldFlags.start(WORLD), *(healthy(person) for person in (AKI, HARU, NATSU))
+    )
     world.distributor.register_handler(
         GroupDecisionReachedEvent, ApplyGroupDecisionReachedHandler(ApplyGroupDecisionReached(world.scope, design))
     )
