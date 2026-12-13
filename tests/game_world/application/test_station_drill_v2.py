@@ -918,6 +918,36 @@ class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
             ],
         )
 
+    def test_voters_learn_their_ballots_came_back_before_the_result(self, tmp_path: Path) -> None:
+        """死の猶予を 3 にした観測所で、モリが死ぬのと同じ巡りに票が締まると、モリに入れたセナには「モリは投票の候補から外れた。…もう一度投票できる。」が、黙ったことの知らせと結果の知らせより先に届く (#2528)。"""
+        station = self._station_with_grace(tmp_path, 3)
+        self._mori_falls_and_five_vote_for_her(station)
+
+        station.tick(3)
+
+        assert station.read_by(_SENA)[-4:-1] == [
+            _MORI_WITHDRAWN,
+            "誰も口を開かなくなった。話し合いは流れ、そこまでの票で決めることになった。",
+            "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。",
+        ]
+
+    def test_voters_learn_their_ballots_came_back_while_the_meeting_goes_on(self, tmp_path: Path) -> None:
+        """猶予 0 の観測所で、モリが倒れた巡りに 5 人がモリに入れると、その巡りの終わりにモリが死んでも話し合いは続き、入れたセナには票が戻ったことが届いて入れ直せ、入れていないクゼには届かない (#2528)。"""
+        station = self._station_with_grace(tmp_path, 0)
+        self._mori_falls_and_five_vote_for_her(station)
+
+        station.tick()
+
+        assert (station.stage(), station.read_by(_SENA)[-1], _MORI_WITHDRAWN in station.read_by(_KUZE)) == (
+            "meeting",
+            _MORI_WITHDRAWN,
+            False,
+        )
+        assert isinstance(station.votes_for(_SENA, _KUZE), ActionDone)
+
+
+_MORI_WITHDRAWN = "モリは投票の候補から外れた。モリに入れた票は戻り、もう一度投票できる。"
+
 
 def _ejects(station: _Station, keeper: PersonId, presser: PersonId) -> None:
     station.chooses(presser, "interact", **_PRESS)
