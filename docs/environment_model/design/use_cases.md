@@ -191,8 +191,8 @@ class DeliverDarkeningHandler(EventHandler[ItemStateChangedEvent | ItemPutAwayEv
 class DeliverSurroundingsOnBrighteningHandler(EventHandler[ItemStateChangedEvent | ItemHeldEvent | ItemPutAwayEvent | OccupantEnteredSpotEvent | TimeOfDayChangedEvent | WeatherChangedEvent | SpotAtmosphereChangedEvent]): ...
     # イベントが持つ前と後の値から、前後の LightingConditions を比べ、明るさが上がった場所にいた人ごとに DeliverSurroundings を呼ぶ
     # OccupantEnteredSpotEvent のときは、着いた本人を除く (DeliverSurroundingsOnArrivalHandler が渡す)
-class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent | PersonDiedEvent]): ...
-    # 開いている集団の決定から、死んだ人は先に withdraw_choice (その人に入った票を戻す)、続けて withdraw_voter。倒れた人は withdraw_voter だけ
+class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent]): ...
+    # 開いている集団の決定から、倒れた人を withdraw_voter で外す。倒れた同じ確定で死んでいれば、先に withdraw_choice で選ばれる人からも外す (その人に入った票を戻す)。時間の経過で死んだ人は pass_one_tick が外す (D2527)
 class DropMonsterLootHandler(EventHandler[MonsterDiedEvent]): ...   # 死んだ場所の地面に落とす物を置く。死骸は湧きの present_while が偽になるまで残る
 ```
 

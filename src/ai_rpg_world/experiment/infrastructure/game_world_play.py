@@ -106,7 +106,6 @@ from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
 from ai_rpg_world.game_world.domain.person import (
-    PersonDiedEvent,
     PersonFellEvent,
     PersonOutcomeDecidedEvent,
     PersonRevivedEvent,

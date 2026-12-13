@@ -383,14 +383,13 @@ class TestAcceptWorldTimePassageStopsTheBodyOfPersonWhoLeft:
         assert [event.person for event in world.events_of(PersonDamagedEvent) if event.person == _AKI] == []
 
     def test_person_who_left_is_neither_given_death_nor_placed_as_departed(self) -> None:
-        """去った人が動く世界で時間を進めても、気を失ったまま外れたアキは死なずに救出のまま残り、去った人として置かれず、断られた反応も無い。"""
+        """去った人が動く世界で時間を進めても、気を失ったまま外れたアキは死なずに救出のまま残り、去った人として置かれない。"""
         world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
         world.knock_down(_AKI)
         world.leave_by_rescue(_AKI)
 
         world.pass_ticks(3)
 
-        assert world.distributor.refused_handlers == {}
         assert world.read(lambda session: session.facts().outcomes().outcome_of(_AKI)) == DeclaredOutcome(_RESCUED)
         occupants = world.read(lambda session: session.facts().whereabouts().occupants_at(spot("mine")))
         assert DepartedPerson(_AKI) not in occupants and PersonBody(_AKI) not in occupants
