@@ -185,6 +185,7 @@ HasItemCondition(who: Subject, item_spec: ItemSpecDeclaration, count: Count)
 IsAtSpotCondition(who: Subject, spot: SpotDeclaration)
 IsInSectionCondition(who: Subject, section: SpotSectionDeclaration)
 IsHoldingCondition(who: Subject, item_spec: ItemSpecDeclaration)   # 手に持っている。作者が「手に持っていれば」を書くとき
+SpotIsLitCondition(spot: SpotDeclaration)   # その場所の今の明るさ (LightingConditions。照明・屋外の時間帯と天候・手に持った灯り) で、場面に物が見える段 (明るい・薄暗い) なら真 (#2515)
 AllOutcomesDecidedCondition()
 PeopleCountAtLeastCondition(people: PeopleSelection, count: Count)
 IsMemberCondition(who: Subject, group: GroupDeclaration)

@@ -305,7 +305,7 @@ spots:
           - when:
               all_of:
                 - object_value_is: { key: observatory_vent.opened, value: true }
-                - not: { flag_is_raised: power_out }
+                - spot_is_lit: observatory
                 - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: enter_vent_to_storage }, ticks: 6, since: start } }
             text: 格子の縁の埃が乱れている
         interactions:
@@ -1107,7 +1107,7 @@ spots:
           - when:
               all_of:
                 - object_value_is: { key: storage_vent.opened, value: true }
-                - not: { flag_is_raised: power_out }
+                - spot_is_lit: storage
                 - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: enter_vent_to_observatory }, ticks: 6, since: start } }
             text: 格子の縁の埃が乱れている
         interactions:
