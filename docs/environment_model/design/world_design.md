@@ -196,10 +196,16 @@ class CharacterDeclaration:
 @dataclass(frozen=True)
 class WorldStageDeclaration:
     stage_id: WorldStageId
-    allowed_actions: frozenset[ActionKind | InteractionId] | AllActionsAllowed
+    allowed_actions: ListedActionsAllowed | AllActionsAllowed
 
-    def allows(self, kind: ActionKind) -> bool: ...                       # 組み込みの行為
-    def allows_interaction(self, interaction: InteractionId) -> bool: ... # 作者の操作。INTERACT_WITH_* の ActionKind では許さない
+    # 組み込みの行為は ActionKind、作者の操作は InteractionId で照らす。INTERACT_WITH_* の ActionKind では作者の操作を許さない
+    def refusal_of(self, action: ActionKind | InteractionId) -> NotAllowedInThisStage | None: ...
+
+@final
+@dataclass(frozen=True)
+class ListedActionsAllowed:
+    actions: frozenset[ActionKind | InteractionId]
+    told_when_not_allowed: TextWithUnassignedPeople   # 許さない行為を断るとき、共通の断りの文に続けて言う、今できること (#2511)
 
 @final
 @dataclass(frozen=True)

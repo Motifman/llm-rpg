@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import final
 
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+
 
 class CommonRuleRefusalKind(Enum):
     ACTOR_CANNOT_ACT = "ACTOR_CANNOT_ACT"
@@ -54,6 +56,8 @@ class TooTired:
 @final
 @dataclass(frozen=True)
 class NotAllowedInThisStage:
+    told_when_not_allowed: TextWithUnassignedPeople
+
     def kind(self) -> CommonRuleRefusalKind:
         return CommonRuleRefusalKind.NOT_ALLOWED_IN_THIS_STAGE
 

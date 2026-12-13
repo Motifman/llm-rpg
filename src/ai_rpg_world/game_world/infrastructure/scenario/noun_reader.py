@@ -52,6 +52,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import (
     AllActionsAllowed,
     FlagDeclaration,
     GroupDecisionDeclaration,
+    ListedActionsAllowed,
     OutcomeDeclaration,
     WorldStageDeclaration,
 )
@@ -68,6 +69,7 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
     Temperature,
 )
 from ai_rpg_world.game_world.domain.lighting import Lighting
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound import SoundLoss
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
@@ -146,7 +148,7 @@ CHARACTER_FIELDS = (
 PERSONA_FIELDS = ("name", "first_person", "speech", "traits", "values", "fears", "background")
 _PERSONA_TEXT_FIELDS = ("first_person", "speech", "background")
 _PERSONA_LIST_FIELDS = ("traits", "values", "fears")
-WORLD_STAGE_FIELDS = ("allowed_actions", "when_entered", "when_left")
+WORLD_STAGE_FIELDS = ("allowed_actions", "told_when_not_allowed", "when_entered", "when_left")
 GROUP_DECISION_FIELDS = (
     "name",
     "abstain_allowed",
@@ -637,13 +639,26 @@ class NounReader:
             *WORLD_STAGE_FIELDS, retired=retired_fields.WORLD_STAGE
         )
         allowed = fields.required("allowed_actions")
+        told = fields.optional("told_when_not_allowed")
+        if allowed.value == _ALL:
+            if told is not None:
+                raise told.unreadable(
+                    "a world stage that allows all actions refuses none, so nothing shows this text. Delete it"
+                )
+            return node.build(
+                lambda: WorldStageDeclaration(stage_id=WorldStageId(name), allowed_actions=AllActionsAllowed())
+            )
+        if told is None:
+            raise fields.node.child("told_when_not_allowed", None).unreadable(
+                "field 'told_when_not_allowed' is required when allowed_actions is a list:"
+                " write what one can do in this stage, told after refusing an action it does not allow"
+            )
         return node.build(
             lambda: WorldStageDeclaration(
                 stage_id=WorldStageId(name),
-                allowed_actions=(
-                    AllActionsAllowed()
-                    if allowed.value == _ALL
-                    else frozenset[ActionKind | InteractionId](action(item) for item in allowed.items())
+                allowed_actions=ListedActionsAllowed(
+                    actions=frozenset[ActionKind | InteractionId](action(item) for item in allowed.items()),
+                    told_when_not_allowed=TextWithUnassignedPeople.literal(_told_when_not_allowed(told)),
                 ),
             )
         )
@@ -760,6 +775,13 @@ def _being(node: YamlNode) -> dict[str, object]:
         if written is not None:
             being[key] = tuple(_persona_text(item) for item in written.items())
     return being
+
+
+def _told_when_not_allowed(node: YamlNode) -> str:
+    text = node.text()
+    if not text.strip():
+        raise node.unreadable("told_when_not_allowed must not be blank: write what one can do in this stage")
+    return text
 
 
 def _persona_text(node: YamlNode) -> str:

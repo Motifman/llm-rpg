@@ -15,7 +15,7 @@ from ai_rpg_world.being.contract import (
     PickOne,
     UnavailableAction,
 )
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, Doable, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, Doable, NotInThisStage, NotNow
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.offered_action import (
     ActionChoiceKind,
@@ -50,7 +50,11 @@ class OffersOfOneTurn:
     @classmethod
     def of(cls, available: AvailableActions, wording: ChoiceWording) -> OffersOfOneTurn:
         return cls(
-            tuple((action.attempt.offered_as(wording), action.standing) for action in available.actions),
+            tuple(
+                (action.attempt.offered_as(wording), action.standing)
+                for action in available.actions
+                if not isinstance(action.standing, NotInThisStage)
+            ),
             wording.people,
             {
                 kind: wording.design.choice_descriptions.description_of(
