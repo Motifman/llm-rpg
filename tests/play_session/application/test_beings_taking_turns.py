@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.application.deliver_perception import DeliverPercep
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import WorldConditionsSettling
+from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.perception.oneself import Oneself
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.value_object import (
@@ -115,18 +116,24 @@ class _AnswersByPerson(ActionChoosingCompletion):
 
 
 class _FailingFor(_AnswersByPerson):
-    """決めた人の呼び出しだけを、LLM の時間切れのように例外で落とす。"""
+    """決めた人の呼び出しだけを、決めた例外 (既定は LLM の時間切れ) で落とす。"""
 
-    def __init__(self, session: MineVillageSession, failing: PersonId) -> None:
+    def __init__(
+        self,
+        session: MineVillageSession,
+        failing: PersonId,
+        error: Exception = TimeoutError("no reply in 95 seconds"),
+    ) -> None:
         super().__init__(session, {})
         self._failing = failing
+        self._error = error
 
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
         reply = super().choose_action(messages, tools, reasoning_off=reasoning_off)
         if self.asked[-1] == self._failing:
-            raise TimeoutError("no reply in 95 seconds")
+            raise self._error
         return reply
 
 
@@ -382,6 +389,14 @@ class TestBeingsTakingTurnsOneByOne:
         assert gens.outcome == ChoiceFailed("TimeoutError: no reply in 95 seconds")
         assert len(finished) == 4
         assert _answered_attempts(session, _GEN) == []
+
+    def test_world_falling_out_of_step_while_gen_chooses_stops_the_play(self) -> None:
+        """ゲンが選ぶ途中で世界の辻褄の検査が WorldInconsistentException を投げると、選べなかったターンに数えず、巡りの外まで抜けて遊びが止まる。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = _FailingFor(session, _GEN, WorldInconsistentException("gen is dead but has no outcome"))
+
+        with pytest.raises(WorldInconsistentException, match="gen is dead but has no outcome"):
+            session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
 
 
 def _gen_in_the_office(session: WorldSession) -> None:
@@ -966,6 +981,14 @@ class TestBeingsTakingTurnsAtOnce:
         outcomes = {e.person: e.outcome for e in _finished_turns(session)}
         assert outcomes.pop(_GEN) == ChoiceFailed("TimeoutError: no reply in 95 seconds")
         assert len(outcomes) == 3 and _answered_attempts(session, _GEN) == []
+
+    def test_world_falling_out_of_step_while_gen_thinks_stops_the_play(self) -> None:
+        """並べて考える途中のゲンに世界の辻褄の検査が WorldInconsistentException を投げると、選べなかったターンに数えず、巡りの外まで抜けて遊びが止まる。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = _ThinkingAtOnce({_GEN: [_Planned(WorldInconsistentException("gen is dead but has no outcome"))]})
+
+        with pytest.raises(WorldInconsistentException, match="gen is dead but has no outcome"):
+            session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
 
     def test_what_gen_perceives_from_his_own_action_reaches_him_before_his_turn_ends(self) -> None:
         """ゲンがカンテラを灯すと、自分の行為で届いた「カンテラの灯を手に入れた。」は預からず、ゲンのターンを終えるより前に渡る。"""

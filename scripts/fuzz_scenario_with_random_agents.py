@@ -706,7 +706,7 @@ def run_random_agents_in_game_world(
                 )
             return reply
 
-    errors = _ErrorLogCollector(now)
+    errors = _ErrorLogCollector(lambda: last_seen_tick[0])
     root = logging.getLogger()
     root.addHandler(errors)
     try:

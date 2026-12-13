@@ -27,6 +27,7 @@ from ai_rpg_world.game_world.application.mark_body_as_shown import MarkBodyAsSho
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices, OfferActionChoicesCommand
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction, TakeChosenActionCommand
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime, TellCurrentTimeCommand
+from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, FinishedTurn, TurnsInProgress
 from ai_rpg_world.play_session.application.play_state_store import PlayScope
@@ -142,6 +143,9 @@ def _cast_for_choosing(cast: Cast, person: PersonId) -> tuple[BeingId, Orientati
 
 
 def _failed(error: Exception) -> ChoiceFailed:
+    # 選ぶ途中の世界の確定で辻褄が崩れたのは、呼び出しの失敗ではないので、ターンの失敗に数えず run を止める (#2532)
+    if isinstance(error, WorldInconsistentException):
+        raise error
     return ChoiceFailed(f"{type(error).__name__}: {error}")
 
 
