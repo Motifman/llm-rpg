@@ -200,16 +200,20 @@ class TestRoundsPerScenario:
         """--ticks を省くと、禁書庫 v2 は結末の決まる tick 80 を越える 90 巡りになる。"""
         assert rounds_for(_FORBIDDEN_LIBRARY_V2, None) == 90
 
+    def test_mine_village_v2_defaults_to_80_rounds(self) -> None:
+        """--ticks を省くと、廃坑の山村 v2 は、奥で倒れた人が 30 巡り後に死ぬところまで届く 80 巡りになる。"""
+        assert rounds_for(_MINE_VILLAGE_V2, None) == 80
+
     def test_scenario_not_in_the_table_uses_the_default(self) -> None:
-        """表に無い廃坑の山村 v2 は、--ticks を省くと既定の 40 巡りになる。"""
-        assert (rounds_for(_MINE_VILLAGE_V2, None), DEFAULT_ROUNDS) == (40, 40)
+        """表に無い観測所 v2 は、--ticks を省くと既定の 40 巡りになる。"""
+        assert (rounds_for(_STATION_DRILL_V2, None), DEFAULT_ROUNDS) == (40, 40)
 
     def test_explicit_ticks_win_over_the_table(self) -> None:
         """--ticks に 5 を渡すと、表に載った禁書庫 v2 でも 5 巡りになる。"""
         assert rounds_for(_FORBIDDEN_LIBRARY_V2, 5) == 5
 
     def test_main_runs_each_scenario_with_its_own_rounds(self, monkeypatch) -> None:
-        """--ticks を省いて禁書庫 v2 と廃坑の山村 v2 を渡すと、main はそれぞれ 90 巡りと 40 巡りで回す。"""
+        """--ticks を省いて禁書庫 v2 と観測所 v2 を渡すと、main はそれぞれ 90 巡りと 40 巡りで回す。"""
         asked: dict[str, int] = {}
 
         def fake(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path) -> FuzzResult:
@@ -218,6 +222,6 @@ class TestRoundsPerScenario:
 
         monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake)
 
-        code = main(["--scenario", str(_FORBIDDEN_LIBRARY_V2), "--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0"])
+        code = main(["--scenario", str(_FORBIDDEN_LIBRARY_V2), "--scenario", str(_STATION_DRILL_V2), "--seeds", "0"])
 
-        assert (code, asked) == (0, {"forbidden_library_v2": 90, "mine_village_v2": 40})
+        assert (code, asked) == (0, {"forbidden_library_v2": 90, "station_drill_v2": 40})
