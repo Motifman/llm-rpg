@@ -19,7 +19,7 @@ help:
 	@echo "  make experiment [EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory] [OUT=...]"
 	@echo "                                - profile に固定した汎用シナリオ実験"
 	@echo "  make experiment-publish ...   - experiment + 自動 gist publish"
-	@echo "  make fuzz-scenario [SCENARIO=...] [SEEDS=0-19] [FUZZ_TICKS=40]"
+	@echo "  make fuzz-scenario [SCENARIO=...] [SEEDS=0-19] [FUZZ_TICKS=<既定はシナリオごと>]"
 	@echo "                                - でたらめに行動するスタブで回し、例外と内部番号の漏れを探す (実 LLM なし)"
 	@echo "  make experiment-survival OUT=..."
 	@echo "                                - survival_island_v2 専用 (140 tick / publish 既定)"
@@ -225,8 +225,7 @@ build-trace-viewer:
 # でたらめに行動するスタブで、実 run の前に組み合わせの穴を探す (#1557)。実 LLM を呼ばない。
 FUZZ_SCENARIO ?= data/scenarios/mine_village_v2.yaml
 SEEDS ?= 0-19
-FUZZ_TICKS ?= 40
 fuzz-scenario:
 	uv run python scripts/fuzz_scenario_with_random_agents.py \
-		--scenario $(if $(SCENARIO),$(SCENARIO),$(FUZZ_SCENARIO)) --seeds $(SEEDS) --ticks $(FUZZ_TICKS) \
+		--scenario $(if $(SCENARIO),$(SCENARIO),$(FUZZ_SCENARIO)) --seeds $(SEEDS) $(if $(FUZZ_TICKS),--ticks $(FUZZ_TICKS),) \
 		$(if $(FUZZ_PROFILE),--profile $(FUZZ_PROFILE),)

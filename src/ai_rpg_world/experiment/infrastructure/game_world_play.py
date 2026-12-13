@@ -47,7 +47,10 @@ from ai_rpg_world.game_world.application.accept_world_time_passage import Accept
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.committed_events_distributor import (
+    CommittedEventsDistributor,
+    CommittedEventsReceiver,
+)
 from ai_rpg_world.game_world.application.deliver_notices_on_leaving import DeliverNoticesOnLeaving
 from ai_rpg_world.game_world.application.deliver_notices_on_waking import DeliverNoticesOnWaking
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
@@ -575,6 +578,9 @@ class GameWorldPlay:
         if isinstance(stopped.reason, RoundLimitReached) and self._interrupts_at_round_limit:
             return RoundsStoppedAs.INTERRUPTED
         return RoundsStoppedAs.ENDED
+
+    def watch_committed_events(self, receiver: CommittedEventsReceiver) -> None:
+        self._distributor.register_receiver(receiver)
 
     def forward_aux_calls(self, forward: Callable[[AuxLlmCall], None]) -> None:
         if self._writers.aux_calls is not None:
