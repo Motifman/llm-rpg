@@ -1685,6 +1685,18 @@ class TestChoosingAnOperationThatIsHidden:
             "「モリ」に「人を襲う」は、いまできなかった。まだ間を置かなければ、次は襲えなかった。「相手」(物も人も)に選べるのは"
         )
 
+    def test_crew_choosing_to_strike_learns_nothing_about_the_target(self, station_drill: WorldDesign) -> None:
+        """クルーのモリが、インポスターのクゼにもクルーのセナにも「人を襲う」を選ぶと、どちらにも同じ「そんな真似はできなかった。」が返り、相手の側は分からない。"""
+        station = _Station(station_drill)
+        for person in (_MORI, _KUZE, _SENA):
+            station.put(person, "storage")
+
+        toward_keeper = _as_read(station.does_to(_MORI, _KUZE, _STRIKE).text)
+        toward_crew = _as_read(station.does_to(_MORI, _SENA, _STRIKE).text)
+
+        assert toward_keeper.startswith("「クゼ」に「人を襲う」は、いまできなかった。そんな真似はできなかった。")
+        assert toward_crew.startswith("「セナ」に「人を襲う」は、いまできなかった。そんな真似はできなかった。")
+
     def test_person_with_hidden_operations_of_different_reasons_is_named_without_a_reason(
         self, station_drill: WorldDesign
     ) -> None:
