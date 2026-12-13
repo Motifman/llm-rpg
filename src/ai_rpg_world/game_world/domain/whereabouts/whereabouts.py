@@ -79,7 +79,8 @@ class PersonLeaving:
 @dataclass(frozen=True)
 class WhereaboutsMemento:
     world_id: WorldId
-    locations: frozenset[OccupantLocation]
+    # 居場所の並びがそのまま同じ場所にいる人の並びになるので、集合にせず置いた順を保つ。集合の走査順は文字列のハッシュの種で run ごとに変わる
+    locations: tuple[OccupantLocation, ...]
 
     def __post_init__(self) -> None:
         require_distinct_memento_keys(
@@ -109,7 +110,7 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
     def memento(self) -> WhereaboutsMemento:
         return WhereaboutsMemento(
             world_id=self._world_id,
-            locations=frozenset(
+            locations=tuple(
                 OccupantLocation(occupant, location.position() if isinstance(location, TravelInProgress) else location)
                 for occupant, location in self._locations.items()
             ),

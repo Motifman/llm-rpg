@@ -18,7 +18,6 @@ from ai_rpg_world.game_world.infrastructure.persistence.json_parts import person
 from ai_rpg_world.persistence.json_parts import (
     JsonUnion,
     JsonUnionMember,
-    distinct_items,
     exact_fields,
     json_int,
     json_str,
@@ -103,13 +102,6 @@ def _occupant_location_from_json(raw: object) -> OccupantLocation:
     return OccupantLocation(_OCCUPANT.from_json(fields["occupant"]), _LOCATION.from_json(fields["location"]))
 
 
-def _occupant_order(entry: OccupantLocation) -> tuple[str, str]:
-    occupant = entry.occupant
-    if isinstance(occupant, MonsterBody):
-        return (occupant.monster.value, type(occupant).__name__)
-    return (occupant.person.value, type(occupant).__name__)
-
-
 @final
 class WhereaboutsCodec:
     kind = "whereabouts"
@@ -121,7 +113,7 @@ class WhereaboutsCodec:
             "world_id": memento.world_id.value,
             "locations": [
                 {"occupant": _OCCUPANT.to_json(entry.occupant), "location": _LOCATION.to_json(entry.location)}
-                for entry in sorted(memento.locations, key=_occupant_order)
+                for entry in memento.locations
             ],
         }
 
@@ -129,5 +121,5 @@ class WhereaboutsCodec:
         fields = exact_fields(raw, ("world_id", "locations"))
         return WhereaboutsMemento(
             world_id=world_id_from_json(fields["world_id"]),
-            locations=distinct_items(fields["locations"], _occupant_location_from_json),
+            locations=ordered_items(fields["locations"], _occupant_location_from_json),
         )
