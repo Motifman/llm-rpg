@@ -102,6 +102,10 @@ _RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
 )
 
 
+def scene_shows_objects_unseen_in_dark(sight: SightQuality) -> bool:
+    return _RULES[sight].shows_objects_unseen_in_dark
+
+
 @final
 @dataclass(frozen=True)
 class Up:
@@ -233,7 +237,7 @@ class ContainedObject:
 
     def is_seen_with(self, sight: SightQuality) -> bool:
         return self.revealed and (
-            self.declaration.appearance.seen_in_dark or _RULES[sight].shows_objects_unseen_in_dark
+            self.declaration.appearance.seen_in_dark or scene_shows_objects_unseen_in_dark(sight)
         )
 
     def seen(self) -> SeenObject:
@@ -626,7 +630,7 @@ class VisibleSurroundings:
 
     def _object_lines(self, wording: SceneTexts) -> list[str]:
         # 何も無いのと、暗くて見えないのとを、同じ沈黙に潰さない。暗さで消えた物があるかもしれないと分からないと、探し回って時間を使うため
-        dark = not _RULES[self.sight].shows_objects_unseen_in_dark
+        dark = not scene_shows_objects_unseen_in_dark(self.sight)
         if not self.objects:
             return [_letters(wording.no_objects_in_dark if dark else wording.no_objects)]
         lines = [_letters(wording.objects), *([_letters(wording.objects_in_dark)] if dark else [])]

@@ -49,6 +49,7 @@ from ai_rpg_world.game_world.domain.condition.person_conditions import (
     PeopleCountAtLeastCondition,
     SearchCountAtLeastCondition,
 )
+from ai_rpg_world.game_world.domain.condition.spot_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.condition.subject import Anyone, Subject
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
@@ -130,6 +131,7 @@ class ConditionReader:
             "gold_at_least": self._gold_at_least,
             "is_at_spot": self._is_at_spot,
             "is_in_section": self._is_in_section,
+            "spot_is_lit": self._spot_is_lit,
             "search_count_at_least": self._search_count_at_least,
             "is_down": self._is_down,
             "is_alive": self._is_alive,
@@ -344,6 +346,9 @@ class ConditionReader:
             spot=self._names.spot(fields.required("spot")),
             failure_text=text,
         )
+
+    def _spot_is_lit(self, node: KindedNode, text: _Text) -> Condition:
+        return SpotIsLitCondition(spot=self._names.spot(node.single("spot")), failure_text=text)
 
     def _is_in_section(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("who", "section")
