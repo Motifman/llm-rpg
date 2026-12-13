@@ -1012,6 +1012,66 @@ class TestBulkhead:
         )
 
 
+_SEAL_EFFECT_ON_PASSAGES = """              - raise_flag: bulkhead_ever_sealed
+              - change_passage_state: { passage: observatory_to_medbay, state: sealed }
+              - change_passage_state: { passage: observatory_to_comms, state: sealed }
+"""
+_RISE_EFFECT_ON_PASSAGES = """          - lower_flag: bulkhead_sealed
+          - change_passage_state: { passage: observatory_to_medbay, state: open }
+          - change_passage_state: { passage: observatory_to_comms, state: open }
+"""
+_BULKHEAD_REACTION = """
+reactions:
+  bulkhead_follows_the_flag:
+    condition: { flag_is_raised: bulkhead_sealed }
+    when_becomes_true:
+      sequence:
+        steps:
+          - change_passage_state: { passage: observatory_to_medbay, state: sealed }
+          - change_passage_state: { passage: observatory_to_comms, state: sealed }
+    when_becomes_false:
+      sequence:
+        steps:
+          - change_passage_state: { passage: observatory_to_medbay, state: open }
+          - change_passage_state: { passage: observatory_to_comms, state: open }
+"""
+
+
+def _station_with_bulkhead_as_a_reaction(tmp_path: Path) -> WorldDesign:
+    text = _STATION_DRILL.read_text(encoding="utf-8")
+    assert text.count(_SEAL_EFFECT_ON_PASSAGES) == 1 and text.count(_RISE_EFFECT_ON_PASSAGES) == 1
+    assert "\nreactions:" not in text
+    copied = (
+        text.replace(_SEAL_EFFECT_ON_PASSAGES, "              - raise_flag: bulkhead_ever_sealed\n")
+        .replace(_RISE_EFFECT_ON_PASSAGES, "          - lower_flag: bulkhead_sealed\n")
+        .replace(
+            "includes: [common/ja_default.yaml]", f"includes: [{_STATION_DRILL.parent / 'common' / 'ja_default.yaml'}]"
+        )
+        + _BULKHEAD_REACTION
+    )
+    path = tmp_path / "station_drill_v2_bulkhead_reaction.yaml"
+    path.write_text(copied, encoding="utf-8")
+    return load_scenario(path).design
+
+
+class TestBulkheadAsAReaction:
+    """観測所 v2 の隔壁を、旗に従って通路を開け閉めする反応で書いた写しでも、世界の最初の一手で隔壁が閉じることを保証する (#2514)。"""
+
+    def test_sealing_as_the_first_move_of_the_world_closes_both_doors(self, tmp_path: Path) -> None:
+        """世界が開いてすぐ、最初の一手でクゼが隔壁を降ろすと、反応が観測室の 2 つの通路を塞ぎ、4 巡りで旗が下りるとまた開く。"""
+        station = _Station(_station_with_bulkhead_as_a_reaction(tmp_path))
+
+        station.uses_terminal(_KUZE, _SEAL)
+        closed = (station.is_passable("observatory_to_medbay"), station.is_passable("observatory_to_comms"))
+        station.tick(4)
+
+        assert closed == (False, False)
+        assert (station.is_passable("observatory_to_medbay"), station.is_passable("observatory_to_comms")) == (
+            True,
+            True,
+        )
+
+
 class TestEmergencyButtonDuringTrouble:
     """停電中・凍結中は緊急招集ボタンが断り、倒れている者の知らせは断らないことを保証する。"""
 
