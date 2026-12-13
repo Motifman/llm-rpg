@@ -30,7 +30,7 @@ from ai_rpg_world.game_world.domain.action.action_prerequisite_check import (
     ActionPrerequisiteCheck,
     CommonRulesOnly,
 )
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableAction, AvailableActions
+from ai_rpg_world.game_world.domain.action.available_actions import AvailableAction, AvailableActions, HiddenAction
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroupDecisionBallotAttempt
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
@@ -79,8 +79,8 @@ class ListAvailableActions:
         seen = VisibleSurroundings.seen_by_person(person, facts, self._design)
         candidates = ActionCandidates(person, seen, facts, self._design)
         judge = _Judge(facts, self._design.refusal_texts)
-        return AvailableActions(
-            actions=(
+        return AvailableActions.of(
+            (
                 *judge(candidates.spot_searches(), self._search_spot),
                 *judge(candidates.waiting(), CommonRulesOnly()),
                 *judge(candidates.speeches(), self._speak),
@@ -115,7 +115,7 @@ class _Judge:
 
     def __call__(
         self, attempts: tuple[_Attempt, ...], precondition: ActionPrecondition[_Attempt]
-    ) -> tuple[AvailableAction, ...]:
+    ) -> tuple[AvailableAction | HiddenAction, ...]:
         return tuple(
             offered
             for attempt in attempts

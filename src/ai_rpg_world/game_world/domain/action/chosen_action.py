@@ -28,8 +28,10 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, whisper_refused_toward
 from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.people import PersonRef
+from ai_rpg_world.game_world.domain.people import PersonRef, TextAboutPeople
 from ai_rpg_world.game_world.domain.people.person_handle import PersonHandle
+from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
+from ai_rpg_world.game_world.domain.people.text_with_unassigned_people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 _Reply = TypeVar("_Reply")
@@ -90,17 +92,20 @@ class ChosenActionReading:
         offers: tuple[tuple[ActionAttempt, OfferedAction], ...],
         wording: ChoiceWording,
         set_aside: tuple[ActionAttempt, ...] = (),
+        hidden: tuple[tuple[OfferedAction, TextAboutPeople], ...] = (),
     ) -> None:
         self._actor = actor
         self._offers = offers
         self._wording = wording
         self._set_aside = set_aside
+        self._hidden = hidden
 
     @classmethod
     def of(cls, actor: PersonId, available: AvailableActions, wording: ChoiceWording) -> ChosenActionReading:
         offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
         set_aside = tuple(action.attempt for action in available.actions if isinstance(action.standing, NotInThisStage))
-        return cls(actor, offers, wording, set_aside)
+        hidden = tuple((action.attempt.offered_as(wording), action.reason) for action in available.hidden)
+        return cls(actor, offers, wording, set_aside, hidden)
 
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
         kind = next((kind for kind in ActionChoiceKind if kind.choice_name == move.tool_name), None)
@@ -124,7 +129,9 @@ class ChosenActionReading:
         stage = self._wording.facts.world_stage().declaration_in(self._wording.facts.nouns())
         if not offers:
             refused = stage.refusal_of_every(kind.built_in_kinds())
-            return _Misfit(f"「{kind.label}」で選べるものは無かった。") if refused is None else self._told(refused)
+            if refused is not None:
+                return self._told(refused)
+            return self._told_hidden(kind, [], arguments) or _Misfit(f"「{kind.label}」で選べるものは無かった。")
         unfound = self._unfound_listener(kind, offers, arguments.get(LISTENER.name))
         if unfound is None:
             chosen = _chosen(kind, offers, arguments, self._elsewhere(kind))
@@ -138,7 +145,7 @@ class ChosenActionReading:
         if isinstance(chosen, _Misfit) and listed and len(listed) < len(offers) and unfound is None:
             chosen = _chosen(kind, listed, arguments, self._elsewhere(kind))
         if isinstance(chosen, _Misfit):
-            return chosen
+            return self._told_hidden(kind, listed, arguments) or chosen
         return ChosenActionAttempts(chosen.attempt, inline_speech, chosen.warnings)
 
     def _unfound_listener(
@@ -170,6 +177,41 @@ class ChosenActionReading:
         if refusal is None:
             return chosen
         return _Misfit(refusal.seen_by(self._wording.people).for_being())
+
+    def _told_hidden(
+        self,
+        kind: ActionChoiceKind,
+        listed: list[tuple[ActionAttempt, OfferedAction]],
+        arguments: Mapping[str, JsonValue],
+    ) -> _Misfit | None:
+        # 伏せた操作の名前は、本人が書いたときにだけ文に戻す。並べていない操作を教えると、伏せた意味が無くなる
+        hidden = [(offered, reason) for offered, reason in self._hidden if offered.kind is kind]
+        exact = next(
+            ((offered, reason) for offered, reason in hidden if _picks_every_step(offered.steps, arguments)), None
+        )
+        if exact is not None:
+            offered, reason = exact
+            opening = _named_steps(offered.steps).followed_by(_literal("は、いまできなかった。"))
+            reasons = [reason]
+        else:
+            named = [(offered, reason) for offered, reason in hidden if _picks_first_step(offered, arguments)]
+            if not named or any(_picks_first_step(offered, arguments) for _, offered in listed):
+                return None
+            opening = _named_steps(named[0][0].steps[:1]).followed_by(_literal("には、いまできる操作が無かった。"))
+            reasons = [reason for _, reason in named]
+        # 理由が分かれると、どれがどの伏せた操作の理由かを言えないので、名前だけを返す (古い run と同じ)
+        if all(reason == reasons[0] for reason in reasons):
+            opening = opening.followed_by(reasons[0].seen_by(self._wording.people))
+        if not listed:
+            return _Misfit(opening.for_being())
+        depth = max(_picked_steps(offered.steps, arguments) for _, offered in listed)
+        reachable = [offered for _, offered in listed if _picked_steps(offered.steps, arguments) == depth]
+        if any(depth >= len(offered.steps) for offered in reachable):
+            return _Misfit(opening.for_being())
+        step = reachable[0].steps[depth].value
+        return _Misfit(
+            ChoicesAtOneStep.among(step, (offered.steps[depth] for offered in reachable)).told_after(opening)
+        )
 
     def _told(self, refusal: NotAllowedInThisStage) -> _Misfit:
         text = self._wording.design.refusal_texts.common_rule_text(refusal, self._actor)
@@ -261,6 +303,27 @@ def _misfit_summary(
 
 def _left_blank(value: JsonValue) -> bool:
     return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _picks_first_step(offered: OfferedAction, arguments: Mapping[str, JsonValue]) -> bool:
+    return bool(offered.steps) and _picks(offered.steps[0], arguments.get(offered.steps[0].value.name))
+
+
+def _literal(text: str) -> TextWithAssignedPeople:
+    return TextWithUnassignedPeople.literal(text).assign({})
+
+
+def _named_steps(steps: tuple[OfferedStep, ...]) -> TextWithAssignedPeople:
+    text = _literal("")
+    for index, step in enumerate(steps):
+        if index:
+            text = text.followed_by(_literal("に"))
+        if isinstance(step.candidate, PersonRef):
+            key = f"chosen{index}"
+            text = text.followed_by(TextWithUnassignedPeople(f"「{{{key}}}」").assign({key: step.candidate}))
+        else:
+            text = text.followed_by(_literal(f"「{step.candidate.text}」"))
+    return text
 
 
 def _picks_every_step(steps: tuple[OfferedStep, ...], arguments: Mapping[str, JsonValue]) -> bool:

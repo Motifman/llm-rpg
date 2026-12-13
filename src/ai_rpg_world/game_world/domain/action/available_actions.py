@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
@@ -36,7 +37,24 @@ class AvailableAction:
     standing: Doable | NotNow | NotInThisStage
 
 
+# 【選べる操作】には出さない。本人が名前を挙げて選んだときにだけ、断る理由を返す (#2539)
+@final
+@dataclass(frozen=True)
+class HiddenAction:
+    attempt: ActionAttempt
+    reason: TextAboutPeople
+
+
 @final
 @dataclass(frozen=True)
 class AvailableActions:
     actions: tuple[AvailableAction, ...]
+    hidden: tuple[HiddenAction, ...] = ()
+
+    @classmethod
+    def of(cls, judged: Iterable[AvailableAction | HiddenAction]) -> AvailableActions:
+        listed = tuple(judged)
+        return cls(
+            actions=tuple(action for action in listed if isinstance(action, AvailableAction)),
+            hidden=tuple(action for action in listed if isinstance(action, HiddenAction)),
+        )
