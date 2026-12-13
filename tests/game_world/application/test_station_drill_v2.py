@@ -718,6 +718,16 @@ class TestMeetingListsOnlyWhatItAllows:
             "今は、それはできなかった。話し合いのあいだにできるのは、話すことと、追放の投票と、待つことだけだ。"
         )
 
+    def test_object_name_given_to_vote_is_not_sent_to_interact_in_a_meeting(self, station_drill: WorldDesign) -> None:
+        """話し合いのあいだにセナが投票の決めごとに「緊急招集ボタン」と書くと、話し合いが並べない「操作する」へは案内せず、決めごとに選べるのは「追放の投票」だと言う。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "vote", decision="緊急招集ボタン")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「緊急招集ボタン」は選べなかった。「決めごと」に選べるのは「追放の投票」。"
+
     def test_misspelled_target_is_guided_only_to_what_the_stage_lists(self, tmp_path: Path) -> None:
         """話し合いが当番表を読むことだけは許す観測所で、セナが話し合い中に「緊急招集ボタソ」と書き違えると、案内は当番表だけを選べると言い、並べていない緊急招集ボタンを挙げない。"""
         shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
