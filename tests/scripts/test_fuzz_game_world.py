@@ -82,11 +82,29 @@ class TestFuzzInTheGameWorld:
     """fuzz が、新しい世界の profile のとき、でたらめなスタブで廃坑の山村 v2 を回し、例外と漏れを見つけることを保証する。"""
 
     def test_same_seed_gives_the_same_actions(self) -> None:
-        """同じシードで 2 回回すと、行動の並びが同じになる。"""
-        first, second = _fuzz(seed=3), _fuzz(seed=3)
+        """シード 0 で 2 回回すと、まだ訪れていない行き先へ寄る travel_to を含めて、行動の並びが同じになる。"""
+        first, second = _fuzz(seed=0), _fuzz(seed=0)
 
         assert [a.describe() for a in first.actions] == [a.describe() for a in second.actions]
-        assert first.actions
+        assert any(a.tool == "travel_to" for a in first.actions)
+
+    @pytest.mark.parametrize(("scenario", "explores"), [(_MINE_VILLAGE_V2, True), (_STATION_DRILL_V2, False)])
+    def test_only_the_scenarios_in_the_table_lean_to_places_not_yet_visited(
+        self, scenario: Path, explores: bool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """廃坑の山村 v2 の fuzz は、でたらめな人を、まだ訪れていない行き先へ寄せて作り、観測所 v2 は寄せずに作る。"""
+        made: list[bool] = []
+        original = random_action_choosing.RandomActionChoosing.__init__
+
+        def recording(self: Any, seed: int, *, explores: bool) -> None:
+            made.append(explores)
+            original(self, seed, explores=explores)
+
+        monkeypatch.setattr(random_action_choosing.RandomActionChoosing, "__init__", recording)
+
+        run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert made == [explores]
 
     def test_clean_run_reaches_the_round_limit_without_findings(self) -> None:
         """シード 0 で 3 巡り回すと、3 tick まで進み、見つけたものは無い。"""

@@ -133,8 +133,11 @@ def classify(finding: FuzzFinding, known_holes: Sequence[KnownHole]) -> FuzzFind
 
 DEFAULT_ROUNDS = 40
 #: 結末が既定の巡りより後に決まるシナリオ。シナリオの YAML に置くと、世界が読まない欄になる。
-#: 廃坑の山村 v2 は巡りを増やしても奥へ届かないので載せない (#2536)。
-ROUNDS_BY_SCENARIO: Mapping[str, int] = {"forbidden_library_v2": 90}
+#: 廃坑の山村 v2 は、倒れてから 30 巡りで死ぬので、奥で倒れた人が死ぬまで回す (#2536)。
+ROUNDS_BY_SCENARIO: Mapping[str, int] = {"forbidden_library_v2": 90, "mine_village_v2": 80}
+#: でたらめな人が、まだ訪れていない行き先へ寄るシナリオ。廃坑の山村 v2 は寄らないと坑道の奥へ行かない。
+#: 観測所 v2 は寄ると人が散らばり、話し合いと死の道筋を通る回数が半分ほどに減るので載せない (#2536)。
+EXPLORING_SCENARIOS: frozenset[str] = frozenset({"mine_village_v2"})
 
 
 #: 0 failed でも、通っていない道筋は何も見ていない (#2533)。数えるのは、run が確定した世界のドメインイベント。
@@ -800,7 +803,7 @@ def run_random_agents_in_game_world(
                 scenario_hash=scenario_path.stem,
                 settings=settings,
                 writers=GameWorldWriters(
-                    action_choosing=_Watched(seed),
+                    action_choosing=_Watched(seed, explores=scenario_path.stem in EXPLORING_SCENARIOS),
                     episode_writer=ScriptedEpisodeWriter(),
                     backstory_writer=ScriptedBackstoryWriter(),
                 ),

@@ -177,30 +177,30 @@ class TestCandidateTableReadsThePlace:
         assert CandidateTable.read(_CROSSROADS).open_destinations == ("機械室", "大水門")
 
 
-class TestTravelLeansToPlacesNotYetVisited:
-    """choose_random_call が、行き先を、まだ訪れていない通れる場所から選ぶことを保証する。"""
+class TestTravelLeansToTheGivenPlaces:
+    """choose_random_call が、寄せる行き先を渡されると、travel_to の行き先をその中から選ぶことを保証する。"""
 
-    def test_travel_goes_only_to_passable_places_not_yet_visited(self) -> None:
-        """機械室を訪れたことがあると、travel_to の行き先は 40 シードのどれでも、まだ訪れていない大水門になる。"""
+    def test_travel_goes_only_to_the_places_leaned_to(self) -> None:
+        """寄せる行き先に大水門だけを渡すと、travel_to の行き先は 40 シードのどれでも大水門になる。"""
         calls = [
-            choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools(), visited=["機械室"])
+            choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools(), lean_to=["大水門"])
             for seed in range(40)
         ]
 
         assert _destinations(calls) == {"大水門"}
 
-    def test_travel_is_chosen_more_often_than_a_tool_whose_arguments_are_unlisted(self) -> None:
-        """まだ訪れていない行き先があると、travel_to は、候補を並べた操作と同じ重みで選ばれ、40 シードの半分近くになる。"""
-        calls = [choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools()) for seed in range(40)]
+    def test_travel_with_places_to_lean_to_weighs_as_much_as_a_listed_operation(self) -> None:
+        """寄せる行き先があると、travel_to は候補を並べた操作と同じ重みで選ばれ、40 シードの半分近くになる。"""
+        calls = [
+            choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools(), lean_to=["機械室", "大水門"])
+            for seed in range(40)
+        ]
 
         assert sum(c is not None and c["name"] == "travel_to" for c in calls) >= 12
 
-    def test_when_every_passable_place_was_visited_destinations_come_from_the_scene_names(self) -> None:
-        """通れる行き先をどれも訪れていると、行き先は前と同じく場面の名前から選び、通れない乗り場や人の名前も試す。"""
-        calls = [
-            choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools(), visited=["機械室", "大水門"])
-            for seed in range(200)
-        ]
+    def test_without_places_to_lean_to_destinations_come_from_the_scene_names(self) -> None:
+        """寄せる行き先が無いと、行き先は場面の名前から選び、通れない乗り場や人の名前も試す。"""
+        calls = [choose_random_call(random.Random(seed), _CROSSROADS, _travel_tools()) for seed in range(200)]
 
         assert _destinations(calls) - {"機械室", "大水門"}
 
@@ -225,13 +225,13 @@ def _ask(chooser: RandomActionChoosing, system: str, user: str) -> str | None:
 
 
 class TestRandomActionChoosingRemembersPlacesPerPerson:
-    """RandomActionChoosing が、現在地に出た場所を、最初の文 (system) ごとに訪れた場所として覚えることを保証する。"""
+    """RandomActionChoosing が、explores のとき、現在地に出た場所を最初の文 (system) ごとに覚え、まだ訪れていない行き先へ寄ることを保証する。"""
 
     def test_person_who_stood_in_the_machine_room_heads_elsewhere(self) -> None:
         """機械室を現在地に見た人は、分岐に来ると、40 シードのどれでも機械室ではなく大水門へ向かう。"""
         destinations = set()
         for seed in range(40):
-            chooser = RandomActionChoosing(seed)
+            chooser = RandomActionChoosing(seed, explores=True)
             _ask(chooser, "ハル", _MACHINE_ROOM)
             destinations.add(_ask(chooser, "ハル", _CROSSROADS))
 
@@ -241,8 +241,20 @@ class TestRandomActionChoosingRemembersPlacesPerPerson:
         """ハルが機械室を見ても、最初の文の違うミオは、分岐から機械室へも向かう。"""
         destinations = set()
         for seed in range(40):
-            chooser = RandomActionChoosing(seed)
+            chooser = RandomActionChoosing(seed, explores=True)
             _ask(chooser, "ハル", _MACHINE_ROOM)
             destinations.add(_ask(chooser, "ミオ", _CROSSROADS))
 
         assert destinations == {"機械室", "大水門"}
+
+    def test_without_explores_the_calls_are_the_same_as_choosing_without_leaning(self) -> None:
+        """explores でないと、機械室を見たあとでも、40 シードのどれでも寄せない choose_random_call と同じ手を、同じ順に選ぶ。"""
+        tools = [_tool("travel_to", "destination", required=("destination",))]
+        for seed in range(40):
+            chooser = RandomActionChoosing(seed, explores=False)
+            plain = random.Random(seed)
+
+            chosen = [_ask(chooser, "ハル", prompt) for prompt in (_MACHINE_ROOM, _CROSSROADS)]
+            expected = [choose_random_call(plain, prompt, tools) for prompt in (_MACHINE_ROOM, _CROSSROADS)]
+
+            assert chosen == [c["arguments"]["destination"] for c in expected if c]  # type: ignore[index]

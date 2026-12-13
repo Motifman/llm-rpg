@@ -4,7 +4,7 @@ import json
 import random
 import re
 import threading
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, final
 
@@ -157,10 +157,9 @@ class _Infeasible(Exception):
 
 
 def choose_random_call(
-    rng: random.Random, user_text: str, tools: Sequence[Mapping[str, Any]], visited: Collection[str] = ()
+    rng: random.Random, user_text: str, tools: Sequence[Mapping[str, Any]], lean_to: Sequence[str] = ()
 ) -> dict[str, Any] | None:
     table = CandidateTable.read(user_text)
-    unvisited = [name for name in table.open_destinations if name not in visited]
     feasible: list[dict[str, Any]] = []
     weights: list[int] = []
     for tool in tools:
@@ -168,7 +167,7 @@ def choose_random_call(
         name = str(function.get("name") or "")
         parameters = function.get("parameters") or {}
         try:
-            arguments, picked = _arguments(rng, table, name, parameters, unvisited)
+            arguments, picked = _arguments(rng, table, name, parameters, lean_to)
         except _Infeasible:
             continue
         feasible.append({"name": name, "arguments": arguments})
@@ -179,7 +178,7 @@ def choose_random_call(
 
 
 def _arguments(
-    rng: random.Random, table: CandidateTable, tool: str, parameters: Mapping[str, Any], unvisited: Sequence[str]
+    rng: random.Random, table: CandidateTable, tool: str, parameters: Mapping[str, Any], lean_to: Sequence[str]
 ) -> tuple[dict[str, Any], bool]:
     properties: Mapping[str, Any] = parameters.get("properties") or {}
     required = set(parameters.get("required") or ())
@@ -193,9 +192,7 @@ def _arguments(
         if schema.get("type") == "array":
             arguments[name] = [RANDOM_TEXT]
             continue
-        value, asked_here = _value(
-            rng, table, tool, schema, chosen, has_next=index + 1 < len(written), unvisited=unvisited
-        )
+        value, asked_here = _value(rng, table, tool, schema, chosen, has_next=index + 1 < len(written), lean_to=lean_to)
         if value is None and name not in required and rng.random() >= _OPTIONAL_PROBABILITY:
             continue
         if value is None:
@@ -218,13 +215,12 @@ def _value(
     chosen: list[str],
     *,
     has_next: bool,
-    unvisited: Sequence[str],
+    lean_to: Sequence[str],
 ) -> tuple[str | None, tuple[str, ...]]:
     if schema.get("enum"):
         return rng.choice(list(schema["enum"])), ()
-    # 行き先を場面の名前から選ぶだけだと、坑道の奥まで歩き通す並びがまず出ない (#2536)
-    if tool == _TRAVEL and not chosen and unvisited:
-        return rng.choice(unvisited), ()
+    if tool == _TRAVEL and not chosen and lean_to:
+        return rng.choice(lean_to), ()
     if not chosen and (from_tool := table.tool_values(tool)):
         return rng.choice(from_tool), ()
     row = table.below(tool, chosen[-1]) if chosen else None
@@ -240,8 +236,9 @@ def _value(
 
 @final
 class RandomActionChoosing(ActionChoosingCompletion):
-    def __init__(self, seed: int) -> None:
+    def __init__(self, seed: int, *, explores: bool) -> None:
         self._rng = random.Random(seed)
+        self._explores = explores
         self._lock = threading.Lock()
         self._calls = 0
         self._visited: dict[str, list[str]] = {}
@@ -252,15 +249,20 @@ class RandomActionChoosing(ActionChoosingCompletion):
         with self._lock:
             self._calls += 1
             user_text = messages[-1]["content"]
-            # 誰の訪れた場所かは、人ごとに変わらない最初の文で見分ける。名札やスレッドに頼ると、シードとプロンプトだけで並びが決まらない
-            visited = self._visited.setdefault(messages[0]["content"], [])
-            here = CandidateTable.read(user_text).here
-            if here is not None and here not in visited:
-                visited.append(here)
-            call = choose_random_call(self._rng, user_text, tools, visited)
+            lean_to = self._places_not_yet_visited(messages[0]["content"], user_text) if self._explores else ()
+            call = choose_random_call(self._rng, user_text, tools, lean_to)
             call_id = f"random_{self._calls}"
         if call is None:
             return ActionChoosingReply(tool_call=None)
         return ActionChoosingReply(
             tool_call=ToolCallReply(tool_name=call["name"], arguments=call["arguments"], call_id=call_id)
         )
+
+    def _places_not_yet_visited(self, system_text: str, user_text: str) -> list[str]:
+        # 行き先を場面の名前から選ぶだけだと、坑道の奥まで歩き通す並びがまず出ない (#2536)。
+        # 誰の訪れた場所かは、人ごとに変わらない system の文で見分ける。名札やスレッドに頼ると、シードとプロンプトだけで並びが決まらない
+        table = CandidateTable.read(user_text)
+        visited = self._visited.setdefault(system_text, [])
+        if table.here is not None and table.here not in visited:
+            visited.append(table.here)
+        return [place for place in table.open_destinations if place not in visited]
