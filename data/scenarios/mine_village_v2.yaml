@@ -1005,7 +1005,7 @@ person_interactions:
       all_of:
         - not: { is_down: target }
           failure_text: 相手はもう倒れていた。
-        - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike }, ticks: 3, since: start }
+        - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike }, ticks: 3, since: last_done }
           failure_text: まだ息が整わず、続けて殴りかかれなかった。
       failure_text: 殴りかかれなかった。
     effect: { damage: { who: target, amount: 10 } }
@@ -1026,7 +1026,7 @@ person_interactions:
           failure_text: 相手は倒れていた。
         - not: { is_in_section: { who: target, section: cage } }
           failure_text: 籠の中の相手には手が届かなかった。
-        - ticks_since_last_action_at_least: { who: actor, action: { interaction: pickpocket }, ticks: 3, since: start }
+        - ticks_since_last_action_at_least: { who: actor, action: { interaction: pickpocket }, ticks: 3, since: last_done }
           failure_text: 続けて手を伸ばせば気づかれそうだった。
       failure_text: 荷に手が届かなかった。
     effect:
@@ -1050,7 +1050,7 @@ person_interactions:
           failure_text: 相手は動いていた。
         - not: { is_in_section: { who: target, section: cage } }
           failure_text: 籠の中の相手には手が届かなかった。
-        - ticks_since_last_action_at_least: { who: actor, action: { interaction: loot_from_downed }, ticks: 3, since: start }
+        - ticks_since_last_action_at_least: { who: actor, action: { interaction: loot_from_downed }, ticks: 3, since: last_done }
           failure_text: まだ手が離せなかった。
       failure_text: 持ち物を奪えなかった。
     effect:
@@ -1128,7 +1128,7 @@ happenings:
       all_of:
         - flag_is_raised: generator_running
         - not: { flag_is_raised: generator_warm }
-        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: start_generator }, ticks: 6, since: start }
+        - ticks_since_last_action_at_least: { who: anyone, action: { interaction: start_generator }, ticks: 6, since: last_done }
     once: false
     effect: { raise_flag: generator_warm }
 

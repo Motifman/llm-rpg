@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
+    from ai_rpg_world.game_world.domain.action.trigger import JointActionCompleted, JointActionTimedOut
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
     from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration import JointActionDeclaration
@@ -227,6 +228,14 @@ class ScenarioProgress(AggregateRoot[ScenarioProgressEvent]):
         if held is None:
             return JointActionSettlement.UNDECIDED
         return held.settlement(joint, now)
+
+    def joint_action_trigger(
+        self, joint: JointActionDeclaration, now: WorldTick
+    ) -> JointActionCompleted | JointActionTimedOut:
+        held = self._joint_actions.get(joint.joint_id)
+        if held is None:
+            raise JointActionNotSettlingException(f"{joint.joint_id.value} has not begun at tick {now.value}")
+        return held.trigger_when_settled(joint, now)
 
     def note_joint_action_settled(
         self,

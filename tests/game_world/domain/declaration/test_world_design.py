@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     HappeningHasFiredCondition,
     TicksSinceHappeningAtLeastCondition,
 )
+from ai_rpg_world.game_world.domain.condition.joint_action_conditions import TookPartInJointActionCondition
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsDownCondition
@@ -239,6 +240,26 @@ _PASSWORD = ArgumentDeclaration(name=ArgumentName("password"), kind=TextArgument
 _HURT_CHOSEN = DamageEffect(who=ChosenByGroup(), amount=Damage(1))
 
 
+_TO_WHO_TOOK_PART = AnnouncementTo(
+    audience=PeopleSelection(where=TookPartInJointActionCondition(who=EachPerson(), failure_text=NoText())),
+    text=TextWithUnassignedPeople("梃子が戻った。"),
+    salience=Notable(),
+)
+
+
+def _two_doors() -> JointActionDeclaration:
+    return JointActionDeclaration(
+        joint_id=JointActionId("two_doors"),
+        required=((ObjectId("door"), InteractionId("open")),),
+        window=Ticks(3),
+        distinct_people=True,
+        on_complete=ChangesNothing(),
+        on_timeout=ChangesNothing(),
+        complete_notice=NoNotice(),
+        timeout_notice=NoNotice(),
+    )
+
+
 class TestSubjectsOutsideActions:
     """行う人のいない場所 (出来事、集団の決定の結果) で使える主語を compose が確かめることを保証する。"""
 
@@ -270,6 +291,22 @@ class TestSubjectsOutsideActions:
         flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=to_actor),))
 
         assert [flaw.location for flaw in flaws] == [DesignLocation("happening", "bell", "notice")]
+
+    def test_joint_action_notices_may_ask_who_took_part(self) -> None:
+        """揃いの行為 two_doors の揃った知らせと時間切れの知らせの相手を、部分をした人で選んでも DesignFlaw は出ない。"""
+        joint = replace(_two_doors(), complete_notice=_TO_WHO_TOOK_PART, timeout_notice=_TO_WHO_TOOK_PART)
+
+        design = compose_world(object_interactions=(_open_door(),), joint_actions=(joint,))
+
+        assert design.joint_actions() == (joint,)
+
+    def test_happening_notice_cannot_ask_who_took_part(self) -> None:
+        """出来事 bell の知らせの相手を、揃いの行為の部分をした人で選ぶと、その出来事の notice の欄が DesignFlaw になる。"""
+        flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=_TO_WHO_TOOK_PART),))
+
+        assert [(flaw.location, flaw.reason) for flaw in flaws] == [
+            (DesignLocation("happening", "bell", "notice"), "cannot ask who took part in a joint action here")
+        ]
 
     def test_day_phase_audience_cannot_refer_to_an_actor(self) -> None:
         """朝の知らせの相手を、行った人 (Actor) が倒れているかで選ぶと、行った人のいない時間帯の audience の欄が DesignFlaw になる。"""

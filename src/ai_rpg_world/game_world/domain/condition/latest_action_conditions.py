@@ -14,13 +14,14 @@ from ai_rpg_world.game_world.domain.value_object import InteractionId, Ticks, Wo
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+    from ai_rpg_world.game_world.domain.world_records.latest_actions import NeverDone
 
 
 @final
 @dataclass(frozen=True)
-class SinceStart:
-    def baseline(self, facts: WorldFacts) -> WorldTick:
-        return WorldTick(0)
+class SinceLastDone:
+    def waiting_since(self, last_done: WorldTick | NeverDone, facts: WorldFacts) -> WorldTick | NeverDone:
+        return last_done
 
     def requirements(self) -> Requirements:
         return Requirements.nothing()
@@ -29,8 +30,8 @@ class SinceStart:
 @final
 @dataclass(frozen=True)
 class SinceWorldStageEntered:
-    def baseline(self, facts: WorldFacts) -> WorldTick:
-        return facts.world_stage().entered_at()
+    def waiting_since(self, last_done: WorldTick | NeverDone, facts: WorldFacts) -> WorldTick | NeverDone:
+        return last_done.later_of(facts.world_stage().entered_at())
 
     def requirements(self) -> Requirements:
         return replace(Requirements.nothing(), reads_world_stage=True)
@@ -42,12 +43,12 @@ class TicksSinceLastActionAtLeastCondition(LeafCondition):
     who: Subject | Anyone
     action: ActionKind | InteractionId
     ticks: Ticks
-    since: SinceStart | SinceWorldStageEntered
+    since: SinceLastDone | SinceWorldStageEntered
     failure_text: TextWithUnassignedPeople | NoText
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
         last_done = facts.latest_actions().last_done_at(self.who.person_in(trigger), self.action)
-        return last_done.later_of(self.since.baseline(facts)).has_passed(self.ticks, facts.now())
+        return self.since.waiting_since(last_done, facts).has_passed(self.ticks, facts.now())
 
     def _requirements_besides_text(self) -> Requirements:
         return self.who.requirements().combined_with(self.since.requirements())

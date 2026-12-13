@@ -20,7 +20,7 @@ class ActionAttempt(Protocol):
 
 
 Trigger = ActionAttempt | HappeningFired | ReactionFired | GroupDecisionResult | GroupDecisionUnresolved | WorldStageChanged | JointActionCompleted | JointActionTimedOut | WorldTimePassing | LookingAround | WorldConditionsSettling | EachPersonOf
-# どのきっかけも person_as、this_item、acting_person、argument、fall_cause_for を持つ。GroupDecisionResult は CHOSEN_BY_GROUP だけを答え、ほかの行為でないきっかけは何も答えない
+# どのきっかけも person_as、this_item、acting_person、argument、fall_cause_for、took_part_in_joint_action を持つ。took_part_in_joint_action は JointActionCompleted / JointActionTimedOut だけが答え、ほかは JointActionNotInTriggerException (D2516-2)。GroupDecisionResult は CHOSEN_BY_GROUP だけを答え、ほかの行為でないきっかけは何も答えない
 # 行為でないきっかけの acting_person は NoActingPerson、fall_cause_for は WorldHappening()。EachPersonOf は person_as(EACH_PERSON) のほかは外のきっかけに任せる
 
 @final
@@ -33,11 +33,13 @@ class EachPersonOf:                         # ForEveryone などの中で、外�
 @dataclass(frozen=True)
 class JointActionCompleted:
     joint: SettledJointAction               # joint_id を答える Protocol。JointActionDeclaration が満たす
+    took_part: frozenset[PersonId]          # 部分をした人。知らせの相手を選ぶ took_part_in_joint_action が読む
 
 @final
 @dataclass(frozen=True)
 class JointActionTimedOut:                  # 時間切れの効果のきっかけ。揃っていないので JointActionCompleted を流用しない
     joint: SettledJointAction
+    took_part: frozenset[PersonId]
 
 @final
 @dataclass(frozen=True)

@@ -56,7 +56,8 @@ class TestJointActionDeclarationAsTrigger:
     def test_completed_trigger_answers_the_declared_joint_id(self) -> None:
         """JointActionCompleted に宣言を包むと、きっかけから宣言の joint_id が読める。"""
         trigger = JointActionCompleted(
-            joint=as_settled_joint_action(_joint_action(required=(_OPEN_VALVE_A, _OPEN_VALVE_B)))
+            joint=as_settled_joint_action(_joint_action(required=(_OPEN_VALVE_A, _OPEN_VALVE_B))),
+            took_part=frozenset(),
         )
 
         assert trigger.joint.joint_id == JointActionId("open_both_valves")

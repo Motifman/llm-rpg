@@ -276,7 +276,7 @@ class TestCandidateTable:
     """ActionTools.candidate_table が、世界が並べると決めた引数 (操作・区画・投票) の候補だけを、できる・できないを分けずに並べることを保証する。"""
 
     def test_hal_at_the_north_shaft_sees_operations_by_target_and_nothing_from_the_scene(self) -> None:
-        """ハルの tick 0 と同じ選択肢を渡すと、操作が対象ごとに 1 行ずつ並び、ミオへのいまできない操作は理由を付けずに並ぶ。
+        """ハルが北の竪坑口でミオに殴りかかり、荷から抜き取った直後と同じ選択肢を渡すと、操作が対象ごとに 1 行ずつ並び、ミオへのいまできない操作は理由を付けずに並ぶ。
         行き先・話し方・ミオ・品物は並べない。"""
         interact = _with_unavailable(
             _interact(LAMP),

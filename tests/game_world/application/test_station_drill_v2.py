@@ -1150,7 +1150,7 @@ class TestBulkhead:
         )
 
 
-_SEAL_EFFECT_ON_PASSAGES = """              - raise_flag: bulkhead_ever_sealed
+_SEAL_EFFECT_ON_PASSAGES = """              - raise_flag: bulkhead_sealed
               - change_passage_state: { passage: observatory_to_medbay, state: sealed }
               - change_passage_state: { passage: observatory_to_comms, state: sealed }
 """
@@ -1180,7 +1180,7 @@ def _station_with_bulkhead_as_a_reaction(tmp_path: Path) -> WorldDesign:
     assert text.count(_SEAL_EFFECT_ON_PASSAGES) == 1 and text.count(_RISE_EFFECT_ON_PASSAGES) == 1
     assert "\nreactions:" not in text
     copied = (
-        text.replace(_SEAL_EFFECT_ON_PASSAGES, "              - raise_flag: bulkhead_ever_sealed\n")
+        text.replace(_SEAL_EFFECT_ON_PASSAGES, "              - raise_flag: bulkhead_sealed\n")
         .replace(_RISE_EFFECT_ON_PASSAGES, "          - lower_flag: bulkhead_sealed\n")
         .replace(
             "includes: [common/ja_default.yaml]", f"includes: [{_STATION_DRILL.parent / 'common' / 'ja_default.yaml'}]"
@@ -1341,6 +1341,20 @@ class TestFuelFreeze:
 
         assert station.flag_is_raised("fuel_frozen")
         assert "レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。" in station.heard(_HAGI)
+
+    def test_only_who_opened_a_valve_is_told_the_lever_fell_back(self, station_drill: WorldDesign) -> None:
+        """ハギが燃料庫で解氷弁を一人で開けて時間切れになると、戻った知らせはハギにだけ届き、同じ燃料庫のモリにも機関室のサキにも届かない。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _FREEZE)
+        station.put(_HAGI, "fuel_bay")
+        station.put(_MORI, "fuel_bay")
+        station.put(_SAKI, "machine_room")
+
+        station.chooses(_HAGI, "interact", **_THAW)
+        station.tick(2)
+
+        fell_back = "レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。"
+        assert [fell_back in station.heard(person) for person in (_HAGI, _MORI, _SAKI)] == [True, False, False]
 
     def test_the_dead_are_not_told_the_lever_fell_back(self, station_drill: WorldDesign) -> None:
         """燃料庫で倒れて死んだモリには、ハギが一人で開けた解氷弁が戻った知らせは届かない。"""
