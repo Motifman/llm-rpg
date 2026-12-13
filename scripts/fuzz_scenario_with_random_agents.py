@@ -670,9 +670,12 @@ def run_random_agents_in_game_world(
         {key: ("1" if v else "0") if isinstance(v, bool) else str(v) for key, v in values.items()}
     )
     holder: dict[str, GameWorldPlay] = {}
+    last_seen_tick = [0]
 
     def now() -> int:
-        return holder["play"].now().value if "play" in holder else 0
+        if "play" in holder:
+            last_seen_tick[0] = holder["play"].now().value
+        return last_seen_tick[0]
 
     class _Watched(RandomActionChoosing):
         def choose_action(
@@ -725,7 +728,8 @@ def run_random_agents_in_game_world(
             played = play.play()
         # 1 つのシードで落ちても、残りのシードとまとめの行は出す
         except Exception as exc:
-            result.findings.append(FuzzFinding("exception", now(), _describe_exception(exc)))
+            # 落ちた play は世界のファイルを閉じているので、問い直さず最後に読めた tick を使う
+            result.findings.append(FuzzFinding("exception", last_seen_tick[0], _describe_exception(exc)))
         else:
             result.reached_tick = played.last_tick.value
             for reason in played.failed_choices:
