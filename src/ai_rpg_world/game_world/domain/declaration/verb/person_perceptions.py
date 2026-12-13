@@ -37,7 +37,7 @@ class PersonPerceptions:
         _require_fitting("died", self.died)
 
     def fell_at(self, where: SpotId | NotAtSpot, person: PersonId, at: WorldTick) -> tuple[Stimulus, ...]:
-        # 殴った・刺した行為と同じまとまりで届くので、作者の目撃の文と重なっても届ける。殴りかかった文は倒れたことを言わない (#2547)
+        # 倒した行為と同じまとまりで届くので、作者の目撃の文と重なっても届ける。作者の文が倒れたことを言うとは限らない (#2547)
         return tuple(
             replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
             for stimulus in self._seen_beside(self.fell, where, person, at)

@@ -44,7 +44,7 @@ class TestSeenInTheSamePlace:
         assert fell.people["actor"] == PersonInText(handle=1, appearance="sayo の見た目", visible_name=None)
 
     def test_the_fallen_herself_is_not_told(self) -> None:
-        """倒れたサヨ本人には、自分が倒れた文は届かず、起きてから知る文としてもためない。"""
+        """倒れたサヨ本人には、自分が倒れた文は届かず、起きてから知る文としてもためない。気を失っているからではなく、本人には渡さない決まり (記録の理由「自分の行い」) で外れる。"""
         world = _World()
 
         world.faints(SAYO)
@@ -52,6 +52,7 @@ class TestSeenInTheSamePlace:
         fell = world.report_of_the_last_fall()
         assert _FELL not in world.observations.templates_of(SAYO)
         assert SAYO not in {*fell.perceived_by, *fell.kept_for}
+        assert fell.missed_by[SAYO] is NotPerceivedReason.OWN_ACT
 
     def test_gen_in_another_place_is_not_told(self) -> None:
         """隣の広間のゲンには届かず、記録にも並ばない (届く見込みが無いので)。"""
