@@ -121,6 +121,16 @@ class _Mine:
             lambda session: session.aggregates().vitals(person).take_damage(Damage(100), WorldTick(0), WorldHappening())
         )
 
+    def weaken(self, person: PersonId, *, to: int) -> None:
+        self.scope.run(
+            lambda session: (
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(session.facts().vitals(person).hp().current - to), WorldTick(0), WorldHappening())
+            )
+        )
+        self.observations.by_person.clear()
+
     def set_off_to_the_rest(self, person: PersonId) -> None:
         attempt = TravelAttempt(person, self.design.nouns.spot_of(_REST))
         StartTravel(CarryOutAction(self.scope, self.design), self.design)(StartTravelCommand(attempt))
@@ -266,3 +276,16 @@ def test_timid_beast_turns_away_from_someone_staying_in_its_den_every_five_ticks
             turned_at.append(tick)
 
     assert turned_at == [1, 6, 11]
+
+
+def test_one_beside_sees_the_attack_before_the_fall(design: WorldDesign, tmp_path: Path) -> None:
+    """HP が 10 のサヨが獣に襲われて倒れると、そばのゲンには、獣がサヨに襲いかかった文のあとに「サヨが倒れ、動かなくなった。」が届く (#2547)。"""
+    mine = _Mine(design, tmp_path / "world.sqlite")
+    mine.weaken(_SAYO, to=10)
+
+    mine.pass_time()
+
+    told = mine.observations.texts_of(_GEN)
+    attacked = [index for index, text in enumerate(told) if text.endswith("がサヨに襲いかかった。")]
+    assert attacked
+    assert told.index("サヨが倒れ、動かなくなった。") > attacked[0]
