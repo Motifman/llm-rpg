@@ -181,7 +181,6 @@ class CastBallot:
 
 # ハンドラ (どれも確定の後に、自分の巻き戻しの範囲で動く。互いの順番に頼らない)
 
-class PlaceDepartedPersonHandler(EventHandler[PersonDiedEvent]): ...   # departed_persons_act の世界だけ。体は残し、去った人を体のある場所に置く
 class ApplyWorldStageChangeHandler(EventHandler[WorldStageChangedEvent]): ...   # 出る段階の when_left、入る段階の when_entered
 class ApplyGroupDecisionReachedHandler(EventHandler[GroupDecisionReachedEvent]): ...   # when_decided
 class ApplyGroupDecisionUnresolvedHandler(EventHandler[GroupDecisionUnresolvedEvent]): ...   # when_undecided

@@ -121,10 +121,10 @@ class TestGameWorldPlayRegistersEveryHandler:
         assert stray == set()
 
     def test_handlers_are_found_in_every_package(self) -> None:
-        """数え上げは空振りしない。game_world の PlaceDepartedPersonHandler、being の WriteEpisodesHandler、play_session の PassObservationToBeingHandler が、それぞれ見つかる。"""
+        """数え上げは空振りしない。game_world の WithdrawFromGroupDecisionHandler、being の WriteEpisodesHandler、play_session の PassObservationToBeingHandler が、それぞれ見つかる。"""
         names = {handler.__name__ for handler in _handlers_of_the_new_world()}
 
-        assert {"PlaceDepartedPersonHandler", "WriteEpisodesHandler", "PassObservationToBeingHandler"} <= names
+        assert {"WithdrawFromGroupDecisionHandler", "WriteEpisodesHandler", "PassObservationToBeingHandler"} <= names
 
     def test_events_are_read_from_the_union_in_the_type_argument(self) -> None:
         """受けるイベントの読み取りは空振りしない。WithdrawFromGroupDecisionHandler は PersonFellEvent の 1 つ、WriteBackstoryHandler は型の別名 RangeToSummarize を通して 2 つを受ける。"""

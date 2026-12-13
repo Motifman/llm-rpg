@@ -201,7 +201,9 @@ def _dies(person: PersonId) -> Callable[[WorldSession], None]:
     def work(session: WorldSession) -> None:
         _falls(person)(session)
         session.aggregates().vitals(person).pass_time(_NOW, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
-        session.aggregates().whereabouts().place_departed(person, departed_persons_act=True)
+        session.aggregates().whereabouts().place_departed_if_dead(
+            person, session.facts().vitals(person).life_state(), departed_persons_act=True
+        )
 
     return work
 

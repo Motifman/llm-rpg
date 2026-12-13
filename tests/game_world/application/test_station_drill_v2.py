@@ -64,7 +64,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldStageId,
     WorldTick,
 )
-from ai_rpg_world.game_world.domain.whereabouts import PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
@@ -291,6 +291,10 @@ class _Station:
 
     def spot_of(self, person: PersonId) -> str | None:
         spot = self.scope.run(lambda session: session.facts().whereabouts().spot_of(PersonBody(person)))
+        return spot.value if isinstance(spot, SpotId) else None
+
+    def departed_spot_of(self, person: PersonId) -> str | None:
+        spot = self.scope.run(lambda session: session.facts().whereabouts().spot_of(DepartedPerson(person)))
         return spot.value if isinstance(spot, SpotId) else None
 
     def offered_on_people(self, person: PersonId) -> set[tuple[str, str]]:
@@ -546,6 +550,23 @@ class TestKeepersStrikeTheCrew:
         _struck_down(station, _KUZE, _MORI)
 
         assert station.is_dead(_MORI)
+
+    def test_struck_crew_dies_while_someone_else_moves_in_the_same_tick(self, station_drill: WorldDesign) -> None:
+        """クゼが燃料庫でハギを襲った巡りに、サキが通信室から観測室へ歩いていると、その時間の経過でハギは死に、去ったハギが燃料庫に置かれ、サキは観測室に着く (#2531)。"""
+        station = _Station(station_drill)
+        station.put(_SAKI, "comms")
+        station.put(_KUZE, "fuel_bay")
+        station.put(_HAGI, "fuel_bay")
+        assert isinstance(station.does_to(_KUZE, _HAGI, _STRIKE), ActionDone)
+        station.chooses(_SAKI, "travel_to", destination="観測室")
+
+        station.tick()
+
+        assert (station.is_dead(_HAGI), station.departed_spot_of(_HAGI), station.spot_of(_SAKI)) == (
+            True,
+            "fuel_bay",
+            "observatory",
+        )
 
     def test_only_a_keeper_is_offered_the_strike_and_never_on_the_partner(self, station_drill: WorldDesign) -> None:
         """同じ場所にいても、クルーのセナには「人を襲う」が出ず、クゼにはモリとセナへ出て、相方のジンへは出ない。"""
