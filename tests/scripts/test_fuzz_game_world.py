@@ -113,8 +113,10 @@ class TestFuzzInTheGameWorld:
         assert {f.kind for f in result.findings} == {"leak"}
         assert any("lift_key" in f.detail for f in result.findings)
 
-    def test_choosing_that_raised_is_found_as_a_swallowed_exception(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """行動を選ぶ途中で例外が出て、選べなかったターンとして飲まれると、swallowed_exception として見つける。"""
+    def test_choosing_that_raised_stops_the_run_and_is_found_as_an_exception(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """行動を選ぶ途中で LLM の呼び出しの失敗でない例外が出ると、選べなかったターンとして飲まれずに run が止まり、exception として見つける。"""
 
         def broken(*_: Any, **__: Any) -> ActionChoosingReply:
             raise KeyError("candidate table changed shape")
@@ -123,7 +125,7 @@ class TestFuzzInTheGameWorld:
 
         result = _fuzz(ticks=1)
 
-        assert {f.kind for f in result.findings} == {"swallowed_exception"}
+        assert {f.kind for f in result.findings} == {"exception"}
         assert "candidate table changed shape" in result.findings[0].detail
 
     def test_identifiers_come_from_the_nouns_and_the_item_specs(self) -> None:
