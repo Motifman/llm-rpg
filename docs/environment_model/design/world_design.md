@@ -684,14 +684,15 @@ class BuiltInPerceptionRow:                 # 組み込みの行為の知覚の�
 @dataclass(frozen=True)
 class SurroundingsTexts:                    # 行為ではなく、本人に直接届く場面と知らせの文。シナリオが世界全体で 1 つ書く (#2174)
     people_here: TextWithUnassignedPeople   # 「ここには{people}がいる。」。{people} をちょうど 1 回だけ書き、ほかの穴は書けない
-    bodies_here: TextWithUnassignedPeople   # 「{people}が倒れている。」。倒れている人と死んだ人。穴の決まりは people_here と同じ
+    down_here: TextWithUnassignedPeople     # 「{people}が倒れている。」。倒れているが生きている人。穴の決まりは people_here と同じ
+    dead_here: TextWithUnassignedPeople     # 「{people}が倒れたまま、息をしていない。」。死んだ人。穴の決まりは people_here と同じ (D2548)
     joiner: str                             # {people} に 2 人以上入るとき、人の穴どうしをつなぐ言葉 (共通の部品では「、」)。1 人のときは使わない。空でない 1 行
     waking: TextWithUnassignedPeople        # 「目が覚めた。」。介抱されて起きた本人へ。穴は書けない
     scene: SceneTexts                       # 毎ターン渡す場面の文の見出しと決まった言い回し (「現在地と周囲」「物:」「行き先:」「落ちている品物:」「×」「真っ暗で、何も見えない。」、D2241)
 
-    def scene_as_seen(self, *, people: tuple[PersonRef | Unidentified, ...], bodies: tuple[PersonRef | Unidentified, ...]) -> TextWithAssignedPeople: ...
-    # {people} を 1 人ずつの穴 ({person_1}、{person_2} ...) に広げ、渡した順に joiner でつなぐ。穴の番号は people_here から bodies_here へ通しで付ける
-    # いる側の文だけを people_here、bodies_here の順につなぐ。どちらも 1 人も渡さなければ断る (誰もいなければ文を出さない)
+    def scene_as_seen(self, *, people: tuple[PersonRef | Unidentified, ...], down: tuple[PersonRef | Unidentified, ...], dead: tuple[PersonRef | Unidentified, ...]) -> TextWithAssignedPeople: ...
+    # {people} を 1 人ずつの穴 ({person_1}、{person_2} ...) に広げ、渡した順に joiner でつなぐ。穴の番号は people_here から down_here、dead_here へ通しで付ける
+    # いる側の文だけを people_here、down_here、dead_here の順につなぐ。どれも 1 人も渡さなければ断る (誰もいなければ文を出さない)
     # 受け取るのは場面 (VisibleSurroundings) の見え方を当てた後の人。誰を見分けられるかは場面の見え方の規則だけが決める (#2154)
     # 1 つの穴に入るのは 1 人で、名前は見る人の側で埋まる (perception.md)。item_joiner は呼び名の文字をつなぐが、joiner はまだ名前の決まっていない穴どうしをつなぐ
     # 行為の知覚の表 (BuiltInActionPerceptions) に入れないのは、どの行も見る人と音を持つ「ある人の行為の見え方」で、場面と知らせはそのどちらも持たないため

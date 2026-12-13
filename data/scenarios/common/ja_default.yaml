@@ -355,7 +355,8 @@ world_map:
 
 surroundings_texts:
   people_here: "ここには{people}がいる。"
-  bodies_here: "{people}が倒れている。"
+  down_here: "{people}が倒れている。"
+  dead_here: "{people}が倒れたまま、息をしていない。"
   joiner: 、
   waking: 目が覚めた。
   scene:

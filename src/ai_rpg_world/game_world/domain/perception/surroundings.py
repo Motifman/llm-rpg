@@ -95,6 +95,9 @@ class SeenPerson:
     condition: PersonCondition
     items_in_sight: bool
 
+    def is_dead(self) -> bool:
+        return isinstance(self.condition, Dead)
+
 
 @final
 @dataclass(frozen=True)
@@ -469,7 +472,9 @@ class VisibleSurroundings:
             Perceived(
                 perceiver=viewer,
                 text=texts.scene_as_seen(
-                    people=tuple(seen.person for seen in self.people), bodies=tuple(seen.person for seen in self.bodies)
+                    people=tuple(seen.person for seen in self.people),
+                    down=tuple(seen.person for seen in self.bodies if not seen.is_dead()),
+                    dead=tuple(seen.person for seen in self.bodies if seen.is_dead()),
                 ),
                 quality=self.sight,
                 happened_at=at,

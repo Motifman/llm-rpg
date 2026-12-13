@@ -552,7 +552,7 @@ class VisibleSurroundings:
         # 地面の品物と人の持ち物は SeesClearly のときだけ出す (暗いときは持ち物を出さない)。区画と通路は真っ暗でも出す (手探りで分かる)
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]: ...
-        # 場面の人と倒れた体を、SurroundingsTexts.scene_as_seen の 1 つの文にした見える知覚。人も倒れた体もいなければ空 (#2154)
+        # 場面の人と倒れた体を、SurroundingsTexts.scene_as_seen の 1 つの文にした見える知覚。倒れた体は、生きている人 (down) と死んだ人 (dead) に分けて渡す。人も倒れた体もいなければ空 (#2154、D2548)
 
     def next_spot_where_seen(self, person: PersonHandle) -> SpotId | None: ...
         # 通路の向こうに見分けて見えている人の居場所。話す相手が隣にいるときの断り (ListenerNextDoor) に使う (#2040)
@@ -585,5 +585,5 @@ class VisibleSurroundings:
 - 話すことは、声の大きさ (`Whisper` / `OrdinaryVoice` / `Shout`) ごとの宣言 (`BuiltInActionPerceptions.speech`) で刺激を作る。音の大きさも、その宣言の `loudness` を使う (#2061)
 - 品物の時間が切れて消えたこと (`ItemRanOutEvent`) は、持っていた本人には本人の体の刺激、地面にあったときはその場所の見える刺激として、`Lasts.ended_text` で作る。店にあったとき (`KeptInShop`) はこのイベントから刺激を作らず、`ShopItemsRanOutEvent` から持ち主への知らせだけを作る。`ItemRanOutNotice` は刺激の並び (`tuple`) を返し、`when_kept_in_shop` は空を返す (D2224)。暗くなったことは `DeliverDarkeningHandler` が別に届ける (#2068)
 - 着いたとき、起き上がったとき、その場所の明るさが上がったとき (灯した、夜が明けた、明かりを持った人が来た) は、場面の人、倒れた体、モンスターを 1 つの観測にして渡す (`DeliverSurroundings`)。明るさが上がったかは、出来事の前後の `LightingConditions` を比べて決める
-- 場面の観測は、いる側の文だけを people_here、bodies_here の順につなぐ。人も倒れた体もいなければ (真っ暗も含む) 観測を出さない。品質は見え方 (`SeesClearly` / `SeesShapes`) のまま、目立つ知らせにはしない (#2154)
+- 場面の観測は、いる側の文だけを people_here、down_here、dead_here の順につなぐ。倒れている人は「{people}が倒れている。」、死んだ人は「{people}が倒れたまま、息をしていない。」で、同じ場所にいれば暗くても生死は分かる (暗いときは「誰かが倒れたまま、息をしていない。」)。【現在地と周囲】の一覧の「(倒れて動かない)」「(死亡している)」と同じことを言う。隣の場所の遠目の文は、生死を分けない (D2548)。人も倒れた体もいなければ (真っ暗も含む) 観測を出さない。品質は見え方 (`SeesClearly` / `SeesShapes`) のまま、目立つ知らせにはしない (#2154)
 - 起き上がった人には、「目が覚めた」(`SurroundingsTexts.waking`、本人の体の刺激、目立つ) → たまった知らせ (ためた順、`NoticedOnWaking`、目立たない) → 場面 の順に渡す。たまった知らせも目が覚めた時刻の観測にする。Being の短期記憶は同じ環境の観測を時刻で安定に並べ直すので、倒れている間の時刻で渡すと「目が覚めた」より前に記憶に入るため。いつ起きたかは作者の `noticed_later` の文が表す (#2154)

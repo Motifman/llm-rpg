@@ -40,7 +40,7 @@ person_interactions: { ... }          # 殴る、盗むなど、人への操作
 ending: { ends_when: ... }            # 省くと勝ち負けの無い世界 (NoEnding)。巡りの上限で止まるまで続く (D2293)
 refusal_texts: { ... }                # RefusalTexts。ふつうは includes から取り込み、行を書き換える
 built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (行為は travel、hand_over などの snake_case)
-surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking の知らせの文
+surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、down_here、dead_here、joiner、scene) と、waking の知らせの文
 briefing_headings: { ... }            # BriefingHeadings。入るときの案内の見出し (introduction、premises、known_facts)。ふつうは includes から取り込む
 shop_texts: { ... }                   # ShopTexts。店の呼び名と、持ち主への知らせの文。ふつうは includes から取り込む (D2224)
 monster_perceptions: { ... }          # モンスターのしたことの知覚の既定。現れた (appeared、{origin})・去った (left、{destination})・襲った (attacked、{target} は襲われた人。target に本人への文が要る)・逃げた (fled)・死んだ (died、{actor} は倒した人)。どれも {monster} に呼び名。ふつうは includes から取り込む (D2420-3、D2421-2、D2421-3)
@@ -183,7 +183,7 @@ perception_defaults:
 - `rules` の値は [world_design.md](world_design.md) の `WorldRules` に書いた既定。介抱 (`tend`) のある世界にしてあり、介抱の無い世界は `tend: null` と書く
 - `refusal_texts.world_state` には、遊んでいる最中に世界の状態が変わって起きうる集約の断り (拾おうとした品物がもう無い、籠が満員など) の `error_code` を載せる。宣言を作るときの検査や、実装の誤りでしか起きない `error_code` は載せない。断りの文の人のプレースホルダーは `{actor}` だけ
 - `built_in_action_perceptions` の文には、人のほかに、行為が扱う物・行き先・話した中身の呼び名を書ける。刺激に変える役が埋める (#2058)
-- `surroundings_texts` の `people_here`・`bodies_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)。同じ場所の獣は `monsters` の見出しの下に、`monster` (`{monster}`・`{health}`・`{doing}`)、死んでいれば `monster_dead` (`{monster}`)、暗くて形しか見えなければ `monster_in_the_dark` (穴なし) の行で出る。獣のいない場所には見出しも出さない (D2420)
+- `surroundings_texts` の `people_here`・`down_here`・`dead_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)。同じ場所の獣は `monsters` の見出しの下に、`monster` (`{monster}`・`{health}`・`{doing}`)、死んでいれば `monster_dead` (`{monster}`)、暗くて形しか見えなければ `monster_in_the_dark` (穴なし) の行で出る。獣のいない場所には見出しも出さない (D2420)
 - `briefing_headings` は、入るときの案内で導入・前提・地図に付ける見出し。共通の部品では「この世界について」「この世界の前提」「この場所の造り」。3 つは違う見出しにする (#2229)。その人の立場は案内に入れず、Being が【ペルソナ】に出す (D2267)
 
 | 行為 | 書ける呼び名 | 人 |

@@ -433,7 +433,8 @@ def world_map_wording() -> WorldMapWording:
 def surroundings_texts() -> SurroundingsTexts:
     return SurroundingsTexts(
         people_here=TextWithUnassignedPeople("ここには{people}がいる。"),
-        bodies_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        down_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        dead_here=TextWithUnassignedPeople("{people}が倒れたまま、息をしていない。"),
         joiner="、",
         waking=TextWithUnassignedPeople("目が覚めた。"),
         scene=scene_texts(),
