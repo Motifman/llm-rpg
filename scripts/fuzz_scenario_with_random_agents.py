@@ -14,6 +14,8 @@
 - ``unreadable_candidates``: 候補表にスタブが読み戻せない行があった。でたらめな行動が黙って減る
 - ``stranger_name``: 手番の人が名前を知らない相手の名前が、その人への文に出た (#1581)
 - ``unrecorded_action``: 1 手を出したのに、どこにも行動の結果が記録されなかった。本人の【直近の出来事】に出ない
+- ``unperceivable``: 新しい世界で、確定のあと知覚を配る前の世界から、知覚する人を全員は組み立てられなかった。
+  知覚の受け口は刺激のある確定でしか動かないので、刺激の重ならない確定でも組み立ててみる (#2531)
 
 漏れは、メッセージの本文とツール定義の説明文の両方で探す。Issue にしてまだ直っていない穴は
 ``KNOWN_HOLES`` に書く。見つけても run を失敗にせず、Issue 番号を添えて出す。
@@ -141,6 +143,8 @@ class FuzzResult:
     strangers_seen: int = 0
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
     async_event_delivery_failures: dict[str, int] = field(default_factory=dict)
+    #: 新しい世界で人が死んだ確定の数。0 なら、死んだ確定での ``unperceivable`` の検査は何も見ていない。
+    deaths_seen: int | None = None
 
     @property
     def failed(self) -> bool:
@@ -156,6 +160,8 @@ class FuzzResult:
             f"{self.scenario} seed={self.seed} ticks={self.max_world_ticks} "
             f"reached={self.reached_tick} actions={len(self.actions)}"
         )
+        if self.deaths_seen is not None:
+            head += f" deaths={self.deaths_seen}"
         known = " known=" + ",".join(f"#{n}" for n in self.known_issues) if self.known_issues else ""
         if self.async_event_delivery_failures:
             known += " async_failures=" + ",".join(
@@ -654,9 +660,11 @@ def run_random_agents_in_game_world(
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
+    from ai_rpg_world.game_world.application.world_perception_senses import perceivers_in_world
+    from ai_rpg_world.game_world.domain.person import PersonDiedEvent
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
-    result = FuzzResult(scenario=scenario_path.stem, seed=seed, max_world_ticks=max_world_ticks)
+    result = FuzzResult(scenario=scenario_path.stem, seed=seed, max_world_ticks=max_world_ticks, deaths_seen=0)
     identifiers = game_world_identifiers(scenario_path)
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
@@ -703,6 +711,16 @@ def run_random_agents_in_game_world(
                 )
             return reply
 
+    class _EveryoneCanPerceive:
+        def receive(self, events: tuple[Any, ...]) -> None:
+            if any(isinstance(event, PersonDiedEvent) for event in events):
+                result.deaths_seen = (result.deaths_seen or 0) + 1
+            try:
+                holder["play"]._scope.run(lambda session: perceivers_in_world(session.facts()))
+            except Exception as exc:
+                kinds = ",".join(sorted({type(event).__name__ for event in events}))
+                result.findings.append(FuzzFinding("unperceivable", now(), f"{_describe_exception(exc)} after {kinds}"))
+
     errors = _ErrorLogCollector(now)
     root = logging.getLogger()
     root.addHandler(errors)
@@ -722,6 +740,8 @@ def run_random_agents_in_game_world(
                 turns_at_once=False,
             )
             holder["play"] = play
+            # 知覚の受け口より後、ハンドラより前に動くので、知覚の受け口が見るのと同じ世界を見る
+            play._distributor.register_receiver(_EveryoneCanPerceive())
             played = play.play()
         # 1 つのシードで落ちても、残りのシードとまとめの行は出す
         except Exception as exc:

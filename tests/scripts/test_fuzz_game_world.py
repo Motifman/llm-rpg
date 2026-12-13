@@ -22,6 +22,7 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
 
 from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
+from ai_rpg_world.game_world.domain.whereabouts import Whereabouts  # noqa: E402
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
@@ -241,3 +242,23 @@ class TestFuzzPicksTheWorldFromTheScenario:
             )
 
         assert (stopped.value.code, calls, capsys.readouterr().out) == (2, [], "")
+
+
+class TestFuzzFindsPeopleWhoCannotPerceive:
+    """fuzz が、確定のたびに知覚する人を全員組み立ててみて、組み立てられない確定を unperceivable として見つけることを保証する (#2531)。"""
+
+    def test_dead_person_not_yet_placed_as_departed_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """観測所 v2 で去った人を置かないようにすると、シード 1 で 1 巡り回したとき、人が死んだ確定を 1 つ数え、その確定のあとで去った人の居場所が無いことを unperceivable として見つける。"""
+        monkeypatch.setattr(Whereabouts, "place_departed_if_dead", lambda *_: None)
+
+        result = run_random_agents_in_game_world(_STATION_DRILL_V2, seed=1, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert result.deaths_seen == 1
+        assert [f.kind for f in result.findings] == ["unperceivable"]
+        assert "DepartedPerson" in result.findings[0].detail
+
+    def test_station_drill_v2_with_a_death_has_nothing_to_find(self) -> None:
+        """観測所 v2 をシード 1 で 1 巡り回すと、人が死んだ確定を 1 つ数え、見つけたものは無い。"""
+        result = run_random_agents_in_game_world(_STATION_DRILL_V2, seed=1, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert (result.deaths_seen, result.findings) == (1, [])
