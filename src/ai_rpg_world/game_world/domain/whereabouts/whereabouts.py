@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     OccupantNotTravellingException,
     SectionFullException,
 )
+from ai_rpg_world.game_world.domain.person.life_state import Dead, LifeState
 from ai_rpg_world.game_world.domain.value_object import (
     PassageId,
     PersonId,
@@ -119,8 +120,8 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
     def place(self, occupant: Occupant, spot: SpotDeclaration) -> None:
         self._place_at(occupant, spot.spot_id)
 
-    def place_departed(self, person: PersonId, departed_persons_act: bool) -> None:
-        if not departed_persons_act:
+    def place_departed_if_dead(self, person: PersonId, life_state: LifeState, departed_persons_act: bool) -> None:
+        if not departed_persons_act or not isinstance(life_state, Dead) or DepartedPerson(person) in self._locations:
             return
         body = self.location_of(PersonBody(person))
         # 区画の外に置くのは、去った人が定員に数えられ、体と同じ満員の区画に入れなくなるのを避けるため。

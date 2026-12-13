@@ -21,6 +21,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     TravelNotDepartedFromPassageStartException,
     TravelPositionOutsideRouteException,
 )
+from ai_rpg_world.game_world.domain.person.life_state import Alive, Dead, Down, LifeState, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     MonsterId,
     PassageId,
@@ -67,6 +68,7 @@ ALICE = PersonBody(PersonId("alice"))
 BOB = PersonBody(PersonId("bob"))
 CAROL = PersonBody(PersonId("carol"))
 _NOW = WorldTick(0)
+_DEAD = Dead(died_at=_NOW)
 
 PLAZA = spot("plaza")
 WELL = spot("well")
@@ -154,8 +156,8 @@ class TestWhereaboutsPlaceAndRemove:
             Whereabouts.start(WORLD).remove(ALICE)
 
 
-class TestWhereaboutsPlaceDeparted:
-    """place_departed が、去った人の動く世界でだけ、死んだ人の体のある場所に去った人を置くことを保証する。"""
+class TestWhereaboutsPlaceDepartedIfDead:
+    """place_departed_if_dead が、去った人の動く世界でだけ、死んだ人を一度だけ、体のある場所に去った人として置くことを保証する。"""
 
     def test_departed_person_is_placed_outside_the_section_of_the_body(self) -> None:
         """alice の体が広場の籠の中にあるとき、去った人の動く世界では、去った alice を広場の区画の外に置き、体は籠に残し、OccupantPlacedEvent を 1 件ためる。"""
@@ -163,7 +165,7 @@ class TestWhereaboutsPlaceDeparted:
         whereabouts.enter_section(ALICE, LIFT, NOBODY_DOWN)
         whereabouts.clear_events()
 
-        whereabouts.place_departed(PersonId("alice"), departed_persons_act=True)
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
 
         departed = DepartedPerson(PersonId("alice"))
         assert whereabouts.location_of(departed) == AtSpot(spot=SpotId("plaza"), section=OpenArea())
@@ -179,17 +181,40 @@ class TestWhereaboutsPlaceDeparted:
         whereabouts.advance_travels(frozenset(), _NOW)
         whereabouts.advance_travels(frozenset(), _NOW)
 
-        whereabouts.place_departed(PersonId("alice"), departed_persons_act=True)
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
 
         assert whereabouts.location_of(DepartedPerson(PersonId("alice"))) == AtSpot(
             spot=SpotId("well"), section=OpenArea()
         )
 
+    def test_departed_person_already_placed_is_left_where_it_is(self) -> None:
+        """去った alice がもう広場に置かれていると、体が井戸へ移ったあとにもう一度渡しても、去った alice は広場のままで、イベントもためない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
+        whereabouts.teleport(ALICE, WELL, _NOW)
+        whereabouts.clear_events()
+
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
+
+        assert whereabouts.spot_of(DepartedPerson(PersonId("alice"))) == SpotId("plaza")
+        assert whereabouts.get_events() == []
+
+    @pytest.mark.parametrize("life_state", [Alive(), Down(fell_at=_NOW, cause=WorldHappening())])
+    def test_nobody_is_placed_while_the_person_is_not_dead(self, life_state: LifeState) -> None:
+        """去った人の動く世界でも、alice が生きているか倒れているだけなら、去った alice を置かず、イベントもためない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+
+        whereabouts.place_departed_if_dead(PersonId("alice"), life_state, departed_persons_act=True)
+
+        with pytest.raises(OccupantNotPlacedException):
+            whereabouts.location_of(DepartedPerson(PersonId("alice")))
+        assert whereabouts.get_events() == []
+
     def test_nobody_is_placed_where_departed_people_do_not_act(self) -> None:
         """去った人の動かない世界では、去った alice を置かず、イベントもためない。"""
         whereabouts = _whereabouts((ALICE, "plaza"))
 
-        whereabouts.place_departed(PersonId("alice"), departed_persons_act=False)
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=False)
 
         with pytest.raises(OccupantNotPlacedException):
             whereabouts.location_of(DepartedPerson(PersonId("alice")))

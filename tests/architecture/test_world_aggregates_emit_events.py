@@ -522,8 +522,9 @@ def _with(aggregate: AggregateRoot[Any], call: Callable[[Any], None]) -> _Prepar
 
 _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Whereabouts.place": lambda: _with(Whereabouts.start(_WORLD), lambda w: w.place(_ALICE_BODY, _PLAZA)),
-    "Whereabouts.place_departed": lambda: _with(
-        _whereabouts(), lambda w: w.place_departed(_ALICE, departed_persons_act=True)
+    "Whereabouts.place_departed_if_dead": lambda: _with(
+        _whereabouts(),
+        lambda w: w.place_departed_if_dead(_ALICE, Dead(died_at=WorldTick(1)), departed_persons_act=True),
     ),
     "Whereabouts.remove": lambda: _with(_whereabouts(), lambda w: w.remove(_ALICE_BODY)),
     "Whereabouts.start_travel": lambda: _with(

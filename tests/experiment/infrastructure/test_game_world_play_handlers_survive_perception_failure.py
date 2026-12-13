@@ -24,18 +24,32 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
     DeliverPerceptionOfCommittedEvents,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.built_in_attempts import TravelAttempt, WaitAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.person import Died, WorldHappening
-from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, SpotId
-from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody
+from ai_rpg_world.game_world.domain.person import WorldHappening
+from ai_rpg_world.game_world.domain.value_object import Damage, GroupDecisionId, PersonId, SpotId
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 HARU = PersonId("haru")
+EVERYONE = frozenset({HARU, PersonId("mio"), PersonId("gen"), PersonId("sayo")})
+_VOTE = """
+group_decisions:
+  rider:
+    name: 籠に乗る人
+    abstain_allowed: false
+    reveals_ballots: false
+    voters: { where: { all_of: [] } }
+    choices: { where: { all_of: [] } }
+    when_started: { announcement: 籠に乗る人を決める投票が始まった。 }
+    when_decided: { announcement: "籠に乗る人は{chosen}に決まった。", effect: { no_effect: null } }
+    when_undecided: { announcement: 籠に乗る人は決まらなかった。, effect: { no_effect: null } }
+"""
 
 
 class _PerceptionBroken(RuntimeError):
@@ -49,13 +63,8 @@ def _broken_receive(self: DeliverPerceptionOfCommittedEvents, events: tuple[Doma
 def _started_play(root: Path) -> tuple[GameWorldPlay, WorldDesign]:
     shutil.copytree(_MINE_VILLAGE_V2.parent / "common", root / "common")
     scenario = root / _MINE_VILLAGE_V2.name
-    # 死への反応が世界に残すもの (去った人) を見るため、去った人が動き、倒れて 1 tick で死ぬ世界にする
-    scenario.write_text(
-        _MINE_VILLAGE_V2.read_text(encoding="utf-8").replace(
-            "rules:\n", "rules:\n  departed_persons_act: true\n  death: { grace: 1 }\n", 1
-        ),
-        encoding="utf-8",
-    )
+    # 倒れたことへの反応が世界に残すもの (投票する人から外れる) を見るため、全員が全員から選ぶ投票を足す
+    scenario.write_text(_MINE_VILLAGE_V2.read_text(encoding="utf-8") + _VOTE, encoding="utf-8")
     loaded = load_scenario(scenario)
     play = GameWorldPlay(
         scenario_path=scenario,
@@ -86,26 +95,24 @@ def _travel(carry_out: CarryOutAction, design: WorldDesign, spot_id: str) -> Act
 class TestGameWorldPlayHandlersSurvivePerceptionFailure:
     """GameWorldPlay の run の配線で、知覚を配る受け口が例外を投げても、確定した出来事に反応するハンドラが動くことを保証する。"""
 
-    def test_reaction_to_death_runs_even_when_perception_fails(
+    def test_reaction_to_a_fall_runs_even_when_perception_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """去った人が動き倒れて 1 tick で死ぬ廃坑の山村 v2 でハルが倒れたあと、知覚を配る受け口 (DeliverPerceptionOfCommittedEvents) が例外を投げるようになってから時間が進んでハルが死ぬと、受け口の例外は呼び出し元に届き、ハルの結末は Died になり、死への反応のハンドラも動いてハルの体の場所に去ったハルが置かれる。"""
+        """全員が全員から選ぶ投票が開いている廃坑の山村 v2 で、知覚を配る受け口 (DeliverPerceptionOfCommittedEvents) が例外を投げるようになってからハルが倒れると、受け口の例外は呼び出し元に届き、倒れたことへの反応のハンドラ (WithdrawFromGroupDecisionHandler) も動いてハルは投票する人から外れる。"""
         play, design = _started_play(tmp_path)
-        play._scope.run(_haru_falls)
+        rider = design.nouns.group_decision_of(GroupDecisionId("rider"))
+        play._scope.run(
+            lambda session: (
+                session.aggregates().group_decision(rider).start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START)
+            )
+        )
         monkeypatch.setattr(DeliverPerceptionOfCommittedEvents, "receive", _broken_receive)
 
         with pytest.raises(_PerceptionBroken):
-            AcceptWorldTimePassage(play._scope, design)(AcceptWorldTimePassageCommand())
+            play._scope.run(_haru_falls)
 
-        def after_death(session: WorldSession) -> tuple[object, ...]:
-            aggregates = session.aggregates()
-            whereabouts = aggregates.whereabouts()
-            return (
-                aggregates.outcomes().outcome_of(HARU),
-                whereabouts.location_of(DepartedPerson(HARU)) == whereabouts.location_of(PersonBody(HARU)),
-            )
-
-        assert play._scope.run(after_death) == (Died(), True)
+        voters = play._scope.run(lambda session: session.aggregates().group_decision(rider).memento().voters)
+        assert HARU not in voters and voters == EVERYONE - {HARU}
 
 
 class TestGameWorldPlayRefusesTravellerQuietly:
