@@ -128,7 +128,7 @@ class _Settling:
     def _settle_joint_action(
         self, joint: JointActionDeclaration, settlement: JointActionSettlement, now: WorldTick
     ) -> None:
-        trigger = settlement.trigger_for(joint)
+        trigger = self._session.scenario_progress().joint_action_trigger(joint, now)
         reach = settlement.notice_in(joint).reach_before_the_effect(self._session.facts(), trigger)
         refusal = self._session.attempt_apart(
             lambda: settlement.effect_in(joint).apply(self._session.facts(), self._session.aggregates(), trigger)

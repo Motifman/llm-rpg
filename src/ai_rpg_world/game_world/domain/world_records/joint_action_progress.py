@@ -41,11 +41,13 @@ class JointActionSettlement(Enum):
             return joint.timeout_notice
         raise JointActionNotSettlingException(f"{joint.joint_id.value} has nothing to notify while undecided")
 
-    def trigger_for(self, joint: JointActionDeclaration) -> JointActionCompleted | JointActionTimedOut:
+    def trigger_for(
+        self, joint: JointActionDeclaration, took_part: frozenset[PersonId]
+    ) -> JointActionCompleted | JointActionTimedOut:
         if self is JointActionSettlement.COMPLETED:
-            return JointActionCompleted(joint)
+            return JointActionCompleted(joint, took_part)
         if self is JointActionSettlement.TIMED_OUT:
-            return JointActionTimedOut(joint)
+            return JointActionTimedOut(joint, took_part)
         raise JointActionNotSettlingException(f"{joint.joint_id.value} has no trigger while undecided")
 
 
@@ -82,6 +84,12 @@ class JointActionProgress:
     def with_part_done(self, part: tuple[ObjectId, InteractionId], by: PersonId) -> JointActionProgress:
         others = frozenset(done for done in self.parts_done if done.part() != part)
         return replace(self, parts_done=others | {JointActionPartDoneBy(*part, by)})
+
+    def trigger_when_settled(
+        self, joint: JointActionDeclaration, now: WorldTick
+    ) -> JointActionCompleted | JointActionTimedOut:
+        took_part = frozenset(done.person for done in self.parts_done)
+        return self.settlement(joint, now).trigger_for(joint, took_part)
 
     def settlement(self, joint: JointActionDeclaration, now: WorldTick) -> JointActionSettlement:
         if self._is_complete(joint):

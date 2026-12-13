@@ -373,7 +373,9 @@ class WorldDesign:
             review.effect(placement.at_field("when_becomes_true"), reaction.when_becomes_true)
             review.effect(placement.at_field("when_becomes_false"), reaction.when_becomes_false)
         for joint in joint_actions:
-            placement = RulePlacement.in_world(design_location("joint_action", joint.joint_id, field=""))
+            placement = RulePlacement.in_joint_action_settlement(
+                design_location("joint_action", joint.joint_id, field="")
+            )
             review.effect(placement.at_field("on_complete"), joint.on_complete)
             review.effect(placement.at_field("on_timeout"), joint.on_timeout)
             review.notice(placement.at_field("complete_notice"), joint.complete_notice)

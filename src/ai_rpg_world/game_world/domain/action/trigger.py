@@ -60,12 +60,20 @@ class ReactionFired(_NotAnAction):
 @dataclass(frozen=True)
 class JointActionCompleted(_NotAnAction):
     joint: SettledJointAction
+    took_part: frozenset[PersonId]
+
+    def took_part_in_joint_action(self, person: PersonId) -> bool:
+        return person in self.took_part
 
 
 @final
 @dataclass(frozen=True)
 class JointActionTimedOut(_NotAnAction):
     joint: SettledJointAction
+    took_part: frozenset[PersonId]
+
+    def took_part_in_joint_action(self, person: PersonId) -> bool:
+        return person in self.took_part
 
 
 @final
@@ -138,6 +146,9 @@ class EachPersonOf:
     def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count:
         return self.outer.search_count_of(person, spot, facts)
 
+    def took_part_in_joint_action(self, person: PersonId) -> bool:
+        return self.outer.took_part_in_joint_action(person)
+
 
 @final
 @dataclass(frozen=True)
@@ -166,6 +177,9 @@ class SpotSearchInProgress:
         if person == self.searcher and spot == self.spot:
             return self.count
         return self.outer.search_count_of(person, spot, facts)
+
+    def took_part_in_joint_action(self, person: PersonId) -> bool:
+        return self.outer.took_part_in_joint_action(person)
 
 
 Trigger = (

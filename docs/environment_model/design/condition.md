@@ -92,6 +92,7 @@ class Requirements:
     raises_flags: frozenset[FlagDeclaration]         # RaiseFlagEffect
     closes_group_decisions: frozenset[GroupDecisionDeclaration]   # CloseGroupDecisionEffect
     may_hide_membership: bool                        # IsMember が、行う人に知りえない所属を見うる (伏せた所属)
+    reads_who_took_part_in_joint_action: bool        # TookPartInJointAction。揃いの行為の決着のきっかけでしか答えられない
     # 後ろの 6 つは、きっかけに要るものではなく、compose が宣言どうしを照らし合わせる材料。木のどこかにあれば根で答える
 
     @classmethod
@@ -201,6 +202,7 @@ ItemValueIsCondition(item: ItemSubject, key: ItemStateKeyDeclaration, value: Sta
 TicksSinceLastActionAtLeastCondition(who: Subject | Anyone, action: ActionKind | InteractionId, ticks: Ticks, since: SinceLastDone | SinceWorldStageEntered)
     # SinceLastDone は最後に行った tick から数え、まだ行っていなければ真 (待ち時間に使うので、一度もしていない行為を待たせない。D2516)
     # SinceWorldStageEntered は 最後に行った tick と今の段階に入った tick の遅いほうから数え、段階の中でまだなら段階の入りから数える (段階の無い世界では NotDeclaredInThisWorldException)
+TookPartInJointActionCondition(who: Subject)   # 揃いの行為が決着したきっかけで、その人が部分をしていれば真。揃いの行為の効果と知らせにだけ書ける (D2516-2)
 ArgumentEqualsCondition(argument: ArgumentName, expected: str)   # 操作の宣言の arguments にある文の引数だけ
 MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が一度でも人に倒されていれば真。宣言ではなく ID で、湧きが宣言にあるかは compose が確かめる (monster.md)
 HappeningHasFiredCondition(happening: HappeningId)        # 宣言ではなく ID。自分を読む出来事 (5 tick ごとに襲う) を作れるように。ID が宣言にあるかは compose が確かめる (#2057)

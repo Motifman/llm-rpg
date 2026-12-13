@@ -42,7 +42,7 @@ class SettleWorldConditions:
 - 断られた発火のイベントには相手も効果の前の居場所も載せない。何も変わっていないので、知らせると起きていないことを伝えてしまう
 - 偶然を使う条件 (`requirements().uses_chance`) は、出来事・反応・終わりのどれも、時間を進めたあと (`AFTER_WORLD_TIME_PASSED`) だけ確かめる。コマンドのたびに確かめると、1 tick にくじを何度も引き、書いた確率より高くなる
 - 出来事は `ScenarioProgress` が 1 tick に 1 回までにする。反応には tick ごとの帳簿が無いので、1 回の `SettleWorldConditions` の中で同じ反応は 1 回まで (断られた回も数える)。自分の条件を崩す反応 (鐘が鳴ったら止める、止んだら鳴らす) でも止まる。回る回数は出来事と反応と二人で合わせる操作の宣言の数を超えない
-- 二人で合わせる操作は、帳簿が揃いか時間切れを返したものを発火する。当てる効果 (`on_complete` / `on_timeout`)、知らせ、きっかけ (`JointActionCompleted` / `JointActionTimedOut`) は `JointActionSettlement` が選ぶ。断られたら出来事と同じく巻き戻し、`ScenarioProgress.note_joint_action_settled` に理由を渡す。落ち着かせると帳簿が空になるので、1 回の落ち着かせに 1 回まで (D2173)
+- 二人で合わせる操作は、帳簿が揃いか時間切れを返したものを発火する。当てる効果 (`on_complete` / `on_timeout`) と知らせは `JointActionSettlement` が選び、きっかけ (`JointActionCompleted` / `JointActionTimedOut`) は、部分をした人を入れて `ScenarioProgress.joint_action_trigger` が作る (D2516-2)。断られたら出来事と同じく巻き戻し、`ScenarioProgress.note_joint_action_settled` に理由を渡す。落ち着かせると帳簿が空になるので、1 回の落ち着かせに 1 回まで (D2173)
 - 反応を初めて確かめたとき (帳簿に真偽が無いとき) は、真偽を記録するだけで発火しない。世界の始まりには何も変わっていない
 - 終わりの判定のきっかけは `WorldConditionsSettling`。`WorldTimePassing` を流用すると、コマンドの後の判定が trace で「時間が進んだから終わった」と読めてしまう
 - `ForEveryoneEffect` は 1 人ずつを小さな範囲にし、断られた人の分だけを巻き戻す。1 人の荷が満杯なだけで、ほかの全員がもらえなくなるのを避ける。1 人ごとの断りは、いまはイベントに載せない

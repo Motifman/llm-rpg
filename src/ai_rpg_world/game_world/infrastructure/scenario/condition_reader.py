@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     TicksSinceHappeningAtLeastCondition,
 )
 from ai_rpg_world.game_world.domain.condition.item_conditions import ItemAgeAtLeastCondition, ItemValueIsCondition
+from ai_rpg_world.game_world.domain.condition.joint_action_conditions import TookPartInJointActionCondition
 from ai_rpg_world.game_world.domain.condition.latest_action_conditions import (
     SinceLastDone,
     SinceWorldStageEntered,
@@ -135,6 +136,7 @@ class ConditionReader:
             "search_count_at_least": self._search_count_at_least,
             "is_down": self._is_down,
             "is_alive": self._is_alive,
+            "took_part_in_joint_action": self._took_part_in_joint_action,
             "hunger_at_least": self._hunger_at_least,
             "fatigue_at_least": self._fatigue_at_least,
             "outcome_is": self._outcome_is,
@@ -369,6 +371,9 @@ class ConditionReader:
 
     def _is_alive(self, node: KindedNode, text: _Text) -> Condition:
         return IsAliveCondition(who=self._subject(node.single("who")), failure_text=text)
+
+    def _took_part_in_joint_action(self, node: KindedNode, text: _Text) -> Condition:
+        return TookPartInJointActionCondition(who=self._subject(node.single("who")), failure_text=text)
 
     def _hunger_at_least(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("who", "value")

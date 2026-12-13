@@ -27,6 +27,7 @@ class Requirements:
     may_hide_membership: bool
     reads_happenings: frozenset[HappeningId]
     reads_world_tick: bool = False
+    reads_who_took_part_in_joint_action: bool = False
 
     @classmethod
     def nothing(cls) -> Requirements:
@@ -58,6 +59,9 @@ class Requirements:
             may_hide_membership=self.may_hide_membership or other.may_hide_membership,
             reads_happenings=self.reads_happenings | other.reads_happenings,
             reads_world_tick=self.reads_world_tick or other.reads_world_tick,
+            reads_who_took_part_in_joint_action=(
+                self.reads_who_took_part_in_joint_action or other.reads_who_took_part_in_joint_action
+            ),
         )
 
     def without_subject(self, kind: SubjectKind) -> Requirements:

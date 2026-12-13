@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDec
 from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     ArgumentNotInTriggerException,
     ItemNotInTriggerException,
+    JointActionNotInTriggerException,
     SubjectNotInTriggerException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
@@ -54,8 +55,8 @@ _EXILE_VOTE = GroupDecisionDeclaration(
 _TRIGGERS_WITHOUT_PEOPLE: tuple[Trigger, ...] = (
     HappeningFired(HappeningForTests(HappeningId("bell_rings"))),
     ReactionFired(ReactionForTests(ReactionId("lights_on"))),
-    JointActionCompleted(JointActionForTests(JointActionId("two_valves"))),
-    JointActionTimedOut(JointActionForTests(JointActionId("two_valves"))),
+    JointActionCompleted(JointActionForTests(JointActionId("two_valves")), took_part=frozenset({_ALICE})),
+    JointActionTimedOut(JointActionForTests(JointActionId("two_valves")), took_part=frozenset({_ALICE})),
     WorldTimePassing(WorldTick(3)),
     LookingAround(WorldTick(3)),
     WorldConditionsSettling(WorldTick(3)),
@@ -131,6 +132,35 @@ class TestMessagesOfUnansweredQuestions:
             trigger.argument(_MESSAGE)
 
         assert str(raised.value) == f"{trigger!r} does not answer the argument 'message'"
+
+
+_TWO_VALVES = JointActionForTests(JointActionId("two_valves"))
+
+
+class TestJointActionSettledAnswersWhoTookPart:
+    """揃いの行為が揃った・時間切れになったきっかけが、部分をした人だけを手を出した人と答え、ほかのきっかけは答えないことを保証する。"""
+
+    @pytest.mark.parametrize("settled", [JointActionCompleted, JointActionTimedOut])
+    def test_answers_true_only_for_people_who_did_a_part(self, settled: type) -> None:
+        """alice と bob が部分をしたきっかけは、alice と bob に真、carol に偽を答える。"""
+        trigger = settled(_TWO_VALVES, took_part=frozenset({_ALICE, _BOB}))
+
+        assert [trigger.took_part_in_joint_action(person) for person in (_ALICE, _BOB, _CAROL)] == [True, True, False]
+
+    def test_each_person_asks_the_outer_trigger(self) -> None:
+        """alice が部分をした時間切れの中で、その人として alice を見ても bob を見ても、答えは外のきっかけのまま (alice に真、bob に偽)。"""
+        timed_out = JointActionTimedOut(_TWO_VALVES, took_part=frozenset({_ALICE}))
+
+        assert EachPersonOf(timed_out, person=_BOB).took_part_in_joint_action(_ALICE)
+        assert not EachPersonOf(timed_out, person=_ALICE).took_part_in_joint_action(_BOB)
+
+    @pytest.mark.parametrize(
+        "trigger", [t for t in _TRIGGERS_NOT_ACTIONS if not isinstance(t, (JointActionCompleted, JointActionTimedOut))]
+    )
+    def test_other_triggers_raise_domain_exception(self, trigger: Trigger) -> None:
+        """揃いの行為の決着でないきっかけに、alice が手を出したかを尋ねると JointActionNotInTriggerException を投げる。"""
+        with pytest.raises(JointActionNotInTriggerException):
+            trigger.took_part_in_joint_action(_ALICE)
 
 
 class TestGroupDecisionResult:

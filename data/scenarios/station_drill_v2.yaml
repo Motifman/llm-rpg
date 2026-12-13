@@ -1768,10 +1768,8 @@ joint_actions:
         audience:
           where:
             all_of:
+              - took_part_in_joint_action: each_person
               - is_alive: each_person
-              - any_of:
-                  - is_at_spot: { who: each_person, spot: fuel_bay }
-                  - is_at_spot: { who: each_person, spot: machine_room }
         text: レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。
 
 happenings:
