@@ -34,7 +34,7 @@ _CAROL = PersonId("carol")
 _ESCAPED = DeclaredOutcome(
     OutcomeDeclaration(
         outcome_id=OutcomeId("escaped"),
-        announcement=TextWithUnassignedPeople("{actor}は島を出た。"),
+        announcement=TextWithUnassignedPeople("{each_person}は島を出た。"),
     )
 )
 

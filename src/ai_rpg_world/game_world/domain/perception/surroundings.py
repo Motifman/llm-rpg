@@ -32,6 +32,11 @@ from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
 from ai_rpg_world.game_world.domain.perception.perceiver_in_world import perceiver_in_world
 from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived
 from ai_rpg_world.game_world.domain.perception.scene_conditions import SceneConditions
+from ai_rpg_world.game_world.domain.perception.scene_sight_rules import (
+    SceneSightRule,
+    scene_shows_objects_unseen_in_dark,
+    scene_sight_rule,
+)
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
@@ -58,48 +63,6 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
     from ai_rpg_world.game_world.domain.perception.oneself import Oneself
     from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueRule
-
-
-@final
-@dataclass(frozen=True)
-class _SightRule:
-    shows_description: bool
-    shows_distant_views_unseen_in_dark: bool
-    shows_people: bool
-    identifies_people: bool
-    shows_items: bool
-    shows_objects_unseen_in_dark: bool
-
-
-_RULES: Mapping[SightQuality, _SightRule] = MappingProxyType(
-    {
-        SeesClearly(): _SightRule(
-            shows_description=True,
-            shows_distant_views_unseen_in_dark=True,
-            shows_people=True,
-            identifies_people=True,
-            shows_items=True,
-            shows_objects_unseen_in_dark=True,
-        ),
-        SeesShapes(): _SightRule(
-            shows_description=True,
-            shows_distant_views_unseen_in_dark=True,
-            shows_people=True,
-            identifies_people=False,
-            shows_items=False,
-            shows_objects_unseen_in_dark=False,
-        ),
-        SeesNothing(): _SightRule(
-            shows_description=False,
-            # 「真っ暗で、何も見えない。」と並べて遠くの景色を出すと食い違う
-            shows_distant_views_unseen_in_dark=False,
-            shows_people=False,
-            identifies_people=False,
-            shows_items=False,
-            shows_objects_unseen_in_dark=False,
-        ),
-    }
-)
 
 
 @final
@@ -150,12 +113,12 @@ class PresentPerson:
             )
 
     def seen_awake_with(self, sight: SightQuality) -> SeenPerson | None:
-        return self._seen_with(_RULES[sight], self.held_items)
+        return self._seen_with(scene_sight_rule(sight), self.held_items)
 
     def seen_down_with(self, sight: SightQuality) -> SeenPerson | None:
-        return self._seen_with(_RULES[sight], self.all_items)
+        return self._seen_with(scene_sight_rule(sight), self.all_items)
 
-    def _seen_with(self, rule: _SightRule, items: tuple[ItemInstanceId, ...]) -> SeenPerson | None:
+    def _seen_with(self, rule: SceneSightRule, items: tuple[ItemInstanceId, ...]) -> SeenPerson | None:
         if not rule.shows_people:
             return None
         return SeenPerson(
@@ -205,7 +168,7 @@ class PresentMonster:
         return (self.number.value, self.seen.called.text)
 
     def seen_with(self, sight: SightQuality) -> SeenMonster | MonsterInTheDark | None:
-        rule = _RULES[sight]
+        rule = scene_sight_rule(sight)
         if not rule.shows_people:
             return None
         return self.seen if rule.identifies_people else MonsterInTheDark()
@@ -232,9 +195,7 @@ class ContainedObject:
             )
 
     def is_seen_with(self, sight: SightQuality) -> bool:
-        return self.revealed and (
-            self.declaration.appearance.seen_in_dark or _RULES[sight].shows_objects_unseen_in_dark
-        )
+        return self.revealed and (self.declaration.appearance.seen_in_dark or scene_shows_objects_unseen_in_dark(sight))
 
     def seen(self) -> SeenObject:
         return SeenObject(declaration=self.declaration, look=self.look)
@@ -473,7 +434,7 @@ class VisibleSurroundings:
         conditions: SceneConditions,
         neighbors: tuple[NeighborSight, ...] = (),
     ) -> VisibleSurroundings:
-        rule = _RULES[sight]
+        rule = scene_sight_rule(sight)
         return cls(
             spot=contents.spot,
             sight=sight,
@@ -519,7 +480,7 @@ class VisibleSurroundings:
         )
 
     def identifies_people(self) -> bool:
-        return _RULES[self.sight].identifies_people
+        return scene_sight_rule(self.sight).identifies_people
 
     def next_spot_where_seen(self, person: PersonHandle) -> SpotId | None:
         return next((neighbor.spot for neighbor in self.neighbors if neighbor.identifies(person)), None)
@@ -626,7 +587,7 @@ class VisibleSurroundings:
 
     def _object_lines(self, wording: SceneTexts) -> list[str]:
         # 何も無いのと、暗くて見えないのとを、同じ沈黙に潰さない。暗さで消えた物があるかもしれないと分からないと、探し回って時間を使うため
-        dark = not _RULES[self.sight].shows_objects_unseen_in_dark
+        dark = not scene_shows_objects_unseen_in_dark(self.sight)
         if not self.objects:
             return [_letters(wording.no_objects_in_dark if dark else wording.no_objects)]
         lines = [_letters(wording.objects), *([_letters(wording.objects_in_dark)] if dark else [])]

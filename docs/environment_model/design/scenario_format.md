@@ -90,11 +90,11 @@ precondition:
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
 | `world_stages.<名前>` | `allowed_actions` (`all` か一覧。一覧には組み込みの行為の名前と `{ interaction: <名前> }` を並べる。作者の操作は、種類 `interact_with_object` (物への操作)・`interact_with_carried_item` (持ち物への操作)・`interact_with_person` (人への操作) を書くとその種類の操作を全部許し、`{ interaction: <名前> }` で書くとその操作だけを許す。両方書けば、どちらかに当たる操作を許す。操作を足しても書き忘れないよう、全部許す段階は種類で書き、絞る段階だけ名前で並べる、#2509), `told_when_not_allowed` (`allowed_actions` を一覧で書いたときは必須、`all` のときは書かない。許さない行為を選んだとき、`refusal_texts.common_rules.not_allowed_in_this_stage` に続けて言う、今できること。許さない行為は【選べる操作】に並ばない。空は書けない。人の穴 `{actor}` は書けず、文字のまま出る、#2511), `when_entered`, `when_left` |
 | `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots` (真なら結果の知らせのあとに誰が誰に入れたかを続ける), `voters`, `choices`, `when_started` (`{ announcement, announcement_without_caller }`。`announcement` に書ける人は始めた人の `{called_by}` だけ。`announcement_without_caller` は出来事から始めたときの名前なしの文で、書かなくてよい。書かずに `announcement` が `{called_by}` を書くと、出来事から始めれば `DesignFlaw`。効果 `start_group_decision: { decision, when_started }` で、始め方ごとに書き換えられる), `when_decided` (`{ announcement, effect }`。文に書けるのは集計の `{tally}` と選ばれた人の `{chosen}`), `when_undecided` (`{ announcement, effect }`。文に書けるのは `{tally}`)。始まりと結果の知らせは世界にいる全員 (去った人を含む) に、票を入れたときの残りの人数は投票する人に届く (D2503) |
-| `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人) |
+| `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人。`{each_person}` を書かない文はそのまま届く。ほかの人の穴を書けば、直し方を言って読み込みが止まる、#2510) |
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
 | `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
-| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
+| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
 | `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger`, `death`, `departed_persons_act`, `name_tags`, `hearing`, `stealth`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
 
 書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。書くと、その欄の場所で、直し方を言って読み込みが止まる。
@@ -114,6 +114,7 @@ precondition:
   - `reads` に無く人の名前でもない穴、穴の無い読み方、`actor` などの人の名前を付けた読み方は、読み込みで断る。`looks` には人の穴を書けない
   - `looks` の `text` も穴を持つ文として読むので、文字としての `{` `}` は `{{` `}}` と書く (`success_text` と同じ)
   - 計算はしない。「あと何分」のような値は、値ごとに `looks` を並べて書く
+- 「灯りがあれば見える」は、場所の今の明るさを読む条件 `spot_is_lit: <場所>` で書く。照明・屋外の時間帯と天候・その場所の人が手に持った灯りをまとめた明るさが、場面に物が見える段 (明るい・薄暗い) なら真。停電の旗などで代えると、ランタンで照らした部屋でも見えないままになる (#2515)
 
 ```yaml
 success_text:
@@ -148,6 +149,8 @@ defaults:
 種類は `flag` `spot` `distant_view` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `joint_action` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
+
+操作の知覚の文に書ける人の穴は、物・持ち物への操作では `{actor}`、人への操作では `{actor}` と `{target}`、区画の出入りでは `{actor}` と区画の呼び名 `{section}` だけ。ほかの穴 (書き違いを含む) は、その `perceived_as` を場所とする `DesignFlaw` で止める (#2510)。
 
 知覚の宣言に知らせ (`announcement`) の欄は無い。知らせの相手は行為の前の世界で選ぶもので、操作や行為の知覚には選ぶ人がいないため。物・持ち物・人への操作 (`perceived_as`)・区画の出入り (`access.perceived_as`)・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方・`defaults.perception` のどれに `announcement` を書いても、`null` でも、その欄を場所とする `DesignFlaw` で止め、出来事か反応の `notice` に書くよう言う (D2495、D2497)。操作の結果をほかの人に知らせるときは、操作が上げた旗などで起きる出来事・反応の `notice` に `announcement_to` を書く。
 

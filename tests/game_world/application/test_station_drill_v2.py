@@ -1408,7 +1408,7 @@ class TestVents:
         assert station.spot_of(_AOI) == "storage"
 
     def test_dust_shows_for_five_ticks_on_the_side_left_from(self, station_drill: WorldDesign) -> None:
-        """クゼが観測室の通気口を使うと、観測室のモリの場面に 5 巡り目までは埃の乱れが見え、6 巡り目には消える。"""
+        """照明の点いた観測室でクゼが通気口を使うと、観測室のモリの場面に 5 巡り目までは埃の乱れが見え、6 巡り目には消える。"""
         station = _Station(station_drill)
         station.put(_KUZE, "observatory")
         station.chooses(_KUZE, "interact", **_INTO_THE_VENT)
@@ -1422,7 +1422,7 @@ class TestVents:
         assert _DUST not in station.scene_of(_MORI)
 
     def test_dust_is_not_seen_in_the_dark(self, station_drill: WorldDesign) -> None:
-        """停電中にクゼが観測室の通気口を使っても、観測室のモリの場面に通気口は出るが、埃の乱れは見えない (旧は灯りが要った)。"""
+        """停電中にクゼが観測室の通気口を使うと、灯りを持たない観測室のモリの場面に通気口は出るが、埃の乱れは見えない。"""
         station = _Station(station_drill)
         station.uses_terminal(_JIN, _CUT_POWER)
         station.put(_KUZE, "observatory")
@@ -1433,6 +1433,19 @@ class TestVents:
 
         assert '"通気口"' in scene
         assert _DUST not in scene
+
+    def test_dust_is_seen_by_lantern_light_in_a_blackout(self, station_drill: WorldDesign) -> None:
+        """停電中にクゼが観測室の通気口を使っても、ランタンを手に持って観測室に来たモリの場面には埃の乱れが見える (旧の requires_light と同じ)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_JIN, _CUT_POWER)
+        station.put(_KUZE, "observatory")
+        station.chooses(_KUZE, "interact", **_INTO_THE_VENT)
+        station.put(_MORI, "storage")
+        station.chooses(_MORI, "interact", target="非常用ランタンケース", how="ランタンを取り出す")
+        station.chooses(_MORI, "hold_item", item="手提げランタン")
+        station.put(_MORI, "observatory")
+
+        assert _DUST in station.scene_of(_MORI)
 
 
 _CALLED = "モリが緊急招集をかけた。全員が集まる。ここでできるのは、話すことと投票だけになった。"

@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition,
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.condition.person_conditions import HasItemCondition, IsInSectionCondition
+from ai_rpg_world.game_world.domain.condition.spot_is_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.condition.subject import Actor, EachPerson, NamedPerson
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     CountStateKind,
@@ -28,6 +29,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     FlagId,
     MonsterSpawnId,
     ObjectId,
+    SpotId,
     StateKeyId,
 )
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
@@ -197,3 +199,18 @@ class TestMonsterKilled:
         """宣言に無い湧き south_beast を書くと、名前の無い宣言 (UnknownNameFlaw) として断る。"""
         with pytest.raises(UnknownNameFlaw):
             self._read("monster_killed: south_beast\n")
+
+
+class TestSpotIsLit:
+    """ConditionReader が「場所が明るければ」(spot_is_lit) を、宣言された場所を指す SpotIsLitCondition に読むことを保証する。"""
+
+    def test_spot_written_by_name_is_read(self) -> None:
+        """spot_is_lit: lift_landing は、乗り場の今の明るさを見る条件になる。"""
+        condition = _read("spot_is_lit: lift_landing\n")
+
+        assert condition == SpotIsLitCondition(spot=NOUNS.spot_of(SpotId("lift_landing")), failure_text=NoText())
+
+    def test_undeclared_spot_is_unreadable(self) -> None:
+        """宣言に無い場所 engine_room を書くと、名前の無い宣言 (UnknownNameFlaw) として断る。"""
+        with pytest.raises(UnknownNameFlaw):
+            _read("spot_is_lit: engine_room\n")

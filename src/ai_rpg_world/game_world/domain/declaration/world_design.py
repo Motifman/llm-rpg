@@ -332,6 +332,7 @@ class WorldDesign:
             review.precondition(placement.at_field("entry_condition"), access.entry_condition)
             review.author_text(placement.at_field("enter_text"), access.enter_text, ActionTextKey.ENTER_SECTION)
             review.author_text(placement.at_field("leave_text"), access.leave_text, ActionTextKey.LEAVE_SECTION)
+            review.section_access_perception(placement.at_field("perceived_as"), access.perceived_as)
         for traversal in passage_traversals:
             review.precondition(
                 RulePlacement.in_action(

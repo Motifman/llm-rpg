@@ -191,7 +191,7 @@ def _group_decision(name: str) -> GroupDecisionDeclaration:
 def _outcome(name: str) -> OutcomeDeclaration:
     return OutcomeDeclaration(
         outcome_id=OutcomeId(name),
-        announcement=TextWithUnassignedPeople("{person}は外へ出た。"),
+        announcement=TextWithUnassignedPeople("{each_person}は外へ出た。"),
     )
 
 

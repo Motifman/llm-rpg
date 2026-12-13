@@ -28,6 +28,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     HappeningNotice,
     InteractionDeclaration,
     NoNotice,
+    PerceptionDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration
@@ -105,6 +106,11 @@ class DeclaredWorldTime:
         return flaws
 
 
+_NAMEABLE_IN_INTERACTION_PERCEPTION = frozenset({"actor"})
+_NAMEABLE_IN_PERSON_INTERACTION_PERCEPTION = frozenset({"actor", "target"})
+_NAMEABLE_IN_SECTION_ACCESS_PERCEPTION = frozenset({"actor", "section"})
+
+
 class WorldDesignReview:
     def __init__(self, world_time: DeclaredWorldTime) -> None:
         self._world_time = world_time
@@ -146,6 +152,9 @@ class WorldDesignReview:
                 DesignFlaw(placement.location, f"can name only {sorted(key.nameable)}, but names {unfilled}")
             )
 
+    def section_access_perception(self, placement: RulePlacement, perception: PerceptionDeclaration) -> None:
+        self.flaws += perception.naming_flaws(placement.location, _NAMEABLE_IN_SECTION_ACCESS_PERCEPTION)
+
     def discoverable(self, placement: RulePlacement, discoverable: DiscoverableDeclaration) -> None:
         self.condition(placement.at_field("condition"), discoverable.condition)
         self.effect(placement.at_field("when_found"), discoverable.when_found)
@@ -156,6 +165,12 @@ class WorldDesignReview:
             self.flaws.append(DesignFlaw(found_text.location, "must end with 。 to be joined with other found texts"))
 
     def interaction(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
+        self._interaction(placement, interaction, _NAMEABLE_IN_INTERACTION_PERCEPTION)
+
+    def _interaction(
+        self, placement: RulePlacement, interaction: InteractionDeclaration, nameable: frozenset[str]
+    ) -> None:
+        self.flaws += interaction.perceived_as.naming_flaws(placement.at_field("perceived_as").location, nameable)
         self.flaws += [
             DesignFlaw(placement.at_field("arguments").location, problem)
             for argument in interaction.arguments
@@ -166,7 +181,7 @@ class WorldDesignReview:
         self.requirements(placement.at_field("success_text"), interaction.success_text.requirements())
 
     def person_interaction(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
-        self.interaction(placement, interaction)
+        self._interaction(placement, interaction, _NAMEABLE_IN_PERSON_INTERACTION_PERCEPTION)
         # 相手のいる操作は少なくとも相手には分かる。相手に何を届けるかを決めるまで見えなくできない
         self.flaws += interaction.perceived_as.seen_by_no_one_flaws(
             placement.at_field("perceived_as").location, "an interaction with a person is known to that person"

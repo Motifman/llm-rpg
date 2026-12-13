@@ -39,7 +39,7 @@ _RESCUERS = GroupDeclaration(
 )
 _ESCAPED = OutcomeDeclaration(
     outcome_id=OutcomeId("escaped"),
-    announcement=TextWithUnassignedPeople("{person} は島を出た"),
+    announcement=TextWithUnassignedPeople("{each_person} は島を出た"),
 )
 _ALICE = NamedPerson(character(ALICE))
 

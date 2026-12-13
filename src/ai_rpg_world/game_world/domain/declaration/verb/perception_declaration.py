@@ -188,6 +188,12 @@ class PerceptionDeclaration:
             return [DesignFlaw(location, f"witness cannot be unseen: {why}")]
         return []
 
+    def naming_flaws(self, location: DesignLocation, nameable: frozenset[str]) -> list[DesignFlaw]:
+        unfilled = sorted(self.placeholders() - nameable)
+        if unfilled:
+            return [DesignFlaw(location, f"can name only {sorted(nameable)}, but names {unfilled}")]
+        return []
+
     def placeholders(self) -> frozenset[str]:
         names: set[str] = set()
         for part in (self.witness, self.target, self.sound, self.on_failure):

@@ -7,6 +7,9 @@ from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnounc
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_phase_name import DayPhaseName
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.time_of_day import TimeOfDay
+from ai_rpg_world.game_world.domain.exception.time_and_weather_exception import (
+    PersonInDayPhaseAnnouncementException,
+)
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, WorldTick
 
@@ -25,6 +28,14 @@ class DayPhaseDeclaration:
     dark: bool
     announcement: TextWithUnassignedPeople | NoAnnouncement
     audience: PeopleSelection | EveryoneAwake
+
+    def __post_init__(self) -> None:
+        # 時間帯は誰かが起こすものではなく、知らせの文に当てる人がいない。
+        if isinstance(self.announcement, TextWithUnassignedPeople) and self.announcement.placeholders():
+            raise PersonInDayPhaseAnnouncementException(
+                f"a day phase announcement cannot name people, but {self.announcement.template!r}"
+                f" names {sorted(self.announcement.placeholders())}; remove the braces"
+            )
 
     def addressees(self, facts: WorldFacts, at: WorldTick) -> frozenset[PersonId]:
         # action と perception をモジュールの頭で import すると循環する。
