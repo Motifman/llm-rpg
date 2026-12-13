@@ -798,9 +798,9 @@ def run_random_agents_in_game_world(
     from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ActionChoosingReply
     from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
     from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
+    from ai_rpg_world.experiment.infrastructure.chain_following import ChainFollowing
     from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
-    from ai_rpg_world.experiment.infrastructure.chain_following import ChainFollowing
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario

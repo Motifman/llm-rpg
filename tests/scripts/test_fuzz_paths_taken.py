@@ -272,7 +272,9 @@ class TestOutcomesReached:
 
     def test_forbidden_library_run_carries_every_declared_outcome(self) -> None:
         """禁書庫 v2 を 1 巡り回した結果は、宣言した結末 reached_study と lost_in_the_dark を 0 人で持つ。"""
-        result = run_random_agents_in_game_world(_FORBIDDEN_LIBRARY_V2, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+        result = run_random_agents_in_game_world(
+            _FORBIDDEN_LIBRARY_V2, seed=0, max_world_ticks=1, profile_path=_PROFILE
+        )
 
         assert result.outcomes_reached == {"reached_study": 0, "lost_in_the_dark": 0}
 

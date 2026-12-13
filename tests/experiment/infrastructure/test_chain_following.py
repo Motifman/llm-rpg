@@ -35,7 +35,14 @@ def _scene(here: str, *ways: tuple[str, str], items: tuple[str, ...] = ()) -> st
     lines += [f'  - "{here}と{to}の道" → "{to}"（{state}）' for to, state in ways]
     lines.append("所持アイテム:")
     lines += [f'  - "{item}" — 説明。' for item in items]
-    lines += ["身体の状態:", "  HP: 良好（100/100）", "", "【直近の出来事】", "- [行動] 「昇降機の起動鍵」を落とした", '  呼び出し: drop_item(item="昇降機の起動鍵")']
+    lines += [
+        "身体の状態:",
+        "  HP: 良好（100/100）",
+        "",
+        "【直近の出来事】",
+        "- [行動] 「昇降機の起動鍵」を落とした",
+        '  呼び出し: drop_item(item="昇降機の起動鍵")',
+    ]
     return "\n".join(lines)
 
 
@@ -90,9 +97,13 @@ class TestWayFinding:
     def test_a_way_seen_closed_elsewhere_is_avoided_until_seen_open(self) -> None:
         """井戸で事務所への道が塞がっているのを見たあと、広場からは倉庫を回る。井戸で道が通れると見直すと、また井戸を通る。"""
         finding = WayFinding()
-        finding.next_place(_SYSTEM, CandidateTable.read(_scene("井戸", ("広場", "通行可"), ("事務所", "崩れている"))), "広場")
+        finding.next_place(
+            _SYSTEM, CandidateTable.read(_scene("井戸", ("広場", "通行可"), ("事務所", "崩れている"))), "広場"
+        )
         around = finding.next_place(_SYSTEM, CandidateTable.read(_AT_SQUARE), "事務所")
-        finding.next_place(_SYSTEM, CandidateTable.read(_scene("井戸", ("広場", "通行可"), ("事務所", "通行可"))), "広場")
+        finding.next_place(
+            _SYSTEM, CandidateTable.read(_scene("井戸", ("広場", "通行可"), ("事務所", "通行可"))), "広場"
+        )
 
         assert (around, finding.next_place(_SYSTEM, CandidateTable.read(_AT_SQUARE), "事務所")) == ("倉庫", "井戸")
 
@@ -122,13 +133,19 @@ class TestChainFollowing:
     def test_travel_steps_head_for_the_next_place_until_arrived(self) -> None:
         """行き先が事務所の手順は、着くまで隣の場所を選んで進み、事務所に着いたら次の手順へ移る。"""
         following, _ = _following(
-            _chain(ChainStep("travel_to", {"destination": "事務所"}, ArrivedAt("事務所")), ChainStep("interact", {"target": "金庫"}))
+            _chain(
+                ChainStep("travel_to", {"destination": "事務所"}, ArrivedAt("事務所")),
+                ChainStep("interact", {"target": "金庫"}),
+            )
         )
 
         first = _choose(following, _AT_SQUARE)
         arrived = _choose(following, _scene("事務所", ("井戸", "通行可")))
 
-        assert (first, arrived[0]) == (("travel_to", {"destination": "井戸", "inner_thought": "決めた手順をたどる"}), "interact")
+        assert (first, arrived[0]) == (
+            ("travel_to", {"destination": "井戸", "inner_thought": "決めた手順をたどる"}),
+            "interact",
+        )
 
     def test_a_holding_step_repeats_until_the_item_is_in_the_belongings(self) -> None:
         """「起動鍵を持つまで」の手順は、所持アイテムに起動鍵が出るまで同じ操作を選ぶ。直近の出来事の呼び出しの行に名前が出ても済んだとしない。"""
