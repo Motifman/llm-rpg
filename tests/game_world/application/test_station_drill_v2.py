@@ -916,22 +916,23 @@ class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
         )
 
 
+def _ejects(station: _Station, keeper: PersonId, presser: PersonId) -> None:
+    station.chooses(presser, "interact", **_PRESS)
+    for person in _CREW + _KEEPERS:
+        if station.outcome_of(person) is None and not station.is_dead(PersonId(person)):
+            station.votes_for(PersonId(person), keeper if person != keeper.value else _SAKI)
+
+
 class TestEndsOfTheGame:
     """インポスターが残らなければクルーの勝ち、生きているクルーがインポスターと同数以下になればインポスターの勝ちで、死んだ人と追放された人の結末は変わらないことを保証する。"""
-
-    def _ejects(self, station: _Station, keeper: PersonId, presser: PersonId) -> None:
-        station.chooses(presser, "interact", **_PRESS)
-        for person in _CREW + _KEEPERS:
-            if station.outcome_of(person) is None and not station.is_dead(PersonId(person)):
-                station.votes_for(PersonId(person), keeper if person != keeper.value else _SAKI)
 
     def test_ejecting_both_keepers_wins_for_the_crew(self, station_drill: WorldDesign) -> None:
         """クゼとジンを順に追放すると、クルー 6 人は「インポスターを追放した」に決まり、世界が終わる。"""
         station = _Station(station_drill)
 
-        self._ejects(station, _KUZE, _MORI)
+        _ejects(station, _KUZE, _MORI)
         station.tick(6)
-        self._ejects(station, _JIN, _SENA)
+        _ejects(station, _JIN, _SENA)
 
         assert {person: station.outcome_of(person) for person in _CREW} == dict.fromkeys(_CREW, "impostors_gone")
         assert (station.outcome_of("kuze"), station.outcome_of("jin"), station.has_ended()) == (
@@ -965,7 +966,7 @@ class TestEndsOfTheGame:
     def test_one_keeper_left_wins_against_one_crew(self, station_drill: WorldDesign) -> None:
         """ジンを追放したあと、クルーが 4 人死んで 2 対 1 のうちは決まらず、5 人目が死んで 1 対 1 になるとクゼの勝ちになる。"""
         station = _Station(station_drill)
-        self._ejects(station, _JIN, _MORI)
+        _ejects(station, _JIN, _MORI)
         for victim in ("mori", "sena", "aoi", "hagi"):
             station.tick(15)
             _struck_down(station, _KUZE, PersonId(victim))
@@ -998,6 +999,43 @@ class TestEndsOfTheGame:
             [person for person in _CREW if person != "mori"], "checks_completed"
         )
         assert station.has_ended()
+
+
+class TestVoteClosedAsTimePasses:
+    """黙ったまま・時間切れで、時間の経過の中で票が締まったとき、結果の効果と、それを読む反応・世界の終わりが同じ時間の経過の中で済むことを保証する (#2534)。"""
+
+    def test_last_keeper_ejected_by_silence_ends_the_world_in_the_same_time_passage(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """ジンを追放したあと、モリだけがクゼに入れて誰も話さず 3 巡り経つと、その時間の経過でクゼが追放され、クルーは「インポスターを追放した」に決まり、世界が終わる。次の巡りの行為を待たない。"""
+        station = _Station(station_drill)
+        _ejects(station, _JIN, _MORI)
+        station.tick(6)
+        station.chooses(_SENA, "interact", **_PRESS)
+        station.votes_for(_MORI, _KUZE)
+
+        station.tick(3)
+
+        assert (station.outcome_of("kuze"), station.outcome_of("mori"), station.has_ended()) == (
+            "ejected",
+            "impostors_gone",
+            True,
+        )
+
+    def test_meeting_closed_by_silence_tells_everyone_it_ended_in_the_same_time_passage(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """モリだけがクゼに入れて誰も話さず 3 巡り経つと、その時間の経過のうちに「話し合いが終わった」がセナに届く。次の巡りに誰かが動くのを待たない。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_MORI, _KUZE)
+
+        station.tick(3)
+
+        assert (station.flag_is_raised("meeting_open"), station.read_by(_SENA)[-1]) == (
+            False,
+            "話し合いが終わった。各自の持ち場に戻る。",
+        )
 
 
 class TestOccupancyDisplay:
