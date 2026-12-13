@@ -252,6 +252,11 @@ class TestPropertiesOfBuiltInAttempts:
 
         assert row.kind in choice.built_in_kinds() or choice is ActionChoiceKind.INTERACT
 
+    @pytest.mark.parametrize("choice", list(ActionChoiceKind), ids=lambda choice: choice.name)
+    def test_every_tool_answers_its_built_in_kinds(self, choice: ActionChoiceKind) -> None:
+        """どのツール (ActionChoiceKind) も built_in_kinds() に答え、種類で照らすのは「操作する」以外のツールだけ。"""
+        assert (len(choice.built_in_kinds()) == 0) is (choice is ActionChoiceKind.INTERACT)
+
     @pytest.mark.parametrize("row", _TABLE, ids=str)
     def test_is_done_as_its_own_kind_only(self, row: _Row) -> None:
         """組み込みの行為は、最後に行った行為として自分の ActionKind だけで記録される。"""

@@ -135,7 +135,7 @@ class ChosenActionReading:
         if isinstance(chosen, _Misfit) and not listed:
             refused = offers[0][0].refusal_in(stage)
             return chosen if refused is None else self._told(refused)
-        if isinstance(chosen, _Misfit) and len(listed) < len(offers) and unfound is None:
+        if isinstance(chosen, _Misfit) and listed and len(listed) < len(offers) and unfound is None:
             chosen = _chosen(kind, listed, arguments, self._elsewhere(kind))
         if isinstance(chosen, _Misfit):
             return chosen

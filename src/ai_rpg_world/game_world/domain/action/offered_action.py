@@ -105,7 +105,7 @@ class ActionChoiceKind(Enum):
         return _BUILT_IN_KINDS[self]
 
 
-# 作者の操作は段階が名前で許すので、「操作する」は種類では照らさない
+# 「操作する」には作者の操作と獣を襲うことが入る。作者の操作は段階が名前で許すので、種類では照らさない
 _BUILT_IN_KINDS: dict[ActionChoiceKind, tuple[ActionKind, ...]] = {
     ActionChoiceKind.TRAVEL_TO: (ActionKind.TRAVEL,),
     ActionChoiceKind.SET_SUB_LOCATION: (ActionKind.ENTER_SECTION, ActionKind.LEAVE_SECTION),
