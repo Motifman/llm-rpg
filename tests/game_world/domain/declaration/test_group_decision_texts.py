@@ -8,6 +8,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
     GroupDecisionTextPlaceholderException,
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception.salience import Notable
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import Abstain, Ballot, VoteFor
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
@@ -93,6 +94,29 @@ class TestBallotCastNotice:
         assert group_decision_texts().ballot_cast_to(_MORI, _EVERYONE, frozenset(), _NOW) == ()
 
 
+class TestChoiceWithdrawnNotice:
+    """GroupDecisionTexts.choice_withdrawn_to が、候補から外れた人に入っていた票が戻ったことを、戻された人にだけ知らせることを保証する。"""
+
+    def test_only_voters_whose_ballots_came_back_are_told(self) -> None:
+        """mori が候補から外れ、sena の票が戻ると、sena にだけ「moriは投票の候補から外れた。moriに入れた票は戻り、もう一度投票できる。」が届く。"""
+        (told,) = group_decision_texts().choice_withdrawn_to(_MORI, frozenset({_SENA}), _NOW)
+
+        assert (_named(told.text), told.audience) == (
+            "moriは投票の候補から外れた。moriに入れた票は戻り、もう一度投票できる。",
+            frozenset({_SENA}),
+        )
+
+    def test_ballots_coming_back_wake_those_waiting(self) -> None:
+        """票が戻った知らせは目立つ知らせ (Notable) にする。目立つ知らせは待っている人を起こすので、待っていた人も入れ直せる。"""
+        (told,) = group_decision_texts().choice_withdrawn_to(_MORI, frozenset({_SENA}), _NOW)
+
+        assert told.salience == Notable()
+
+    def test_no_ballot_came_back_tells_nothing(self) -> None:
+        """候補から外れた人に誰も入れていなければ、何も知らせない。"""
+        assert group_decision_texts().choice_withdrawn_to(_MORI, frozenset(), _NOW) == ()
+
+
 class TestGroupDecisionTextsPlaceholders:
     """GroupDecisionTexts が、組み立てに要る名前と数を書き忘れた文を読み込みで断ることを保証する。"""
 
@@ -109,6 +133,8 @@ class TestGroupDecisionTextsPlaceholders:
     @pytest.mark.parametrize(
         ("field", "text"),
         [
+            ("choice_withdrawn", "票が戻った。"),
+            ("choice_withdrawn", "{choice}への {count} 票が戻った。"),
             ("votes_for", "{choice} 票"),
             ("abstentions", "棄権 {count} 票 {choice}"),
             ("no_ballots", "{count} 票"),

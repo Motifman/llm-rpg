@@ -188,6 +188,10 @@ def _ballot_cast(event: BallotCastEvent, design: WorldDesign, facts: WorldFacts)
     return design.ballot_cast_stimuli(event, facts)
 
 
+def _choice_withdrawn(event: ChoiceWithdrawnEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.choice_withdrawn_stimuli(event, facts)
+
+
 def _group_decision_reached(
     event: GroupDecisionReachedEvent, design: WorldDesign, facts: WorldFacts
 ) -> tuple[Stimulus, ...]:
@@ -247,13 +251,13 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     TravelStartedEvent: _departure,
     GroupDecisionStartedEvent: _group_decision_started,
     BallotCastEvent: _ballot_cast,
+    ChoiceWithdrawnEvent: _choice_withdrawn,
     GroupDecisionReachedEvent: _group_decision_reached,
     GroupDecisionUnresolvedEvent: _group_decision_unresolved,
 }
 
 NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
     {
-        ChoiceWithdrawnEvent,
         DiscoverableFoundEvent,
         FatigueLevelChangedEvent,
         PersonBodyShownEvent,

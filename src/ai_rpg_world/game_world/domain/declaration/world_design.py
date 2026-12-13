@@ -113,6 +113,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
     from ai_rpg_world.game_world.domain.world_progress.group_decision import (
         BallotCastEvent,
+        ChoiceWithdrawnEvent,
         GroupDecisionReachedEvent,
         GroupDecisionStartedEvent,
         GroupDecisionUnresolvedEvent,
@@ -620,6 +621,9 @@ class WorldDesign:
 
     def ballot_cast_stimuli(self, cast: BallotCastEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         return self._group_decision_texts.ballot_cast_to(cast.voter, cast.voters, cast.yet_to_cast, facts.now())
+
+    def choice_withdrawn_stimuli(self, withdrawn: ChoiceWithdrawnEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        return self._group_decision_texts.choice_withdrawn_to(withdrawn.choice, withdrawn.returned_to, facts.now())
 
     def group_decision_reached_stimuli(
         self, reached: GroupDecisionReachedEvent, facts: WorldFacts

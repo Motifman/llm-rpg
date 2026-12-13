@@ -25,6 +25,7 @@ class _Number:
 @dataclass(frozen=True)
 class GroupDecisionTexts:
     ballot_cast: TextWithUnassignedPeople
+    choice_withdrawn: TextWithUnassignedPeople
     votes_for: TextWithUnassignedPeople
     abstentions: TextWithUnassignedPeople
     no_ballots: TextWithUnassignedPeople
@@ -36,6 +37,7 @@ class GroupDecisionTexts:
 
     def __post_init__(self) -> None:
         _require("ballot_cast", self.ballot_cast, {"remaining"})
+        _require("choice_withdrawn", self.choice_withdrawn, {"choice"})
         _require("votes_for", self.votes_for, {"choice", "count"})
         _require("abstentions", self.abstentions, {"count"})
         _require("no_ballots", self.no_ballots, set())
@@ -51,6 +53,15 @@ class GroupDecisionTexts:
             return ()
         text = self.ballot_cast.with_names({"remaining": _Number(str(len(yet_to_cast)))}).about({})
         return (AnnouncementStimulus(audience=voters - {voter}, text=text, salience=Background(), at=at),)
+
+    def choice_withdrawn_to(
+        self, choice: PersonId, returned_to: frozenset[PersonId], at: WorldTick
+    ) -> tuple[AnnouncementStimulus, ...]:
+        # 票の中身を明かさない投票でも漏れないよう、自分の票が戻ったことは戻された人にだけ知らせる
+        if not returned_to:
+            return ()
+        text = self.choice_withdrawn.about({"choice": choice})
+        return (AnnouncementStimulus(audience=returned_to, text=text, salience=Notable(), at=at),)
 
     def result_announced(
         self,

@@ -246,7 +246,16 @@ def group_decision_texts(node: YamlNode) -> GroupDecisionTexts:
     )
 
 
-_GROUP_DECISION_TEXTS = ("ballot_cast", "votes_for", "abstentions", "no_ballots", "ballot", "abstainers", "breakdown")
+_GROUP_DECISION_TEXTS = (
+    "ballot_cast",
+    "choice_withdrawn",
+    "votes_for",
+    "abstentions",
+    "no_ballots",
+    "ballot",
+    "abstainers",
+    "breakdown",
+)
 
 
 def search_texts(node: YamlNode) -> SearchTexts:

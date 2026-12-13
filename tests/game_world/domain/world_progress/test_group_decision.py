@@ -576,6 +576,20 @@ class TestGroupDecisionWithdrawPeople:
         assert decision.is_open() is True
         assert decision.memento().choices == frozenset({_ALICE, _BOB})
 
+    def test_ballots_are_not_returned_to_voters_leaving_at_the_same_time(self) -> None:
+        """alice と bob が dave に入れたあと、dave が死ぬのと同時に alice が倒れると、票が戻った人は bob だけで、alice は投票する人から外れる (#2528。戻った人には入れ直せると知らせるので、入れ直せない人を含めない)。"""
+        decision = _started(choices=frozenset({_ALICE, _BOB, _CAROL, _DAVE}))
+        decision.cast(_ALICE, VoteFor(_DAVE))
+        decision.cast(_BOB, VoteFor(_DAVE))
+        decision.clear_events()
+
+        decision.withdraw_people(
+            {_ALICE: Down(fell_at=WorldTick(4), cause=WorldHappening()), _DAVE: Dead(died_at=WorldTick(4))}
+        )
+
+        (withdrawn,) = [event for event in decision.get_events() if isinstance(event, ChoiceWithdrawnEvent)]
+        assert (withdrawn.returned_to, _ALICE in decision.memento().voters) == (frozenset({_BOB}), False)
+
 
 class TestGroupDecisionClose:
     """GroupDecision.close が、全員を待たずにそれまでの票で集計することを保証する。"""

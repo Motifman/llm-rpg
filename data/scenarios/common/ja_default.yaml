@@ -289,6 +289,7 @@ belongings_texts:
 
 group_decision_texts:
   ballot_cast: "まだ {remaining} 人が投票していない。"
+  choice_withdrawn: "{choice}は投票の候補から外れた。{choice}に入れた票は戻り、もう一度投票できる。"
   votes_for: "{choice} {count} 票"
   abstentions: "棄権 {count} 票"
   no_ballots: "票は 1 つも入らなかった"
