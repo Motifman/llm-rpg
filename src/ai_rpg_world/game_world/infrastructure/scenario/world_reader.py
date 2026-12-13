@@ -334,12 +334,19 @@ def world_map_wording(node: YamlNode) -> WorldMapWording:
 
 def surroundings_texts(node: YamlNode) -> SurroundingsTexts:
     fields = node.fields(
-        "people_here", "bodies_here", "joiner", "waking", "scene", retired=retired_fields.SURROUNDINGS_TEXTS
+        "people_here",
+        "down_here",
+        "dead_here",
+        "joiner",
+        "waking",
+        "scene",
+        retired=retired_fields.SURROUNDINGS_TEXTS,
     )
     return node.build(
         lambda: SurroundingsTexts(
             people_here=people_text(fields.required("people_here")),
-            bodies_here=people_text(fields.required("bodies_here")),
+            down_here=people_text(fields.required("down_here")),
+            dead_here=people_text(fields.required("dead_here")),
             joiner=fields.required("joiner").text(),
             waking=people_text(fields.required("waking")),
             scene=scene_texts(fields.required("scene")),

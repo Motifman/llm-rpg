@@ -241,14 +241,22 @@ class TestBuiltInActionPerceptions:
 class TestSurroundingsTexts:
     """ja_default.yaml の場面と知らせの文が、読み込んだ設計図から既定の文として使えることを保証する。"""
 
-    def test_people_here_and_bodies_here_list_people_with_the_default_joiner(self, tmp_path: Path) -> None:
-        """既定の文で 2 人を並べると「ここには{person_1}、{person_2}がいる。」「{person_1}が倒れている。」の形になる。"""
+    def test_people_here_and_down_here_list_people_with_the_default_joiner(self, tmp_path: Path) -> None:
+        """既定の文で 2 人を並べると「ここには{person_1}、{person_2}がいる。」、倒れている人は「{person_1}が倒れている。」の形になる。"""
         texts = _load_smallest_scenario(tmp_path).design.surroundings_texts
 
-        listed = texts.scene_as_seen(people=(Unidentified(), Unidentified()), bodies=()).template
-        bodies = texts.scene_as_seen(people=(), bodies=(Unidentified(),)).template
+        listed = texts.scene_as_seen(people=(Unidentified(), Unidentified()), down=(), dead=()).template
+        down = texts.scene_as_seen(people=(), down=(Unidentified(),), dead=()).template
 
-        assert (listed, bodies) == ("ここには{person_1}、{person_2}がいる。", "{person_1}が倒れている。")
+        assert (listed, down) == ("ここには{person_1}、{person_2}がいる。", "{person_1}が倒れている。")
+
+    def test_dead_here_says_the_person_is_not_breathing(self, tmp_path: Path) -> None:
+        """既定の文で死んだ人は「{person_1}が倒れたまま、息をしていない。」になり、倒れている人の文と分かれる。"""
+        texts = _load_smallest_scenario(tmp_path).design.surroundings_texts
+
+        dead = texts.scene_as_seen(people=(), down=(), dead=(Unidentified(),)).template
+
+        assert dead == "{person_1}が倒れたまま、息をしていない。"
 
     def test_waking_has_default_text(self, tmp_path: Path) -> None:
         """目覚めの文は「目が覚めた。」が既定になる。"""

@@ -16,6 +16,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, MonsterId, Perso
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, OccupantEnteredSpotEvent, PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_design_for_tests import (
     character,
@@ -93,6 +94,9 @@ class _World:
             lambda session: session.aggregates().vitals(person).take_damage(Damage(999), _AT, WorldHappening())
         )
 
+    def dies(self, person: PersonId) -> None:
+        self._scope.run(lambda session: die_with_the_world_caught_up(session, person))
+
 
 class TestDeliverSurroundings:
     """DeliverSurroundings が、見渡した場面の人と倒れた体を 1 つの観測にして本人へ渡すことを保証する。
@@ -112,6 +116,18 @@ class TestDeliverSurroundings:
         assert observation.body.template == "ここには{person_1}がいる。{person_2}が倒れている。"
         assert (observation.route, observation.time) == (SeenOrHeard(), ObservedTime(display="Day 1 深夜 1:30"))
         assert set(world.received.by_person) == {_ALICE}
+
+    def test_the_dead_arrive_apart_from_the_fallen(self) -> None:
+        """倒れている bob と死んだ carol がいる洞窟の alice には、「倒れている」の文に「倒れたまま、息をしていない」の文が続く観測が届く。"""
+        world = _World()
+        world.falls(_BOB)
+        world.dies(_CAROL)
+
+        world.delivers_surroundings_to(_ALICE)
+
+        [observation] = world.received.by_person[_ALICE]
+        assert isinstance(observation.body, TextWithPeople)
+        assert observation.body.template == "{person_1}が倒れている。{person_2}が倒れたまま、息をしていない。"
 
     def test_beasts_in_the_cave_are_left_out_of_the_look_around(self) -> None:
         """獣 2 匹もいる洞窟で alice に渡す見渡しの観測は、獣のいない洞窟と同じ文で、出てくるのは bob と carol だけになる。獣は毎ターンの場面にだけ出す (D2420)。"""

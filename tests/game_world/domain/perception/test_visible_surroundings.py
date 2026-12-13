@@ -10,6 +10,8 @@ from ai_rpg_world.game_world.domain.people.text_with_assigned_people import Text
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived
 from ai_rpg_world.game_world.domain.perception.surroundings import (
+    Dead,
+    Down,
     MonsterInTheDark,
     PresentMonster,
     SeenMonster,
@@ -284,7 +286,8 @@ class TestObjectLooksReachSurroundings:
 def _surroundings_texts() -> SurroundingsTexts:
     return SurroundingsTexts(
         people_here=TextWithUnassignedPeople("ここには{people}がいる。"),
-        bodies_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        down_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        dead_here=TextWithUnassignedPeople("{people}が倒れたまま、息をしていない。"),
         joiner="、",
         waking=TextWithUnassignedPeople("目が覚めた。"),
         scene=scene_texts(),
@@ -332,6 +335,31 @@ class TestSurroundingsPerceivedAsOneObservation:
         perceived = surroundings.perceived_by(_VIEWER, _surroundings_texts(), _NOW)
 
         assert [(one.text.people, one.quality) for one in perceived] == [({"person_1": Unidentified()}, SeesShapes())]
+
+    def test_the_dead_are_told_apart_from_the_fallen_in_clear_sight(self) -> None:
+        """明るいとき、倒れている人は「倒れている」、死んだ人は「倒れたまま、息をしていない」の文に分かれる。"""
+        fallen, dead = person(2, condition=Down()), person(3, condition=Dead())
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(bodies=(dead, fallen)), conditions())
+
+        (perceived,) = surroundings.perceived_by(_VIEWER, _surroundings_texts(), _NOW)
+
+        assert perceived.text == TextWithAssignedPeople(
+            "{person_1}が倒れている。{person_2}が倒れたまま、息をしていない。",
+            {"person_1": fallen.person, "person_2": dead.person},
+        )
+
+    def test_the_dead_are_told_apart_from_the_fallen_even_in_the_dark(self) -> None:
+        """暗いときも同じ場所なら生死は分かり、見分けられない「誰か」のまま、倒れている人と死んだ人の文に分かれる。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesShapes(), contents(bodies=(person(2, condition=Down()), person(3, condition=Dead()))), conditions()
+        )
+
+        (perceived,) = surroundings.perceived_by(_VIEWER, _surroundings_texts(), _NOW)
+
+        assert perceived.text == TextWithAssignedPeople(
+            "{person_1}が倒れている。{person_2}が倒れたまま、息をしていない。",
+            {"person_1": Unidentified(), "person_2": Unidentified()},
+        )
 
     def test_no_people_and_no_bodies_is_not_perceived(self) -> None:
         """明るくても、人も倒れた体もいなければ、物や地面の品物があっても知覚にならない。"""

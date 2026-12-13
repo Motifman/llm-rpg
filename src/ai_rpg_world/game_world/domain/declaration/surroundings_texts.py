@@ -172,13 +172,18 @@ class SceneTexts:
 @dataclass(frozen=True)
 class SurroundingsTexts:
     people_here: TextWithUnassignedPeople
-    bodies_here: TextWithUnassignedPeople
+    down_here: TextWithUnassignedPeople
+    dead_here: TextWithUnassignedPeople
     joiner: str
     waking: TextWithUnassignedPeople
     scene: SceneTexts
 
     def __post_init__(self) -> None:
-        for name, text in (("people_here", self.people_here), ("bodies_here", self.bodies_here)):
+        for name, text in (
+            ("people_here", self.people_here),
+            ("down_here", self.down_here),
+            ("dead_here", self.dead_here),
+        ):
             if _holes_in(text) != [_PEOPLE]:
                 raise PeopleNotWrittenOnceException(
                     f"SurroundingsTexts.{name} must write {{{_PEOPLE}}} exactly once and nothing else,"
@@ -194,14 +199,18 @@ class SurroundingsTexts:
             )
 
     def scene_as_seen(
-        self, *, people: tuple[PersonRef | Unidentified, ...], bodies: tuple[PersonRef | Unidentified, ...]
+        self,
+        *,
+        people: tuple[PersonRef | Unidentified, ...],
+        down: tuple[PersonRef | Unidentified, ...],
+        dead: tuple[PersonRef | Unidentified, ...],
     ) -> TextWithAssignedPeople:
-        if not people and not bodies:
+        if not people and not down and not dead:
             raise NoPeopleToListException("there is no one to list in the surroundings")
         holes: dict[str, PersonRef | Unidentified] = {}
         parts = [
             self._listing(text, group, holes)
-            for text, group in ((self.people_here, people), (self.bodies_here, bodies))
+            for text, group in ((self.people_here, people), (self.down_here, down), (self.dead_here, dead))
             if group
         ]
         return TextWithUnassignedPeople("".join(parts)).assign(holes)

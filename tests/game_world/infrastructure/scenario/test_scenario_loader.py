@@ -497,7 +497,7 @@ class TestSurroundingsTexts:
         text = _LIFT_LANDING + "surroundings_texts:\n  joiner: と\n"
 
         texts = _load(tmp_path, text).design.surroundings_texts
-        listed = texts.scene_as_seen(people=(Unidentified(), Unidentified()), bodies=()).template
+        listed = texts.scene_as_seen(people=(Unidentified(), Unidentified()), down=(), dead=()).template
 
         assert listed == "ここには{person_1}と{person_2}がいる。"
 
@@ -513,6 +513,31 @@ class TestSurroundingsTexts:
         assert [flaw.location for flaw in raised.value.flaws] == [
             DesignLocation("world", "world", "surroundings_texts.waking").in_file(ScenarioFile("common.yaml"))
         ]
+
+    def test_missing_dead_here_is_a_flaw_naming_the_field(self, tmp_path: Path) -> None:
+        """共通の部品にもシナリオにも dead_here が無いと、死んだ人を倒れている人の文で黙って出さず、surroundings_texts.dead_here の場所を付けた DesignFlaw になる。"""
+        path = _scenario(tmp_path, _LIFT_LANDING)
+        common = tmp_path / "common.yaml"
+        written = common.read_text(encoding="utf-8")
+        assert '  dead_here: "{people}が倒れたまま、息をしていない。"\n' in written
+        common.write_text(
+            written.replace('  dead_here: "{people}が倒れたまま、息をしていない。"\n', ""), encoding="utf-8"
+        )
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(path)
+
+        assert [flaw.location for flaw in raised.value.flaws] == [
+            DesignLocation("world", "world", "surroundings_texts.dead_here").in_file(ScenarioFile("common.yaml"))
+        ]
+
+    def test_bodies_here_is_no_longer_read(self, tmp_path: Path) -> None:
+        """倒れた人と死んだ人を 1 つの文にしていた bodies_here を書くと、読み捨てずに surroundings_texts の DesignFlaw になる。"""
+        text = _LIFT_LANDING + 'surroundings_texts:\n  bodies_here: "{people}が倒れている。"\n'
+
+        flaws = _flaws(tmp_path, text)
+
+        assert any("bodies_here" in str(flaw.location) + flaw.reason for flaw in flaws)
 
     def test_wrong_hole_is_a_flaw(self, tmp_path: Path) -> None:
         """people_here に {people} ではなく {actor} を書くと、surroundings_texts の DesignFlaw になり、理由に people_here が出る。"""
