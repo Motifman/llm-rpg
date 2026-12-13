@@ -21,10 +21,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
-from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import (
-    DecideDeathOutcomeHandler,
-)
 from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
     PlaceDepartedPersonHandler,
 )
@@ -58,7 +54,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.objects_and_items.where_item_was import CarriedBy, LyingAt
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person.life_state import Alive, Down, LifeState, WorldHappening
-from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome
+from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, Died, PersonOutcomeDecidedEvent
 from ai_rpg_world.game_world.domain.person.person_vitals_events import (
     HungerLevelChangedEvent,
     PersonDamagedEvent,
@@ -159,7 +155,6 @@ class _World:
         self.scope = CommandScope(self.store, self.distributor)
 
     def wire_handlers_of_person_died(self) -> None:
-        self.distributor.register_handler(PersonDiedEvent, DecideDeathOutcomeHandler(DecideDeathOutcome(self.scope)))
         self.distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(self.scope)))
 
     def leave_by_rescue(self, person: PersonId) -> None:
@@ -303,6 +298,25 @@ class TestAcceptWorldTimePassageVitals:
         died = world.events_of(PersonDiedEvent)
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
 
+    def test_person_who_dies_has_death_as_outcome_without_any_handler(self) -> None:
+        """死の反応のハンドラを 1 つも配線しなくても、ハルが飢えて死んだ 2 tick 目の時間の経過で、ハルの結末は Died に決まり、2 tick 目の PersonOutcomeDecidedEvent が出る。"""
+        world = _World(characters=(character("haru", "plaza"),), rules=_starving_rules())
+
+        world.pass_ticks(2)
+
+        assert world.read(lambda session: session.facts().outcomes().outcome_of(_HARU)) == Died()
+        decided = world.events_of(PersonOutcomeDecidedEvent)
+        assert [(event.person, event.outcome, event.at) for event in decided] == [(_HARU, Died(), WorldTick(2))]
+
+    def test_person_who_falls_is_still_undecided_until_death(self) -> None:
+        """飢えて倒れた 1 tick 目は、猶予が残っているので、ハルの結末はまだ決まらない。"""
+        world = _World(characters=(character("haru", "plaza"),), rules=_starving_rules())
+
+        world.pass_ticks(1)
+
+        assert world.read(lambda session: session.facts().outcomes().is_undecided(_HARU))
+        assert world.events_of(PersonOutcomeDecidedEvent) == []
+
 
 def _starving_rules(departed_persons_act: bool = False) -> WorldRules:
     base = world_rules_for_tests()
@@ -347,7 +361,7 @@ class TestAcceptWorldTimePassageStopsTheBodyOfPersonWhoLeft:
         assert [event.person for event in world.events_of(PersonDamagedEvent) if event.person == _AKI] == []
 
     def test_person_who_left_is_neither_given_death_nor_placed_as_departed(self) -> None:
-        """去った人が動く世界で、死の反応 (DecideDeathOutcomeHandler・PlaceDepartedPersonHandler) を配線しても、気を失ったまま外れたアキについてはどちらも動かず、断られた反応も無く、アキの結末は救出のまま。"""
+        """去った人が動く世界で、死の反応 (PlaceDepartedPersonHandler) を配線して時間を進めても、気を失ったまま外れたアキは死なずに救出のまま残り、去った人として置かれず、断られた反応も無い。"""
         world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
         world.wire_handlers_of_person_died()
         world.knock_down(_AKI)

@@ -581,6 +581,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonOutcomes.decide": lambda: _with(
         PersonOutcomes.start(_WORLD, (_ALICE,)), lambda o: o.decide(_ALICE, Died(), WorldTick(0))
     ),
+    "PersonOutcomes.decide_if_dead": lambda: _with(
+        PersonOutcomes.start(_WORLD, (_ALICE,)), lambda o: o.decide_if_dead(_ALICE, Dead(died_at=WorldTick(0)))
+    ),
     "GroupMembership.join": lambda: _with(GroupMembership.start(_WORLD, {}), lambda g: g.join(_ALICE, _RED)),
     "GroupMembership.leave": lambda: _with(
         GroupMembership.start(_WORLD, {_ALICE: (_RED,)}), lambda g: g.leave(_ALICE, _RED)

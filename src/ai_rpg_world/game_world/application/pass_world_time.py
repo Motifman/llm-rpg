@@ -19,8 +19,12 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     world.whereabouts().advance_travels(facts.passages().closed_passages(), now)
     rules = facts.rules()
     people_in_world = facts.outcomes().people_in_world()
+    outcomes = world.outcomes()
     for person in people_in_world:
-        world.vitals(person).pass_time(now, rules.death, rules.hunger)
+        vitals = world.vitals(person)
+        vitals.pass_time(now, rules.death, rules.hunger)
+        # 同じ確定の落ち着かせが世界の終わりを判定するので、確定のあとに動くハンドラでは間に合わない (D2512)
+        outcomes.decide_if_dead(person, vitals.life_state())
     items = ItemsRunningOut(world)
     for person in people_in_world:
         items.run_out_carried_by(person, now)

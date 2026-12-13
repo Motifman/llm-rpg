@@ -12,6 +12,10 @@ from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
 from ai_rpg_world.game_world.application.action.action_reply import ActionRefused, ActionReply
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.start_travel import StartTravel, StartTravelCommand
@@ -25,8 +29,8 @@ from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.person import Died, WorldHappening
-from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
-from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, SpotId, Ticks
+from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, SpotId
+from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
@@ -45,7 +49,13 @@ def _broken_receive(self: DeliverPerceptionOfCommittedEvents, events: tuple[Doma
 def _started_play(root: Path) -> tuple[GameWorldPlay, WorldDesign]:
     shutil.copytree(_MINE_VILLAGE_V2.parent / "common", root / "common")
     scenario = root / _MINE_VILLAGE_V2.name
-    shutil.copyfile(_MINE_VILLAGE_V2, scenario)
+    # 死への反応が世界に残すもの (去った人) を見るため、去った人が動き、倒れて 1 tick で死ぬ世界にする
+    scenario.write_text(
+        _MINE_VILLAGE_V2.read_text(encoding="utf-8").replace(
+            "rules:\n", "rules:\n  departed_persons_act: true\n  death: { grace: 1 }\n", 1
+        ),
+        encoding="utf-8",
+    )
     loaded = load_scenario(scenario)
     play = GameWorldPlay(
         scenario_path=scenario,
@@ -67,11 +77,6 @@ def _haru_falls(session: WorldSession) -> None:
     session.aggregates().vitals(HARU).take_damage(Damage(10_000), session.facts().now(), WorldHappening())
 
 
-def _haru_dies_where_he_fell(session: WorldSession) -> None:
-    facts = session.facts()
-    session.aggregates().vitals(HARU).pass_time(facts.now(), DeathRule(grace=Ticks(0)), facts.rules().hunger)
-
-
 def _travel(carry_out: CarryOutAction, design: WorldDesign, spot_id: str) -> ActionReply:
     return StartTravel(carry_out, design)(
         StartTravelCommand(TravelAttempt(HARU, design.nouns.spot_of(SpotId(spot_id))))
@@ -81,18 +86,26 @@ def _travel(carry_out: CarryOutAction, design: WorldDesign, spot_id: str) -> Act
 class TestGameWorldPlayHandlersSurvivePerceptionFailure:
     """GameWorldPlay の run の配線で、知覚を配る受け口が例外を投げても、確定した出来事に反応するハンドラが動くことを保証する。"""
 
-    def test_death_outcome_is_decided_even_when_perception_fails(
+    def test_reaction_to_death_runs_even_when_perception_fails(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """廃坑の山村 v2 でハルが倒れたあと、知覚を配る受け口 (DeliverPerceptionOfCommittedEvents) が例外を投げるようになってからハルが死ぬと、受け口の例外は呼び出し元に届き、死への反応のハンドラは動いてハルの結末は Died になる。"""
-        play, _ = _started_play(tmp_path)
+        """去った人が動き倒れて 1 tick で死ぬ廃坑の山村 v2 でハルが倒れたあと、知覚を配る受け口 (DeliverPerceptionOfCommittedEvents) が例外を投げるようになってから時間が進んでハルが死ぬと、受け口の例外は呼び出し元に届き、ハルの結末は Died になり、死への反応のハンドラも動いてハルの体の場所に去ったハルが置かれる。"""
+        play, design = _started_play(tmp_path)
         play._scope.run(_haru_falls)
         monkeypatch.setattr(DeliverPerceptionOfCommittedEvents, "receive", _broken_receive)
 
         with pytest.raises(_PerceptionBroken):
-            play._scope.run(_haru_dies_where_he_fell)
+            AcceptWorldTimePassage(play._scope, design)(AcceptWorldTimePassageCommand())
 
-        assert play._scope.run(lambda session: session.aggregates().outcomes().outcome_of(HARU)) == Died()
+        def after_death(session: WorldSession) -> tuple[object, ...]:
+            aggregates = session.aggregates()
+            whereabouts = aggregates.whereabouts()
+            return (
+                aggregates.outcomes().outcome_of(HARU),
+                whereabouts.location_of(DepartedPerson(HARU)) == whereabouts.location_of(PersonBody(HARU)),
+            )
+
+        assert play._scope.run(after_death) == (Died(), True)
 
 
 class TestGameWorldPlayRefusesTravellerQuietly:

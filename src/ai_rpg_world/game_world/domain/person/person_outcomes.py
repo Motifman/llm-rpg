@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.exception.person_exception import (
     PersonListedTwiceException,
     PersonNotInWorldException,
 )
+from ai_rpg_world.game_world.domain.person.life_state import Dead, LifeState
 from ai_rpg_world.game_world.domain.value_object import OutcomeId, PersonId, WorldId, WorldTick
 
 if TYPE_CHECKING:
@@ -143,6 +144,10 @@ class PersonOutcomes(AggregateRoot[PersonOutcomeDecidedEvent]):
                 at=at,
             )
         )
+
+    def decide_if_dead(self, person: PersonId, life_state: LifeState) -> None:
+        if isinstance(life_state, Dead) and self.is_undecided(person):
+            self.decide(person, Died(), life_state.died_at)
 
     def outcome_of(self, person: PersonId) -> Outcome | Undecided:
         if person not in self._outcomes:
