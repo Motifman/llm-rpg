@@ -34,14 +34,12 @@ class WorldProgressEffects:
         self._group_decision_rules = group_decision_rules
         self._world_stage_effects = world_stage_effects
 
-    def take_effect(self, facts: WorldFacts, world: WorldAggregates) -> bool:
+    def take_effect(self, facts: WorldFacts, world: WorldAggregates) -> None:
         # 結果の効果が段階を変え、段階の効果が票を締めることもあるので、当てるものが無くなるまで繰り返す
         round_limit = len(self._group_decision_rules) + len(facts.nouns().all_world_stages()) + 1
-        took_effect = False
         for _ in range(round_limit):
             if not self._take_effect_once(facts, world):
-                return took_effect
-            took_effect = True
+                return
         raise WorldProgressEffectsDidNotSettleException(
             f"results of group decisions and world stage changes did not settle within {round_limit} rounds"
         )

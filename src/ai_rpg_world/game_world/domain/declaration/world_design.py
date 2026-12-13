@@ -801,8 +801,8 @@ class WorldDesign:
     def passage_traversal(self, passage: PassageId) -> Condition:
         return self._passage_traversals.get(passage, _ALWAYS)
 
-    def take_effect_of_world_progress(self, facts: WorldFacts, world: WorldAggregates) -> bool:
-        return self._world_progress_effects.take_effect(facts, world)
+    def take_effect_of_world_progress(self, facts: WorldFacts, world: WorldAggregates) -> None:
+        self._world_progress_effects.take_effect(facts, world)
 
     def world_stage_effects(self, stage: WorldStageId) -> WorldStageEffectsDeclaration:
         if stage in self._world_stage_effects:

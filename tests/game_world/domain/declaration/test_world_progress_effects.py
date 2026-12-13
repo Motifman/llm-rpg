@@ -121,10 +121,10 @@ def _world(
     return world, design, raised_by
 
 
-def _then_take_effect(design: WorldDesign, change: Callable[[WorldSession], None]) -> Callable[[WorldSession], bool]:
-    def work(session: WorldSession) -> bool:
+def _then_take_effect(design: WorldDesign, change: Callable[[WorldSession], None]) -> Callable[[WorldSession], None]:
+    def work(session: WorldSession) -> None:
         change(session)
-        return design.take_effect_of_world_progress(session.facts(), session.aggregates())
+        design.take_effect_of_world_progress(session.facts(), session.aggregates())
 
     return work
 
@@ -166,13 +166,20 @@ class TestResultsOfGroupDecisionsTakeEffect:
         assert raised_by.triggers == [GroupDecisionUnresolved(EXILE)]
 
     def test_result_takes_effect_only_once(self) -> None:
-        """決まった結果を当てた確定のあと、もう一度当てようとしても何も当たらず、当てたものは無いと答える。"""
+        """決まった結果を当てて追放の旗が立った確定のあと、旗を下ろしてからもう一度当てようとしても、when_decided は当たらず旗は下りたまま。"""
         world, design, _ = _world(when_decided=RaiseFlagEffect(EXILED))
         world.scope.run(_then_take_effect(design, _haru_votes_for(NATSU)))
 
-        took_effect_again = world.scope.run(_then_take_effect(design, lambda session: None))
+        world.scope.run(
+            _then_take_effect(
+                design,
+                lambda session: LowerFlagEffect(EXILED).apply(
+                    session.facts(), session.aggregates(), GroupDecisionUnresolved(EXILE)
+                ),
+            )
+        )
 
-        assert took_effect_again is False
+        assert world.read(_raised(EXILED)) is False
 
     def test_refused_effect_stops_with_an_exception_that_is_not_a_refusal_and_keeps_nothing(self) -> None:
         """when_decided が追放の旗を立ててから同じ投票を 2 度始めて、2 度目が開いている投票として断られると、断りではない WorldProgressEffectRefusedException で止まり、文に投票の ID・when_decided・断りのエラーコードが出る。ハルの票も追放の旗も残らず、投票は開いたまま。"""
@@ -286,8 +293,10 @@ class TestWorldStageChangesTakeEffect:
 
         assert world.read(lambda session: session.aggregates().world_stage().memento().current) == NIGHT.stage_id
 
-    def test_nothing_to_take_effect_answers_false(self) -> None:
-        """票も段階も変わっていない確定で当てようとすると、何も当たらず、当てたものは無いと答える。"""
-        world, design, _ = _world()
+    def test_nothing_to_take_effect_applies_nothing(self) -> None:
+        """票も段階も変わっていない確定で当てようとすると、when_decided も夜を出る効果も当たらず、旗は 1 つも立たない。"""
+        world, design, raised_by = _world(when_decided=RaiseFlagEffect(EXILED), night_left=RaiseFlagEffect(LAMPS_OUT))
 
-        assert world.scope.run(_then_take_effect(design, lambda session: None)) is False
+        world.scope.run(_then_take_effect(design, lambda session: None))
+
+        assert raised_by.triggers == []
