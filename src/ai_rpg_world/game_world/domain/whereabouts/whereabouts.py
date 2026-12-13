@@ -79,7 +79,7 @@ class PersonLeaving:
 @dataclass(frozen=True)
 class WhereaboutsMemento:
     world_id: WorldId
-    # 居場所の並びがそのまま同じ場所にいる人の並びになるので、集合にせず置いた順を保つ。集合の走査順は文字列のハッシュの種で run ごとに変わる
+    # 集合の走査順は文字列のハッシュの種で run ごとに変わるので、置いた順を保つ (#2429)
     locations: tuple[OccupantLocation, ...]
 
     def __post_init__(self) -> None:

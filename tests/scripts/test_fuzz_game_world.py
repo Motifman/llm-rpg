@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -30,6 +31,50 @@ _OLD_PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub.json"
 
 def _fuzz(seed: int = 0, ticks: int = 3) -> Any:
     return run_random_agents_in_game_world(_MINE_VILLAGE_V2, seed=seed, max_world_ticks=ticks, profile_path=_PROFILE)
+
+
+_STATION_DRILL_V2 = _REPO_ROOT / "data" / "scenarios" / "station_drill_v2.yaml"
+_ACTIONS_OF_ONE_ROUND = """
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, ".")
+from scripts.fuzz_scenario_with_random_agents import run_random_agents_in_game_world
+
+result = run_random_agents_in_game_world(
+    Path(sys.argv[1]), seed=0, max_world_ticks=1, profile_path=Path(sys.argv[2])
+)
+print(json.dumps([action.describe() for action in result.actions], ensure_ascii=False))
+"""
+
+
+def _actions_under_hash_seeds(*hash_seeds: str) -> list[list[str]]:
+    runs = [
+        subprocess.Popen(
+            [sys.executable, "-c", _ACTIONS_OF_ONE_ROUND, str(_STATION_DRILL_V2), str(_PROFILE)],
+            cwd=_REPO_ROOT,
+            env={**os.environ, "PYTHONHASHSEED": hash_seed},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        for hash_seed in hash_seeds
+    ]
+    outputs = [run.communicate()[0] for run in runs]
+    assert all(run.returncode == 0 for run in runs)
+    return [json.loads(output.strip().splitlines()[-1]) for output in outputs]
+
+
+class TestFuzzActionsIgnoreStringHashing:
+    """fuzz の行動の並びが、文字列のハッシュの種 (PYTHONHASHSEED) に依らず、シードだけで決まることを保証する (#2520)。"""
+
+    def test_station_drill_v2_gives_the_same_actions_under_two_hash_seeds(self) -> None:
+        """観測所 v2 をシード 0 で 1 巡り回すと、PYTHONHASHSEED を 1 と 2 にした 2 つの Python で、行動の並びが同じになる。"""
+        first, second = _actions_under_hash_seeds("1", "2")
+
+        assert first
+        assert first == second
 
 
 class TestFuzzInTheGameWorld:

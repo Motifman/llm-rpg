@@ -861,6 +861,28 @@ class TestWhereaboutsMemento:
             )
 
 
+class TestWhereaboutsOccupantOrder:
+    """同じ場所にいる人の並びが、来た順ではなく世界に置いた順で決まり、memento を通しても変わらないことを保証する。"""
+
+    def test_leaving_and_coming_back_keeps_the_place_in_the_order(self) -> None:
+        """alice・bob・carol の順に広場へ置き、alice が井戸へ行って広場へ戻っても、広場の並びは alice・bob・carol のまま。"""
+        whereabouts = _whereabouts((ALICE, "plaza"), (BOB, "plaza"), (CAROL, "plaza"))
+
+        whereabouts.teleport(ALICE, WELL, _NOW)
+        whereabouts.teleport(ALICE, PLAZA, _NOW)
+
+        assert whereabouts.occupants_at(PLAZA) == (ALICE, BOB, CAROL)
+
+    def test_memento_keeps_the_order_placed(self) -> None:
+        """p7 から p0 へ逆の順に 8 人を広場へ置いた居場所は、memento から作り直しても p7 から p0 の順に並ぶ。"""
+        placed = tuple(PersonBody(PersonId(f"p{n}")) for n in reversed(range(8)))
+        whereabouts = _whereabouts(*((person, "plaza") for person in placed))
+
+        rebuilt = Whereabouts.from_memento(whereabouts.memento(), DESIGN.nouns)
+
+        assert rebuilt.occupants_at(PLAZA) == placed
+
+
 class TestWhereaboutsArrivalOrigin:
     """OccupantEnteredSpotEvent の origin が、最後に歩いた区間の反対の端とその区間の通路になり、at が着いた時刻になることを保証する。"""
 
