@@ -47,7 +47,10 @@ from ai_rpg_world.game_world.application.accept_world_time_passage import Accept
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.committed_events_distributor import (
+    CommittedEventsDistributor,
+    CommittedEventsReceiver,
+)
 from ai_rpg_world.game_world.application.deliver_notices_on_leaving import DeliverNoticesOnLeaving
 from ai_rpg_world.game_world.application.deliver_notices_on_waking import DeliverNoticesOnWaking
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
@@ -76,11 +79,7 @@ from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_
 from ai_rpg_world.game_world.application.perception.handlers.deliver_surroundings_on_arrival_handler import (
     DeliverSurroundingsOnArrivalHandler,
 )
-from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
-    PlaceDepartedPersonHandler,
-)
 from ai_rpg_world.game_world.application.person.handlers.tell_name_learned_handler import TellNameLearnedHandler
-from ai_rpg_world.game_world.application.person.place_departed_person import PlaceDepartedPerson
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
@@ -110,7 +109,6 @@ from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
 from ai_rpg_world.game_world.domain.person import (
-    PersonDiedEvent,
     PersonFellEvent,
     PersonOutcomeDecidedEvent,
     PersonRevivedEvent,
@@ -276,7 +274,6 @@ def _register_world_reactions(
 ) -> None:
     distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
     distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
-    distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(scope)))
     distributor.register_handler(PersonFellEvent, WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope)))
     distributor.register_handler(
         WorldStageChangedEvent, ApplyWorldStageChangeHandler(ApplyWorldStageChange(scope, design))
@@ -581,6 +578,9 @@ class GameWorldPlay:
         if isinstance(stopped.reason, RoundLimitReached) and self._interrupts_at_round_limit:
             return RoundsStoppedAs.INTERRUPTED
         return RoundsStoppedAs.ENDED
+
+    def watch_committed_events(self, receiver: CommittedEventsReceiver) -> None:
+        self._distributor.register_receiver(receiver)
 
     def forward_aux_calls(self, forward: Callable[[AuxLlmCall], None]) -> None:
         if self._writers.aux_calls is not None:

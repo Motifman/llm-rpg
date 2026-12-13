@@ -14,6 +14,6 @@ def die_with_the_world_caught_up(session: WorldSession, person: PersonId) -> Non
     vitals.take_damage(Damage(999), facts.now(), WorldHappening())
     vitals.pass_time(facts.now() + rules.death.grace, rules.death, rules.hunger)
     world.outcomes().decide_if_dead(person, vitals.life_state())
-    world.whereabouts().place_departed(person, rules.departed_persons_act)
+    world.whereabouts().place_departed_if_dead(person, vitals.life_state(), rules.departed_persons_act)
     for declaration in facts.nouns().all_group_decisions():
         world.group_decision(declaration).withdraw_person(person, vitals.life_state())

@@ -21,10 +21,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
-    PlaceDepartedPersonHandler,
-)
-from ai_rpg_world.game_world.application.person.place_departed_person import PlaceDepartedPerson
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
@@ -79,6 +75,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     DepartedPerson,
     Location,
     OccupantEnteredSpotEvent,
+    OccupantPlacedEvent,
     OpenArea,
     PersonBody,
     Route,
@@ -161,9 +158,6 @@ class _World:
         self.distributor = CommittedEventsDistributor()
         self.distributor.register_receiver(self)
         self.scope = CommandScope(self.store, self.distributor)
-
-    def wire_handlers_of_person_died(self) -> None:
-        self.distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(self.scope)))
 
     def leave_by_rescue(self, person: PersonId) -> None:
         def leave(session: WorldSession) -> None:
@@ -389,15 +383,13 @@ class TestAcceptWorldTimePassageStopsTheBodyOfPersonWhoLeft:
         assert [event.person for event in world.events_of(PersonDamagedEvent) if event.person == _AKI] == []
 
     def test_person_who_left_is_neither_given_death_nor_placed_as_departed(self) -> None:
-        """去った人が動く世界で、死の反応 (PlaceDepartedPersonHandler) を配線して時間を進めても、気を失ったまま外れたアキは死なずに救出のまま残り、去った人として置かれず、断られた反応も無い。"""
+        """去った人が動く世界で時間を進めても、気を失ったまま外れたアキは死なずに救出のまま残り、去った人として置かれない。"""
         world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
-        world.wire_handlers_of_person_died()
         world.knock_down(_AKI)
         world.leave_by_rescue(_AKI)
 
         world.pass_ticks(3)
 
-        assert world.distributor.refused_handlers == {}
         assert world.read(lambda session: session.facts().outcomes().outcome_of(_AKI)) == DeclaredOutcome(_RESCUED)
         occupants = world.read(lambda session: session.facts().whereabouts().occupants_at(spot("mine")))
         assert DepartedPerson(_AKI) not in occupants and PersonBody(_AKI) not in occupants
@@ -411,6 +403,47 @@ class TestAcceptWorldTimePassageStopsTheBodyOfPersonWhoLeft:
 
         died = world.events_of(PersonDiedEvent)
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
+
+
+class TestAcceptWorldTimePassagePlacesTheDeparted:
+    """AcceptWorldTimePassage が、去った人が動く世界でだけ、死んだ人を死んだのと同じ確定で去った人として体のそばに置くことを保証する (#2531)。
+
+    どの世界も、1 tick で空腹が限界 1 に達して飢えで倒れ、倒れてから 1 tick で死ぬ値にしてある。死への反応のハンドラは配線していない。
+    """
+
+    def test_person_who_dies_is_placed_as_departed_in_the_same_commit(self) -> None:
+        """去った人が動く世界で、坑道のアキと広場のハルが 2 tick 目に飢えで死ぬと、その時間の経過の確定に、2 人の PersonDiedEvent と、去ったアキを坑道に、去ったハルを広場に置く OccupantPlacedEvent が並んで届く。"""
+        world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
+        world.pass_ticks(1)
+        before = len(world.events)
+
+        world.pass_ticks(1)
+
+        committed = world.events[before:]
+        assert {event.person for event in committed if isinstance(event, PersonDiedEvent)} == {_AKI, _HARU}
+        assert {(event.occupant, event.spot) for event in committed if isinstance(event, OccupantPlacedEvent)} == {
+            (DepartedPerson(_AKI), _MINE),
+            (DepartedPerson(_HARU), _PLAZA),
+        }
+
+    def test_departed_person_is_placed_only_once_as_time_goes_on(self) -> None:
+        """去った人が動く世界で、アキとハルが死んだあとさらに 3 tick 進めても落ちず、去った人を置く OccupantPlacedEvent は 1 人 1 件だけで、去ったハルは広場にいる。"""
+        world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
+
+        world.pass_ticks(5)
+
+        placed = [event.occupant for event in world.events_of(OccupantPlacedEvent)]
+        assert sorted(placed, key=str) == [DepartedPerson(_AKI), DepartedPerson(_HARU)]
+        assert world.read(lambda session: session.facts().whereabouts().spot_of(DepartedPerson(_HARU))) == _PLAZA
+
+    def test_nobody_is_placed_where_departed_people_do_not_act(self) -> None:
+        """去った人が動かない世界では、アキとハルが死んでも去った人は置かれず、OccupantPlacedEvent は出ない。"""
+        world = _aki_and_haru(rules=_starving_rules())
+
+        world.pass_ticks(2)
+
+        assert {event.person for event in world.events_of(PersonDiedEvent)} == {_AKI, _HARU}
+        assert world.events_of(OccupantPlacedEvent) == []
 
 
 class TestAcceptWorldTimePassageItems:
