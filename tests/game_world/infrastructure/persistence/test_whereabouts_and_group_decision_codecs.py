@@ -55,9 +55,13 @@ from ai_rpg_world.game_world.domain.whereabouts import (
 from ai_rpg_world.game_world.domain.world_progress import (
     Abstain,
     Ballot,
+    ChosenByVote,
     GroupDecision,
     GroupDecisionMemento,
+    NoOneChosenByVote,
+    NoVoteResultAwaitingEffect,
     VoteFor,
+    VoteResultAwaitingEffect,
 )
 from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
@@ -236,6 +240,17 @@ class TestRoundTrip:
 
         assert _round_trip(memento) == memento
 
+    @pytest.mark.parametrize(
+        "result",
+        [ChosenByVote(_BOB), NoOneChosenByVote(), NoVoteResultAwaitingEffect()],
+        ids=["chosen", "no_one_chosen", "none"],
+    )
+    def test_every_result_awaiting_effect_survives_a_round_trip(self, result: VoteResultAwaitingEffect) -> None:
+        """締まった投票の、bob が選ばれた・誰も選ばれなかった・当てるものが無い、のどの結果も、読み戻すと同じになる。"""
+        memento = replace(_decision(), open=False, result_awaiting_effect=result)
+
+        assert _round_trip(memento) == memento
+
     def test_occupants_are_written_and_read_in_the_order_placed(self) -> None:
         """carol、獣の bear_1、alice の順に置いた居場所は、獣を monster_body の印で書き、ID の順に並べ替えずに置いた順のまま書いて、同じ順で読み戻す。"""
         here = AtSpot(SpotId("cave"), OpenArea())
@@ -339,6 +354,7 @@ class TestRoundTrip:
                     voters=frozenset(PersonId(f"p{n}") for n in range(9)),
                     choices=frozenset(),
                     ballots=frozenset(Ballot(PersonId(f"p{n}"), Abstain()) for n in range(8)),
+                    result_awaiting_effect=NoVoteResultAwaitingEffect(),
                 ),
                 "ballots",
                 lambda item: item["voter"],
@@ -359,7 +375,12 @@ class TestRoundTrip:
         """投票する人と選べる人の集合は、8 人ずつを、名前の昇順に並べて書く。"""
         people = frozenset(PersonId(f"p{n}") for n in range(8))
         memento = GroupDecisionMemento(
-            GroupDecisionId("exile_vote"), open=False, voters=people, choices=people, ballots=frozenset()
+            GroupDecisionId("exile_vote"),
+            open=False,
+            voters=people,
+            choices=people,
+            ballots=frozenset(),
+            result_awaiting_effect=NoVoteResultAwaitingEffect(),
         )
 
         state = json.loads(GAME_WORLD_CODECS.stored(memento).state)

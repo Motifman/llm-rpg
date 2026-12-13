@@ -30,6 +30,9 @@ class NoWorldStages:
     def is_declared(self) -> bool:
         return False
 
+    def has_changes_awaiting_effect(self) -> bool:
+        return False
+
     def current(self) -> WorldStageId:
         raise NotDeclaredInThisWorldException("this world declares no world stages")
 

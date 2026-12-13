@@ -132,7 +132,7 @@ def _haru_falls(session: WorldSession) -> None:
 
 
 class TestGameWorldPlayWorldReactions:
-    """GameWorldPlay の run の配線で、人が倒れたこと・死んだこと・段階の変化・投票の結果への反応が世界に当たることを保証する。"""
+    """GameWorldPlay の run の配線で、人が倒れたこと・死んだことへの反応が世界に当たることを保証する。段階の変化と投票の結果の効果は、確定の中で当てる (#2534)。"""
 
     def test_person_who_fell_stops_voting_but_can_still_be_chosen(self, tmp_path: Path) -> None:
         """全員が全員から選ぶ投票が開いているときに、ハルが倒れて確定すると、ハルは投票する人から外れ、選ばれる人には残る。"""
@@ -166,36 +166,3 @@ class TestGameWorldPlayWorldReactions:
             )
 
         assert _read(play, after_death) == (Died(), True, (False, frozenset()))
-
-    def test_stage_change_applies_leaving_and_entering_effects(self, tmp_path: Path) -> None:
-        """待つ段階から発つ段階に入って確定すると、待つ段階を出る効果と発つ段階に入る効果の旗が両方立つ。"""
-        play, nouns = _started_play(tmp_path)
-        departing = nouns.world_stage_of(WorldStageId("departing"))
-
-        play._scope.run(lambda session: session.aggregates().world_stage().enter(departing, session.facts().now()))
-
-        assert (_read(play, _raised(nouns, "waiting_left")), _read(play, _raised(nouns, "departing_entered"))) == (
-            True,
-            True,
-        )
-
-    @pytest.mark.parametrize(
-        ("settle", "raised"),
-        [
-            pytest.param(
-                lambda rider: [rider.cast(voter, VoteFor(MIO)) for voter in EVERYONE], "rider_chosen", id="reached"
-            ),
-            pytest.param(lambda rider: rider.close(), "rider_undecided", id="unresolved"),
-        ],
-    )
-    def test_group_decision_result_applies_its_effect(
-        self, tmp_path: Path, settle: Callable[[GroupDecision], object], raised: str
-    ) -> None:
-        """「籠に乗る人」の投票で、全員がミオに入れると決まったときの旗が立ち、だれも入れないまま締め切ると決まらなかったときの旗が立つ。"""
-        play, nouns = _started_play(tmp_path)
-        rider = _rider(nouns)
-        play._scope.run(lambda session: rider(session).start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START))
-
-        play._scope.run(lambda session: settle(rider(session)))
-
-        assert _read(play, _raised(nouns, raised)) is True

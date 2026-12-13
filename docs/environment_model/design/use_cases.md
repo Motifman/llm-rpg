@@ -179,11 +179,12 @@ class Speak:
 class CastBallot:
     def __call__(self, command: CastBallotCommand) -> None: ...
 
+# 締まった票の結果 (when_decided / when_undecided) と、入った段階の効果 (出る段階の when_left、入る段階の when_entered) は、
+# ハンドラではなく、締まった・入ったのと同じ確定の中で WorldDesign.take_effect_of_world_progress が当てる。
+# 呼ぶのは落ち着かせ (SettleWorldConditions)・行為の確定 (CarryOutAction)・倒れた人を外す確定 (WithdrawFromGroupDecisions) の 3 か所 (D2534)
+
 # ハンドラ (どれも確定の後に、自分の巻き戻しの範囲で動く。互いの順番に頼らない)
 
-class ApplyWorldStageChangeHandler(EventHandler[WorldStageChangedEvent]): ...   # 出る段階の when_left、入る段階の when_entered
-class ApplyGroupDecisionReachedHandler(EventHandler[GroupDecisionReachedEvent]): ...   # when_decided
-class ApplyGroupDecisionUnresolvedHandler(EventHandler[GroupDecisionUnresolvedEvent]): ...   # when_undecided
 class DeliverNoticesOnWakingHandler(EventHandler[PersonRevivedEvent]): ...   # DeliverNoticesOnWaking を呼ぶ
 class DeliverSurroundingsOnArrivalHandler(EventHandler[OccupantEnteredSpotEvent]): ...   # 着いた本人について DeliverSurroundings を呼ぶ
 class DeliverDarkeningHandler(EventHandler[ItemStateChangedEvent | ItemPutAwayEvent | ItemGivenUpEvent | TimeOfDayChangedEvent | WeatherChangedEvent | SpotAtmosphereChangedEvent]): ...
@@ -193,6 +194,7 @@ class DeliverSurroundingsOnBrighteningHandler(EventHandler[ItemStateChangedEvent
     # OccupantEnteredSpotEvent のときは、着いた本人を除く (DeliverSurroundingsOnArrivalHandler が渡す)
 class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent]): ...
     # 開いている集団の決定から、倒れた人を withdraw_voter で外す。倒れた同じ確定で死んでいれば、先に withdraw_choice で選ばれる人からも外す (その人に入った票を戻す)。時間の経過で死んだ人は pass_one_tick が外す (D2527)
+    # 外した拍子に票がそろって締まれば、その結果も同じ確定で当てる (D2534)
 class DropMonsterLootHandler(EventHandler[MonsterDiedEvent]): ...   # 死んだ場所の地面に落とす物を置く。死骸は湧きの present_while が偽になるまで残る
 ```
 

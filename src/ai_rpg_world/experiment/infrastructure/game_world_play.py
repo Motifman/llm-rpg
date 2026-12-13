@@ -84,20 +84,6 @@ from ai_rpg_world.game_world.application.settle_world_conditions import SettleWo
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
-from ai_rpg_world.game_world.application.world_progress.apply_group_decision_result import (
-    ApplyGroupDecisionReached,
-    ApplyGroupDecisionUnresolved,
-)
-from ai_rpg_world.game_world.application.world_progress.apply_world_stage_change import ApplyWorldStageChange
-from ai_rpg_world.game_world.application.world_progress.handlers.apply_group_decision_reached_handler import (
-    ApplyGroupDecisionReachedHandler,
-)
-from ai_rpg_world.game_world.application.world_progress.handlers.apply_group_decision_unresolved_handler import (
-    ApplyGroupDecisionUnresolvedHandler,
-)
-from ai_rpg_world.game_world.application.world_progress.handlers.apply_world_stage_change_handler import (
-    ApplyWorldStageChangeHandler,
-)
 from ai_rpg_world.game_world.application.world_progress.handlers.withdraw_from_group_decision_handler import (
     WithdrawFromGroupDecisionHandler,
 )
@@ -115,11 +101,6 @@ from ai_rpg_world.game_world.domain.person import (
 )
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import OccupantEnteredSpotEvent
-from ai_rpg_world.game_world.domain.world_progress import (
-    GroupDecisionReachedEvent,
-    GroupDecisionUnresolvedEvent,
-    WorldStageChangedEvent,
-)
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
@@ -274,15 +255,8 @@ def _register_world_reactions(
 ) -> None:
     distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
     distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
-    distributor.register_handler(PersonFellEvent, WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope)))
     distributor.register_handler(
-        WorldStageChangedEvent, ApplyWorldStageChangeHandler(ApplyWorldStageChange(scope, design))
-    )
-    distributor.register_handler(
-        GroupDecisionReachedEvent, ApplyGroupDecisionReachedHandler(ApplyGroupDecisionReached(scope, design))
-    )
-    distributor.register_handler(
-        GroupDecisionUnresolvedEvent, ApplyGroupDecisionUnresolvedHandler(ApplyGroupDecisionUnresolved(scope, design))
+        PersonFellEvent, WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope, design))
     )
 
 

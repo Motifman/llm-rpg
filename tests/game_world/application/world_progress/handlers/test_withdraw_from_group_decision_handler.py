@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.application.world_progress.handlers.withdraw_from_group_decision_handler import (
     WithdrawFromGroupDecisionHandler,
@@ -9,8 +11,10 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
+from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
+from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.person import PersonFellEvent
-from ai_rpg_world.game_world.domain.value_object import PersonId
+from ai_rpg_world.game_world.domain.value_object import FlagId, PersonId
 from ai_rpg_world.game_world.domain.world_progress import (
     Ballot,
     GroupDecision,
@@ -18,7 +22,8 @@ from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecisionReachedEvent,
     VoteFor,
 )
-from tests.game_world.application.world_for_handler_tests import WiredWorld, falls, healthy
+from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
+from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld, falls, healthy
 from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
@@ -27,15 +32,16 @@ HARU = PersonId("haru")
 NATSU = PersonId("natsu")
 EVERYONE = frozenset({AKI, HARU, NATSU})
 EXILE = group_decision("exile")
+EXILED = FlagDeclaration(FlagId("natsu_exiled"), initially_raised=False)
 
 
 class _Reached:
     def __init__(self) -> None:
         self.chosen: list[PersonId] = []
-        self.batches = 0
+        self.batches: list[tuple[DomainEvent, ...]] = []
 
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
-        self.batches += 1
+        self.batches.append(events)
         self.chosen += [event.chosen for event in events if isinstance(event, GroupDecisionReachedEvent)]
 
 
@@ -45,15 +51,16 @@ def _world_where_votes_were_cast_for_natsu(*, by: tuple[PersonId, ...] = (AKI, H
             spots=[spot("square")],
             characters=[character(person.value, "square") for person in (AKI, HARU, NATSU)],
             group_decisions=[EXILE],
+            flags=[EXILED],
         ),
-        group_decision_rules=[everyone_votes_on(EXILE)],
+        group_decision_rules=[replace(everyone_votes_on(EXILE), when_decided=RaiseFlagEffect(EXILED))],
     )
     decision = GroupDecision.not_started(EXILE)
     decision.start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START)
     for voter in by:
         decision.cast(voter, VoteFor(NATSU))
-    world = WiredWorld(design, decision, healthy(AKI), healthy(HARU), healthy(NATSU))
-    handler = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope))
+    world = WiredWorld(design, decision, WorldFlags.start(WORLD), healthy(AKI), healthy(HARU), healthy(NATSU))
+    handler = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope, design))
     world.distributor.register_handler(PersonFellEvent, handler)
     reached = _Reached()
     world.distributor.register_receiver(reached)
@@ -89,3 +96,15 @@ class TestWithdrawFromGroupDecisionHandler:
         world.scope.run(falls(NATSU))
 
         assert reached.chosen == [NATSU]
+
+    def test_vote_completed_by_the_fall_takes_effect_in_the_same_commit(self) -> None:
+        """アキとハルがナツに入れたあとナツが倒れて票がそろうと、ナツが選ばれたことと when_decided の追放の旗が、ハンドラの同じ確定のまとまりで配られ、効果を待つ結果は残らない (#2534)。"""
+        world, reached = _world_where_votes_were_cast_for_natsu()
+
+        world.scope.run(falls(NATSU))
+
+        [decided] = [batch for batch in reached.batches if any(isinstance(e, GroupDecisionReachedEvent) for e in batch)]
+        assert any(isinstance(event, WorldFlagRaisedEvent) for event in decided)
+        assert (
+            world.read(lambda session: session.aggregates().group_decision(EXILE).has_result_awaiting_effect()) is False
+        )

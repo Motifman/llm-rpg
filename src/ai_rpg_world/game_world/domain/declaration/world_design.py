@@ -68,6 +68,7 @@ from ai_rpg_world.game_world.domain.declaration.world_design_review import (
 )
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
 from ai_rpg_world.game_world.domain.declaration.world_map import WorldMap, WorldMapWording
+from ai_rpg_world.game_world.domain.declaration.world_progress_effects import WorldProgressEffects
 from ai_rpg_world.game_world.domain.declaration.world_words import WorldWords
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, DesignWarning
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
@@ -195,6 +196,7 @@ class WorldDesign:
         self._object_looks = {declared.object_id: declared for declared in object_looks}
         self._distant_views = {declared.spot_id: declared for declared in distant_views}
         self._group_decision_rules = {declared.decision.decision_id: declared for declared in group_decision_rules}
+        self._world_progress_effects = WorldProgressEffects(self._group_decision_rules, self.world_stage_effects)
         self._happenings = happenings
         self._reactions = reactions
         self._discoverables = discoverables
@@ -798,6 +800,9 @@ class WorldDesign:
 
     def passage_traversal(self, passage: PassageId) -> Condition:
         return self._passage_traversals.get(passage, _ALWAYS)
+
+    def take_effect_of_world_progress(self, facts: WorldFacts, world: WorldAggregates) -> None:
+        self._world_progress_effects.take_effect(facts, world)
 
     def world_stage_effects(self, stage: WorldStageId) -> WorldStageEffectsDeclaration:
         if stage in self._world_stage_effects:

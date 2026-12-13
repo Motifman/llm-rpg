@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.exception.world_progress_exception import (
     GroupDecisionAlreadyOpenException,
     GroupDecisionLeftOpenAfterEveryoneCastException,
     GroupDecisionNotOpenException,
+    GroupDecisionResultNotTakenEffectException,
     NoChoicesGivenException,
     NoVotersGivenException,
     VoterNotInDecisionException,
@@ -97,6 +98,33 @@ class GroupDecisionUnresolvedEvent(DomainEvent):
     ballots: frozenset[Ballot]
 
 
+@final
+@dataclass(frozen=True)
+class GroupDecisionResultTookEffectEvent(DomainEvent):
+    decision_id: GroupDecisionId
+
+
+@final
+@dataclass(frozen=True)
+class ChosenByVote:
+    chosen: PersonId
+
+
+@final
+@dataclass(frozen=True)
+class NoOneChosenByVote:
+    pass
+
+
+@final
+@dataclass(frozen=True)
+class NoVoteResultAwaitingEffect:
+    pass
+
+
+VoteResultAwaitingEffect = ChosenByVote | NoOneChosenByVote | NoVoteResultAwaitingEffect
+
+
 GroupDecisionEvent = (
     GroupDecisionStartedEvent
     | BallotCastEvent
@@ -104,6 +132,7 @@ GroupDecisionEvent = (
     | ChoiceWithdrawnEvent
     | GroupDecisionReachedEvent
     | GroupDecisionUnresolvedEvent
+    | GroupDecisionResultTookEffectEvent
 )
 
 
@@ -115,6 +144,7 @@ class GroupDecisionMemento:
     voters: frozenset[PersonId]
     choices: frozenset[PersonId]
     ballots: frozenset[Ballot]
+    result_awaiting_effect: VoteResultAwaitingEffect
 
 
 class GroupDecision(AggregateRoot[GroupDecisionEvent]):
@@ -126,6 +156,7 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         voters: frozenset[PersonId],
         choices: frozenset[PersonId],
         ballots: frozenset[Ballot],
+        result_awaiting_effect: VoteResultAwaitingEffect,
     ) -> None:
         super().__init__()
         self._decision_id = declaration.decision_id
@@ -134,6 +165,7 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         self._voters = set(voters)
         self._choices = set(choices)
         self._ballots: dict[PersonId, VoteFor | Abstain] = {}
+        self._result_awaiting_effect = result_awaiting_effect
         for ballot in ballots:
             self._accept(ballot.voter, ballot.choice)
         if open:
@@ -146,7 +178,14 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
 
     @classmethod
     def not_started(cls, declaration: GroupDecisionDeclaration) -> GroupDecision:
-        return cls(declaration, open=False, voters=frozenset(), choices=frozenset(), ballots=frozenset())
+        return cls(
+            declaration,
+            open=False,
+            voters=frozenset(),
+            choices=frozenset(),
+            ballots=frozenset(),
+            result_awaiting_effect=NoVoteResultAwaitingEffect(),
+        )
 
     @classmethod
     def from_memento(cls, memento: GroupDecisionMemento, nouns: DeclaredNouns) -> GroupDecision:
@@ -156,6 +195,7 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
             voters=memento.voters,
             choices=memento.choices,
             ballots=memento.ballots,
+            result_awaiting_effect=memento.result_awaiting_effect,
         )
 
     @property
@@ -169,6 +209,7 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
             voters=frozenset(self._voters),
             choices=frozenset(self._choices),
             ballots=frozenset(Ballot(voter, choice) for voter, choice in self._ballots.items()),
+            result_awaiting_effect=self._result_awaiting_effect,
         )
 
     def start(
@@ -180,6 +221,11 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
     ) -> None:
         if self._open:
             raise GroupDecisionAlreadyOpenException(f"{self._decision_id} is already open")
+        # 前の結果の効果を当てる前に始め直すと、前の結果が当たらないまま上書きされる
+        if self.has_result_awaiting_effect():
+            raise GroupDecisionResultNotTakenEffectException(
+                f"{self._decision_id} is started again before its last result took effect"
+            )
         self._require_voters(voters)
         if not choices:
             raise NoChoicesGivenException(f"{self._decision_id} needs at least one choice")
@@ -256,6 +302,18 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
     def is_open(self) -> bool:
         return self._open
 
+    def result_awaiting_effect(self) -> VoteResultAwaitingEffect:
+        return self._result_awaiting_effect
+
+    def has_result_awaiting_effect(self) -> bool:
+        return not isinstance(self._result_awaiting_effect, NoVoteResultAwaitingEffect)
+
+    def note_result_took_effect(self) -> None:
+        if not self.has_result_awaiting_effect():
+            return
+        self._result_awaiting_effect = NoVoteResultAwaitingEffect()
+        self.add_event(GroupDecisionResultTookEffectEvent(**new_event_stamp(), decision_id=self._decision_id))
+
     def involves(self, person: PersonId) -> bool:
         return self._open and (person in self._voters or person in self._choices)
 
@@ -282,12 +340,14 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         top = max(votes.values(), default=0)
         leaders = [person for person, count in votes.items() if count == top]
         if len(leaders) == 1 and top > abstentions:
+            self._result_awaiting_effect = ChosenByVote(leaders[0])
             self.add_event(
                 GroupDecisionReachedEvent(
                     **new_event_stamp(), decision_id=self._decision_id, chosen=leaders[0], ballots=ballots
                 )
             )
             return
+        self._result_awaiting_effect = NoOneChosenByVote()
         self.add_event(
             GroupDecisionUnresolvedEvent(**new_event_stamp(), decision_id=self._decision_id, ballots=ballots)
         )

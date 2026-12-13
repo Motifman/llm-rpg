@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.exception.world_progress_exception import (
     GroupDecisionAlreadyOpenException,
     GroupDecisionLeftOpenAfterEveryoneCastException,
     GroupDecisionNotOpenException,
+    GroupDecisionResultNotTakenEffectException,
     NoChoicesGivenException,
     NoVotersGivenException,
     VoterNotInDecisionException,
@@ -24,11 +25,15 @@ from ai_rpg_world.game_world.domain.world_progress import (
     Ballot,
     BallotCastEvent,
     ChoiceWithdrawnEvent,
+    ChosenByVote,
     GroupDecision,
     GroupDecisionMemento,
     GroupDecisionReachedEvent,
+    GroupDecisionResultTookEffectEvent,
     GroupDecisionStartedEvent,
     GroupDecisionUnresolvedEvent,
+    NoOneChosenByVote,
+    NoVoteResultAwaitingEffect,
     VoteFor,
     VoterWithdrawnEvent,
 )
@@ -126,9 +131,10 @@ class TestGroupDecisionStart:
         assert decision.is_open() is False
 
     def test_can_start_again_with_fresh_ballots_after_tally(self) -> None:
-        """集計して閉じた決定は start し直せ、前の票は残らない。"""
+        """集計して閉じ、結果の効果を当てた決定は start し直せ、前の票は残らない。"""
         decision = _started(frozenset({_ALICE}), frozenset({_BOB}))
         decision.cast(_ALICE, VoteFor(_BOB))
+        decision.note_result_took_effect()
 
         decision.start(frozenset({_ALICE}), frozenset({_BOB, _CAROL}), NoActingPerson(), ANONYMOUS_START)
         decision.cast(_ALICE, VoteFor(_CAROL))
@@ -136,6 +142,70 @@ class TestGroupDecisionStart:
         event = _last_event(decision)
         assert isinstance(event, GroupDecisionReachedEvent)
         assert event.chosen == _CAROL
+
+
+class TestGroupDecisionResultAwaitingEffect:
+    """GroupDecision が、締まったときの結果を、効果を当てたと記すまで持ち、その間は始め直しを断ることを保証する。"""
+
+    def test_reached_decision_awaits_the_effect_of_the_chosen_person(self) -> None:
+        """alice が bob に入れて全員がそろって決まると、bob が選ばれた結果が効果を待つ。"""
+        decision = _started(frozenset({_ALICE}), frozenset({_BOB}))
+
+        decision.cast(_ALICE, VoteFor(_BOB))
+
+        assert decision.result_awaiting_effect() == ChosenByVote(_BOB)
+
+    def test_unresolved_decision_awaits_the_effect_of_no_one_chosen(self) -> None:
+        """誰も入れないまま締めると、誰も選ばれなかった結果が効果を待つ。"""
+        decision = _started()
+
+        decision.close()
+
+        assert decision.result_awaiting_effect() == NoOneChosenByVote()
+
+    def test_open_decision_has_no_result_awaiting_effect(self) -> None:
+        """開いている決定には、効果を待つ結果が無い。"""
+        assert _started().has_result_awaiting_effect() is False
+
+    def test_noting_the_result_took_effect_clears_it_and_records_an_event(self) -> None:
+        """決まった結果の効果を当てたと記すと、効果を待つ結果は無くなり、決定の ID を持つイベントが 1 つ出る。"""
+        decision = _started(frozenset({_ALICE}), frozenset({_BOB}))
+        decision.cast(_ALICE, VoteFor(_BOB))
+        decision.clear_events()
+
+        decision.note_result_took_effect()
+
+        assert decision.result_awaiting_effect() == NoVoteResultAwaitingEffect()
+        [event] = decision.get_events()
+        assert isinstance(event, GroupDecisionResultTookEffectEvent)
+        assert event.decision_id == _DECISION
+
+    def test_noting_without_a_result_records_no_event(self) -> None:
+        """効果を待つ結果が無いときに記しても、イベントは出ない。"""
+        decision = _started()
+
+        decision.note_result_took_effect()
+
+        assert decision.get_events() == []
+
+    def test_starting_again_before_the_result_took_effect_is_refused(self) -> None:
+        """決まった結果の効果を当てる前に始め直すと GroupDecisionResultNotTakenEffectException を投げ、閉じたまま結果も残る。"""
+        decision = _started(frozenset({_ALICE}), frozenset({_BOB}))
+        decision.cast(_ALICE, VoteFor(_BOB))
+
+        with pytest.raises(GroupDecisionResultNotTakenEffectException):
+            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), ANONYMOUS_START)
+
+        assert (decision.is_open(), decision.result_awaiting_effect()) == (False, ChosenByVote(_BOB))
+
+    def test_result_awaiting_effect_survives_the_memento(self) -> None:
+        """bob が選ばれて効果を待つ決定を memento から作り直すと、同じ結果が効果を待っている。"""
+        decision = _started(frozenset({_ALICE}), frozenset({_BOB}))
+        decision.cast(_ALICE, VoteFor(_BOB))
+
+        rebuilt = GroupDecision.from_memento(decision.memento(), _design_with(_declaration()).nouns)
+
+        assert rebuilt.result_awaiting_effect() == ChosenByVote(_BOB)
 
 
 class TestGroupDecisionCastRefusals:
@@ -673,6 +743,7 @@ class TestGroupDecisionMemento:
             voters=frozenset({_ALICE, _BOB}),
             choices=frozenset({_BOB}),
             ballots=frozenset({Ballot(_ALICE, VoteFor(_BOB)), Ballot(_ALICE, Abstain())}),
+            result_awaiting_effect=NoVoteResultAwaitingEffect(),
         )
 
         with pytest.raises(BallotAlreadyCastException):
@@ -686,7 +757,14 @@ def _memento(
     choices: frozenset[PersonId] = frozenset({_ALICE, _BOB}),
     ballots: frozenset[Ballot] = frozenset(),
 ) -> GroupDecisionMemento:
-    return GroupDecisionMemento(decision_id=_DECISION, open=open, voters=voters, choices=choices, ballots=ballots)
+    return GroupDecisionMemento(
+        decision_id=_DECISION,
+        open=open,
+        voters=voters,
+        choices=choices,
+        ballots=ballots,
+        result_awaiting_effect=NoVoteResultAwaitingEffect(),
+    )
 
 
 class TestGroupDecisionRebuiltOnlyIntoStatesOperationsReach:

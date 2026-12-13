@@ -46,7 +46,10 @@ class CarryOutAction:
             session.ending().admit_change()
             facts = session.facts()
             aimed = self._check.cleared(attempt, steps, facts, self._texts)
-            return self._carry_out_aimed(aimed, steps, session, facts)
+            done = self._carry_out_aimed(aimed, steps, session, facts)
+            # 落ち着かせは別の確定なので、行為が締めた票や変えた段階の効果は、行為と同じ確定で当てる (#2534)
+            self._design.take_effect_of_world_progress(session.facts(), session.aggregates())
+            return done
 
         try:
             done = self._scope.run(carry_out)
