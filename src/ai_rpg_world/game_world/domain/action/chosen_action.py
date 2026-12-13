@@ -92,19 +92,22 @@ class ChosenActionReading:
         offers: tuple[tuple[ActionAttempt, OfferedAction], ...],
         wording: ChoiceWording,
         set_aside: tuple[ActionAttempt, ...] = (),
-        hidden: tuple[tuple[OfferedAction, TextAboutPeople], ...] = (),
+        hidden: tuple[tuple[ActionAttempt, OfferedAction, TextAboutPeople], ...] = (),
     ) -> None:
         self._actor = actor
         self._offers = offers
         self._wording = wording
         self._set_aside = set_aside
-        self._hidden = hidden
+        self._hidden = tuple((offered, reason) for _, offered, reason in hidden)
+        self._hidden_offers = tuple((attempt, offered) for attempt, offered, _ in hidden)
 
     @classmethod
     def of(cls, actor: PersonId, available: AvailableActions, wording: ChoiceWording) -> ChosenActionReading:
         offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
         set_aside = tuple(action.attempt for action in available.actions if isinstance(action.standing, NotInThisStage))
-        hidden = tuple((action.attempt.offered_as(wording), action.reason) for action in available.hidden)
+        hidden = tuple(
+            (action.attempt, action.attempt.offered_as(wording), action.reason) for action in available.hidden
+        )
         return cls(actor, offers, wording, set_aside, hidden)
 
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
@@ -114,7 +117,8 @@ class ChosenActionReading:
         offers = [(attempt, offered) for attempt, offered in self._offers if offered.kind is kind]
         read = self._read(kind, offers, move.arguments)
         if isinstance(read, _Misfit):
-            return MisfitChosenAction(read.text, _misfit_summary(kind, offers, move.arguments))
+            hidden = [(attempt, offered) for attempt, offered in self._hidden_offers if offered.kind is kind]
+            return MisfitChosenAction(read.text, _misfit_summary(kind, [*offers, *hidden], move.arguments))
         return read
 
     def _read(

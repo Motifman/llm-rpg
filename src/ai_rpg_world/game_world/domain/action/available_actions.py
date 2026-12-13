@@ -37,7 +37,6 @@ class AvailableAction:
     standing: Doable | NotNow | NotInThisStage
 
 
-# 【選べる操作】には出さない。本人が名前を挙げて選んだときにだけ、断る理由を返す (#2539)
 @final
 @dataclass(frozen=True)
 class HiddenAction:

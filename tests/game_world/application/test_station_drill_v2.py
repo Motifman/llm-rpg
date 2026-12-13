@@ -1647,6 +1647,16 @@ class TestChoosingAnOperationThatIsHidden:
         assert isinstance(reply, TurnGuidance)
         assert reply.text == "「加温系燃料計」には、いまできる操作が無かった。その点検は自分の担当ではなかった。"
 
+    def test_summary_of_a_hidden_check_keeps_the_named_check(self, station_drill: WorldDesign) -> None:
+        """ほかに誰もいない燃料庫でモリが加温系燃料計を選ぶと、本人の行動の要約にも、書いた計器と操作の名前が「「操作する」で「加温系燃料計」「燃料残量を照合する」を選んだ」と残る。"""
+        station = _Station(station_drill)
+        station.put(_MORI, "fuel_bay")
+
+        reply = station.chooses(_MORI, "interact", target="加温系燃料計", how="燃料残量を照合する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.summary == "「操作する」で「加温系燃料計」「燃料残量を照合する」を選んだ"
+
     def test_shared_check_finished_by_someone_else_says_it_is_done(self, station_drill: WorldDesign) -> None:
         """セナが救急箱の点検を 3 手順済ませたあと、サキが同じ操作を選ぶと、救急箱への「救急箱を点検する」はいまできず、点検はもう終わっていたと言ってから、集会室で選べる物を並べる。"""
         station = _Station(station_drill)
@@ -1664,7 +1674,7 @@ class TestChoosingAnOperationThatIsHidden:
     def test_own_duty_check_already_finished_says_it_is_done(self, station_drill: WorldDesign) -> None:
         """気象担当のモリが風向風速計の較正を 3 手順済ませたあと、もう一度選ぶと、担当でないとは言わず、点検はもう終わっていたと言う。"""
         station = _Station(station_drill)
-        station.checks_three_times(_MORI, "observatory", **{"target": "風向風速計", "how": "風向風速計を較正する"})
+        station.checks_three_times(_MORI, "observatory", "風向風速計", "風向風速計を較正する")
 
         reply = station.chooses(_MORI, "interact", **_CALIBRATE)
 
@@ -1767,7 +1777,7 @@ class TestVotingAgainByName:
         station.chooses(_MORI, "interact", **_PRESS)
         station.votes_for(_SENA, _KUZE)
         choices = OfferActionChoices(station.scope, station.design)(OfferActionChoicesCommand(_SENA))
-        tools = ActionTools(choices, OfferedBeingTools(), lambda person: _as_read_name(person), recall_limit=3)
+        tools = ActionTools(choices, OfferedBeingTools(), _as_read_name, recall_limit=3)
         move = tools.move_from(call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"})
         assert move is not None
 
