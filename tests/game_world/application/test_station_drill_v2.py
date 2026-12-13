@@ -1617,7 +1617,6 @@ class TestMeetingNoticesReachEveryone:
         assert read[lapsed + 1] == "投票が終わった。票は 1 つも入らなかった。誰も追放されなかった。"
 
 
-
 class TestChoosingAnOperationThatIsHidden:
     """伏せた操作を名前で選ぶと、返る文が選んだ物・人の名前と断る理由を言い、伏せた操作を【選べる操作】に出さないまま次の手へ移れることを保証する (#2539)。"""
 
@@ -1745,3 +1744,26 @@ class TestChoosingAnOperationThatIsHidden:
 
         assert isinstance(reply, TurnGuidance)
         assert "担当ではなかった" not in _as_read(reply.text)
+
+
+class TestVotingAgainByName:
+    """投票を済ませた人が、【選べる操作】に並ぶ名前で票の先を書くと、選べないと言われず、もう票を入れていたと断られることを保証する (#2539)。"""
+
+    def test_second_ballot_written_by_name_is_refused_as_already_cast(self, station_drill: WorldDesign) -> None:
+        """セナがクゼに投票したあと、ツールの呼び出しで choice に「ジン」と書くと、世界に人として届き「もう票を入れていた。」と断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_SENA, _KUZE)
+        choices = OfferActionChoices(station.scope, station.design)(OfferActionChoicesCommand(_SENA))
+        tools = ActionTools(choices, OfferedBeingTools(), lambda person: _as_read_name(person), recall_limit=3)
+        move = tools.move_from(call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"})
+        assert move is not None
+
+        reply = station.chooses(_SENA, "vote", **dict(move.arguments))
+
+        assert isinstance(reply, ActionRefused)
+        assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople("もう票を入れていた。"), {})
+
+
+def _as_read_name(person: object) -> str:
+    return person.visible_name if isinstance(person, PersonInText) and person.visible_name else "誰か"

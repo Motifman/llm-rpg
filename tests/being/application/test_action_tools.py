@@ -568,6 +568,28 @@ class TestMoveFrom:
 
         assert move is not None and dict(move.arguments) == {"target": "金庫", "code": "1907"}
 
+    def test_person_offered_only_as_unavailable_is_turned_back_into_the_handle(self) -> None:
+        """投票を済ませたあとで、サヨへの票がいまできない行にだけ並ぶとき、choice に「サヨ」と書くと、文字のままではなくサヨの人の印にして世界に渡す。世界が「もう票を入れていた」と断る (#2539)。"""
+        vote = ActionChoice(
+            description="説明。",
+            name="vote",
+            label="投票する",
+            outline=(
+                ArgumentOutline(name="decision", label="決めごと", required=True),
+                ArgumentOutline(name="choice", label="選び先"),
+            ),
+            values=(PickOne(name="decision", label="決めごと", candidates=()),),
+            unavailable=(
+                UnavailableAction(picked=("追放の投票", SAYO), argument="choice", reason="もう票を入れていた。"),
+            ),
+        )
+
+        move = _tools(ActionChoices((vote,))).move_from(
+            call_id="c1", tool_name="vote", arguments={"decision": "追放の投票", "choice": "サヨ"}
+        )
+
+        assert move is not None and dict(move.arguments) == {"decision": "追放の投票", "choice": {"person": 2}}
+
     @pytest.mark.parametrize("written", ["1907", '["1907"]', "{code: 1907"])
     def test_details_not_readable_as_an_object_is_not_passed(self, written: str) -> None:
         """details に JSON の辞書として読めない文字を書くと、details は世界に渡らない (#2459)。"""
