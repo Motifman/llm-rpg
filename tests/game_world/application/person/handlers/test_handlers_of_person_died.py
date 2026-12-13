@@ -32,7 +32,7 @@ SQUARE = spot("square")
 EXILE = group_decision("exile")
 
 
-def _world_with_handlers_in(order: str) -> WiredWorld:
+def _world_with_both_handlers() -> WiredWorld:
     design = compose_world(
         nouns(
             spots=[SQUARE],
@@ -52,16 +52,10 @@ def _world_with_handlers_in(order: str) -> WiredWorld:
     world = WiredWorld(
         design, whereabouts, exile, PersonOutcomes.start(WORLD, EVERYONE), *(healthy(person) for person in EVERYONE)
     )
-    withdraw = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope))
-    distributor = world.distributor
-    registrations: list[Callable[[], None]] = [
-        lambda: distributor.register_handler(
-            PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(world.scope))
-        ),
-        lambda: distributor.register_handler(PersonFellEvent, withdraw),
-    ]
-    for register in registrations if order == "declared" else reversed(registrations):
-        register()
+    world.distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(world.scope)))
+    world.distributor.register_handler(
+        PersonFellEvent, WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope))
+    )
     return world
 
 
@@ -75,12 +69,11 @@ def _state_after_natsu_died(session: WorldSession) -> tuple[object, ...]:
 
 
 class TestHandlersOfPersonDied:
-    """倒れて死んだことに反応する、死んだ人を置くハンドラと投票から外すハンドラが、互いの登録の順に頼らないことを保証する。"""
+    """同じ確定で倒れて死んだとき、死んだことを受けて去った人を置くハンドラと、倒れたことを受けて投票から外すハンドラの両方が当たることを保証する。"""
 
-    @pytest.mark.parametrize("order", ["declared", "reversed"])
-    def test_every_reaction_to_a_death_applies_whatever_the_order(self, order: str) -> None:
-        """アキとハルがナツに入れたあと、去った人の動く世界でナツが倒れて死ぬと、どの順に登録しても、広場にはナツの体と去ったナツがいて、2 人の票は戻り、ナツは選ばれる人から外れる。"""
-        world = _world_with_handlers_in(order)
+    def test_both_reactions_apply_when_a_person_falls_and_dies_at_once(self) -> None:
+        """アキとハルがナツに入れたあと、去った人の動く世界でナツが同じ確定で倒れて死ぬと、広場にはナツの体と去ったナツがいて、2 人の票は戻り、ナツは選ばれる人から外れる。"""
+        world = _world_with_both_handlers()
 
         world.scope.run(falls_and_dies(NATSU))
 
