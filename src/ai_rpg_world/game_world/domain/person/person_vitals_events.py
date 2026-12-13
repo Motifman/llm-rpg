@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import final
 
 from ai_rpg_world.eventing.domain_event import DomainEvent
-from ai_rpg_world.game_world.domain.person.life_state import FallCause
+from ai_rpg_world.game_world.domain.person.life_state import FallCause, HowPersonDied
 from ai_rpg_world.game_world.domain.person.shown_body import ShownBody
 from ai_rpg_world.game_world.domain.person.status_effect import NoPreviousStatusEffect, StatusEffect
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueLevel
@@ -34,6 +34,7 @@ class PersonFellEvent(PersonVitalsEvent):
 @dataclass(frozen=True, kw_only=True)
 class PersonDiedEvent(PersonVitalsEvent):
     died_at: WorldTick
+    how: HowPersonDied
 
 
 @dataclass(frozen=True, kw_only=True)

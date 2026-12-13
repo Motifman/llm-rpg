@@ -39,7 +39,6 @@ introduction:
 
 rules:
   tend: null
-  death: { grace: 0 }
   departed_persons_act: true
 
 time: { day_night: null, weather: null }
@@ -1718,7 +1717,7 @@ person_interactions:
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike_down }, ticks: 15, since: last_done }
           failure_text: まだ間を置かなければ、次は襲えなかった。
       failure_text: 人を襲えなかった。
-    effect: { damage: { who: target, amount: 100 } }
+    effect: { kill: { who: target } }
     success_text: 刃物を突き立てた。
     perceived_as:
       witness:

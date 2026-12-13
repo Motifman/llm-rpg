@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
+from ai_rpg_world.game_world.domain.effect.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 from ai_rpg_world.game_world.domain.value_object import Damage, FatigueAmount, HealAmount, HungerAmount, Rate
 
 if TYPE_CHECKING:
@@ -22,6 +23,21 @@ class DamageEffect:
     def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
         victim = self.who.person_in(trigger)
         world.vitals(victim).take_damage(self.amount, facts.now(), trigger.fall_cause_for(victim))
+
+    def requirements(self) -> Requirements:
+        return self.who.requirements()
+
+
+@final
+@dataclass(frozen=True)
+class KillEffect:
+    who: Subject
+
+    def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
+        victim = self.who.person_in(trigger)
+        vitals = world.vitals(victim)
+        vitals.die_on_the_spot(facts.now())
+        WorldCatchesUpWithDeaths.catch_up({victim: vitals.life_state()}, facts, world)
 
     def requirements(self) -> Requirements:
         return self.who.requirements()

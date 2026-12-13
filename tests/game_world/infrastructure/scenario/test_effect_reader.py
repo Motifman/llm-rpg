@@ -7,7 +7,7 @@ import pytest
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAliveCondition
-from ai_rpg_world.game_world.domain.condition.subject import EachPerson
+from ai_rpg_world.game_world.domain.condition.subject import EachPerson, Target
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     FlagStateKind,
     FlagValue,
@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import Silent
 from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
+from ai_rpg_world.game_world.domain.effect.body_effects import KillEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
@@ -104,6 +105,10 @@ class TestEffectNode:
         assert _read("sequence: [{ raise_flag: bell_rang }, no_effect]") == SequenceEffect(
             steps=(RaiseFlagEffect(flag=BELL), NoEffect())
         )
+
+    def test_kill_takes_whom_to_kill(self) -> None:
+        """kill: { who: target } は、行為の相手をその場で死なせる KillEffect になる。"""
+        assert _read("kill: { who: target }") == KillEffect(who=Target())
 
     def test_unwritten_atmosphere_field_is_unchanged_and_null_is_absent(self) -> None:
         """change_atmosphere で書かなかった欄は変えず (Unchanged)、null を書いた匂いは無くす (NoSmell)。"""

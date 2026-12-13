@@ -676,6 +676,14 @@ def person_perceptions() -> PersonPerceptions:
             ),
             salience=Notable(),
         ),
+        died_on_the_spot=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("{actor}が倒れ、そのまま息絶えた。"),
+                dim=TextWithUnassignedPeople("暗がりで、誰かが倒れ、息をしなくなった。"),
+            ),
+            salience=Notable(),
+        ),
     )
 
 

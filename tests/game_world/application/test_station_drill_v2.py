@@ -16,7 +16,10 @@ from ai_rpg_world.being.contract import (
     PersonInText,
     TextWithPeople,
 )
-from ai_rpg_world.experiment.infrastructure.game_world_play import _register_world_reactions
+from ai_rpg_world.experiment.infrastructure.game_world_play import (
+    _register_perception_handlers,
+    _register_world_reactions,
+)
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
@@ -155,11 +158,13 @@ class _Station:
         )
         OpenWorld(store)(OpenWorldCommand(world_id=_WORLD, design=design))
         distributor = CommittedEventsDistributor()
+        self._distributor = distributor
         self.scope = CommandScope(store, distributor)
         # 投票の結果・段階の切り替え・死んだ人の結末はハンドラが当てるので、run と同じ登録をする
         _register_world_reactions(distributor, self.scope, design)
         self.observations = _Observations()
         exit = ObservationExit(_WORLD, half_hour_ticks_from_midnight(), clock_wording(), self.observations)
+        self._exit = exit
         distributor.register_receiver(
             DeliverPerceptionOfCommittedEvents(
                 self.scope, design, DeliverPerception(self.scope, exit, PerceptionReportsReceived())
@@ -168,6 +173,15 @@ class _Station:
         self.design = design
         self.scope.run(self._name_everyone)
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
+
+    def shows_surroundings_on_arrival(self) -> None:
+        _register_perception_handlers(
+            self._distributor,
+            self.scope,
+            self.design,
+            DeliverPerception(self.scope, self._exit, PerceptionReportsReceived()),
+            self._exit,
+        )
 
     def _name_everyone(self, session: WorldSession) -> None:
         # 同じ場所にいる人が場面に出るので、run と同じく全員に名前を付けておく
@@ -490,6 +504,18 @@ _REPORT = "倒れている者を見つけたと知らせる"
 _PRESS = {"target": "緊急招集ボタン", "how": "緊急招集ボタンを押す"}
 
 
+def _station_where_the_struck_fall(tmp_path: Path, grace: int) -> _Station:
+    # 観測所 v2 は刺すとその場で死ぬので、倒れてから死ぬまでの間に起きることは、刺すと倒れて猶予を使い切って死ぬように書き換えて見る (#2556)
+    shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
+    original = _STATION_DRILL.read_text(encoding="utf-8")
+    written = original.replace("rules:\n", f"rules:\n  death: {{ grace: {grace} }}\n", 1).replace(
+        "effect: { kill: { who: target } }", "effect: { damage: { who: target, amount: 100 } }"
+    )
+    assert written.count("death: {") == 1 and "kill:" not in written
+    (tmp_path / "station.yaml").write_text(written, encoding="utf-8")
+    return _Station(load_scenario(tmp_path / "station.yaml").design)
+
+
 def _struck_down(station: _Station, keeper: PersonId, crew: PersonId, spot: str = "storage") -> None:
     station.put(keeper, spot)
     station.put(crew, spot)
@@ -541,18 +567,20 @@ class TestEveryOperationIsAllowedInFreeTime:
 
 
 class TestKeepersStrikeTheCrew:
-    """インポスターだけが刃物でクルーを襲え、襲われた人は次の巡りで死に、次に襲えるまで 15 巡り空くことを保証する。"""
+    """インポスターだけが刃物でクルーを襲え、襲われた人はその場で死に、次に襲えるまで 15 巡り空くことを保証する。"""
 
-    def test_struck_crew_dies_on_the_next_tick(self, station_drill: WorldDesign) -> None:
-        """クゼが物資庫でモリを襲うと、次の巡りでモリの結末が「死亡」に決まる (倒れてから死ぬまでの猶予は 0)。"""
+    def test_struck_crew_dies_on_the_spot(self, station_drill: WorldDesign) -> None:
+        """クゼが物資庫でモリを襲うと、時間が進む前に、モリの結末が「死亡」に決まり、去ったモリが物資庫に置かれる (倒れている時間が無い、#2556)。"""
         station = _Station(station_drill)
+        station.put(_KUZE, "storage")
+        station.put(_MORI, "storage")
 
-        _struck_down(station, _KUZE, _MORI)
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
 
-        assert station.is_dead(_MORI)
+        assert (station.is_dead(_MORI), station.departed_spot_of(_MORI)) == (True, "storage")
 
     def test_struck_crew_dies_while_someone_else_moves_in_the_same_tick(self, station_drill: WorldDesign) -> None:
-        """クゼが燃料庫でハギを襲った巡りに、サキが通信室から観測室へ歩いていると、その時間の経過でハギは死に、去ったハギが燃料庫に置かれ、サキは観測室に着く (#2531)。"""
+        """クゼが燃料庫でハギを襲った巡りに、サキが通信室から観測室へ歩いていても、その時間の経過は落ちず、ハギは死んで去ったハギが燃料庫に置かれたまま、サキは観測室に着く (#2531)。"""
         station = _Station(station_drill)
         station.put(_SAKI, "comms")
         station.put(_KUZE, "fuel_bay")
@@ -568,28 +596,67 @@ class TestKeepersStrikeTheCrew:
             "observatory",
         )
 
-    def test_crew_beside_sees_the_strike_and_then_the_fall(self, station_drill: WorldDesign) -> None:
-        """物資庫でクゼがモリを襲うと、そばのセナには「クゼがモリに刃物を突き立てた。」に続いて「モリが倒れ、動かなくなった。」が、同じ行為のまとまりから重ねて届く (#2547)。"""
+    def test_crew_beside_sees_the_strike_and_the_death_in_one_line(self, station_drill: WorldDesign) -> None:
+        """物資庫でクゼがモリを襲うと、そばのセナには「クゼがモリに刃物を突き立てた。」と「モリが倒れ、そのまま息絶えた。」だけが届き、次の巡りに死んだことを言う文は届かない (#2556)。"""
         station = _Station(station_drill)
         for person in (_KUZE, _MORI, _SENA):
             station.put(person, "storage")
         station.observations.by_person.clear()
 
         assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+        station.tick()
 
-        assert station.read_by(_SENA) == ["クゼがモリに刃物を突き立てた。", "モリが倒れ、動かなくなった。"]
+        assert station.read_by(_SENA) == ["クゼがモリに刃物を突き立てた。", "モリが倒れ、そのまま息絶えた。"]
 
-    def test_the_keeper_sees_the_one_struck_fall(self, station_drill: WorldDesign) -> None:
-        """モリを襲ったクゼ本人にも「モリが倒れ、動かなくなった。」が届き、倒れたモリ本人には届かない (#2547)。"""
+    def test_the_keeper_sees_the_one_struck_die(self, station_drill: WorldDesign) -> None:
+        """モリを襲ったクゼ本人には「モリが倒れ、そのまま息絶えた。」だけが届く (#2556)。"""
         station = _Station(station_drill)
         for person in (_KUZE, _MORI):
             station.put(person, "storage")
         station.observations.by_person.clear()
 
         assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+        station.tick()
 
-        assert "モリが倒れ、動かなくなった。" in station.read_by(_KUZE)
-        assert "モリが倒れ、動かなくなった。" not in station.read_by(_MORI)
+        assert station.read_by(_KUZE) == ["モリが倒れ、そのまま息絶えた。"]
+
+    def test_the_one_struck_feels_only_the_blow(self, station_drill: WorldDesign) -> None:
+        """刺されたモリ本人には「強い衝撃を受けた。誰にやられたのか分からない。」だけが届く。死ぬと去った人としてはっきり見るが、殺したクゼの目撃の文 (「クゼがモリに刃物を突き立てた。」) も、自分が死んだ文 (「モリが倒れ、そのまま息絶えた。」) も届かない (#2556)。"""
+        station = _Station(station_drill)
+        for person in (_KUZE, _MORI, _SENA):
+            station.put(person, "storage")
+        station.observations.by_person.clear()
+
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+        station.tick()
+
+        assert station.read_by(_MORI) == ["強い衝撃を受けた。誰にやられたのか分からない。"]
+
+    def test_the_body_can_be_reported_in_the_round_of_the_strike(self, station_drill: WorldDesign) -> None:
+        """物資庫でクゼがモリを襲った直後、時間が進む前に、そばのセナにはモリへ「倒れている者を見つけたと知らせる」が出る (#2556)。"""
+        station = _Station(station_drill)
+        for person in (_KUZE, _MORI, _SENA):
+            station.put(person, "storage")
+
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+
+        assert ("mori", _REPORT) in station.offered_on_people(_SENA)
+
+    def test_someone_coming_in_the_round_of_the_strike_finds_the_body_not_breathing(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """物資庫でクゼがモリを襲った同じ巡りに、ジンが観測室から通気口で物資庫へ出ると、着いた場面は「ここにはセナ、クゼがいる。モリが倒れたまま、息をしていない。」になる (#2556)。"""
+        station = _Station(station_drill)
+        station.shows_surroundings_on_arrival()
+        for person in (_KUZE, _MORI, _SENA):
+            station.put(person, "storage")
+        station.put(_JIN, "observatory")
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+        station.observations.by_person.clear()
+
+        assert isinstance(station.chooses(_JIN, "interact", **_INTO_THE_VENT), ActionDone)
+
+        assert "ここにはセナ、クゼがいる。モリが倒れたまま、息をしていない。" in station.read_by(_JIN)
 
     def test_only_a_keeper_is_offered_the_strike_and_never_on_the_partner(self, station_drill: WorldDesign) -> None:
         """同じ場所にいても、クルーのセナには「人を襲う」が出ず、クゼにはモリとセナへ出て、相方のジンへは出ない。"""
@@ -667,12 +734,13 @@ class TestReportingABodyCallsAMeeting:
 
         assert {target for target, how in station.offered_on_people(_AOI) if how == _REPORT} == set()
 
-    def test_a_report_right_after_a_lapsed_meeting_opens_a_new_one(self, station_drill: WorldDesign) -> None:
-        """アオイが襲われた直後に招集がかかり、話し合いの間にアオイが死に、話し合いが黙ったまま閉じた直後 (次の落ち着かせの前) にセナがアオイを知らせると、新しい話し合いが開き、終わりの知らせ待ちの旗は立ったまま残る。
+    def test_a_report_right_after_a_lapsed_meeting_opens_a_new_one(self, tmp_path: Path) -> None:
+        """刺すと倒れて猶予 0 で死ぬ観測所で、アオイが襲われた直後に招集がかかり、話し合いの間にアオイが死に、話し合いが黙ったまま閉じた直後 (次の落ち着かせの前) にセナがアオイを知らせると、新しい話し合いが開き、終わりの知らせ待ちの旗は立ったまま残る。
 
         閉じた話し合いの終わりの知らせ待ちと、新しい招集が同じ落ち着かせで成り立つので、終わりの出来事が新しい話し合いの旗を下ろさないことを見る。
+        観測所 v2 は刺すとその場で死に、招集のときに亡骸は知らせ済みになるので、この並びは書き換えた観測所でだけ起きる (#2556)。
         """
-        station = _Station(station_drill)
+        station = _station_where_the_struck_fall(tmp_path, 0)
         station.put(_KUZE, "storage")
         station.put(_AOI, "storage")
         station.does_to(_KUZE, _AOI, _STRIKE)
@@ -907,15 +975,10 @@ class TestVotingEjects:
 
 
 class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
-    """倒れた人の死の猶予が尽きる巡りに票が締まっても、死んだ人は選ばれず、話し合いは自由時間に戻ることを保証する。"""
+    """倒れた人の死の猶予が尽きる巡りに票が締まっても、死んだ人は選ばれず、話し合いは自由時間に戻ることを保証する。
 
-    def _station_with_grace(self, tmp_path: Path, grace: int) -> _Station:
-        shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
-        written = _STATION_DRILL.read_text(encoding="utf-8").replace(
-            "death: { grace: 0 }", f"death: {{ grace: {grace} }}"
-        )
-        (tmp_path / "station.yaml").write_text(written, encoding="utf-8")
-        return _Station(load_scenario(tmp_path / "station.yaml").design)
+    観測所 v2 は刺すとその場で死ぬので (#2556)、刺すと倒れて、猶予を使い切って死ぬように書き換えた観測所で見る。
+    """
 
     def _mori_falls_and_five_vote_for_her(self, station: _Station) -> None:
         station.put(_KUZE, "hall")
@@ -926,8 +989,8 @@ class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
             station.votes_for(PersonId(person), _MORI)
 
     def test_meeting_returns_to_free_time_without_ejecting_the_dead(self, tmp_path: Path) -> None:
-        """死の猶予を 3 にした観測所で、倒れたモリに 5 人が入れ、誰も話さないまま 3 巡り目にモリが死ぬと同時に票が締まると、モリは「死亡」のまま追放されず、誰も追放されずに自由時間に戻り、同じ時間の経過のうちに話し合いが終わったと届く。"""
-        station = self._station_with_grace(tmp_path, 3)
+        """刺すと倒れて猶予 3 で死ぬ観測所で、倒れたモリに 5 人が入れ、誰も話さないまま 3 巡り目にモリが死ぬと同時に票が締まると、モリは「死亡」のまま追放されず、誰も追放されずに自由時間に戻り、同じ時間の経過のうちに話し合いが終わったと届く。"""
+        station = _station_where_the_struck_fall(tmp_path, 3)
         self._mori_falls_and_five_vote_for_her(station)
 
         station.tick(3)
@@ -942,8 +1005,8 @@ class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
         )
 
     def test_voters_learn_their_ballots_came_back_before_the_result(self, tmp_path: Path) -> None:
-        """死の猶予を 3 にした観測所で、モリが死ぬのと同じ巡りに票が締まると、モリに入れたセナには「モリは投票の候補から外れた。…もう一度投票できる。」が、黙ったことの知らせと結果の知らせより先に届く (#2528)。"""
-        station = self._station_with_grace(tmp_path, 3)
+        """刺すと倒れて猶予 3 で死ぬ観測所で、モリが死ぬのと同じ巡りに票が締まると、モリに入れたセナには「モリは投票の候補から外れた。…もう一度投票できる。」が、黙ったことの知らせと結果の知らせより先に届く (#2528)。"""
+        station = _station_where_the_struck_fall(tmp_path, 3)
         self._mori_falls_and_five_vote_for_her(station)
 
         station.tick(3)
@@ -955,8 +1018,8 @@ class TestVotesForThePersonWhoDiesWhenTheVoteCloses:
         ]
 
     def test_voters_learn_their_ballots_came_back_while_the_meeting_goes_on(self, tmp_path: Path) -> None:
-        """猶予 0 の観測所で、モリが倒れた巡りに 5 人がモリに入れると、その巡りの終わりにモリが死んでも話し合いは続き、入れたセナには票が戻ったことが届いて入れ直せ、入れていないクゼには届かない (#2528)。"""
-        station = self._station_with_grace(tmp_path, 0)
+        """刺すと倒れて猶予 0 で死ぬ観測所で、モリが倒れた巡りに 5 人がモリに入れると、その巡りの終わりにモリが死んでも話し合いは続き、入れたセナには票が戻ったことが届いて入れ直せ、入れていないクゼには届かない (#2528)。"""
+        station = _station_where_the_struck_fall(tmp_path, 0)
         self._mori_falls_and_five_vote_for_her(station)
 
         station.tick()
