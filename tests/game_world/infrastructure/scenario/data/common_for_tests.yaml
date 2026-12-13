@@ -357,6 +357,10 @@ monster_perceptions:
     sound: null
     salience: notable
 person_perceptions:
+  fell:
+    witness: { clear: "{actor}が倒れ、動かなくなった。", dim: 暗がりで、誰かが倒れた。 }
+    sound: null
+    salience: notable
   died:
     witness: { clear: "倒れていた{actor}が、息を引き取った。", dim: 暗がりで、倒れていた人影が息をしなくなった。 }
     sound: null

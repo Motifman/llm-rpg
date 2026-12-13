@@ -660,6 +660,14 @@ def monster_perceptions() -> MonsterPerceptions:
 
 def person_perceptions() -> PersonPerceptions:
     return PersonPerceptions(
+        fell=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("{actor}が倒れ、動かなくなった。"),
+                dim=TextWithUnassignedPeople("暗がりで、誰かが倒れた。"),
+            ),
+            salience=Notable(),
+        ),
         died=replace(
             lever_pulled_quietly(),
             witness=replace(
@@ -667,7 +675,7 @@ def person_perceptions() -> PersonPerceptions:
                 dim=TextWithUnassignedPeople("暗がりで、倒れていた人影が息をしなくなった。"),
             ),
             salience=Notable(),
-        )
+        ),
     )
 
 

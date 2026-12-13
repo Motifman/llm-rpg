@@ -111,7 +111,7 @@ if TYPE_CHECKING:
     )
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
-    from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent
+    from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent, PersonFellEvent
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
     from ai_rpg_world.game_world.domain.world_progress.group_decision import (
         BallotCastEvent,
@@ -655,6 +655,10 @@ class WorldDesign:
         where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))
         called = facts.monster(died.monster).called(self._nouns)
         return self.monster_perceptions_of(died.spec).died_at(where, died.killed_by, called, died.at)
+
+    def person_fell_stimuli(self, fell: PersonFellEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        where = facts.whereabouts().spot_of(PersonBody(fell.person))
+        return self._person_perceptions.fell_at(where, fell.person, fell.fell_at)
 
     def person_died_stimuli(self, died: PersonDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_of(PersonBody(died.person))

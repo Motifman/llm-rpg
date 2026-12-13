@@ -78,8 +78,9 @@ class AttackPerson:
     damage: Damage
 
     def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
-        world.vitals(self.person).take_damage(self.damage, now, StruckByMonster(monster.monster_id))
+        # 襲いかかった文が、倒れた文より先に届くよう、襲ったことを先に起こす (#2547)
         monster.remember_attack_on(self.person, now)
+        world.vitals(self.person).take_damage(self.damage, now, StruckByMonster(monster.monster_id))
 
 
 @final
