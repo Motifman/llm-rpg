@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.effect.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 from ai_rpg_world.game_world.domain.person import WorldHappening
+from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 from ai_rpg_world.game_world.domain.value_object import Damage, PersonId
 
 

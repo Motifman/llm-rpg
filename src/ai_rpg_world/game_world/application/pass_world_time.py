@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.effect.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 from ai_rpg_world.game_world.domain.monster import Monster
 from ai_rpg_world.game_world.domain.monster.what_monsters_sense_in_world import WhatMonstersSenseInWorld
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
+from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 
 
 def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:

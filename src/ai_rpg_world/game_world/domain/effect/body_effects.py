@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
-from ai_rpg_world.game_world.domain.effect.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
+from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 from ai_rpg_world.game_world.domain.value_object import Damage, FatigueAmount, HealAmount, HungerAmount, Rate
 
 if TYPE_CHECKING:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.game_world.domain.person import LifeState
+from ai_rpg_world.game_world.domain.person.life_state import LifeState
 from ai_rpg_world.game_world.domain.value_object import PersonId
 
 if TYPE_CHECKING:

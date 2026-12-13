@@ -91,6 +91,7 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
         # 倒れてから death.grace が過ぎたら Dead (Down.fell_at から数える。別のタイマーは持たない)
         # 起きているあいだだけ空腹を進め、限界のあいだは飢えの痛手 (PersonDamagedEvent)。段階が変わったら HungerLevelChangedEvent
         # 世界から外れた人には呼ばない (pass_one_tick が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
+    def die_on_the_spot(self, now: WorldTick) -> None: ...   # 倒れずにその場で Dead。HP は 0。効果 kill が呼ぶ (D2556)
     def add_status_effect(self, effect: StatusEffect) -> None: ...
     def remove_expired_status_effects(self, now: WorldTick) -> None: ...
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
