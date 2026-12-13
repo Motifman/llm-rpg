@@ -321,6 +321,36 @@ class TestMonsterTexts:
         assert [flaw.location.field for flaw in raised.value.flaws] == ["monster_health"]
 
 
+class TestPersonPerceptions:
+    """人が死んだときの文 (person_perceptions) を、書き忘れ・書けない呼び名で読み込みに通さないことを保証する。"""
+
+    def test_common_part_without_it_is_a_design_flaw(self, tmp_path: Path) -> None:
+        """共通の部品から person_perceptions を消すと、死んだ文が黙って届かなくならないよう、person_perceptions の DesignFlaw で読み込めない。"""
+        common = _COMMON.read_text(encoding="utf-8")
+        start = common.index("person_perceptions:\n")
+        end = common.index("briefing_headings:\n")
+        (tmp_path / "common").mkdir()
+        (tmp_path / "common" / "ja_default.yaml").write_text(common[:start] + common[end:], encoding="utf-8")
+        scenario = tmp_path / "mine.yaml"
+        scenario.write_text(_SMALLEST_SCENARIO, encoding="utf-8")
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(scenario)
+
+        assert [flaw.location.field for flaw in raised.value.flaws] == ["person_perceptions"]
+
+    def test_died_text_naming_a_target_is_a_design_flaw(self, tmp_path: Path) -> None:
+        """シナリオが死んだ文に相手 {target} を書くと、埋める人がいないので person_perceptions の DesignFlaw で読み込めない。"""
+        scenario = _SMALLEST_SCENARIO + (
+            'person_perceptions:\n  died:\n    witness: { clear: "{target}の前で{actor}が息を引き取った。" }\n'
+        )
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            _load_smallest_scenario(tmp_path, scenario)
+
+        assert [flaw.location.field for flaw in raised.value.flaws] == ["person_perceptions"]
+
+
 class TestChoiceDescriptions:
     """ja_default.yaml の行動の説明が、新しい世界でできることと食い違わないことを保証する。"""
 
