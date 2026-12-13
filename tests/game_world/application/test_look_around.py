@@ -58,6 +58,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody, Route
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.world_design_for_tests import (
     character,
     compose_world,
@@ -198,12 +199,7 @@ def _falls(person: PersonId) -> Callable[[WorldSession], None]:
 
 
 def _dies(person: PersonId) -> Callable[[WorldSession], None]:
-    def work(session: WorldSession) -> None:
-        _falls(person)(session)
-        session.aggregates().vitals(person).pass_time(_NOW, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
-        session.aggregates().whereabouts().place_departed(person, departed_persons_act=True)
-
-    return work
+    return lambda session: die_with_the_world_caught_up(session, person)
 
 
 def _rescued(person: PersonId) -> Callable[[WorldSession], None]:
@@ -375,10 +371,7 @@ class TestLookAround:
     def test_dead_person_in_a_world_where_the_departed_do_not_act_has_nothing_in_view(self) -> None:
         """去った人が動かない世界で死んだ carol が見渡すと、場面は無い。"""
         world = _World(Lighting.BRIGHT)
-        world.change(_falls(_CAROL))
-        world.change(
-            lambda s: s.aggregates().vitals(_CAROL).pass_time(_NOW, DeathRule(grace=Ticks(0)), s.facts().rules().hunger)
-        )
+        world.change(_dies(_CAROL))
 
         assert world.looks_around(_CAROL) == NothingInView()
 

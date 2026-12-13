@@ -67,6 +67,7 @@ from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds, ChangesNothing
@@ -226,13 +227,7 @@ class _World:
         )
 
     def dies(self, person: PersonId) -> None:
-        def die(session: WorldSession) -> None:
-            facts = session.facts()
-            vitals = session.aggregates().vitals(person)
-            vitals.take_damage(Damage(999), facts.now(), WorldHappening())
-            vitals.pass_time(facts.now() + facts.rules().death.grace, facts.rules().death, facts.rules().hunger)
-
-        self.scope.run(die)
+        self.scope.run(lambda session: die_with_the_world_caught_up(session, person))
 
     def is_stranded(self, person: PersonId) -> None:
         def leave(session: WorldSession) -> None:
