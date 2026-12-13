@@ -47,6 +47,7 @@ from tests.game_world.support.world_design_for_tests import (
     monster_health_texts,
     monster_perceptions,
     name_learning_texts,
+    person_perceptions,
     refusal_texts,
     search_texts,
     spot,
@@ -208,6 +209,7 @@ def _design(
         monster_doing=monster_doing_texts(),
         monster_perceptions=monster_perceptions(),
         monster_perceptions_by_spec=(),
+        person_perceptions=person_perceptions(),
         warnings=(),
     )
 

@@ -57,6 +57,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import 
     MonsterPerceptions,
     MonsterPerceptionsDeclaration,
 )
+from ai_rpg_world.game_world.domain.declaration.verb.person_perceptions import PersonPerceptions
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design_review import (
     DeclaredWorldTime,
@@ -95,7 +96,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
-from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
+from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody, PersonBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import CameThrough, Teleported
 
@@ -110,6 +111,7 @@ if TYPE_CHECKING:
     )
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
+    from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
     from ai_rpg_world.game_world.domain.world_progress.group_decision import (
         BallotCastEvent,
@@ -175,6 +177,7 @@ class WorldDesign:
         monster_doing: MonsterDoingTexts,
         monster_perceptions: MonsterPerceptions,
         monster_perceptions_by_spec: tuple[MonsterPerceptionsDeclaration, ...],
+        person_perceptions: PersonPerceptions,
         warnings: tuple[DesignWarning, ...],
         distant_views: tuple[DistantViewsDeclaration, ...],
     ) -> None:
@@ -229,6 +232,7 @@ class WorldDesign:
         self._monster_perceptions_by_spec = {
             declared.spec: declared.over(monster_perceptions) for declared in monster_perceptions_by_spec
         }
+        self._person_perceptions = person_perceptions
         self._warnings = warnings
 
     @classmethod
@@ -271,6 +275,7 @@ class WorldDesign:
         monster_health: MonsterHealthTexts,
         monster_doing: MonsterDoingTexts,
         monster_perceptions: MonsterPerceptions,
+        person_perceptions: PersonPerceptions,
         monster_perceptions_by_spec: Iterable[MonsterPerceptionsDeclaration] = (),
         distant_views: Iterable[DistantViewsDeclaration] = (),
     ) -> WorldDesign:
@@ -563,6 +568,7 @@ class WorldDesign:
             monster_doing=monster_doing,
             monster_perceptions=monster_perceptions,
             monster_perceptions_by_spec=tuple(monster_perceptions_by_spec),
+            person_perceptions=person_perceptions,
             warnings=tuple(review.warnings),
             distant_views=distant_views,
         )
@@ -649,6 +655,10 @@ class WorldDesign:
         where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))
         called = facts.monster(died.monster).called(self._nouns)
         return self.monster_perceptions_of(died.spec).died_at(where, died.killed_by, called, died.at)
+
+    def person_died_stimuli(self, died: PersonDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        where = facts.whereabouts().spot_of(PersonBody(died.person))
+        return self._person_perceptions.died_at(where, died.person, died.died_at)
 
     def monster_attacked_stimuli(self, attacked: MonsterAttackedPersonEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(attacked.monster))
