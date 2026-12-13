@@ -18,6 +18,7 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     STAGE_CHANGED,
     FuzzResult,
     PathsTakenCounted,
+    chain_for,
     declared_outcome_ids,
     main,
     paths_not_declared,
@@ -274,3 +275,33 @@ class TestOutcomesReached:
         result = run_random_agents_in_game_world(_FORBIDDEN_LIBRARY_V2, seed=0, max_world_ticks=1, profile_path=_PROFILE)
 
         assert result.outcomes_reached == {"reached_study": 0, "lost_in_the_dark": 0}
+
+
+class TestChainInTheGameWorldFuzz:
+    """新しい世界の fuzz が、表に載ったシナリオでだけ 1 人に連鎖をたどらせ、でたらめな人では届かない結末に至ることを保証する。"""
+
+    def test_only_mine_village_v2_has_a_chain_that_starts_at_round_40(self) -> None:
+        """手順の人がいるのは廃坑の山村 v2 だけで、ハルが 40 巡りから連鎖をたどる。観測所 v2 と禁書庫 v2 には手順の人がいない。"""
+        chain = chain_for(_MINE_VILLAGE_V2)
+
+        assert (chain.persona, chain.from_round) == ("あなたはハル、", 40)
+        assert (chain_for(_STATION_DRILL_V2), chain_for(_FORBIDDEN_LIBRARY_V2)) == (None, None)
+
+    def test_mine_village_v2_chain_lifts_haru_out_in_the_cage(self, monkeypatch) -> None:
+        """廃坑の山村 v2 の手順を 0 巡りから始めると、シード 0 でハルが金庫・発電機・籠の連鎖をたどって籠を上げ、ハルが rescued、残りの 3 人が stranded になる。"""
+        monkeypatch.setattr(fuzz, "CHAIN_FROM_ROUND_BY_SCENARIO", {"mine_village_v2": 0})
+
+        result = run_random_agents_in_game_world(_MINE_VILLAGE_V2, seed=0, max_world_ticks=40, profile_path=_PROFILE)
+
+        assert (result.failed, result.outcomes_reached) == (False, {"rescued": 1, "stranded": 3})
+
+    def test_same_seed_gives_the_same_actions_with_the_chain(self, monkeypatch) -> None:
+        """廃坑の山村 v2 の手順を 0 巡りから始め、シード 1 で 10 巡り 2 度回すと、手順の人を混ぜても行動の並びが同じになる。"""
+        monkeypatch.setattr(fuzz, "CHAIN_FROM_ROUND_BY_SCENARIO", {"mine_village_v2": 0})
+        first, second = (
+            run_random_agents_in_game_world(_MINE_VILLAGE_V2, seed=1, max_world_ticks=10, profile_path=_PROFILE)
+            for _ in range(2)
+        )
+
+        assert any(action.who == "ハル" and action.tool == "travel_to" for action in first.actions)
+        assert [action.describe() for action in first.actions] == [action.describe() for action in second.actions]

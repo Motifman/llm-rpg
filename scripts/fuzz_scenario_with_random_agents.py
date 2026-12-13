@@ -138,6 +138,50 @@ ROUNDS_BY_SCENARIO: Mapping[str, int] = {"forbidden_library_v2": 90, "mine_villa
 #: でたらめな人が、まだ訪れていない行き先へ寄るシナリオ。廃坑の山村 v2 は寄らないと坑道の奥へ行かない。
 #: 観測所 v2 は寄ると人が散らばり、話し合いと死の道筋を通る回数が半分ほどに減るので載せない (#2536)。
 EXPLORING_SCENARIOS: frozenset[str] = frozenset({"mine_village_v2"})
+#: 手順の人が待つのをやめ、連鎖をたどりはじめる巡り。廃坑の山村 v2 は、籠が早く上がると run が終わって、
+#: 奥で倒れた人が死ぬまでの道筋を通らない。40 巡り待つと、20 シードで籠が上がり、倒れた・死んだも保てた (#2543)。
+CHAIN_FROM_ROUND_BY_SCENARIO: Mapping[str, int] = {"mine_village_v2": 40}
+
+
+def chain_for(scenario: Path) -> Any:
+    """でたらめな人では届かない結末へ、1 人に連鎖をたどらせる。残りの人はでたらめなまま (#2543)。"""
+    from ai_rpg_world.experiment.infrastructure.chain_following import (
+        ActionChain,
+        ArrivedAt,
+        ChainStep,
+        Holding,
+    )
+
+    def interact(target: str, how: str, **details: str) -> dict[str, Any]:
+        return {"target": target, "how": how, **({"details": details} if details else {})}
+
+    lamp_lit = (
+        ChainStep("interact", interact("カンテラ", "油を足して灯す"), Holding("カンテラの灯")),
+        ChainStep("hold_item", {"item": "カンテラの灯"}),
+    )
+    chains = {
+        "mine_village_v2": (
+            "あなたはハル、",
+            (
+                ChainStep("travel_to", {"destination": "鉱山会社の事務所"}, ArrivedAt("鉱山会社の事務所")),
+                ChainStep(
+                    "interact", interact("金庫", "番号を合わせて金庫を開ける", code="1907"), Holding("昇降機の起動鍵")
+                ),
+                *lamp_lit,
+                ChainStep("travel_to", {"destination": "機械室"}, ArrivedAt("機械室")),
+                ChainStep("interact", interact("発電機", "燃料の缶を注ぐ")),
+                ChainStep("interact", interact("発電機", "発電機を動かす")),
+                ChainStep("travel_to", {"destination": "昇降機の乗り場"}, ArrivedAt("昇降機の乗り場")),
+                ChainStep("set_sub_location", {"move": "籠に乗り込む"}),
+                *lamp_lit,
+                ChainStep("interact", interact("籠の操作盤", "鍵を差して昇降機を動かす")),
+            ),
+        ),
+    }
+    if scenario.stem not in chains:
+        return None
+    persona, steps = chains[scenario.stem]
+    return ActionChain(persona=persona, from_round=CHAIN_FROM_ROUND_BY_SCENARIO[scenario.stem], steps=steps)
 
 
 #: 0 failed でも、通っていない道筋は何も見ていない (#2533)。数えるのは、run が確定した世界のドメインイベント。
@@ -751,11 +795,12 @@ def run_random_agents_in_game_world(
     profile_path: Path,
     known_holes: Sequence[KnownHole] = KNOWN_HOLES,
 ) -> FuzzResult:
-    from ai_rpg_world.being.application.choose_action import ActionChoosingReply
+    from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ActionChoosingReply
     from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
     from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
     from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
+    from ai_rpg_world.experiment.infrastructure.chain_following import ChainFollowing
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
@@ -787,7 +832,10 @@ def run_random_agents_in_game_world(
             last_seen_tick[0] = holder["play"].now().value
         return last_seen_tick[0]
 
-    class _Watched(RandomActionChoosing):
+    class _Watched(ActionChoosingCompletion):
+        def __init__(self, inner: ActionChoosingCompletion) -> None:
+            self._inner = inner
+
         def choose_action(
             self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
         ) -> ActionChoosingReply:
@@ -801,7 +849,7 @@ def run_random_agents_in_game_world(
                 if line not in seen_unreadable:
                     seen_unreadable.add(line)
                     result.findings.append(FuzzFinding("unreadable_candidates", tick, line[:200]))
-            reply = super().choose_action(messages, tools, reasoning_off=reasoning_off)
+            reply = self._inner.choose_action(messages, tools, reasoning_off=reasoning_off)
             if reply.tool_call is not None:
                 # 誰の呼び出しかは、考える段に付いた名札から取る。プロンプトからは誰のターンかが分からない
                 label = current_label()
@@ -816,6 +864,9 @@ def run_random_agents_in_game_world(
                 )
             return reply
 
+    choosing: ActionChoosingCompletion = RandomActionChoosing(seed, explores=scenario_path.stem in EXPLORING_SCENARIOS)
+    if (chain := chain_for(scenario_path)) is not None:
+        choosing = ChainFollowing(choosing, chain, now)
     errors = _ErrorLogCollector(lambda: last_seen_tick[0])
     root = logging.getLogger()
     root.addHandler(errors)
@@ -827,7 +878,7 @@ def run_random_agents_in_game_world(
                 scenario_hash=scenario_path.stem,
                 settings=settings,
                 writers=GameWorldWriters(
-                    action_choosing=_Watched(seed, explores=scenario_path.stem in EXPLORING_SCENARIOS),
+                    action_choosing=_Watched(choosing),
                     episode_writer=ScriptedEpisodeWriter(),
                     backstory_writer=ScriptedBackstoryWriter(),
                 ),
