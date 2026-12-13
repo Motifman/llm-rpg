@@ -1,0 +1,26 @@
+{
+  "profile": "game_world_station_v2_v41_thinking_capped",
+  "description": "新しい世界 (game_world) の観測所の点検 (station_drill_v2.yaml、8 人) を実 LLM で回す (#2469)。game_world_mine_v2_v41_thinking_capped とシナリオと同時に呼ぶ数だけを変えた。同時に呼ぶ数は、廃坑の 4 人で 2 だったのを、8 人なので 4 にした。2026-12-13 に docs/llm_provider_selection.md の手順で確かめた: DeepInfra は deepseek-v4.1-flash-20260910 を fp8 の 3 つの endpoint (入力 0.112〜0.21 / キャッシュ 0.0034〜0.0063 / 出力 0.336〜0.63 ドル / MTok) で配信しており、2026-11-29 と変わらない。tool_choice=required で 12/12 通過、応答 0.7〜1.4 秒。",
+  "world": "game_world",
+  "scenario": "data/scenarios/station_drill_v2.yaml",
+  "max_world_ticks": 40,
+  "snapshot_save": false,
+  "runtime_config": {
+    "LLM_CLIENT": "litellm",
+    "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash",
+    "OPENAI_API_BASE": "https://openrouter.ai/api/v1",
+    "OPENROUTER_PROVIDER": "DeepInfra",
+    "LLM_REASONING_EFFORT": "low",
+    "LLM_MAX_OUTPUT_TOKENS": 4096,
+    "LLM_TURN_PARALLEL_WORKERS": 4,
+    "MEMO_TOOLS_ENABLED": true,
+    "BEING_EPISODE_INDEX_ENABLED": true,
+    "BEING_EPISODE_INDEX_LIMIT": 10,
+    "BEING_EPISODE_RECALL_MAX_HANDLES": 3,
+    "PLAY_WAKE_WAITING_AFTER_ROUNDS": 3,
+    "SCENARIO_RANDOM_SEED": 42,
+    "ASYNC_EVENT_WORKERS": 2,
+    "ASYNC_EVENT_MAX_PENDING": 100,
+    "ASYNC_EVENT_SHUTDOWN_TIMEOUT_SECONDS": 60
+  }
+}
