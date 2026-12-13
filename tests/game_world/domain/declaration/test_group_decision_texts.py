@@ -8,6 +8,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
     GroupDecisionTextPlaceholderException,
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception.salience import Notable
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import Abstain, Ballot, VoteFor
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
@@ -104,6 +105,12 @@ class TestChoiceWithdrawnNotice:
             "moriは投票の候補から外れた。moriに入れた票は戻り、もう一度投票できる。",
             frozenset({_SENA}),
         )
+
+    def test_ballots_coming_back_wake_those_waiting(self) -> None:
+        """票が戻った知らせは目立つ知らせ (Notable) として届く。待っている人も起きて入れ直せるようにするため。"""
+        (told,) = group_decision_texts().choice_withdrawn_to(_MORI, frozenset({_SENA}), _NOW)
+
+        assert told.salience == Notable()
 
     def test_no_ballot_came_back_tells_nothing(self) -> None:
         """候補から外れた人に誰も入れていなければ、何も知らせない。"""
