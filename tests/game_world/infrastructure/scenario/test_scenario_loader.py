@@ -1808,6 +1808,23 @@ class TestPeopleNamedInAnnouncementsAndPerceptions:
         assert flaws[0].location.name == "lift_panel/start_lift"
         assert "['actor']" in flaws[0].reason and "['target']" in flaws[0].reason
 
+    def test_item_interaction_perception_naming_a_target_stops_loading(self, tmp_path: Path) -> None:
+        """持ち物への操作の見え方に、相手のいない {target} を書くと、その操作の perceived_as を場所とする DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace(
+            "lift_key: { name: 昇降機の鍵, description: 小さな真鍮の鍵。 }",
+            "lift_key:\n    name: 昇降機の鍵\n    description: 小さな真鍮の鍵。\n    interactions:\n      polish_key:\n"
+            "        display_label: 鍵を磨く\n        precondition: { all_of: [], failure_text: 磨けなかった。 }\n        effect: no_effect\n"
+            "        success_text: 鍵を磨いた。\n        perceived_as:\n"
+            '          witness: { clear: "{actor}が{target}の前で鍵を磨いた。" }\n',
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [
+            ("lift_key/polish_key", "perceived_as")
+        ]
+        assert "['target']" in flaws[0].reason
+
     def test_section_access_perception_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
         """区画への出入りの見え方に書き違えた {actr} を書くと、その区画の perceived_as の DesignFlaw になり、{section} は書いてよい。"""
         text = _LIFT_LANDING.replace('"{actor}が昇降機の籠に乗り込んだ。"', '"{actr}が{section}に乗り込んだ。"')

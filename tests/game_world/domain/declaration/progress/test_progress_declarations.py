@@ -80,7 +80,7 @@ class TestOutcomeAnnouncementTo:
 
         stimulus = outcome.announcement_to(PersonId("haru"), WorldTick(3))
 
-        assert stimulus.text == outcome.announcement.about({"each_person": PersonId("haru")})
+        assert stimulus.text.people == {"each_person": PersonId("haru")}
 
     def test_text_without_placeholders_is_delivered_as_written(self) -> None:
         """人の穴の無い「点検の期限が過ぎた。」の結末をハルに知らせても落ちず、誰も当てない文がそのままハルに届く。"""
