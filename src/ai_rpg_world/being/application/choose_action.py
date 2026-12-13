@@ -65,12 +65,16 @@ class ActionChoosingReply:
     cut_off_while_reasoning: bool = False
 
 
+class ActionChoosingCallFailed(Exception):
+    pass
+
+
 class ActionChoosingCompletion(ABC):
     @abstractmethod
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
-        """呼び出しに失敗したら例外を投げる。"""
+        """呼び出しに失敗したら ActionChoosingCallFailed を投げる。それ以外の例外は不具合として、受け止めずに run を止める。"""
 
 
 @dataclass(frozen=True)

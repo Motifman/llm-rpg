@@ -2,7 +2,7 @@
 
 - どの層も: play_session の domain、eventing、Being の契約と BeingId、世界の ID の値
 - application はさらに: play_session の application と、Being と世界の入口のモジュール。入口でない application の部品
-  (世界の作業単位など) には触らない。世界の辻褄が崩れた例外だけは、選ぶ途中の失敗と見分けて run を止めるために許す (#2532)
+  (世界の作業単位など) には触らない
 - infrastructure はさらに: play_session の infrastructure、シナリオの読み込み。シナリオのファイルを読むのは infrastructure の仕事なので
 - infrastructure はさらに: 保存の変換の共通の部品、Being の契約の JSON、読み戻した値を世界と Being の型が断るときの例外の基底。
   断られた行を読めない行として止めるため (#2346)
@@ -58,17 +58,12 @@ _WORLD_ENTRANCES = tuple(
 )
 # 締めの一文 (Closing) は ChooseAction のコマンドの一部なので、入口と一緒に許す
 _BEING_COMMAND_PARTS = ("ai_rpg_world.being.domain.working_memory.Closing",)
-# 世界の辻褄が崩れたことは、選ぶ途中の失敗に紛れさせず run を止めるため、その例外だけを見分けて許す (#2532)
-_WORLD_STOPS_THE_PLAY = (
-    "ai_rpg_world.game_world.domain.exception.world_consistency_exception.WorldInconsistentException",
-)
 _APPLICATION = (
     *_EVERY_LAYER,
     f"{_PLAY_SESSION_PACKAGE}.application",
     *_BEING_ENTRANCES,
     *_WORLD_ENTRANCES,
     *_BEING_COMMAND_PARTS,
-    *_WORLD_STOPS_THE_PLAY,
 )
 _INFRASTRUCTURE = (
     *_APPLICATION,
