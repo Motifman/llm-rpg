@@ -343,7 +343,11 @@ class TestStimuliOfOneFiringAreDeliveredTogether:
 
         world.settles()
 
-        bell = world.reports.reports[0].stimuli[0]
+        (bell,) = [
+            report.stimuli[0]
+            for report in world.reports.reports
+            if report.cause == HappeningFiring(HappeningId("bell"))
+        ]
         assert world.observations.templates_of(_GEN) == []
         assert _GEN in bell.kept_for
         assert _GEN not in bell.perceived_by

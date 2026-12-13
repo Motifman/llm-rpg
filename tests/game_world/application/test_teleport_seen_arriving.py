@@ -346,6 +346,8 @@ class TestSeenArrivingOfABody:
         """食堂で倒れているハルの体を、ソラが鳴らした鐘で機関室へ移しても、ミオにはソラの這い出してきた文だけが届き、ソラにはハルの分が届かない。"""
         observatory = _Observatory(tmp_path, "bright", _SEEN_ONLY)
         observatory.falls(_HARU)
+        # 倒れたことはそばのソラに届くので (#2547)、鐘で移したあとに届いたものだけを見る
+        observatory.observations.by_person.clear()
 
         observatory.rings_the_bell(_SORA)
 

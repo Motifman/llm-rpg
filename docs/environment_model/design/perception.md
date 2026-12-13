@@ -122,7 +122,7 @@ class SightStimulus:
     actor_departed: bool                  # 行った人が去った人。生きている人には unseen_actor の文を届け、去った人には clear の文を届ける
     involved: tuple[PersonId, ...]
     salience: Salience
-    always_delivered: bool                # 作者の目撃の文が倒れたことに触れていなくても、見ていた人が知るため
+    always_delivered: bool                # 同じまとまりの作者の文が伝えないことを伝えるもの (倒れたこと、獣の死んだ・逃げた文、瞬間移動の着いたところ) だけ真。殴りかかった文を見ても、倒れたことは別に知る
     at: WorldTick
     present: WhoeverIsThere | PeopleWhoWereThere   # 作者の場所の知らせと行為の知らせは、効果の前の居場所に置き直して聞く (D2207、D2216)
 
@@ -241,6 +241,7 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 - 倒れている人は、見える刺激なら同じ場所にいること、音なら届くことだけで `NoticedLater` を受ける。明るさとこっそりの確率は見ない。文は、相手なら `target` の、ほかは `witness` の `noticed_later` で、`NotNoticedLater` なら `NotPerceived`
 - 去った人の行為を生きている人が見るときは、明るさの規則はふだんどおりで、文は `unseen_actor`。`SeesShapes` なら `unidentified()` で当てる
 - 誰にも見えない操作 (`witness: unseen`、`PerceptionDeclaration.witness` が `SeenByNoOne`) は、見える刺激 (`SightStimulus`) を作らない。同じ場所の生きている人にも、去った人にも、倒れている人 (起きてから気づく `noticed_later`) にも、操作したところは届かない。書いた音 (`SoundStimulus`) は今どおり作って届け、効果が起こした出来事・反応の知らせも今どおり届く。本人には成功の文が行為の結末として返る (D2486)
+- 人が倒れたこと (`PersonFellEvent`) は、倒れた人の体のある場所の見える刺激として、共通の文 `person_perceptions.fell` (`PersonPerceptions`) で届ける。倒れ方 (獣、人の行為、飢え、仕掛け) では分けない。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「{actor}が倒れ、動かなくなった。」、暗ければ「暗がりで、誰かが倒れた。」、真っ暗なら届かない。殴った・刺した本人にも届く。倒れた本人と、ほかに倒れている人には届かず、ためもしない (`withheld_from`、起きてから知る文が無い)。体が通路の上にあれば作らない。殴る・刺す行為では作者の目撃の文と同じまとまりになるので、`always_delivered` で重ねて届け、作者の文の後ろに並ぶ。獣の攻撃と飢えは時間の経過のまとまりなので、もともと別のまとまりになる (D2547)
 - 倒れた人が猶予を使い切って死んだこと (`PersonDiedEvent`) は、死んだ人の体のある場所の見える刺激として、共通の文 `person_perceptions.died` (`PersonPerceptions`) で届ける。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「倒れていた{actor}が、息を引き取った。」、暗ければ「暗がりで、倒れていた人影が息をしなくなった。」、真っ暗なら届かない。倒れている人には起きてから知る文が無いので届かず、ためもしない。死んだ本人には、去った人として同じ場所にいても渡さない (`withheld_from`)。体が通路の上にあれば作らない。死は時間の経過のまとまりで起きるので、倒した行為の目撃の文とは別のまとまりになり、重ねて届く (D2542)
 
 移動中の人はどの場所にもいない。見える刺激には気づかず、区間の両端の場所で起きた「大きい」「とても大きい」音だけを隣の場所の音として聞く。聞こえ方は、その音の大きさを `loss_per_passage` 1 つぶん弱めて決める。

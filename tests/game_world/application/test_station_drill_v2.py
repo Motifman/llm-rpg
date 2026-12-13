@@ -568,6 +568,29 @@ class TestKeepersStrikeTheCrew:
             "observatory",
         )
 
+    def test_crew_beside_sees_the_strike_and_then_the_fall(self, station_drill: WorldDesign) -> None:
+        """物資庫でクゼがモリを襲うと、そばのセナには「クゼがモリに刃物を突き立てた。」に続いて「モリが倒れ、動かなくなった。」が、同じ行為のまとまりから重ねて届く (#2547)。"""
+        station = _Station(station_drill)
+        for person in (_KUZE, _MORI, _SENA):
+            station.put(person, "storage")
+        station.observations.by_person.clear()
+
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+
+        assert station.read_by(_SENA) == ["クゼがモリに刃物を突き立てた。", "モリが倒れ、動かなくなった。"]
+
+    def test_the_keeper_sees_the_one_struck_fall(self, station_drill: WorldDesign) -> None:
+        """モリを襲ったクゼ本人にも「モリが倒れ、動かなくなった。」が届き、倒れたモリ本人には届かない (#2547)。"""
+        station = _Station(station_drill)
+        for person in (_KUZE, _MORI):
+            station.put(person, "storage")
+        station.observations.by_person.clear()
+
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+
+        assert "モリが倒れ、動かなくなった。" in station.read_by(_KUZE)
+        assert "モリが倒れ、動かなくなった。" not in station.read_by(_MORI)
+
     def test_only_a_keeper_is_offered_the_strike_and_never_on_the_partner(self, station_drill: WorldDesign) -> None:
         """同じ場所にいても、クルーのセナには「人を襲う」が出ず、クゼにはモリとセナへ出て、相方のジンへは出ない。"""
         station = _Station(station_drill)

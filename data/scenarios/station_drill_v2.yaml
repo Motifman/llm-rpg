@@ -1722,7 +1722,7 @@ person_interactions:
     success_text: 刃物を突き立てた。
     perceived_as:
       witness:
-        clear: "{actor}が{target}に刃物を突き立てた。{target}は動かなくなった。"
+        clear: "{actor}が{target}に刃物を突き立てた。"
         dim: 暗がりで、何かがぶつかる鈍い音がした。
       target:
         clear: 強い衝撃を受けた。誰にやられたのか分からない。

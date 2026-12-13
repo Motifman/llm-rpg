@@ -322,10 +322,10 @@ class TestMonsterTexts:
 
 
 class TestPersonPerceptions:
-    """人が死んだときの文 (person_perceptions) を、書き忘れ・書けない呼び名で読み込みに通さないことを保証する。"""
+    """人が倒れたとき・死んだときの文 (person_perceptions) を、書き忘れ・書けない呼び名で読み込みに通さないことを保証する。"""
 
     def test_common_part_without_it_is_a_design_flaw(self, tmp_path: Path) -> None:
-        """共通の部品から person_perceptions を消すと、死んだ文が黙って届かなくならないよう、person_perceptions の DesignFlaw で読み込めない。"""
+        """共通の部品から person_perceptions を消すと、倒れた文・死んだ文が黙って届かなくならないよう、person_perceptions の DesignFlaw で読み込めない。"""
         common = _COMMON.read_text(encoding="utf-8")
         start = common.index("person_perceptions:\n")
         end = common.index("briefing_headings:\n")
@@ -338,6 +338,21 @@ class TestPersonPerceptions:
             load_scenario(scenario)
 
         assert [flaw.location.field for flaw in raised.value.flaws] == ["person_perceptions"]
+
+    def test_common_part_without_the_fell_text_is_a_design_flaw(self, tmp_path: Path) -> None:
+        """共通の部品の person_perceptions から倒れた文 (fell) だけを消すと、倒れたことが黙って届かなくならないよう、person_perceptions.fell の DesignFlaw で読み込めない。"""
+        common = _COMMON.read_text(encoding="utf-8")
+        start = common.index("  fell:\n", common.index("person_perceptions:\n"))
+        end = common.index("  died:\n", start)
+        (tmp_path / "common").mkdir()
+        (tmp_path / "common" / "ja_default.yaml").write_text(common[:start] + common[end:], encoding="utf-8")
+        scenario = tmp_path / "mine.yaml"
+        scenario.write_text(_SMALLEST_SCENARIO, encoding="utf-8")
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(scenario)
+
+        assert [flaw.location.field for flaw in raised.value.flaws] == ["person_perceptions.fell"]
 
     def test_died_text_naming_a_target_is_a_design_flaw(self, tmp_path: Path) -> None:
         """シナリオが死んだ文に相手 {target} を書くと、埋める人がいないので person_perceptions の DesignFlaw で読み込めない。"""

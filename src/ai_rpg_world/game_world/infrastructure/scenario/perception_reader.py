@@ -83,9 +83,10 @@ class PerceptionReader:
         return node.build(lambda: MonsterPerceptions(**rows))
 
     def person_perceptions(self, node: YamlNode) -> PersonPerceptions:
-        fields = node.fields("died")
+        fields = node.fields("fell", "died")
+        fell = self.perception(fields.required("fell"), has_target=False)
         died = self.perception(fields.required("died"), has_target=False)
-        return node.build(lambda: PersonPerceptions(died=died))
+        return node.build(lambda: PersonPerceptions(fell=fell, died=died))
 
     def monster_perceptions_of_kind(self, spec: MonsterSpecId, node: YamlNode) -> MonsterPerceptionsDeclaration:
         fields = node.fields(*_MONSTER_PERCEPTION_ROWS)
