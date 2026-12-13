@@ -133,6 +133,7 @@ class TestCommonJaDefaultReads:
             "monster_health",
             "monster_doing",
             "monster_perceptions",
+            "person_perceptions",
             "perception_defaults",
             "defaults",
         }

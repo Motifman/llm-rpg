@@ -95,6 +95,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptions
+from ai_rpg_world.game_world.domain.declaration.verb.person_perceptions import PersonPerceptions
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
@@ -104,6 +105,7 @@ from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw
 from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception.salience import Notable
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
@@ -626,6 +628,7 @@ def compose_world(
         monster_health=monster_health_texts(),
         monster_doing=monster_doing_texts(),
         monster_perceptions=monster_perceptions(),
+        person_perceptions=person_perceptions(),
         distant_views=distant_views,
     )
 
@@ -651,6 +654,19 @@ def monster_perceptions() -> MonsterPerceptions:
         ),
         fled=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が逃げた。")),
         died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")),
+    )
+
+
+def person_perceptions() -> PersonPerceptions:
+    return PersonPerceptions(
+        died=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("倒れていた{actor}が、息を引き取った。"),
+                dim=TextWithUnassignedPeople("暗がりで、倒れていた人影が息をしなくなった。"),
+            ),
+            salience=Notable(),
+        )
     )
 
 

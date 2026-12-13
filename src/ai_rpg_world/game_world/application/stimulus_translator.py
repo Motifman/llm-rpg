@@ -208,6 +208,10 @@ def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFact
     return design.monster_died_stimuli(event, facts)
 
 
+def _person_died(event: PersonDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.person_died_stimuli(event, facts)
+
+
 def _monster_attacked(
     event: MonsterAttackedPersonEvent, design: WorldDesign, facts: WorldFacts
 ) -> tuple[Stimulus, ...]:
@@ -245,6 +249,7 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
 ] = {
     TimeOfDayChangedEvent: _time_of_day_changed,
     MonsterDiedEvent: _monster_died,
+    PersonDiedEvent: _person_died,
     MonsterAttackedPersonEvent: _monster_attacked,
     MonsterStateChangedEvent: _monster_state_changed,
     OccupantEnteredSpotEvent: _arrival,
@@ -288,7 +293,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         PassageStateChangedEvent,
         PersonBecameBusyEvent,
         PersonDamagedEvent,
-        PersonDiedEvent,
         PersonFellEvent,
         PersonHealedEvent,
         PersonJoinedGroupEvent,

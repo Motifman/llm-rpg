@@ -16,6 +16,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import 
     MonsterPerceptions,
     MonsterPerceptionsDeclaration,
 )
+from ai_rpg_world.game_world.domain.declaration.verb.person_perceptions import PersonPerceptions
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignWarning
@@ -80,6 +81,11 @@ class PerceptionReader:
             row: self.perception(fields.required(row), has_target=row == "attacked") for row in _MONSTER_PERCEPTION_ROWS
         }
         return node.build(lambda: MonsterPerceptions(**rows))
+
+    def person_perceptions(self, node: YamlNode) -> PersonPerceptions:
+        fields = node.fields("died")
+        died = self.perception(fields.required("died"), has_target=False)
+        return node.build(lambda: PersonPerceptions(died=died))
 
     def monster_perceptions_of_kind(self, spec: MonsterSpecId, node: YamlNode) -> MonsterPerceptionsDeclaration:
         fields = node.fields(*_MONSTER_PERCEPTION_ROWS)

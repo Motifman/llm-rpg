@@ -46,6 +46,7 @@ _TOP_FIELDS = (
     "monster_health",
     "monster_doing",
     "monster_perceptions",
+    "person_perceptions",
     "happenings",
     "reactions",
     "joint_actions",
@@ -195,6 +196,9 @@ class _ScenarioLoading:
         monster_perceptions = collector.attempt(
             lambda: self._perceptions.monster_perceptions(self._fields.required("monster_perceptions"))
         )
+        person_perceptions = collector.attempt(
+            lambda: self._perceptions.person_perceptions(self._fields.required("person_perceptions"))
+        )
         introduction = collector.attempt(lambda: world_reader.introduction(self._fields.required("introduction")))
         briefing_headings = collector.attempt(
             lambda: world_reader.briefing_headings(self._fields.required("briefing_headings"))
@@ -232,6 +236,7 @@ class _ScenarioLoading:
             or monster_health is None
             or monster_doing is None
             or monster_perceptions is None
+            or person_perceptions is None
             or introduction is None
             or briefing_headings is None
             or ending is None
@@ -281,6 +286,7 @@ class _ScenarioLoading:
                 monster_doing=monster_doing,
                 monster_perceptions=monster_perceptions,
                 monster_perceptions_by_spec=verbs.monster_perceptions_by_spec,
+                person_perceptions=person_perceptions,
             )
         except WorldDesignFlawsException as flawed:
             raise WorldDesignFlawsException(self._origins.located(flaw) for flaw in flawed.flaws) from flawed
