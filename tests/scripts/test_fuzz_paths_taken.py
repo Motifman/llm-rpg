@@ -18,6 +18,7 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     STAGE_CHANGED,
     FuzzResult,
     PathsTakenCounted,
+    declared_outcome_ids,
     main,
     paths_not_declared,
     rounds_for,
@@ -27,10 +28,15 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
 
 from ai_rpg_world.eventing import new_event_stamp  # noqa: E402
 from ai_rpg_world.game_world.domain.person.life_state import Starvation  # noqa: E402
-from ai_rpg_world.game_world.domain.person.person_outcomes import Died, PersonOutcomeDecidedEvent  # noqa: E402
+from ai_rpg_world.game_world.domain.person.person_outcomes import (  # noqa: E402
+    DeclaredOutcome,
+    Died,
+    PersonOutcomeDecidedEvent,
+)
 from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent, PersonFellEvent  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object.group_decision_id import GroupDecisionId  # noqa: E402
+from ai_rpg_world.game_world.domain.value_object.outcome_id import OutcomeId  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object.world_id import WorldId  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object.world_stage_id import WorldStageId  # noqa: E402
 from ai_rpg_world.game_world.domain.world_progress.group_decision import (  # noqa: E402
@@ -225,3 +231,46 @@ class TestRoundsPerScenario:
         code = main(["--scenario", str(_FORBIDDEN_LIBRARY_V2), "--scenario", str(_STATION_DRILL_V2), "--seeds", "0"])
 
         assert (code, asked) == (0, {"forbidden_library_v2": 90, "station_drill_v2": 40})
+
+
+class TestOutcomesReached:
+    """PathsTakenCounted と fuzz の結果が、シナリオの宣言した結末ごとに、その結末に至った人数を出すことを保証する。"""
+
+    def test_each_declared_outcome_is_counted_and_unreached_ones_stay_zero(self) -> None:
+        """rescued と stranded を宣言し、rescued の結末が 1 人ぶん決まると、rescued 1 人・stranded 0 人になる。死んだ結末はここに数えない。"""
+        nouns = load_scenario(_MINE_VILLAGE_V2).design.nouns
+        paths = PathsTakenCounted(declared_outcome_ids(nouns))
+        rescued = DeclaredOutcome(nouns.outcome_of(OutcomeId("rescued")))
+
+        paths.receive(
+            (
+                PersonOutcomeDecidedEvent(**new_event_stamp(), world=_WORLD, person=_HAL, outcome=rescued, at=_NOW),
+                PersonOutcomeDecidedEvent(**new_event_stamp(), world=_WORLD, person=_IDA, outcome=Died(), at=_NOW),
+            )
+        )
+
+        assert paths.outcomes() == {"rescued": 1, "stranded": 0}
+
+    def test_seed_line_shows_people_per_outcome(self) -> None:
+        """シードの行に、結末ごとの人数が outcomes= に続けて並ぶ。0 人の結末も省かない。"""
+        result = _result(0, _taken(outcome=1))
+        result.outcomes_reached = {"rescued": 1, "stranded": 0}
+
+        assert " outcomes=rescued:1,stranded:0" in result.report()
+
+    def test_summary_marks_outcomes_no_seed_reached(self) -> None:
+        """まとめは結末ごとに全シードの人数を足し、どのシードでも 0 人の結末は「この結末は見ていない」と出す。"""
+        first, second = _result(0, _taken()), _result(1, _taken())
+        first.outcomes_reached = {"rescued": 0, "stranded": 3}
+        second.outcomes_reached = {"rescued": 0, "stranded": 1}
+
+        lines = summarize([first, second]).splitlines()
+
+        assert "  結末 stranded: 4 人 (2 シードで至った)" in lines
+        assert "  結末 rescued: 0 人 (この結末は見ていない)" in lines
+
+    def test_forbidden_library_run_carries_every_declared_outcome(self) -> None:
+        """禁書庫 v2 を 1 巡り回した結果は、宣言した結末 reached_study と lost_in_the_dark を 0 人で持つ。"""
+        result = run_random_agents_in_game_world(_FORBIDDEN_LIBRARY_V2, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert result.outcomes_reached == {"reached_study": 0, "lost_in_the_dark": 0}

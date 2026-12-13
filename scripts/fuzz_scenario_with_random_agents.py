@@ -151,8 +151,8 @@ PATHS = (FELL, DIED, STAGE_CHANGED, DECISION_STARTED, DECISION_CLOSED, OUTCOME_D
 
 
 class PathsTakenCounted:
-    def __init__(self) -> None:
-        from ai_rpg_world.game_world.domain.person.person_outcomes import PersonOutcomeDecidedEvent
+    def __init__(self, outcome_ids: Iterable[str] = ()) -> None:
+        from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, PersonOutcomeDecidedEvent
         from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent, PersonFellEvent
         from ai_rpg_world.game_world.domain.world_progress.group_decision import (
             GroupDecisionReachedEvent,
@@ -171,15 +171,29 @@ class PathsTakenCounted:
             (PersonOutcomeDecidedEvent, OUTCOME_DECIDED),
         )
         self._counts = {path: 0 for path in PATHS}
+        self._decided = PersonOutcomeDecidedEvent
+        self._declared = DeclaredOutcome
+        self._outcomes = {outcome_id: 0 for outcome_id in outcome_ids}
 
     def receive(self, events: Iterable[object]) -> None:
         for event in events:
             for event_type, path in self._path_of:
                 if isinstance(event, event_type):
                     self._counts[path] += 1
+            # 死んだ結末は「死んだ」の道筋で数えているので、作者が宣言した結末だけを数える
+            if isinstance(event, self._decided) and isinstance(event.outcome, self._declared):
+                outcome_id = event.outcome.outcome.outcome_id.value
+                self._outcomes[outcome_id] = self._outcomes.get(outcome_id, 0) + 1
 
     def counts(self) -> dict[str, int]:
         return dict(self._counts)
+
+    def outcomes(self) -> dict[str, int]:
+        return dict(self._outcomes)
+
+
+def declared_outcome_ids(nouns: Any) -> tuple[str, ...]:
+    return tuple(outcome.outcome_id.value for outcome in nouns.all_outcomes())
 
 
 def paths_not_declared(nouns: Any) -> frozenset[str]:
@@ -200,6 +214,12 @@ def describe_path(path: str, count: int, seeds: int, *, declared: bool) -> str:
     return f"{path}: {count} {unit} ({seeds} シードで通った)"
 
 
+def describe_outcome(outcome_id: str, people: int, seeds: int) -> str:
+    if people == 0:
+        return f"結末 {outcome_id}: 0 人 (この結末は見ていない)"
+    return f"結末 {outcome_id}: {people} 人 ({seeds} シードで至った)"
+
+
 @dataclass
 class FuzzResult:
     scenario: str
@@ -216,6 +236,8 @@ class FuzzResult:
     paths_taken: dict[str, int] | None = None
     #: シナリオが宣言していないので、通りようのない道筋。
     paths_not_declared: frozenset[str] = frozenset()
+    #: シナリオが宣言した結末ごとに、その結末に至った人数。古い世界では数えないので None。
+    outcomes_reached: dict[str, int] | None = None
 
     @property
     def failed(self) -> bool:
@@ -241,6 +263,8 @@ class FuzzResult:
                 f"{path}:{'シナリオに無い' if path in self.paths_not_declared else self.paths_taken[path]}"
                 for path in PATHS
             )
+        if self.outcomes_reached is not None:
+            known += " outcomes=" + ",".join(f"{outcome}:{people}" for outcome, people in self.outcomes_reached.items())
         if not self.failed:
             return f"OK   {head}{known}"
         lines = [f"FAIL {head}{known}"]
@@ -811,12 +835,13 @@ def run_random_agents_in_game_world(
                 turns_at_once=False,
             )
             holder["play"] = play
-            paths = PathsTakenCounted()
+            paths = PathsTakenCounted(declared_outcome_ids(scenario.design.nouns))
             play.watch_committed_events(paths)
             try:
                 played = play.play()
             finally:
                 result.paths_taken = paths.counts()
+                result.outcomes_reached = paths.outcomes()
         # 1 つのシードで落ちても、残りのシードとまとめの行は出す
         except Exception as exc:
             # 落ちた play は世界のファイルを閉じているので、問い直さず最後に読めた tick を使う
@@ -931,6 +956,9 @@ def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
             taken = [run.paths_taken[path] for run in runs if run.paths_taken is not None]
             declared = path not in runs[0].paths_not_declared
             lines.append(f"  {describe_path(path, sum(taken), sum(n > 0 for n in taken), declared=declared)}")
+        for outcome_id in runs[0].outcomes_reached or {}:
+            reached = [(run.outcomes_reached or {}).get(outcome_id, 0) for run in runs]
+            lines.append(f"  {describe_outcome(outcome_id, sum(reached), sum(n > 0 for n in reached))}")
     return lines
 
 

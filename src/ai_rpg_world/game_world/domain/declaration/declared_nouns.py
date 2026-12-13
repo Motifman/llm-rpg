@@ -281,6 +281,9 @@ class DeclaredNouns:
     def all_world_stages(self) -> tuple[WorldStageDeclaration, ...]:
         return tuple(self._world_stages)
 
+    def all_outcomes(self) -> tuple[OutcomeDeclaration, ...]:
+        return tuple(self._outcomes)
+
     def outcome(self, name: str, at: DesignLocation) -> OutcomeDeclaration:
         return self._outcomes.get(name, at)
 
