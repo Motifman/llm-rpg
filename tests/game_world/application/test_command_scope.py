@@ -257,10 +257,10 @@ class _OnPersonDied(EventHandler[PersonDiedEvent]):
 
 
 class TestCommandScopeRequiresConsistentWorld:
-    """CommandScope.run が、確定した世界の辻褄が合わないとき、受け口とハンドラに配る前に止めることを保証する。"""
+    """CommandScope.run が、確定しようとする世界の辻褄が合わないとき、確定せずに巻き戻して止めることを保証する。"""
 
-    def test_inconsistent_commit_stops_before_receivers_and_handlers(self) -> None:
-        """ナツが死んで結末を決めないまま確定すると、WorldInconsistentException が呼び出し元に届き、死は確定したまま、受け口にもハンドラにも何も配られない。"""
+    def test_inconsistent_world_is_rolled_back_before_commit_and_delivers_nothing(self) -> None:
+        """ナツが死んで結末を決めないまま確定しようとすると、WorldInconsistentException が呼び出し元に届き、範囲は巻き戻ってナツは生きたままで、受け口にもハンドラにも何も配られない。"""
         world = _world_of_natsu()
         receiver = BatchesReceived()
         world.distributor.register_receiver(receiver)
@@ -270,12 +270,12 @@ class TestCommandScopeRequiresConsistentWorld:
         with pytest.raises(WorldInconsistentException, match="natsu is dead but has no outcome"):
             world.scope.run(falls_and_dies(_NATSU))
 
-        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is True
+        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is False
         assert receiver.batches == []
         assert handler.handled == 0
 
     def test_consistent_commit_reaches_receivers_and_handlers(self) -> None:
-        """ナツが死んだ同じ確定で結末も決めれば、受け口に 1 つの束が届き、死んだことのハンドラが 1 回動く。"""
+        """ナツが死んだ同じ確定で結末も決めれば、死は確定し、受け口に 1 つの束が届き、死んだことのハンドラが 1 回動く。"""
         world = _world_of_natsu()
         receiver = BatchesReceived()
         world.distributor.register_receiver(receiver)
@@ -284,5 +284,6 @@ class TestCommandScopeRequiresConsistentWorld:
 
         world.scope.run(_natsu_dies_with_outcome)
 
+        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is True
         assert len(receiver.batches) == 1
         assert handler.handled == 1

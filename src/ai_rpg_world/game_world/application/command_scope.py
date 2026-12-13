@@ -56,6 +56,8 @@ class CommandScope:
         session = self._store.session()
         try:
             result = work(session)
+            # 食い違った世界を world.sqlite に残さず、受け口とハンドラにも読ませないよう、確定する前に止めて巻き戻す (#2532)
+            DeadPeopleSettled.require(session.facts())
             with_changes.write()
         except BaseException:
             session.roll_back()
@@ -66,17 +68,8 @@ class CommandScope:
         except BaseException:
             with_changes.discard()
             raise
-        # 受け口とハンドラは確定した世界を読むので、食い違いはそれらが読む前に、生んだ確定の直後で止める (#2532)
-        self._require_consistent()
         # 部分ごとに配る。確定の中身で区切り方が決まるので、時間の経過と落ち着かせを混ぜると届き方が変わる (D2206)
         for part in parts:
             self._distributor.distribute(part)
         with_changes.hand_off()
         return result
-
-    def _require_consistent(self) -> None:
-        reading = self._store.session()
-        try:
-            DeadPeopleSettled.require(reading.facts())
-        finally:
-            reading.roll_back()
