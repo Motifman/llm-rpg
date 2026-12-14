@@ -10,6 +10,7 @@ from typing import Any, cast
 
 import pytest
 
+from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
     PromptDatasetCaptureSink,
     reconstruct_request,
@@ -22,7 +23,7 @@ from ai_rpg_world.being.application.choose_action import (
     ToolCallReply,
 )
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter
+from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter, EpisodeWritingCallFailed
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
@@ -31,6 +32,7 @@ from ai_rpg_world.experiment.infrastructure.game_world_play_settings import Game
 from ai_rpg_world.experiment.infrastructure.game_world_run import game_world_writers
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     CapturedActionChoosing,
+    CapturedEpisodeWriting,
     CountedPromptSink,
     LabeledChooseAction,
     LabeledEpisodeWriter,
@@ -219,6 +221,37 @@ class TestLiteLlmCallsInThePromptDataset:
         assert choosing["response"]["raw"] is not None
 
 
+def _writing_cut_off_while_thinking(*args: Any, **kwargs: Any) -> SimpleNamespace:
+    if "tools" in kwargs:
+        return _tool_response(*args, **kwargs)
+    message = SimpleNamespace(content=None, tool_calls=None)
+    usage = SimpleNamespace(
+        prompt_tokens=100, completion_tokens=4096, prompt_tokens_details=SimpleNamespace(cached_tokens=0)
+    )
+    return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason="length")], usage=usage)
+
+
+class TestLeavingWithLiteLlmWritingCutOff:
+    """LiteLLM で組んだ新しい世界で、離れるときの書き起こしが空の応答を受けても、遊びが全員を離れさせて数えることを保証する (#2560)。"""
+
+    def test_every_person_leaves_and_the_failures_are_counted(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """書き起こしの応答が思考で上限に届いて中身が空でも、1 巡り回した遊びは例外を上げずに終わり、4 人とも理由つきで離れ、leaving_writing_failed: 4 と数える。"""
+        monkeypatch.setattr(litellm_client, "_load_dotenv_if_available", lambda: None)
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
+        monkeypatch.setattr(litellm_client.litellm, "completion", _writing_cut_off_while_thinking)
+        capture = LlmCallCapture()
+        settings = GameWorldPlaySettings.from_runtime_config(
+            {"LLM_CLIENT": "litellm", "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash"}
+        )
+
+        result = _play(game_world_writers(settings, capture), capture, round_limit=1).play()
+
+        assert result.writing_failures == {"leaving_writing_failed": 4}
+        assert [left.left.episodes.not_written_because for left in result.left_environment] == [
+            "LlmApiCallException: Missing message content from aux JSON completion"
+        ] * 4
+
+
 class _WritingAfterTheOther(EpisodeWriter):
     """2 人の書き起こしを裏のスレッドで同時に走らせ、互いが名札を付けたあとで呼び出しの文脈を作る。"""
 
@@ -359,3 +392,33 @@ class TestResentChoicesAreCounted:
         )
 
         assert (result.choices_resent_without_thinking, result.resent_choices_still_without_a_move) == (0, 0)
+
+
+class TestEpisodeWritingCallFailure:
+    """CapturedEpisodeWriting が、LLM の呼び出しの失敗を書き起こしの呼び出しの失敗として包み直すことを保証する (#2560)。"""
+
+    def test_api_failure_becomes_episode_writing_call_failed(self) -> None:
+        """クライアントが LlmApiCallException を投げると、型と本文を残した EpisodeWritingCallFailed になる。"""
+
+        class _EmptyContent:
+            def complete_episode_writing_json(self, messages: list[dict[str, str]], prompt_capture_context: Any) -> Any:
+                raise LlmApiCallException(
+                    "Missing message content from aux JSON completion", error_code="LLM_AUX_JSON_EMPTY_CONTENT"
+                )
+
+        writing = CapturedEpisodeWriting(cast(Any, _EmptyContent()), LlmCallCapture())
+
+        with pytest.raises(EpisodeWritingCallFailed, match="^LlmApiCallException: Missing message content"):
+            writing.complete_episode_writing_json([{"role": "user", "content": "x"}])
+
+    def test_other_errors_are_not_wrapped(self) -> None:
+        """LLM の呼び出しの失敗でない例外は包まずにそのまま上げる。不具合として run を止めるため。"""
+
+        class _Broken:
+            def complete_episode_writing_json(self, messages: list[dict[str, str]], prompt_capture_context: Any) -> Any:
+                raise KeyError("bug")
+
+        writing = CapturedEpisodeWriting(cast(Any, _Broken()), LlmCallCapture())
+
+        with pytest.raises(KeyError):
+            writing.complete_episode_writing_json([{"role": "user", "content": "x"}])

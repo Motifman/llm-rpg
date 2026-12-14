@@ -16,7 +16,7 @@ from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_exceptions import BeingNotAttachedException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeIndex
-from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
+from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents, EpisodeWritingCallFailed
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, ShortTermMemory, ShortTermMemoryRangeFilledEvent
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
@@ -186,6 +186,58 @@ class TestLeavingDetachesTheBeing:
 class _FailingWriter:
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
         raise RuntimeError("writer is down")
+
+
+class _CallFailingWriter:
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        raise EpisodeWritingCallFailed("LlmApiCallException: Missing message content from aux JSON completion")
+
+
+class TestLeavingWhenTheWritingCallFails:
+    """LeaveEnvironment が、書き起こしの LLM の呼び出しの失敗だけは受け止めて、印を進めずに Being を外すことを保証する (#2560)。"""
+
+    def _leave(self) -> tuple[EnvironmentLeft, InMemoryBeingRepository, InMemoryShortTermMemoryRepository]:
+        beings = InMemoryBeingRepository()
+        beings.add_if_absent(
+            Being(
+                being_id=GEN,
+                persona=Persona(name="ゲン"),
+                attachment=BeingAttachment(environment_id="mine#1", environment_name="廃坑の山村"),
+            )
+        )
+        memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
+        memory = ShortTermMemory.empty(GEN)
+        memory.perceive(_seen("鐘が鳴った"), current_turn=2)
+        memories.save(memory)
+        scope = in_memory_being_scope(beings=beings, short_term_memories=memories)
+        left = LeaveEnvironment(
+            scope=scope,
+            writing_in_background=_Background([], finished=True),
+            write_episodes=WriteEpisodesOnLeaving(scope, _CallFailingWriter()),
+        ).execute(LeaveEnvironmentCommand(GEN))
+        return left, beings, memories
+
+    def test_being_is_detached_with_the_reason_the_episodes_were_not_written(self) -> None:
+        """呼び出しが失敗しても例外は上がらず、ゲンは環境から外れ、書けなかった理由に失敗の文が残る。"""
+        left, beings, _ = self._leave()
+
+        assert beings.get(GEN).attachment is None
+        assert left.episodes.not_written_because == (
+            "LlmApiCallException: Missing message content from aux JSON completion"
+        )
+
+    def test_unwritten_events_stay_without_a_mark(self) -> None:
+        """「鐘が鳴った」は短期記憶に残ったまま印が付かず、まだまとめていない 1 件として返る。次に離れるときに書き直せる。"""
+        left, _, memories = self._leave()
+
+        memory = memories.get(GEN)
+        assert memory.written_in_episodes_until is None
+        assert len(memory.unsummarized()) == 1
+        assert (left.episodes.experience_count, left.episodes.result, left.episodes.written_in_episodes_until) == (
+            1,
+            None,
+            None,
+        )
 
 
 class TestGensFirstMoveAfterLeaving:

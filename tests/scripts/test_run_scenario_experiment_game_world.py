@@ -7,6 +7,7 @@ import shutil
 import sqlite3
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -17,9 +18,14 @@ from scripts.run_scenario_experiment import main  # noqa: E402
 
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession  # noqa: E402
 from ai_rpg_world.being.domain.being_id import BeingId  # noqa: E402
+from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWritingCallFailed  # noqa: E402
+from ai_rpg_world.being.domain.persona import Persona  # noqa: E402
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore  # noqa: E402
+from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter  # noqa: E402
+from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import game_world_run  # noqa: E402
-from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult, GameWorldWriters  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick  # noqa: E402
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import connect_world_file  # noqa: E402
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, PlayStopped, WorldEnded  # noqa: E402
@@ -773,3 +779,60 @@ class TestResumingAGameWorldRun:
 
         assert stopped.value.code == 2
         assert "Pass the OUT of a stopped game world run" in capsys.readouterr().err
+
+
+class _GenCannotBeWritten(ScriptedEpisodeWriter):
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        if persona.name == "ゲン":
+            raise EpisodeWritingCallFailed("LlmApiCallException: Missing message content from aux JSON completion")
+        return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
+
+
+def _writers_where_gen_cannot_be_written(settings: Any, capture: Any) -> GameWorldWriters:
+    return GameWorldWriters(
+        action_choosing=MurmuringActionChoosing(),
+        episode_writer=_GenCannotBeWritten(),
+        backstory_writer=ScriptedBackstoryWriter(),
+    )
+
+
+class TestLeavingWhenTheWritingCallFails:
+    """離れるときの書き起こしの呼び出しが失敗しても、run が残りの人を離れさせて report まで作ることを保証する (#2560)。"""
+
+    def test_run_counts_the_failure_and_writes_the_report(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ゲンの書き起こしだけ呼び出しが失敗すると、run は 0 で終わり、run_end と report.md に leaving_writing_failed: 1 が残り、ゲンの印だけ進まず、ほかの 3 人は書けている。"""
+        monkeypatch.setattr(game_world_run, "game_world_writers", _writers_where_gen_cannot_be_written)
+        out = tmp_path / "run"
+
+        code = main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert code == 0
+        end = _run_end(out)
+        assert (end["outcome"], end["memory_writing_failures"]) == (
+            "ROUND_LIMIT_REACHED",
+            {"leaving_writing_failed": 1},
+        )
+        assert "memory writing failures: {'leaving_writing_failed': 1}" in (out / "report.md").read_text()
+        left = {entry["person"]: entry for entry in end["left_environment"]}  # type: ignore[union-attr]
+        assert left["gen"]["written_in_episodes_until"] is None
+        assert "Missing message content" in left["gen"]["episodes_not_written_because"]
+        assert [left[p]["written_in_episodes_until"] for p in ("haru", "mio", "sayo")] == [4, 4, 4]
+        assert [left[p]["episodes_not_written_because"] for p in ("haru", "mio", "sayo")] == [None, None, None]
+
+    def test_events_left_unwritten_are_written_when_leaving_next_time(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ゲンの書き起こしが失敗した run を開き直して回すと、次に離れるとき、ゲンは前の 6 つと新しい 6 つの出来事をまとめて書き、ほかの 3 人は新しい 6 つだけを書く。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        with monkeypatch.context() as failing:
+            failing.setattr(game_world_run, "game_world_writers", _writers_where_gen_cannot_be_written)
+            main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(resumed), "--resume-from", str(first)])
+
+        end = _run_end(resumed)
+        assert end["memory_writing_failures"] == {}
+        counts = {entry["person"]: entry["experience_count"] for entry in end["left_environment"]}  # type: ignore[union-attr]
+        assert counts == {"gen": 12, "haru": 6, "mio": 6, "sayo": 6}

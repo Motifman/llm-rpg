@@ -33,6 +33,10 @@ class EpisodeContents:
     rewritten: bool = False
 
 
+class EpisodeWritingCallFailed(Exception):
+    pass
+
+
 class EpisodeWriter(ABC):
     @abstractmethod
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
@@ -42,7 +46,8 @@ class EpisodeWriter(ABC):
         から来る (#1339 / #1548 で ``Persona`` に移す)。
 
         書けなければ例外を投げる。崩れた応答からは 1 件も拾わない。中身の薄い記憶を混ぜないため。
+        LLM の呼び出しの失敗は ``EpisodeWritingCallFailed`` で投げてよい。不具合の例外と分けて受け止められる。
         """
 
 
-__all__ = ["EpisodeContent", "EpisodeContents", "EpisodeWriter"]
+__all__ = ["EpisodeContent", "EpisodeContents", "EpisodeWriter", "EpisodeWritingCallFailed"]

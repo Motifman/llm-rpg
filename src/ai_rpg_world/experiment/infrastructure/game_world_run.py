@@ -106,6 +106,7 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
                 "person": left.person.value,
                 "experience_count": left.left.episodes.experience_count,
                 "written_in_episodes_until": left.left.episodes.written_in_episodes_until,
+                "episodes_not_written_because": left.left.episodes.not_written_because,
                 "background_finished": left.left.background_finished,
                 "late_ranges_dropped": result.late_ranges_dropped.get(left.person, 0),
             }
