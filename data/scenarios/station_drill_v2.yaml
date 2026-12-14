@@ -1355,8 +1355,11 @@ spots:
             text: 非常灯の下に配電停止の表示が出ている。ここで照明を復旧できる
         interactions:
           restore_power:
+            hidden_while_unmet: true
             display_label: 配電を復旧する
-            precondition: { all_of: [], failure_text: 主配電盤は動かなかった。 }
+            precondition:
+              flag_is_raised: power_out
+              failure_text: 主配電盤を見ると、照明はもう戻っていた。
             effect:
               sequence:
                 steps:
