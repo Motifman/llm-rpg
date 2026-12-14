@@ -85,7 +85,9 @@ class WorldForSpeechAndBallots:
             lambda session: (
                 session.aggregates()
                 .group_decision(EXILE)
-                .start(frozenset({HARU, NATSU}), frozenset({HARU, NATSU}), NoActingPerson(), ANONYMOUS_START)
+                .start(
+                    frozenset({HARU, NATSU}), frozenset({HARU, NATSU}), NoActingPerson(), frozenset(), ANONYMOUS_START
+                )
             )
         )
 

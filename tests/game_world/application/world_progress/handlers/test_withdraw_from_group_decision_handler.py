@@ -56,7 +56,7 @@ def _world_where_votes_were_cast_for_natsu(*, by: tuple[PersonId, ...] = (AKI, H
         group_decision_rules=[replace(everyone_votes_on(EXILE), when_decided=RaiseFlagEffect(EXILED))],
     )
     decision = GroupDecision.not_started(EXILE)
-    decision.start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START)
+    decision.start(EVERYONE, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
     for voter in by:
         decision.cast(voter, VoteFor(NATSU))
     world = WiredWorld(design, decision, WorldFlags.start(WORLD), healthy(AKI), healthy(HARU), healthy(NATSU))

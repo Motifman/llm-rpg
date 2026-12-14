@@ -26,7 +26,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptionsDeclaration
-from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import Gathering, GroupDecisionStartNotice
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, MonsterSpecId, ObjectId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
@@ -52,11 +52,11 @@ from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import Pe
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     actor_requirement,
+    declared_group_decision_start_notice,
     description,
     display_name,
     duration,
     exertion,
-    group_decision_start_notice,
     people_text,
     ticks,
     words,
@@ -199,7 +199,18 @@ class VerbReader:
         return (
             self._conditions.people(fields.required("voters")),
             self._conditions.people(fields.required("choices")),
-            group_decision_start_notice(fields.required("when_started")),
+            declared_group_decision_start_notice(fields.required("when_started"), self._gathering),
+        )
+
+    def _gathering(self, node: YamlNode) -> Gathering:
+        fields = node.fields("missing", "some_missing", "none_missing", "only_listener_missing")
+        return node.build(
+            lambda: Gathering(
+                missing=self._conditions.people(fields.required("missing")),
+                some_missing=people_text(fields.required("some_missing")),
+                none_missing=people_text(fields.required("none_missing")),
+                only_listener_missing=people_text(fields.required("only_listener_missing")),
+            )
         )
 
     def interaction(self, name: str, node: YamlNode, has_target: bool) -> InteractionDeclaration:

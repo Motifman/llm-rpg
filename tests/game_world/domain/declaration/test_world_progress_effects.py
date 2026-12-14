@@ -106,7 +106,7 @@ def _world(
         initial_stage=NIGHT,
     )
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}), NoActingPerson(), ANONYMOUS_START)
+    exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}), NoActingPerson(), frozenset(), ANONYMOUS_START)
     exile.cast(AKI, VoteFor(NATSU))
     world = WiredWorld(
         design,

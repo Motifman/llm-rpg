@@ -81,7 +81,9 @@ class _WorldWhoseVoteResultIsRefused:
     def open_exile_vote(self, voters: frozenset[PersonId]) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().group_decision(EXILE).start(voters, EVERYONE, NoActingPerson(), ANONYMOUS_START)
+                session.aggregates()
+                .group_decision(EXILE)
+                .start(voters, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
             )
         )
 

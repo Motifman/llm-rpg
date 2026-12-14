@@ -138,7 +138,9 @@ class TestGameWorldPlayWorldReactions:
         """全員が全員から選ぶ投票が開いているときに、ハルが倒れて確定すると、ハルは投票する人から外れ、選ばれる人には残る。"""
         play, nouns = _started_play(tmp_path)
         rider = _rider(nouns)
-        play._scope.run(lambda session: rider(session).start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START))
+        play._scope.run(
+            lambda session: rider(session).start(EVERYONE, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
+        )
 
         play._scope.run(_haru_falls)
 
@@ -150,7 +152,9 @@ class TestGameWorldPlayWorldReactions:
         play, design = _started_play_of_design(tmp_path)
         nouns = design.nouns
         rider = _rider(nouns)
-        play._scope.run(lambda session: rider(session).start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START))
+        play._scope.run(
+            lambda session: rider(session).start(EVERYONE, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
+        )
         play._scope.run(lambda session: rider(session).cast(MIO, VoteFor(HARU)))
         play._scope.run(_haru_falls)
 

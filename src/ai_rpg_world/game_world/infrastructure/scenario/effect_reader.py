@@ -410,7 +410,9 @@ class EffectReader:
             decision=self._names.group_decision(decision),
             voters=voters,
             choices=choices,
-            notice=declared_notice if when_started is None else group_decision_start_notice(when_started),
+            notice=declared_notice
+            if when_started is None
+            else group_decision_start_notice(when_started, declared_notice.gathering),
         )
 
     def _close_group_decision(self, node: KindedNode) -> Effect:

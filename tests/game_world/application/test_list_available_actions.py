@@ -956,7 +956,7 @@ class _Village:
             lambda session: (
                 session.aggregates()
                 .group_decision(decision)
-                .start(voters, frozenset({_HARU, _NATSU, _AKI}), NoActingPerson(), ANONYMOUS_START)
+                .start(voters, frozenset({_HARU, _NATSU, _AKI}), NoActingPerson(), frozenset(), ANONYMOUS_START)
             )
         )
 

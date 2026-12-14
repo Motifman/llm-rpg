@@ -103,7 +103,9 @@ class TestGameWorldPlayHandlersSurvivePerceptionFailure:
         rider = design.nouns.group_decision_of(GroupDecisionId("rider"))
         play._scope.run(
             lambda session: (
-                session.aggregates().group_decision(rider).start(EVERYONE, EVERYONE, NoActingPerson(), ANONYMOUS_START)
+                session.aggregates()
+                .group_decision(rider)
+                .start(EVERYONE, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
             )
         )
         monkeypatch.setattr(DeliverPerceptionOfCommittedEvents, "receive", _broken_receive)

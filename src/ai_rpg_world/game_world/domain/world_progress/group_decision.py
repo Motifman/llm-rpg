@@ -55,6 +55,7 @@ class GroupDecisionStartedEvent(DomainEvent):
     voters: frozenset[PersonId]
     choices: frozenset[PersonId]
     called_by: PersonId | NoActingPerson
+    missing: frozenset[PersonId]
     notice: GroupDecisionStartNotice
 
 
@@ -217,6 +218,7 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         voters: frozenset[PersonId],
         choices: frozenset[PersonId],
         called_by: PersonId | NoActingPerson,
+        missing: frozenset[PersonId],
         notice: GroupDecisionStartNotice,
     ) -> None:
         if self._open:
@@ -240,6 +242,7 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
                 voters=voters,
                 choices=choices,
                 called_by=called_by,
+                missing=missing,
                 notice=notice,
             )
         )

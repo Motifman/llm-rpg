@@ -148,7 +148,11 @@ def _atmospheres() -> SpotAtmospheresMemento:
 def _decision() -> GroupDecisionMemento:
     decision = GroupDecision.not_started(group_decision("exile_vote"))
     decision.start(
-        frozenset({_ALICE, _BOB, _CAROL, _DAVE}), frozenset({_BOB, _CAROL}), NoActingPerson(), ANONYMOUS_START
+        frozenset({_ALICE, _BOB, _CAROL, _DAVE}),
+        frozenset({_BOB, _CAROL}),
+        NoActingPerson(),
+        frozenset(),
+        ANONYMOUS_START,
     )
     decision.cast(_ALICE, VoteFor(_BOB))
     decision.cast(_DAVE, Abstain())

@@ -491,7 +491,7 @@ def _decision() -> GroupDecision:
 
 def _open_decision() -> GroupDecision:
     decision = _decision()
-    decision.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), ANONYMOUS_START)
+    decision.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
     _cleared(decision)
     return decision
 
@@ -645,7 +645,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "ObjectState.reveal": lambda: _with(_object_state(hidden=True), lambda o: o.reveal()),
     "GroupDecision.start": lambda: _with(
         _decision(),
-        lambda d: d.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), ANONYMOUS_START),
+        lambda d: d.start(
+            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START
+        ),
     ),
     "GroupDecision.cast": lambda: _with(_open_decision(), lambda d: d.cast(_ALICE, VoteFor(_BOB))),
     "GroupDecision.withdraw_voter": lambda: _with(_open_decision(), lambda d: d.withdraw_voter(_BOB)),
