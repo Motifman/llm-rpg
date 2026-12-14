@@ -1281,9 +1281,7 @@ class TestTerminalSabotage:
         assert "配電を復旧する" in offered_in_the_dark
         assert "配電を復旧する" not in station.offered_labels(_YURA)
 
-    def test_second_restore_in_the_same_round_says_the_light_was_already_back(
-        self, station_drill: WorldDesign
-    ) -> None:
+    def test_second_restore_in_the_same_round_says_the_light_was_already_back(self, station_drill: WorldDesign) -> None:
         """停電中に同じ巡りでハギとユラが復旧を選び、ハギが先に確定すると、ユラには「いまできなかった。主配電盤を見ると、照明はもう戻っていた。」と返り、照明が戻ったとは言われない。power_out は下りたまま (#2561)。"""
         station = _Station(station_drill)
         station.uses_terminal(_KUZE, _CUT_POWER)
