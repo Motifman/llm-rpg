@@ -39,6 +39,7 @@ class StartGroupDecisionEffect:
             self.voters.select(facts, trigger),
             self.choices.select(facts, trigger),
             trigger.acting_person(),
+            self.notice.missing_in(facts, trigger),
             self.notice,
         )
 

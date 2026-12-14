@@ -344,7 +344,7 @@ class TestFactsSeeWhatAggregatesChanged:
         world = _world()
 
         world.aggregates().group_decision(_EXILE_VOTE).start(
-            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), ANONYMOUS_START
+            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START
         )
 
         assert world.facts().group_decision(_EXILE_VOTE).is_open()

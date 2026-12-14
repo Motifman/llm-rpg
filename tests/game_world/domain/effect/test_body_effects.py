@@ -105,7 +105,7 @@ class TestKillEffect:
         """開いている投票で Bob が Alice に入れていたとき、Bob が Alice を殺すと、Alice は選ばれる人からも投票する人からも外れ、Bob の票は戻る。"""
         world = _world_where_the_departed_act()
         exile = world.aggregates().group_decision(_EXILE)
-        exile.start(frozenset({ALICE, BOB}), frozenset({ALICE, BOB}), NoActingPerson(), ANONYMOUS_START)
+        exile.start(frozenset({ALICE, BOB}), frozenset({ALICE, BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
         exile.cast(BOB, VoteFor(ALICE))
 
         _bob_kills_alice(world)

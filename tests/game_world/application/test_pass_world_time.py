@@ -336,7 +336,13 @@ class TestAcceptWorldTimePassageVitals:
 
 def _vote_opened_and_aki_votes_for_haru(session: WorldSession) -> None:
     exile = session.aggregates().group_decision(_EXILE)
-    exile.start(frozenset({_AKI, _HARU, _NATSU}), frozenset({_AKI, _HARU, _NATSU}), NoActingPerson(), ANONYMOUS_START)
+    exile.start(
+        frozenset({_AKI, _HARU, _NATSU}),
+        frozenset({_AKI, _HARU, _NATSU}),
+        NoActingPerson(),
+        frozenset(),
+        ANONYMOUS_START,
+    )
     exile.cast(_AKI, VoteFor(_HARU))
 
 

@@ -751,7 +751,11 @@ spots:
                           all_of:
                             - not: { is_alive: each_person }
                             - not: { is_member: { who: each_person, group: reported_body } }
-                      effect: { join_group: { who: each_person, group: reported_body } }
+                      effect:
+                        sequence:
+                          steps:
+                            - join_group: { who: each_person, group: reported_body }
+                            - remove_body: { who: each_person }
                   - for_everyone:
                       people:
                         where:
@@ -1691,7 +1695,12 @@ group_decisions:
           - is_alive: each_person
           - not: { outcome_is: { who: each_person, outcome: ejected } }
     when_started:
-      announcement: "{called_by}が緊急招集をかけた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
+      announcement: "{called_by}が緊急招集をかけた。{gathering}ここでできるのは、話すことと投票だけになった。"
+      gathering:  # 招集のときに死んでいる人を、いつ・どこでかは言わずに名前だけ並べる
+        missing: { where: { outcome_is: { who: each_person, outcome: died } } }
+        some_missing: "集会室に集まったが、{missing}の姿は無かった。"
+        none_missing: "集会室に全員が集まった。"
+        only_listener_missing: "集会室に人が集まった。"
     when_decided:
       announcement: "投票が終わった。{tally}。{chosen}が追放された。"
       effect:
@@ -1744,6 +1753,7 @@ person_interactions:
       sequence:
         steps:
           - join_group: { who: target, group: reported_body }
+          - remove_body: { who: target }
           - raise_flag: meeting_held
           - raise_flag: meeting_open
           - for_everyone:
@@ -1752,7 +1762,11 @@ person_interactions:
                   all_of:
                     - not: { is_alive: each_person }
                     - not: { is_member: { who: each_person, group: reported_body } }
-              effect: { join_group: { who: each_person, group: reported_body } }
+              effect:
+                sequence:
+                  steps:
+                    - join_group: { who: each_person, group: reported_body }
+                    - remove_body: { who: each_person }
           - for_everyone:
               people:
                 where:
@@ -1773,7 +1787,7 @@ person_interactions:
           - start_group_decision:
               decision: ejection
               when_started:
-                announcement: "{called_by}が倒れている者を見つけたと知らせた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
+                announcement: "{called_by}が倒れている者を見つけたと知らせた。{gathering}ここでできるのは、話すことと投票だけになった。"
     success_text: 倒れている者を見つけたと知らせた。
     perceived_as:
       witness: { clear: "{actor}が倒れている{target}を見つけ、皆に知らせた。" }

@@ -163,7 +163,7 @@ class TestStartAndCloseGroupDecisionEffect:
         """開いている追放の投票を締めると、決定は閉じる。"""
         world = _world()
         world.aggregates().group_decision(_EXILE_VOTE).start(
-            frozenset({ALICE}), frozenset({BOB}), NoActingPerson(), ANONYMOUS_START
+            frozenset({ALICE}), frozenset({BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START
         )
 
         CloseGroupDecisionEffect(_EXILE_VOTE).apply(world.facts(), world.aggregates(), _DUSK)

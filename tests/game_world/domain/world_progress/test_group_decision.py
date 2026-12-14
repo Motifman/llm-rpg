@@ -72,7 +72,7 @@ def _started(
     abstain_allowed: bool = True,
 ) -> GroupDecision:
     decision = _decision(abstain_allowed=abstain_allowed)
-    decision.start(voters, choices, NoActingPerson(), ANONYMOUS_START)
+    decision.start(voters, choices, NoActingPerson(), frozenset(), ANONYMOUS_START)
     decision.clear_events()
     return decision
 
@@ -92,7 +92,7 @@ class TestGroupDecisionStart:
         """start すると開き、決定の ID と投票する人と候補を持つ GroupDecisionStartedEvent をためる。"""
         decision = _decision()
 
-        decision.start(frozenset({_ALICE, _BOB}), frozenset({_CAROL}), NoActingPerson(), ANONYMOUS_START)
+        decision.start(frozenset({_ALICE, _BOB}), frozenset({_CAROL}), NoActingPerson(), frozenset(), ANONYMOUS_START)
 
         assert decision.is_open() is True
         [event] = decision.get_events()
@@ -108,7 +108,7 @@ class TestGroupDecisionStart:
         decision = _started()
 
         with pytest.raises(GroupDecisionAlreadyOpenException):
-            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), ANONYMOUS_START)
+            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
 
         assert decision.get_events() == []
 
@@ -117,7 +117,7 @@ class TestGroupDecisionStart:
         decision = _decision()
 
         with pytest.raises(NoVotersGivenException):
-            decision.start(frozenset(), frozenset({_BOB}), NoActingPerson(), ANONYMOUS_START)
+            decision.start(frozenset(), frozenset({_BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
 
         assert decision.is_open() is False
 
@@ -126,7 +126,7 @@ class TestGroupDecisionStart:
         decision = _decision()
 
         with pytest.raises(NoChoicesGivenException):
-            decision.start(frozenset({_ALICE}), frozenset(), NoActingPerson(), ANONYMOUS_START)
+            decision.start(frozenset({_ALICE}), frozenset(), NoActingPerson(), frozenset(), ANONYMOUS_START)
 
         assert decision.is_open() is False
 
@@ -136,7 +136,7 @@ class TestGroupDecisionStart:
         decision.cast(_ALICE, VoteFor(_BOB))
         decision.note_result_took_effect()
 
-        decision.start(frozenset({_ALICE}), frozenset({_BOB, _CAROL}), NoActingPerson(), ANONYMOUS_START)
+        decision.start(frozenset({_ALICE}), frozenset({_BOB, _CAROL}), NoActingPerson(), frozenset(), ANONYMOUS_START)
         decision.cast(_ALICE, VoteFor(_CAROL))
 
         event = _last_event(decision)
@@ -194,7 +194,7 @@ class TestGroupDecisionResultAwaitingEffect:
         decision.cast(_ALICE, VoteFor(_BOB))
 
         with pytest.raises(GroupDecisionResultNotTakenEffectException):
-            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), ANONYMOUS_START)
+            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
 
         assert (decision.is_open(), decision.result_awaiting_effect()) == (False, ChosenByVote(_BOB))
 

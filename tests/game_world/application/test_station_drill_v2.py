@@ -229,6 +229,11 @@ class _Station:
         text = scene.here.text
         return text.template if isinstance(text, TextWithPeople) else text
 
+    def surroundings_read_by(self, person: PersonId) -> str:
+        scene = DescribeScene(self.scope, self.design)(DescribeSceneCommand(person))
+        assert scene.here is not None
+        return _as_read(scene.here.text)
+
     def raised_flags(self) -> set[str]:
         def read(session: WorldSession) -> set[str]:
             flags = session.facts().flags()
@@ -684,7 +689,7 @@ class TestReportingABodyCallsAMeeting:
     """死んだ人を知らせると話し合いになり、生きている人が集会室に集められることを保証する。"""
 
     def test_report_gathers_the_living_in_the_hall(self, station_drill: WorldDesign) -> None:
-        """セナが物資庫で死んだモリを知らせると、段階が話し合いになり、生きている 7 人は集会室にいて、モリの亡骸は物資庫に残る。"""
+        """セナが物資庫で死んだモリを知らせると、段階が話し合いになり、生きている 7 人は集会室にいて、モリの亡骸は運び出されてどこにも無い (#2569)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _MORI)
         station.put(_SENA, "storage")
@@ -697,7 +702,7 @@ class TestReportingABodyCallsAMeeting:
         assert station.stage() == "meeting"
         assert {person: station.spot_of(PersonId(person)) for person in _CREW + _KEEPERS} == {
             **dict.fromkeys(_CREW + _KEEPERS, "hall"),
-            "mori": "storage",
+            "mori": None,
         }
 
     def test_report_is_offered_only_on_the_dead(self, station_drill: WorldDesign) -> None:
@@ -723,7 +728,7 @@ class TestReportingABodyCallsAMeeting:
         assert ("mori", _REPORT) not in station.offered_on_people(_AOI)
 
     def test_a_meeting_clears_bodies_no_one_reported(self, station_drill: WorldDesign) -> None:
-        """モリとセナが死んだあと、モリだけを知らせた話し合いが終わると、物資庫のアオイには知らせていないセナへも知らせる操作が出ない (旧は話し合いの終わりに亡骸の届けを片付けていた)。"""
+        """モリとセナが死んだあと、モリだけを知らせた話し合いが終わると、物資庫のアオイには知らせていないセナへも知らせる操作が出ない。招集のときに死んでいた人は、知らせていなくても亡骸が運び出される (#2569)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _MORI)
         _struck_down(station, _JIN, _SENA)
@@ -733,6 +738,7 @@ class TestReportingABodyCallsAMeeting:
         station.put(_AOI, "storage")
 
         assert {target for target, how in station.offered_on_people(_AOI) if how == _REPORT} == set()
+        assert station.spot_of(_SENA) is None
 
     def test_a_report_right_after_a_lapsed_meeting_opens_a_new_one(self, tmp_path: Path) -> None:
         """刺すと倒れて猶予 0 で死ぬ観測所で、アオイが襲われた直後に招集がかかり、話し合いの間にアオイが死に、話し合いが黙ったまま閉じた直後 (次の落ち着かせの前) にセナがアオイを知らせると、新しい話し合いが開き、終わりの知らせ待ちの旗は立ったまま残る。
@@ -1701,14 +1707,17 @@ class TestVents:
         assert _DUST in station.scene_of(_MORI)
 
 
-_CALLED = "モリが緊急招集をかけた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
+_CALLED_TO_THE_DEAD = "モリが緊急招集をかけた。集会室に人が集まった。ここでできるのは、話すことと投票だけになった。"
+_CALLED = (
+    "モリが緊急招集をかけた。集会室に集まったが、アオイの姿は無かった。ここでできるのは、話すことと投票だけになった。"
+)
 
 
 class TestMeetingNoticesReachEveryone:
     """招集した人の名前・票を入れたときの残りの人数・投票の結果が、観測所の誰に届くかを保証する (#2503)。"""
 
     def test_pressing_the_button_names_the_caller_to_everyone_in_the_world(self, station_drill: WorldDesign) -> None:
-        """モリが集会室で緊急招集ボタンを押すと、機関室にいたハギにも、物資庫で死んで去ったアオイにも「モリが緊急招集をかけた。…」が届く。"""
+        """アオイが死んだあとモリが集会室で緊急招集ボタンを押すと、機関室にいたハギに「モリが緊急招集をかけた。集会室に集まったが、アオイの姿は無かった。…」が届き、物資庫で死んで去ったアオイにも、自分の名前を外した「モリが緊急招集をかけた。集会室に人が集まった。…」が届く。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _AOI)
         station.tick()
@@ -1716,7 +1725,7 @@ class TestMeetingNoticesReachEveryone:
 
         station.chooses(_MORI, "interact", **_PRESS)
 
-        assert (_CALLED in station.read_by(_HAGI), _CALLED in station.read_by(_AOI)) == (True, True)
+        assert (_CALLED in station.read_by(_HAGI), _CALLED_TO_THE_DEAD in station.read_by(_AOI)) == (True, True)
 
     def test_reporting_a_body_names_the_reporter_with_its_own_words(self, station_drill: WorldDesign) -> None:
         """セナが物資庫で死んだモリを知らせると、機関室のハギに「セナが倒れている者を見つけたと知らせた。…」が届き、緊急招集の文は届かない。"""
@@ -1729,7 +1738,7 @@ class TestMeetingNoticesReachEveryone:
 
         read = station.read_by(_HAGI)
         assert (
-            "セナが倒れている者を見つけたと知らせた。全員が集まる。ここでできるのは、話すことと投票だけになった。"
+            "セナが倒れている者を見つけたと知らせた。集会室に集まったが、モリの姿は無かった。ここでできるのは、話すことと投票だけになった。"
             in read
         )
         assert not any("緊急招集をかけた" in text for text in read)
@@ -1974,3 +1983,101 @@ class TestVotingAgainByName:
 
 def _as_read_name(person: object) -> str:
     return person.visible_name if isinstance(person, PersonInText) and person.visible_name else "誰か"
+
+
+class TestMeetingNamesAndCarriesOutTheDead:
+    """招集がかかると、そのとき死んでいる人の名前だけが全員に届き、亡骸が運び出されて場面にも一覧にも出なくなることを保証する (#2569)。"""
+
+    def test_report_names_everyone_dead_at_the_time(self, station_drill: WorldDesign) -> None:
+        """クゼがモリを、ジンがセナを刺したあと、ハギがモリを知らせると、アオイに「ハギが倒れている者を見つけたと知らせた。集会室に集まったが、モリ・セナの姿は無かった。…」が届く。知らせていないセナも並ぶ。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        _struck_down(station, _JIN, _SENA, "fuel_bay")
+        station.put(_HAGI, "storage")
+
+        station.does_to(_HAGI, _MORI, _REPORT)
+
+        assert (
+            "ハギが倒れている者を見つけたと知らせた。集会室に集まったが、モリ・セナの姿は無かった。"
+            "ここでできるのは、話すことと投票だけになった。"
+        ) in station.read_by(_AOI)
+
+    def test_the_dead_hear_the_others_missing_but_not_themselves(self, station_drill: WorldDesign) -> None:
+        """クゼがモリを、ジンがセナを刺したあとハギがモリを知らせると、死んだモリには「…集会室に集まったが、セナの姿は無かった。…」、セナには「…モリの姿は無かった。…」が届き、どちらにも自分の名前は無い。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        _struck_down(station, _JIN, _SENA, "fuel_bay")
+        station.put(_HAGI, "storage")
+        station.observations.by_person.clear()
+
+        station.does_to(_HAGI, _MORI, _REPORT)
+
+        told = "ハギが倒れている者を見つけたと知らせた。集会室に集まったが、{}の姿は無かった。ここでできるのは、話すことと投票だけになった。"
+        assert (
+            told.format("セナ") in station.read_by(_MORI),
+            told.format("モリ") in station.read_by(_SENA),
+            [text for text in station.read_by(_MORI) if "姿は無かった" in text and "モリ" in text],
+            [text for text in station.read_by(_SENA) if "姿は無かった" in text and "セナ" in text],
+        ) == (True, True, [], [])
+
+    def test_button_with_no_one_dead_says_everyone_gathered(self, station_drill: WorldDesign) -> None:
+        """誰も死んでいないときにモリがボタンを押すと、セナに「モリが緊急招集をかけた。集会室に全員が集まった。ここでできるのは、話すことと投票だけになった。」が届く。"""
+        station = _Station(station_drill)
+
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        assert (
+            "モリが緊急招集をかけた。集会室に全員が集まった。ここでできるのは、話すことと投票だけになった。"
+            in station.read_by(_SENA)
+        )
+
+    def test_the_dead_are_named_again_but_the_ejected_are_not(self, station_drill: WorldDesign) -> None:
+        """モリが死んだあとの話し合いでクゼが追放され、6 巡り後にセナがボタンを押すと、アオイに「…集会室に集まったが、モリの姿は無かった。…」が届き、クゼの名前は無い。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        _ejects(station, _KUZE, _AOI)
+        station.tick(6)
+        station.observations.by_person.clear()
+
+        station.chooses(_SENA, "interact", **_PRESS)
+
+        assert (
+            "セナが緊急招集をかけた。集会室に集まったが、モリの姿は無かった。ここでできるのは、話すことと投票だけになった。"
+            in station.read_by(_AOI)
+        )
+
+    def test_the_carried_out_body_leaves_the_list_and_the_view_beyond(self, station_drill: WorldDesign) -> None:
+        """物資庫で死んだモリは、招集の前は物資庫の一覧に「"モリ" (死亡している)」、連絡通路から「倒れているモリが見える」と出て、話し合いが終わったあとはどちらにも出ない。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+
+        def seen() -> tuple[bool, bool]:
+            station.put(_SENA, "storage")
+            station.put(_AOI, "corridor")
+            return (
+                '"モリ" (死亡している)' in station.surroundings_read_by(_SENA),
+                "倒れているモリが見える" in station.surroundings_read_by(_AOI),
+            )
+
+        before = seen()
+        station.does_to(_SENA, _MORI, _REPORT)
+        station.lets_the_meeting_lapse()
+
+        assert (before, seen()) == ((True, True), (False, False))
+
+    def test_arriving_after_the_meeting_does_not_find_the_body(self, station_drill: WorldDesign) -> None:
+        """クゼがモリを刺して話し合いが終わったあと、セナのいる物資庫へジンが観測室から通気口で出ると、着いた場面は「ここにはセナがいる。」で、「モリが倒れたまま、息をしていない。」は続かない。"""
+        station = _Station(station_drill)
+        station.shows_surroundings_on_arrival()
+        _struck_down(station, _KUZE, _MORI)
+        station.chooses(_AOI, "interact", **_PRESS)
+        station.lets_the_meeting_lapse()
+        station.put(_JIN, "observatory")
+        station.put(_SENA, "storage")
+        station.observations.by_person.clear()
+
+        assert isinstance(station.chooses(_JIN, "interact", **_INTO_THE_VENT), ActionDone)
+
+        read = station.read_by(_JIN)
+        assert "ここにはセナがいる。" in read
+        assert not any("モリ" in text for text in read)

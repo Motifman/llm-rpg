@@ -61,7 +61,7 @@ def _check(
     if natsu_outcome_decided:
         outcomes.decide(NATSU, Died(), NOW)
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset(exile_voters), frozenset(exile_choices), NoActingPerson(), ANONYMOUS_START)
+    exile.start(frozenset(exile_voters), frozenset(exile_choices), NoActingPerson(), frozenset(), ANONYMOUS_START)
     if exile_closed:
         exile.close()
     world = WiredWorld(

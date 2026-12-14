@@ -47,7 +47,7 @@ def _check(
         initial_stage=FREE_TIME if with_stages else NoWorldStages(),
     )
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset({AKI}), frozenset({HARU}), NoActingPerson(), ANONYMOUS_START)
+    exile.start(frozenset({AKI}), frozenset({HARU}), NoActingPerson(), frozenset(), ANONYMOUS_START)
     if exile_decided:
         exile.cast(AKI, VoteFor(HARU))
         if result_took_effect:
