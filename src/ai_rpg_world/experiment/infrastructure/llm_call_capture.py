@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, final
 from uuid import uuid4
 
+from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
@@ -23,7 +24,7 @@ from ai_rpg_world.being.application.choose_action import (
 )
 from ai_rpg_world.being.domain.backstory_writer import BackstoryWriter, WrittenBackstory
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter
+from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter, EpisodeWritingCallFailed
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Experience
 from ai_rpg_world.being.infrastructure.llm_episode_writer import EpisodeWritingCompletion
@@ -212,7 +213,10 @@ class CapturedEpisodeWriting(EpisodeWritingCompletion):
         self._capture = capture
 
     def complete_episode_writing_json(self, messages: list[dict[str, str]]) -> Any:
-        return self._client.complete_episode_writing_json(messages, prompt_capture_context=self._capture.capture())
+        try:
+            return self._client.complete_episode_writing_json(messages, prompt_capture_context=self._capture.capture())
+        except LlmApiCallException as error:
+            raise EpisodeWritingCallFailed(f"{type(error).__name__}: {error}") from error
 
 
 def captured_backstory_writing(client: LiteLLMClient, capture: LlmCallCapture) -> Callable[[list[dict[str, str]]], Any]:

@@ -492,7 +492,7 @@ class GameWorldPlay:
             last_tick=last_tick,
             finished_turns=self._finished_turns,
             failed_choices=tuple(self._failed_choices),
-            writing_failures=self.memory_writing.failures(),
+            writing_failures=_with_leaving_failures(self.memory_writing.failures(), left_environment),
             llm_calls_recorded=0 if self._capture.sink is None else self._capture.sink.recorded,
             choices_resent_without_thinking=resent.resent,
             resent_choices_still_without_a_move=resent.still_without_a_move,
@@ -593,3 +593,10 @@ class GameWorldPlay:
             if isinstance(event.outcome, ChoiceFailed) and len(self._failed_choices) < _FAILED_CHOICES_KEPT:
                 self._failed_choices.append(event.outcome.reason)
         self._turn_round_dispatcher.handoff(events)
+
+
+def _with_leaving_failures(
+    failures: dict[str, int], left_environment: tuple[PersonLeftEnvironment, ...]
+) -> dict[str, int]:
+    not_written = sum(1 for left in left_environment if left.left.episodes.not_written_because is not None)
+    return failures if not_written == 0 else {**failures, "leaving_writing_failed": not_written}
