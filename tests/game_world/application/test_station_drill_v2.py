@@ -1268,6 +1268,36 @@ class TestTerminalSabotage:
         assert {station.lighting_of(spot) for spot in _ALL_SPOTS} == {Lighting.BRIGHT}
         assert not station.flag_is_raised("power_out")
 
+    def test_restore_power_is_offered_only_while_the_power_is_out(self, station_drill: WorldDesign) -> None:
+        """機関室のユラの一覧に「配電を復旧する」は、停電のあいだは出て、ハギが配電を戻したあとは出ない (#2561)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+        station.put(_HAGI, "machine_room")
+        station.put(_YURA, "machine_room")
+        offered_in_the_dark = station.offered_labels(_YURA)
+
+        station.chooses(_HAGI, "interact", target="主配電盤", how="配電を復旧する")
+
+        assert "配電を復旧する" in offered_in_the_dark
+        assert "配電を復旧する" not in station.offered_labels(_YURA)
+
+    def test_second_restore_in_the_same_round_says_the_light_was_already_back(
+        self, station_drill: WorldDesign
+    ) -> None:
+        """停電中に同じ巡りでハギとユラが復旧を選び、ハギが先に確定すると、ユラには「いまできなかった。主配電盤を見ると、照明はもう戻っていた。」と返り、照明が戻ったとは言われない。power_out は下りたまま (#2561)。"""
+        station = _Station(station_drill)
+        station.uses_terminal(_KUZE, _CUT_POWER)
+        station.put(_HAGI, "machine_room")
+        station.put(_YURA, "machine_room")
+
+        station.chooses(_HAGI, "interact", target="主配電盤", how="配電を復旧する")
+        reply = station.chooses(_YURA, "interact", target="主配電盤", how="配電を復旧する")
+
+        assert isinstance(reply, TurnGuidance)
+        assert "「配電を復旧する」は、いまできなかった。主配電盤を見ると、照明はもう戻っていた。" in reply.text
+        assert "照明が戻った。" not in reply.text
+        assert not station.flag_is_raised("power_out")
+
     def test_first_sabotage_is_offered_at_once(self, station_drill: WorldDesign) -> None:
         """始まってすぐのクゼの選べる一覧に、端末の 3 つの操作がすべて出る (初めの 1 回は待たない)。"""
         station = _Station(station_drill)
