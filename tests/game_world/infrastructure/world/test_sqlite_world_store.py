@@ -1,18 +1,22 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.game_world.application.world_store import AggregateWithMemento
+from ai_rpg_world.eventing import DomainEvent
+from ai_rpg_world.game_world.application.command_scope import CommandScope
+from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items import ItemSerialCounter
 from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
-from ai_rpg_world.game_world.domain.world_progress import WorldEnding, WorldEndingMemento
-from ai_rpg_world.game_world.domain.world_records import WorldFlags
+from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding, WorldEndingMemento
+from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import (
@@ -35,6 +39,7 @@ from tests.game_world.application.world_store_contract import (
     WorldStoreContract,
     design_with_bell,
 )
+from tests.game_world.support.world_design_for_tests import compose_world, nouns, spot
 
 _HASH = "hash-of-the-scenario"
 
@@ -142,6 +147,46 @@ class TestSqliteWorldSessionWriting:
         session.commit()
 
         assert len([s for s in statements if s.startswith("UPDATE")]) == 1
+
+
+class TestSqliteWorldCommitInParts:
+    """別接続から見える世界と、確定後の配布の区切りを確かめる。"""
+
+    def test_first_delivered_part_already_sees_the_whole_commit(self, tmp_path: Path) -> None:
+        """中間書き出しは別接続から見えず、最初の通知時には後半の変更も見える。"""
+        path = tmp_path / "world.sqlite"
+        design = compose_world(nouns(flags=[BELL], spots=[spot("cave")]))
+        received: list[tuple[list[type[DomainEvent]], tuple[bool, bool]]] = []
+
+        def read_world() -> tuple[bool, bool]:
+            with closing(
+                SqliteWorldStore.open(path, scenario_hash=_HASH, design=design, random=SeedableRandomSource(1))
+            ) as reader:
+                session = reader.session()
+                try:
+                    return session.facts().flags().is_raised(BELL), session.ending().has_ended()
+                finally:
+                    session.roll_back()
+
+        class Receiver:
+            def receive(self, events: tuple[DomainEvent, ...]) -> None:
+                received.append(([type(event) for event in events], read_world()))
+
+        def work(session: WorldSession) -> None:
+            session.aggregates().flags().raise_flag(BELL, WorldTimePassing(WorldTick(3)))
+            session.end_part()
+            assert read_world() == (False, False)
+            session.ending().end(WorldTick(3))
+
+        distributor = CommittedEventsDistributor()
+        distributor.register_receiver(Receiver())
+        with closing(_created(path, design, WorldFlags.start(WORLD), WorldEnding.start(WORLD))) as writer:
+            CommandScope(writer, distributor).run(work)
+
+        assert received == [
+            ([WorldFlagRaisedEvent], (True, True)),
+            ([WorldEndedEvent], (True, True)),
+        ]
 
 
 class TestSqliteWorldSessionEnding:
