@@ -2167,8 +2167,12 @@ class TestReaderIsCalledYou:
         station.tick(6)
         _ejects(station, _JIN, _SENA)
 
-        assert "あなたは投票で追放され、この場から退いた。" in station.read_by(_KUZE)
-        assert "インポスターは一人も残っていない。あなたたちクルーの勝ちだ。" in station.read_by(_SAKI)
+        assert [text for text in station.read_by(_KUZE) if "この場から退いた" in text] == [
+            "あなたは投票で追放され、この場から退いた。"
+        ]
+        assert [text for text in station.read_by(_SAKI) if "勝ちだ" in text] == [
+            "インポスターは一人も残っていない。あなたたちクルーの勝ちだ。"
+        ]
 
     def test_the_one_spoken_to_reads_toward_you(self, station_drill: WorldDesign) -> None:
         """集会室でモリがセナに向かって話すと、セナには「モリがあなたに向かって「…」と言った。」、サキには「モリがセナに向かって「…」と言った。」と聞こえる。"""

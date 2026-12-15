@@ -44,9 +44,15 @@ class Unidentified: ...                   # 見分けのつかない人。印を
 
 @final
 @dataclass(frozen=True)
+class ViewerInText: ...                   # 文の中に出てくる、その文を見る本人。印を持たない。Being が「あなた」と呼ぶ (D2584)
+
+PersonAssignedInText = PersonRef | ViewerInText | Unidentified
+
+@final
+@dataclass(frozen=True)
 class TextWithAssignedPeople:
     template: str                         # プレースホルダーは人だけ ({actor} {target})
-    people: Mapping[str, PersonRef | Unidentified]   # 文のプレースホルダーと鍵が過不足なく揃う。揃わなければ断る
+    people: Mapping[str, PersonAssignedInText]   # 文のプレースホルダーと鍵が過不足なく揃う。揃わなければ断る
 
 @final
 @dataclass(frozen=True)
@@ -55,7 +61,7 @@ class TextWithUnassignedPeople:       # 作者が宣言に書く、人がまだ�
 
     def placeholders(self) -> frozenset[str]: ...
     def about(self, people: Mapping[str, PersonId]) -> TextAboutPeople: ...
-    def assign(self, people: Mapping[str, PersonRef | Unidentified]) -> TextWithAssignedPeople: ...
+    def assign(self, people: Mapping[str, PersonAssignedInText]) -> TextWithAssignedPeople: ...
 
 @final
 @dataclass(frozen=True)
@@ -63,11 +69,12 @@ class TextAboutPeople:                    # プレースホルダーに、誰の
     template: TextWithUnassignedPeople
     people: Mapping[str, PersonId]        # 文のプレースホルダーと鍵が過不足なく揃う。揃わなければ断る
 
-    def seen_by(self, view: PeopleAsSeen) -> TextWithAssignedPeople: ...   # 見る人から見た呼び方を当てる
+    def seen_by(self, view: PeopleAsSeen) -> TextWithAssignedPeople: ...   # 見る人から見た呼び方を当てる。人ごとに view.in_text を使う
     def unidentified(self) -> TextWithAssignedPeople: ...                  # 誰も見分けられない (暗がり、誰の声か分からない)
 
-class PeopleAsSeen(Protocol):             # 1 人の見る人から見た、ほかの人の呼び方。知覚を届けるところ、いまできることを組むところが作る
-    def ref_of(self, person: PersonId) -> PersonRef: ...
+class PeopleAsSeen(Protocol):             # 1 人の見る人から見た、人の呼び方。知覚を届けるところ、いまできることを組むところが作る
+    def ref_of(self, person: PersonId) -> PersonRef: ...                    # 選ぶ候補、照合、名前を知っているかに使う。見る人自身も PersonRef
+    def in_text(self, person: PersonId) -> PersonRef | ViewerInText: ...    # 文に当てるときに使う。見る人自身なら ViewerInText
 
 @final
 @dataclass(frozen=True)
