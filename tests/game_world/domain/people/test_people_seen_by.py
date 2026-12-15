@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.people import (
     PersonHandle,
     PersonRef,
     TextWithUnassignedPeople,
+    ViewerInText,
 )
 from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, PersonId, SpotId, WorldId
@@ -178,3 +179,26 @@ class TestAsPeopleAsSeen:
         assert isinstance(actor, PersonRef) and isinstance(target, PersonRef)
         assert actor.visible_name == DisplayName("トオル")
         assert target.visible_name == NoVisibleName()
+
+    def test_the_viewer_in_a_text_is_the_viewer_and_the_others_keep_their_refs(self) -> None:
+        """「{actor}が{target}に手を振った」の target が、読む alice 本人なら ViewerInText になり、actor の bob は ref_of と同じ PersonRef のまま (#2584)。"""
+        view = _seen_by_alice(name_tags=True)
+        text = TextWithUnassignedPeople("{actor}が{target}に手を振った").about({"actor": _BOB, "target": _ALICE})
+
+        assert text.seen_by(view).people == {"actor": view.ref_of(_BOB), "target": ViewerInText()}
+
+    def test_the_same_text_names_the_person_to_another_reader(self) -> None:
+        """alice のことを言う同じ文でも、読む人が bob なら alice は名前つきの PersonRef になる (#2584)。"""
+        bobs_view = PeopleSeenBy(
+            viewer=_BOB,
+            register=_register(),
+            name_tags=True,
+            names_known=NamesKnownByPerson.start(_BOB, frozenset()),
+        )
+        text = TextWithUnassignedPeople("{actor}が座った").about({"actor": _ALICE})
+
+        assert text.seen_by(bobs_view).people == {"actor": bobs_view.ref_of(_ALICE)}
+
+    def test_knowing_one_more_still_tells_the_viewer(self) -> None:
+        """knowing で作った見え方でも、読む本人は ViewerInText のまま (#2584)。"""
+        assert _seen_by_alice(name_tags=False).knowing(_CAROL).in_text(_ALICE) == ViewerInText()

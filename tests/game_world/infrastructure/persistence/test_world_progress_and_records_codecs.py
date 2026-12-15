@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration im
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
 from ai_rpg_world.game_world.domain.people.person_handle import PersonHandle
-from ai_rpg_world.game_world.domain.people.person_ref import NoVisibleName, PersonRef, Unidentified
+from ai_rpg_world.game_world.domain.people.person_ref import NoVisibleName, PersonRef, Unidentified, ViewerInText
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
@@ -115,7 +115,7 @@ def _latest_actions() -> LatestActionsMemento:
     return latest.memento()
 
 
-def _notice(template: str, people: dict[str, PersonRef | Unidentified], at: int) -> MissedNotice:
+def _notice(template: str, people: dict[str, PersonRef | ViewerInText | Unidentified], at: int) -> MissedNotice:
     return MissedNotice(TextWithAssignedPeople(template=template, people=people), WorldTick(at))
 
 
@@ -270,6 +270,16 @@ class TestRoundTrip:
             },
             "witness": {"unidentified": {}},
         }
+
+    def test_the_viewer_in_a_notice_survives_a_round_trip(self) -> None:
+        """取り逃した知らせの文の中の人が読む本人なら、viewer の印で書き、読み戻すと同じ文になる (#2584)。"""
+        notices = MissedNotices.start(_ALICE)
+        notices.keep(_notice("{target}の荷を{actor}が取った。", {"target": ViewerInText(), "actor": _SEEN_STRANGER}, 9))
+
+        stored = GAME_WORLD_CODECS.stored(notices.memento())
+
+        assert json.loads(stored.state)["notices"][0]["text"]["people"]["target"] == {"viewer": {}}
+        assert GAME_WORLD_CODECS.memento(stored, MissedNoticesMemento) == notices.memento()
 
     def test_missed_notices_keep_their_order(self) -> None:
         """取り逃した知らせの列は、知らせを受けた順 (tick 9 のあとに tick 3) のまま書いて読む。"""

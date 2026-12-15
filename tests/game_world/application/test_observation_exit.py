@@ -15,13 +15,14 @@ from ai_rpg_world.being.contract import (
     OwnAction,
     OwnBodyState,
     PersonInText,
+    ReaderInText,
     SeenOrHeard,
     TextWithPeople,
     UnidentifiedPerson,
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.domain.lighting import SeesClearly, SeesShapes
-from ai_rpg_world.game_world.domain.people import NoVisibleName, PersonHandle, PersonRef, Unidentified
+from ai_rpg_world.game_world.domain.people import NoVisibleName, PersonHandle, PersonRef, Unidentified, ViewerInText
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception import Perceived
 from ai_rpg_world.game_world.domain.perception.perceived_quality import (
@@ -99,20 +100,21 @@ class TestObservationExit:
         assert observation.order == OccurrenceOrder(environment="exit_world", value=61)
 
     def test_people_in_the_text_become_people_marks_of_the_contract(self) -> None:
-        """名前の見える人は名前つき、見えない人は名前なし、見分けのつかない人は UnidentifiedPerson の印になり、文のプレースホルダーはそのまま残る。"""
+        """名前の見える人は名前つき、見えない人は名前なし、見分けのつかない人は UnidentifiedPerson、知覚した本人は ReaderInText の印になり、文のプレースホルダーはそのまま残る。"""
         text = TextWithAssignedPeople(
-            template="{actor}が{target}に何かを渡し、{someone}が見ていた",
-            people={"actor": _KAI, "target": _STRANGER, "someone": Unidentified()},
+            template="{actor}が{target}に何かを渡し、{someone}と{viewer}が見ていた",
+            people={"actor": _KAI, "target": _STRANGER, "someone": Unidentified(), "viewer": ViewerInText()},
         )
 
         _, observation = _handed_over(_perceived(text))
 
         assert observation.body == TextWithPeople(
-            template="{actor}が{target}に何かを渡し、{someone}が見ていた",
+            template="{actor}が{target}に何かを渡し、{someone}と{viewer}が見ていた",
             people={
                 "actor": PersonInText(handle=2, appearance="日に焼けた若者", visible_name="カイ"),
                 "target": PersonInText(handle=5, appearance="背の高い男", visible_name=None),
                 "someone": UnidentifiedPerson(),
+                "viewer": ReaderInText(),
             },
         )
 
