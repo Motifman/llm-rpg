@@ -441,6 +441,7 @@ class SqliteWorldSession(WorldSession):
         self._require_in_scope()
         self._write_held()
         events_before = len(self._written_events)
+        part_ends_before = len(self._part_ends)
         self._connection.execute("SAVEPOINT apart")
         try:
             work()
@@ -450,7 +451,7 @@ class SqliteWorldSession(WorldSession):
             self._held.clear()
             self._taken_out.clear()
             del self._written_events[events_before:]
-            self._part_ends = [end for end in self._part_ends if end <= events_before]
+            del self._part_ends[part_ends_before:]
             if isinstance(failure, WorldRefusal):
                 return RefusalCode.of(failure)
             raise

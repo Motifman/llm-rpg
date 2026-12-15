@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.eventing import EventHandler
+from ai_rpg_world.eventing import DomainEvent, EventHandler
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession
@@ -188,6 +188,37 @@ class TestCommandScopeInParts:
         assert [[type(event) for event in batch] for batch in receiver.batches] == [
             [WorldFlagRaisedEvent, WorldFlagRaisedEvent, WorldEndedEvent]
         ]
+
+    @pytest.mark.parametrize(
+        ("ends_part_before_attempt", "expected_batches"),
+        [
+            pytest.param(False, [[WorldFlagRaisedEvent, WorldEndedEvent]], id="no-earlier-boundary"),
+            pytest.param(True, [[WorldFlagRaisedEvent], [WorldEndedEvent]], id="earlier-boundary-at-same-position"),
+        ],
+    )
+    def test_empty_end_of_a_part_is_discarded_when_attempt_is_refused(
+        self, ends_part_before_attempt: bool, expected_batches: list[list[type[DomainEvent]]]
+    ) -> None:
+        """出来事を足さずに区切った試みを断ったら、その区切りだけが消え、同じ位置に先に置いた区切りは残る。"""
+        store = store_holding(WorldFlags.start(WORLD), WorldEnding.start(WORLD))
+        distributor = CommittedEventsDistributor()
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+
+        def refused_attempt(session: WorldSession) -> None:
+            session.end_part()
+            raise WorldAlreadyEndedException("refused for the test")
+
+        def work(session: WorldSession) -> None:
+            raise_flag(BELL)(session)
+            if ends_part_before_attempt:
+                session.end_part()
+            session.attempt_apart(lambda: refused_attempt(session))
+            end_world(session)
+
+        CommandScope(store, distributor).run(work)
+
+        assert [[type(event) for event in batch] for batch in receiver.batches] == expected_batches
 
 
 class TestChangesCommittedWithTheWorld:
