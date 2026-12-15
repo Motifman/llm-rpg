@@ -264,8 +264,8 @@ def _chosen(
     # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
     longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
     if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
-        return _Misfit(_unpicked(kind, longer, arguments, elsewhere))
-    misfit = _misfit_among_unread(kind, unread, arguments, elsewhere)
+        return _Misfit(_unpicked(kind, longer, arguments, elsewhere, stopping_at=offered))
+    misfit = _misfit_among_unread(kind, offered, unread, arguments, elsewhere)
     if misfit is not None:
         return misfit
     values: dict[str, _ChosenValue] = {}
@@ -354,6 +354,7 @@ def _unpicked(
     offers: list[tuple[ActionAttempt, OfferedAction]],
     arguments: Mapping[str, JsonValue],
     elsewhere: _Elsewhere,
+    stopping_at: OfferedAction | None = None,
 ) -> str | TextWithPeople:
     depth = max(_picked_steps(offered.steps, arguments) for _, offered in offers)
     reachable = [offered for _, offered in offers if _picked_steps(offered.steps, arguments) == depth]
@@ -380,19 +381,28 @@ def _unpicked(
         None,
     )
     if misplaced is None:
-        return ChoicesAtOneStep.among(step.value, (offered.steps[depth] for offered in reachable)).told_after(opening)
+        left_out_means = (
+            stopping_at.ends_early_as if stopping_at is not None and depth == len(stopping_at.steps) else None
+        )
+        return ChoicesAtOneStep.among(
+            step.value, (offered.steps[depth] for offered in reachable), left_out_means
+        ).told_after(opening)
     other = elsewhere.by_text[misplaced]
     guide = f"「{misplaced}」は「{kind.label}」ではなく「{other.label}」({other.choice_name}) で選ぶ。"
     return guide if misplaced == given else opening + guide
 
 
 def _misfit_among_unread(
-    kind: ActionChoiceKind, unread: list[str], arguments: Mapping[str, JsonValue], elsewhere: _Elsewhere
+    kind: ActionChoiceKind,
+    offered: OfferedAction,
+    unread: list[str],
+    arguments: Mapping[str, JsonValue],
+    elsewhere: _Elsewhere,
 ) -> _Misfit | None:
     # 行動の段なのにどの道筋にも無いのは、その段に選べる候補がいまは無いとき。選び間違いなので通さない
     step_without_choices = next((value for value in kind.outline if value.name in unread), None)
     if step_without_choices is not None:
-        return _Misfit(ChoicesAtOneStep(step_without_choices, ()).told_after(""))
+        return _Misfit(ChoicesAtOneStep(step_without_choices, (), offered.ends_early_as).told_after(""))
     # ほかの行動の段に、その段の候補を書いたのは、行動そのものを取り違えている。通すと意図と違う行動が起きる。
     # 値だけで見ると、注釈にたまたま場所の名前を書いた引数まで取り違えとして断ってしまう
     misplaced = next(

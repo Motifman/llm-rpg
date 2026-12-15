@@ -18,10 +18,13 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName
 class ChoicesAtOneStep:
     value: OfferedValue
     candidates: tuple[DisplayName | PersonRef, ...]
+    left_out_means: DisplayName | None = None
 
     @classmethod
-    def among(cls, value: OfferedValue, steps: Iterable[OfferedStep]) -> ChoicesAtOneStep:
-        return cls(value, tuple(dict.fromkeys(step.candidate for step in steps)))
+    def among(
+        cls, value: OfferedValue, steps: Iterable[OfferedStep], left_out_means: DisplayName | None = None
+    ) -> ChoicesAtOneStep:
+        return cls(value, tuple(dict.fromkeys(step.candidate for step in steps)), left_out_means)
 
     def told_after(self, opening: str | TextWithAssignedPeople) -> str | TextWithPeople:
         # 書き違えた値は LLM が書いた文字なので、波括弧を人の置き場所と読まないよう文字として入れる
@@ -40,4 +43,7 @@ class ChoicesAtOneStep:
                 text = text.followed_by(TextWithUnassignedPeople.literal(f"「{candidate.text}」"))
         if not self.candidates:
             text = text.followed_by(TextWithUnassignedPeople.literal(" (なし)"))
+        if self.left_out_means is not None:
+            left_out = self.value.told_left_out(self.left_out_means)
+            text = text.followed_by(TextWithUnassignedPeople.literal(f" ({left_out})"))
         return text.followed_by(TextWithUnassignedPeople.literal("。")).assign(people).for_being()

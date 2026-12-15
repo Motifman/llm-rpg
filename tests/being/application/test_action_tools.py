@@ -437,8 +437,10 @@ class TestCandidateTable:
         assert _table(vote)[0] == 'vote "誰を残すか": "ミオ", "ゲン"'
 
     def test_value_that_may_be_left_out_says_what_leaving_it_out_means(self) -> None:
-        """棄権できる決めごとの選び先は、行の最後に「(choice を省くと棄権)」が付く。"""
-        ballot = PickOne(name="choice", label="選び先", candidates=(Candidate(label=MIO),), omitted_means="棄権")
+        """世界が「choice を省くと棄権」という補足を付けた選び先は、その文をそのまま括弧に入れて行の最後に置く。"""
+        ballot = PickOne(
+            name="choice", label="選び先", candidates=(Candidate(label=MIO),), omission_note="choice を省くと棄権"
+        )
         vote = ActionChoice(
             description="説明。",
             name="vote",

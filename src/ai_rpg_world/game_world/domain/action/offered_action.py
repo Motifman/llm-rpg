@@ -22,6 +22,9 @@ class OfferedValue:
     optional: bool = False
     listing_note: str = ""
 
+    def told_left_out(self, means: DisplayName) -> str:
+        return f"{self.name} を省くと{means.text}"
+
 
 WHISPER = "ささやく"
 ORDINARY_VOICE = "ふつうの声で話す"
