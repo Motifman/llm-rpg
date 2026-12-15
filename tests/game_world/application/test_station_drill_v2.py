@@ -1761,7 +1761,7 @@ class TestMeetingNoticesReachEveryone:
     def test_majority_result_reaches_the_living_and_the_departed_with_who_voted_for_whom(
         self, station_drill: WorldDesign
     ) -> None:
-        """アオイが死んで去ったあと、4 人がクゼに、2 人がジンに入れ、ジンが棄権せずサキに入れると、セナにも去ったアオイにも、票の多い順の集計・追放された人・誰が誰に入れたかが 1 つの知らせで届く。"""
+        """アオイが死んで去ったあと、4 人がクゼに、2 人がジンに入れ、ジンが棄権せずサキに入れると、セナにも去ったアオイにも、票の多い順の集計・追放された人・誰が誰に入れたかが 1 つの知らせで届く。セナの文でだけ、セナは「あなた」になる。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _AOI)
         station.tick()
@@ -1775,12 +1775,15 @@ class TestMeetingNoticesReachEveryone:
 
         result = (
             "投票が終わった。クゼ 4 票、ジン 2 票、サキ 1 票。クゼが追放された。"
-            "ハギ→クゼ、モリ→クゼ、セナ→クゼ、ユラ→クゼ、クゼ→ジン、サキ→ジン、ジン→サキ。"
+            "ハギ→クゼ、モリ→クゼ、{sena}→クゼ、ユラ→クゼ、クゼ→ジン、サキ→ジン、ジン→サキ。"
         )
-        assert (result in station.read_by(_SENA), result in station.read_by(_AOI)) == (True, True)
+        assert (
+            result.format(sena="あなた") in station.read_by(_SENA),
+            result.format(sena="セナ") in station.read_by(_AOI),
+        ) == (True, True)
 
     def test_tied_result_says_no_one_was_ejected(self, station_drill: WorldDesign) -> None:
-        """3 人がクゼに、3 人がジンに入れ、ハギとジンが棄権して並ぶと「投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。」に、誰が誰に入れたかと棄権した 2 人が続けて届く。"""
+        """3 人がクゼに、3 人がジンに入れ、ハギとジンが棄権して並ぶと「投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。」に、誰が誰に入れたかと棄権した 2 人が続けてセナに届く。"""
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
 
@@ -1793,7 +1796,7 @@ class TestMeetingNoticesReachEveryone:
 
         assert (
             "投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。"
-            "クゼ→ジン、サキ→ジン、ユラ→ジン、アオイ→クゼ、モリ→クゼ、セナ→クゼ、ハギ・ジンは棄権。"
+            "クゼ→ジン、サキ→ジン、ユラ→ジン、アオイ→クゼ、モリ→クゼ、あなた→クゼ、ハギ・ジンは棄権。"
         ) in station.read_by(_SENA)
 
     def test_meeting_lapsing_without_ballots_says_none_were_cast_after_the_lapse(
@@ -2174,7 +2177,7 @@ class TestReaderIsCalledYou:
             station.put(person, "hall")
 
         reply = station.chooses(
-            _MORI, "speak", content="聞いて", to=station.handle_of(_MORI, _SENA), reach="普通の声"
+            _MORI, "speak", content="聞いて", to=station.handle_of(_MORI, _SENA), reach="ふつうの声で話す"
         )
 
         assert isinstance(reply, ActionDone)
@@ -2186,9 +2189,7 @@ class TestReaderIsCalledYou:
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
         tools = _tools_of(station, _JIN)
-        move = tools.move_from(
-            call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"}
-        )
+        move = tools.move_from(call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"})
         table = tools.candidate_table()
         assert move is not None and table is not None
 

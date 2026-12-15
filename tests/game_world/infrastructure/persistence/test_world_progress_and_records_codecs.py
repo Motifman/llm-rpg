@@ -281,6 +281,38 @@ class TestRoundTrip:
         assert json.loads(stored.state)["notices"][0]["text"]["people"]["target"] == {"viewer": {}}
         assert GAME_WORLD_CODECS.memento(stored, MissedNoticesMemento) == notices.memento()
 
+    def test_notice_saved_before_the_viewer_was_a_kind_keeps_the_name(self) -> None:
+        """読む本人の種類が無いころに alice 宛てで保存した知らせは、文の中の alice 自身も person_ref のまま、名前つきの PersonRef として読む (#2584)。"""
+        saved = replace(
+            GAME_WORLD_CODECS.stored(MissedNotices.start(_ALICE).memento()),
+            state=json.dumps(
+                {
+                    "person": "alice",
+                    "notices": [
+                        {
+                            "text": {
+                                "template": "{target}の荷が減っていた。",
+                                "people": {
+                                    "target": {
+                                        "person_ref": {
+                                            "handle": 1,
+                                            "appearance": "赤い外套の人",
+                                            "visible_name": {"display_name": "アリス"},
+                                        }
+                                    }
+                                },
+                            },
+                            "happened_at": 9,
+                        }
+                    ],
+                }
+            ),
+        )
+
+        restored = GAME_WORLD_CODECS.memento(saved, MissedNoticesMemento)
+
+        assert restored.notices == (_notice("{target}の荷が減っていた。", {"target": _SEEN_ALICE}, 9),)
+
     def test_missed_notices_keep_their_order(self) -> None:
         """取り逃した知らせの列は、知らせを受けた順 (tick 9 のあとに tick 3) のまま書いて読む。"""
         restored = _round_trip(_MEMENTOS["missed_notices"])

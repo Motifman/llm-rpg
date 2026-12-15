@@ -4,7 +4,6 @@ from ai_rpg_world.being.application.names_for_people import name_for
 from ai_rpg_world.being.application.people_called_apart import PeopleCalledApart
 from ai_rpg_world.being.contract import PersonInText, ReaderInText
 
-
 SAYO = PersonInText(handle=3, appearance="前掛けの女", visible_name="サヨ")
 SHADOW_A = PersonInText(handle=7, appearance="誰か", visible_name=None)
 SHADOW_B = PersonInText(handle=5, appearance="誰か", visible_name=None)
