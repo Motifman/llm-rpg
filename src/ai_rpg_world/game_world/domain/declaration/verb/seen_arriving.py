@@ -42,8 +42,6 @@ class SeenArriving:
     def seen_at(
         self, where: SpotId, arriving: PersonOccupant, destination: NameInText, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        # 同じまとまりに並ぶほかの人の着いたところに押し出されると、来たことが伝わらないので、この種類は重ねて見せる。
-        # 音は何人来たかを伝えないので重ねない
         return self.perception.seen_at(
             where,
             arriving,

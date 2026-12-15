@@ -15,7 +15,7 @@ from ai_rpg_world.game_world.application.action.carry_out_action import CarryOut
 from ai_rpg_world.game_world.application.action.speak import Speak, SpeakCommand
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
-from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
+from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception, DeliverPerceptionCommand
 from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
     DeliverPerceptionOfCommittedEvents,
 )
@@ -26,8 +26,13 @@ from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import AttackMonsterAttempt, SpeechAttempt
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception import Noise, Notable, NotNoticedLater, SoundStimulus
+from ai_rpg_world.game_world.domain.perception.perception_cause import HappeningFiring
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.sound import HeardSound, Loudness, SoundLevel
 from ai_rpg_world.game_world.domain.value_object import DisplayName, MonsterId, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
@@ -66,11 +71,8 @@ class _Mine:
         distributor = CommittedEventsDistributor()
         self.scope = CommandScope(store, distributor)
         exit = ObservationExit(_WORLD, half_hour_ticks_from_midnight(), clock_wording(), _Nobody())
-        distributor.register_receiver(
-            DeliverPerceptionOfCommittedEvents(
-                self.scope, design, DeliverPerception(self.scope, exit, PerceptionReportsReceived())
-            )
-        )
+        self.deliver_perception = DeliverPerception(self.scope, exit, PerceptionReportsReceived())
+        distributor.register_receiver(DeliverPerceptionOfCommittedEvents(self.scope, design, self.deliver_perception))
         if create:
             self.scope.run(self._gen_to_the_tunnel)
 
@@ -120,6 +122,41 @@ def test_blow_is_noted_with_the_reach_people_hear(design: WorldDesign, tmp_path:
     assert [sound.origin for sound in heard] == [_TUNNEL]
     assert heard[0].level == mine.level_people_hear_at(_REST, _TUNNEL, Loudness.LOUD)
     assert mine.heard_at(_TUNNEL, mine.loud()) != ()
+
+
+def _loud_sound(origin: SpotId, kind: StimulusKindInDeliveryOrder) -> SoundStimulus:
+    text = TextWithUnassignedPeople("音がした").about({})
+    return SoundStimulus(
+        origin=origin,
+        loudness=Loudness.LOUD,
+        clear=text,
+        muffled=text,
+        noticed_later=NotNoticedLater(),
+        source=Noise(),
+        involved=(),
+        salience=Notable(),
+        kind=kind,
+        at=WorldTick(0),
+    )
+
+
+@pytest.mark.parametrize("author_sound_first", [True, False])
+def test_sounds_are_noted_in_the_order_people_are_told(
+    design: WorldDesign, tmp_path: Path, author_sound_first: bool
+) -> None:
+    """詰所に人が転移で着いた音と、作者の出来事で坑道に鳴った音が 1 つのまとまりに並ぶと、どちらのイベントが先に出ても、帳簿には坑道の音、詰所の音の順に書く (獣は同じ大きさなら先に書かれた音へ向かう)。"""
+    mine = _Mine(design, tmp_path / "world.sqlite")
+    author = _loud_sound(_TUNNEL, StimulusKindInDeliveryOrder.ACT_OR_HAPPENING)
+    arrival = _loud_sound(_REST, StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN)
+
+    mine.deliver_perception(
+        DeliverPerceptionCommand(
+            cause=HappeningFiring(HappeningId("collapse")),
+            stimuli=(author, arrival) if author_sound_first else (arrival, author),
+        )
+    )
+
+    assert [sound.origin for sound in mine.heard_at(_REST)] == [_TUNNEL, _REST]
 
 
 def test_passing_time_clears_the_noted_sounds(design: WorldDesign, tmp_path: Path) -> None:

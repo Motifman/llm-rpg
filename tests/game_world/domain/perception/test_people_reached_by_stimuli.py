@@ -492,6 +492,15 @@ class TestWhatReachesEachPersonConveysTheMost:
         voice, fall = reached.report(HappeningFiring(HappeningId("fall")), _AT).stimuli
         assert (fall.perceived_by, voice.perceived_by) == ((ALICE,), (ALICE,))
 
+    def test_words_after_a_fall_do_not_take_its_place(self) -> None:
+        """倒れた文が先に届き、言葉を伝える声が種類の順で後ろに並ぶと、声は倒れた文を差し替えずに続けて届く (倒れた文は声と別のことを伝えている)。"""
+        recipient = _Recipient()
+        voice = replace(_voice(), kind=StimulusKindInDeliveryOrder.ITEM_RECEIVED)
+
+        PeopleReachedByStimuli(recipient).deliver_all((_fall_seen(fell=True), voice), (awake(ALICE),), _VoiceCarries())
+
+        assert recipient.perceived_texts == [(ALICE, "{actor}が倒れた"), (ALICE, "{actor}が「灯りを点けよう」と言った")]
+
     def test_sights_without_a_voice_draw_no_more_than_before(self) -> None:
         """声の無いまとまりで、こっそりの見える刺激が 2 つ並ぶと、アリスに 1 つ目が届いたあと 2 つ目は試さず、乱数は 1 回しか引かない (同じ seed の結果が変わらない)。"""
         random = FractionsInOrder((0.0, 0.0))
