@@ -33,6 +33,9 @@ class OutcomeDeclaration:
         # perception をモジュールの頭で import すると、action の読み込みと循環する。
         from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
         from ai_rpg_world.game_world.domain.perception.salience import Notable
+        from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import (
+            StimulusKindInDeliveryOrder,
+        )
 
         return AnnouncementStimulus(
             audience=frozenset({person}),
@@ -40,6 +43,7 @@ class OutcomeDeclaration:
                 {_EACH_PERSON: person} if _EACH_PERSON in self.announcement.placeholders() else {}
             ),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.OUTCOME_DECIDED,
             at=at,
             reaches_who_left_the_world=True,
         )

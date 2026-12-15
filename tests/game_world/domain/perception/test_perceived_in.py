@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.perception import (
 from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPerceivedReason
 from ai_rpg_world.game_world.domain.perception.perceived_quality import Felt, Told
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, HearsClearly, Loudness, SoundLevel, SoundReach
@@ -103,7 +104,7 @@ class TestSightStimulusPerceivedIn:
             actor_departed=False,
             involved=(BOB,),
             salience=Notable(),
-            always_delivered=False,
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=_AT,
         )
 
@@ -153,6 +154,7 @@ class TestSoundStimulusPerceivedIn:
             source=Voice(whispered_to=NotWhispered()),
             involved=(BOB,),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=_AT,
         )
 
@@ -190,7 +192,9 @@ class TestBodilyAndAnnouncementPerceivedIn:
     def test_bodily_text_is_seen_by_the_person_who_feels_it(self) -> None:
         """本人の体の刺激の文は、感じた本人の呼び方で当てて Felt で届く。"""
         text = about("{striker}に殴られた", striker=BOB)
-        stimulus = BodilyStimulus(person=ALICE, text=text, salience=Notable(), at=_AT)
+        stimulus = BodilyStimulus(
+            person=ALICE, text=text, salience=Notable(), kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING, at=_AT
+        )
 
         outcome = stimulus.perceived_in(awake(ALICE), _Senses(views={ALICE: _ALICE_KNOWS_BOB}))
 
@@ -207,7 +211,13 @@ class TestBodilyAndAnnouncementPerceivedIn:
     def test_announcement_text_is_seen_by_the_person_told(self) -> None:
         """世界の知らせの文は、知らされた本人の呼び方で当てて Told で届く。"""
         text = about("{caller}が皆を呼んでいる", caller=BOB)
-        stimulus = AnnouncementStimulus(audience=frozenset({ALICE}), text=text, salience=Notable(), at=_AT)
+        stimulus = AnnouncementStimulus(
+            audience=frozenset({ALICE}),
+            text=text,
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+            at=_AT,
+        )
 
         outcome = stimulus.perceived_in(awake(ALICE), _Senses(views={ALICE: _ALICE_KNOWS_BOB}))
 

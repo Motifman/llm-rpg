@@ -160,9 +160,7 @@ class _DoorBreaksWhileGenChooses(_AnswersByPerson):
     ) -> ActionChoosingReply:
         if self._session.turn_rounds.get(WORLD).due_turns()[0] == _GEN:
             self._session.deliver_perception(
-                DeliverPerceptionCommand(
-                    cause=TimePassed(), from_actions=(door_breaks_at(SpotId("south_adit_mouth")),), from_states=()
-                )
+                DeliverPerceptionCommand(cause=TimePassed(), stimuli=(door_breaks_at(SpotId("south_adit_mouth")),))
             )
         return super().choose_action(messages, tools, reasoning_off=reasoning_off)
 

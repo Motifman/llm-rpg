@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Final, final
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
 from ai_rpg_world.game_world.domain.exception.perception_exception import PersonPerceptionNotFittingException
-from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, SightStimulus, Stimulus
+from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person.life_state import DiedOnTheSpot, HowPersonDied
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
@@ -27,13 +28,6 @@ def _require_fitting(row: str, perception: PerceptionDeclaration) -> None:
         raise PersonPerceptionNotFittingException(f"the {row} perception has no target")
 
 
-def _always_delivered(stimuli: tuple[Stimulus, ...]) -> tuple[Stimulus, ...]:
-    return tuple(
-        replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
-        for stimulus in stimuli
-    )
-
-
 @final
 @dataclass(frozen=True)
 class PersonPerceptions:
@@ -47,20 +41,24 @@ class PersonPerceptions:
         _require_fitting("died_on_the_spot", self.died_on_the_spot)
 
     def fell_at(self, where: SpotId | NotAtSpot, person: PersonId, at: WorldTick) -> tuple[Stimulus, ...]:
-        # 倒した行為と同じまとまりで届くので、作者の目撃の文と重なっても届ける。作者の文が倒れたことを言うとは限らない (#2547)
-        return _always_delivered(self._seen_beside(self.fell, where, person, at))
+        return self._seen_beside(self.fell, StimulusKindInDeliveryOrder.PERSON_FELL, where, person, at)
 
     def died_at(
         self, where: SpotId | NotAtSpot, person: PersonId, at: WorldTick, how: HowPersonDied
     ) -> tuple[Stimulus, ...]:
         if isinstance(how, DiedOnTheSpot):
-            # 殺した行為と同じまとまりで届くので、倒れた文と同じく作者の目撃の文と重なっても届ける (#2556)
-            return _always_delivered(self._seen_beside(self.died_on_the_spot, where, person, at))
-        return self._seen_beside(self.died, where, person, at)
+            return self._seen_beside(
+                self.died_on_the_spot, StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT, where, person, at
+            )
+        return self._seen_beside(self.died, StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING, where, person, at)
 
     @staticmethod
     def _seen_beside(
-        perception: PerceptionDeclaration, where: SpotId | NotAtSpot, person: PersonId, at: WorldTick
+        perception: PerceptionDeclaration,
+        kind: StimulusKindInDeliveryOrder,
+        where: SpotId | NotAtSpot,
+        person: PersonId,
+        at: WorldTick,
     ) -> tuple[Stimulus, ...]:
         if isinstance(where, NotAtSpot):
             return ()
@@ -74,5 +72,6 @@ class PersonPerceptions:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
+            kind=kind,
             withheld_from=frozenset({person}),
         )

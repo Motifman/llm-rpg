@@ -8,8 +8,9 @@ from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration impo
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterPerceptionNotFittingException,
 )
-from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, SightStimulus, Stimulus
+from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     MonsterId,
@@ -59,26 +60,36 @@ class MonsterPerceptions:
     def appeared_at(
         self, where: SpotId, origin: DisplayName, monster: MonsterId, called: DisplayName, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        return self.appeared.seen_without_person_at(where, {"monster": called, "origin": origin}, at, monster)
+        return self.appeared.seen_without_person_at(
+            where, {"monster": called, "origin": origin}, at, monster, StimulusKindInDeliveryOrder.MONSTER_APPEARED
+        )
 
     def left_from(
         self, where: SpotId, destination: DisplayName, monster: MonsterId, called: DisplayName, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        return self.left.seen_without_person_at(where, {"monster": called, "destination": destination}, at, monster)
+        return self.left.seen_without_person_at(
+            where,
+            {"monster": called, "destination": destination},
+            at,
+            monster,
+            StimulusKindInDeliveryOrder.MONSTER_LEFT,
+        )
 
     def attacked_at(
         self, where: SpotId, person: PersonId, monster: MonsterId, called: DisplayName, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        return self.attacked.seen_without_person_at(where, {"monster": called}, at, monster, target=person)
+        return self.attacked.seen_without_person_at(
+            where, {"monster": called}, at, monster, StimulusKindInDeliveryOrder.MONSTER_ATTACKED, target=person
+        )
 
     def fled_at(self, where: SpotId, monster: MonsterId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
-        # 打たれて逃げると決めたときは、打ちかかった文と同じまとまりで届く。重ねて届けないと、逃げたことが伝わらない
-        return _delivered_even_with_others(self.fled.seen_without_person_at(where, {"monster": called}, at, monster))
+        return self.fled.seen_without_person_at(
+            where, {"monster": called}, at, monster, StimulusKindInDeliveryOrder.MONSTER_FLED
+        )
 
     def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
-        # とどめの一撃と同じまとまりで届くので、打ちかかった文と重なっても届ける (D2268-20 の、重ねて届けるものの扱い)。
         # 倒した人も、獣が倒れるのを見る。倒した手応えはこの文でしか伝わらない
-        stimuli = self.died.seen_at(
+        return self.died.seen_at(
             where,
             PersonBody(killed_by),
             {"monster": called},
@@ -87,15 +98,8 @@ class MonsterPerceptions:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
+            kind=StimulusKindInDeliveryOrder.MONSTER_DIED,
         )
-        return _delivered_even_with_others(stimuli)
-
-
-def _delivered_even_with_others(stimuli: tuple[Stimulus, ...]) -> tuple[Stimulus, ...]:
-    return tuple(
-        replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
-        for stimulus in stimuli
-    )
 
 
 @final

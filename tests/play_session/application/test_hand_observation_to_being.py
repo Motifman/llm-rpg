@@ -27,9 +27,7 @@ class TestHandObservationToBeing:
         session = MineVillageSession().started()
 
         session.deliver_perception(
-            DeliverPerceptionCommand(
-                cause=TimePassed(), from_actions=(door_breaks_at(SpotId("south_adit_mouth")),), from_states=()
-            )
+            DeliverPerceptionCommand(cause=TimePassed(), stimuli=(door_breaks_at(SpotId("south_adit_mouth")),))
         )
 
         gens = session.short_term_memories.get(BeingId("gen")).experiences
@@ -43,8 +41,7 @@ class TestHandObservationToBeing:
         session.deliver_perception(
             DeliverPerceptionCommand(
                 cause=TimePassed(),
-                from_actions=(door_breaks_at(SpotId("south_adit_mouth"), by=PersonId("sayo")),),
-                from_states=(),
+                stimuli=(door_breaks_at(SpotId("south_adit_mouth"), by=PersonId("sayo")),),
             )
         )
 

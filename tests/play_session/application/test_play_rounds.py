@@ -222,9 +222,7 @@ class TestPlayRoundsTurns:
         def door_breaks_in_round_two(person: PersonId) -> None:
             if len(takers.asked) == 2 and person == _HARU:
                 session.deliver_perception(
-                    DeliverPerceptionCommand(
-                        cause=TimePassed(), from_actions=(door_breaks_at(SpotId("south_adit_mouth")),), from_states=()
-                    )
+                    DeliverPerceptionCommand(cause=TimePassed(), stimuli=(door_breaks_at(SpotId("south_adit_mouth")),))
                 )
 
         takers = _TurnTakersForTests(outcomes={_GEN: Waited()}, during=door_breaks_in_round_two)

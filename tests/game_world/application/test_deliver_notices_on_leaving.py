@@ -21,6 +21,7 @@ from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Notable, NoTarget, NotSeenWithoutActor, SightStimulus, SightTexts
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import DeclaredOutcome, Died, Outcome, PersonOutcomeDecidedEvent
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
@@ -73,7 +74,7 @@ def _collapse() -> SightStimulus:
         actor_departed=False,
         involved=(_AKI,),
         salience=Notable(),
-        always_delivered=False,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_COLLAPSED_AT,
     )
 
@@ -124,9 +125,7 @@ class _World:
         self._scope.run(
             lambda session: session.aggregates().vitals(_AKI).take_damage(Damage(999), _FELL_AT, WorldHappening())
         )
-        self._deliver_perception(
-            DeliverPerceptionCommand(cause=TimePassed(), from_actions=(_collapse(),), from_states=())
-        )
+        self._deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), stimuli=(_collapse(),)))
 
     def aki_is_stranded(self) -> None:
         self.is_stranded(_AKI)
@@ -138,7 +137,7 @@ class _World:
 
         self._scope.run(leave)
         announced = DeclaredOutcome(_STRANDED).announced_to(person, _LEFT_AT)
-        self._deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), from_actions=(), from_states=announced))
+        self._deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), stimuli=announced))
 
     def missed_notices_of(self, person: PersonId) -> tuple[MissedNotice, ...]:
         session = self._store.session()

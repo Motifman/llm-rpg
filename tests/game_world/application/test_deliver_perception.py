@@ -41,6 +41,7 @@ from ai_rpg_world.game_world.domain.perception.perception_cause import TimePasse
 from ai_rpg_world.game_world.domain.perception.perception_outcome import PerceptionOutcome
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction, NameInWords, NotWhispered
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.sound import Loudness
 from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, WorldId, WorldTick
@@ -133,17 +134,17 @@ class _World:
             self.reports,
         )
 
-    def deliver_with_a_failing_commit(self, *, from_actions: tuple[Stimulus, ...]) -> None:
+    def deliver_with_a_failing_commit(self, *stimuli: Stimulus) -> None:
         scope = CommandScope(_CommitRefusingStore(self.store), CommittedEventsDistributor())
         deliver = DeliverPerception(
             scope,
             ObservationExit(_WORLD, half_hour_ticks_from_midnight(), clock_wording(), self.received),
             PerceptionReportsReceived(),
         )
-        deliver(DeliverPerceptionCommand(cause=TimePassed(), from_actions=from_actions, from_states=()))
+        deliver(DeliverPerceptionCommand(cause=TimePassed(), stimuli=stimuli))
 
-    def deliver(self, *, from_actions: tuple[Stimulus, ...] = (), from_states: tuple[Stimulus, ...] = ()) -> None:
-        self._deliver(DeliverPerceptionCommand(cause=TimePassed(), from_actions=from_actions, from_states=from_states))
+    def deliver(self, *stimuli: Stimulus) -> None:
+        self._deliver(DeliverPerceptionCommand(cause=TimePassed(), stimuli=stimuli))
 
     def fell(self, person: PersonId) -> None:
         self.scope.run(
@@ -183,7 +184,7 @@ def _sight(
     noticed_later: str | None = None,
     involved: tuple[PersonId, ...] = (),
     salience: Salience = Notable(),
-    always_delivered: bool = False,
+    kind: StimulusKindInDeliveryOrder = StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
     were_at: dict[PersonId, SpotDeclaration] | None = None,
 ) -> SightStimulus:
     return SightStimulus(
@@ -200,7 +201,7 @@ def _sight(
         actor_departed=False,
         involved=involved,
         salience=salience,
-        always_delivered=always_delivered,
+        kind=kind,
         at=_AT,
         present=WhoeverIsThere() if were_at is None else _people_who_were_at(were_at),
     )
@@ -220,12 +221,15 @@ def _shout(where: SpotDeclaration = _SQUARE, *, loudness: Loudness = Loudness.LO
         source=Voice(whispered_to=NotWhispered()),
         involved=(),
         salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
     )
 
 
 def _ache(person: PersonId, text: str = "足が痛む") -> BodilyStimulus:
-    return BodilyStimulus(person=person, text=_about(text), salience=Notable(), at=_AT)
+    return BodilyStimulus(
+        person=person, text=_about(text), salience=Notable(), kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING, at=_AT
+    )
 
 
 class TestWhoPerceives:
@@ -235,7 +239,7 @@ class TestWhoPerceives:
         """広場で扉が開くと、広場の alice と bob には見えた観測が届き、広間の carol には届かない。"""
         world = _World()
 
-        world.deliver(from_actions=(_sight(_SQUARE),))
+        world.deliver(_sight(_SQUARE))
 
         assert world.received.templates_of(_ALICE) == ["扉が開いた"]
         assert world.received.templates_of(_BOB) == ["扉が開いた"]
@@ -245,7 +249,7 @@ class TestWhoPerceives:
         """広場の大きい叫び声は、道でつながった広間の carol に届き、どこともつながらない屋根裏の eve には届かない。"""
         world = _World()
 
-        world.deliver(from_actions=(_shout(_SQUARE),))
+        world.deliver(_shout(_SQUARE))
 
         assert world.received.templates_of(_CAROL) == ["「誰かいるか」と叫ぶ声がした"]
         assert world.received.templates_of(_EVE) == []
@@ -255,7 +259,7 @@ class TestWhoPerceives:
         world = _World()
         world.sets_out(_CAROL, Route(start=_HALL.spot_id, passages=(_HALL_CELLAR,)))
 
-        world.deliver(from_actions=(_shout(_CELLAR), _sight(_HALL, clear="広間の扉が開いた")))
+        world.deliver(_shout(_CELLAR), _sight(_HALL, clear="広間の扉が開いた"))
 
         assert world.received.templates_of(_CAROL) == ["「誰かいるか」と叫ぶ声がした"]
 
@@ -263,7 +267,7 @@ class TestWhoPerceives:
         """暗い部屋で扉が開くと、frank には dim の文「何かが動いた」が届く。"""
         world = _World()
 
-        world.deliver(from_actions=(_sight(_DARK_ROOM),))
+        world.deliver(_sight(_DARK_ROOM))
 
         assert world.received.templates_of(_FRANK) == ["何かが動いた"]
 
@@ -276,9 +280,7 @@ class TestPeopleWhoWereThere:
         world = _World()
         world.teleports(_ALICE, _HALL)
 
-        world.deliver(
-            from_actions=(_sight(_SQUARE, clear="天井が崩れ落ちた", were_at={_ALICE: _SQUARE, _BOB: _SQUARE}),)
-        )
+        world.deliver(_sight(_SQUARE, clear="天井が崩れ落ちた", were_at={_ALICE: _SQUARE, _BOB: _SQUARE}))
 
         assert world.received.templates_of(_ALICE) == ["天井が崩れ落ちた"]
         assert world.received.templates_of(_BOB) == ["天井が崩れ落ちた"]
@@ -288,7 +290,7 @@ class TestPeopleWhoWereThere:
         world = _World()
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_sight(_SQUARE, clear="天井が崩れ落ちた", were_at={_BOB: _SQUARE, _CAROL: _HALL}),))
+        world.deliver(_sight(_SQUARE, clear="天井が崩れ落ちた", were_at={_BOB: _SQUARE, _CAROL: _HALL}))
 
         assert world.received.templates_of(_CAROL) == []
 
@@ -297,7 +299,7 @@ class TestPeopleWhoWereThere:
         world = _World()
         world.teleports(_ALICE, _HALL)
 
-        world.deliver(from_actions=(_sight(_SQUARE, clear="天井が崩れ落ちた"),))
+        world.deliver(_sight(_SQUARE, clear="天井が崩れ落ちた"))
 
         assert world.received.templates_of(_BOB) == ["天井が崩れ落ちた"]
         assert world.received.templates_of(_ALICE) == []
@@ -307,7 +309,7 @@ class TestPeopleWhoWereThere:
         world = _World()
         world.dies(_ALICE)
 
-        world.deliver(from_actions=(_sight(_SQUARE, were_at={_ALICE: _SQUARE, _BOB: _SQUARE}),))
+        world.deliver(_sight(_SQUARE, were_at={_ALICE: _SQUARE, _BOB: _SQUARE}))
 
         assert world.reports.reports[-1].stimuli[0].missed_by[_ALICE] is NotPerceivedReason.DEAD
 
@@ -316,7 +318,7 @@ class TestPeopleWhoWereThere:
         world = _World()
         world.dies(_ALICE)
 
-        world.deliver(from_actions=(replace(_shout(_SQUARE), present=_people_who_were_at({_ALICE: _SQUARE})),))
+        world.deliver(replace(_shout(_SQUARE), present=_people_who_were_at({_ALICE: _SQUARE})))
 
         assert world.reports.reports[-1].stimuli[0].missed_by[_ALICE] is NotPerceivedReason.DEAD
 
@@ -325,7 +327,7 @@ class TestPeopleWhoWereThere:
         world = _World()
         world.dies(_EVE)
 
-        world.deliver(from_actions=(replace(_shout(_SQUARE), present=_people_who_were_at({_EVE: _ATTIC})),))
+        world.deliver(replace(_shout(_SQUARE), present=_people_who_were_at({_EVE: _ATTIC})))
 
         assert world.reports.reports[-1].stimuli[0].missed_by[_EVE] is NotPerceivedReason.OUT_OF_EARSHOT
 
@@ -337,16 +339,16 @@ class TestOnePerPerson:
         """見える刺激を先に渡しても、足の痛む alice には体の刺激だけが届き、bob には見えた観測が届く。"""
         world = _World()
 
-        world.deliver(from_actions=(_sight(_SQUARE), _ache(_ALICE)))
+        world.deliver(_sight(_SQUARE), _ache(_ALICE))
 
         assert world.received.templates_of(_ALICE) == ["足が痛む"]
         assert world.received.templates_of(_BOB) == ["扉が開いた"]
 
-    def test_stimulus_from_an_action_wins_over_one_from_a_state(self) -> None:
-        """行為から作った見える刺激は、状態から作った本人の体の刺激より先に聞くので、alice には見えた観測だけが届く。"""
+    def test_kind_told_earlier_wins_over_the_sense(self) -> None:
+        """種類の順が先の見える刺激 (行為) は、順が後の本人の体の刺激 (品物の使い切り) より先に聞くので、alice には見えた観測だけが届く。"""
         world = _World()
 
-        world.deliver(from_actions=(_sight(_SQUARE),), from_states=(_ache(_ALICE),))
+        world.deliver(replace(_ache(_ALICE), kind=StimulusKindInDeliveryOrder.ITEM_RAN_OUT), _sight(_SQUARE))
 
         assert world.received.templates_of(_ALICE) == ["扉が開いた"]
 
@@ -355,10 +357,8 @@ class TestOnePerPerson:
         world = _World()
 
         world.deliver(
-            from_actions=(
-                _sight(_SQUARE, clear="風で葉が揺れた", salience=Background()),
-                _sight(_SQUARE, clear="扉が開いた", salience=Notable()),
-            )
+            _sight(_SQUARE, clear="風で葉が揺れた", salience=Background()),
+            _sight(_SQUARE, clear="扉が開いた", salience=Notable()),
         )
 
         assert world.received.templates_of(_ALICE) == ["扉が開いた"]
@@ -367,30 +367,30 @@ class TestOnePerPerson:
         """種類も目立ち方も同じ見える刺激が 2 つあれば、先に渡したほうが届く。"""
         world = _World()
 
-        world.deliver(from_actions=(_sight(_SQUARE, clear="扉が開いた"), _sight(_SQUARE, clear="窓が開いた")))
+        world.deliver(_sight(_SQUARE, clear="扉が開いた"), _sight(_SQUARE, clear="窓が開いた"))
 
         assert world.received.templates_of(_ALICE) == ["扉が開いた"]
 
-    def test_always_delivered_stimulus_counts_as_the_first_one(self) -> None:
-        """ほかと重なっても届ける見える刺激を先に受けた alice には、そのあとの目立たない見える刺激は届かない。"""
+    def test_fall_counts_as_the_first_one(self) -> None:
+        """bob が倒れたのを見た alice には、重ねて届けない、順が後の見える刺激 (倒れていた人が息を引き取った) は届かない。"""
         world = _World()
 
         world.deliver(
-            from_actions=(
-                _sight(_SQUARE, clear="bob が倒れた", always_delivered=True),
-                _sight(_SQUARE, clear="風で葉が揺れた", salience=Background()),
-            )
+            _sight(_SQUARE, clear="bob が倒れた", kind=StimulusKindInDeliveryOrder.PERSON_FELL),
+            _sight(_SQUARE, clear="carol が死んだ", kind=StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING),
         )
 
         assert world.received.templates_of(_ALICE) == ["bob が倒れた"]
 
-    def test_always_delivered_stimulus_arrives_on_top_of_another(self) -> None:
-        """ほかと重なっても届ける見える刺激は、体の刺激を受けた alice にも重ねて届く。"""
+    def test_fall_arrives_on_top_of_what_happened_even_when_it_came_first(self) -> None:
+        """倒れた刺激を、扉が開いた刺激より先に渡しても、alice には扉が開いた、bob が倒れた、の順で両方届く。"""
         world = _World()
 
-        world.deliver(from_actions=(_ache(_ALICE), _sight(_SQUARE, clear="bob が倒れた", always_delivered=True)))
+        world.deliver(
+            _sight(_SQUARE, clear="bob が倒れた", kind=StimulusKindInDeliveryOrder.PERSON_FELL), _sight(_SQUARE)
+        )
 
-        assert world.received.templates_of(_ALICE) == ["足が痛む", "bob が倒れた"]
+        assert world.received.templates_of(_ALICE) == ["扉が開いた", "bob が倒れた"]
 
 
 class TestFallenPeople:
@@ -401,7 +401,7 @@ class TestFallenPeople:
         world = _World()
         world.fell(_BOB)
 
-        world.deliver(from_actions=(_sight(_SQUARE, noticed_later="扉が壊れている", involved=(_BOB,)),))
+        world.deliver(_sight(_SQUARE, noticed_later="扉が壊れている", involved=(_BOB,)))
 
         assert world.missed_notice_templates_of(_BOB) == ["扉が壊れている"]
         assert world.received.templates_of(_BOB) == []
@@ -413,10 +413,8 @@ class TestFallenPeople:
         world.fell(_BOB)
 
         world.deliver(
-            from_actions=(
-                _sight(_SQUARE, noticed_later="扉が壊れている", involved=(_BOB,)),
-                _sight(_SQUARE, noticed_later="窓が割れている", involved=(_BOB,)),
-            )
+            _sight(_SQUARE, noticed_later="扉が壊れている", involved=(_BOB,)),
+            _sight(_SQUARE, noticed_later="窓が割れている", involved=(_BOB,)),
         )
 
         assert world.missed_notice_templates_of(_BOB) == ["扉が壊れている"]
@@ -454,7 +452,9 @@ class _RefusedStimulus:
     counts_toward_one_per_person = True
 
     def delivery_rank(self) -> DeliveryRank:
-        return DeliveryRank(sense=Sense.ANNOUNCEMENT, stands_back=True)
+        return DeliveryRank(
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING, sense=Sense.ANNOUNCEMENT, stands_back=True
+        )
 
     def perceived_in(self, perceiver: Perceiver, senses: PerceptionSenses) -> PerceptionOutcome:
         raise _Refused("refused for the test")
@@ -474,10 +474,8 @@ class TestRefusedInTheScope:
 
         with pytest.raises(_Refused):
             world.deliver(
-                from_actions=(
-                    _sight(_SQUARE, noticed_later="扉が壊れている", involved=(_BOB,)),
-                    _RefusedStimulus(),  # type: ignore[arg-type]
-                )
+                _sight(_SQUARE, noticed_later="扉が壊れている", involved=(_BOB,)),
+                _RefusedStimulus(),  # type: ignore[arg-type]
             )
 
         assert world.received.by_person == {}
@@ -488,7 +486,7 @@ class TestRefusedInTheScope:
         world = _World()
 
         with pytest.raises(_Refused):
-            world.deliver_with_a_failing_commit(from_actions=(_sight(_SQUARE),))
+            world.deliver_with_a_failing_commit(_sight(_SQUARE))
 
         assert world.received.by_person == {}
 
@@ -500,7 +498,7 @@ class TestObservationTime:
         """1 日 48 tick、始まり 00:00 の世界で tick 0 に起きたことは、時刻の札「Day 1 深夜 0:00」を付けて届く。"""
         world = _World()
 
-        world.deliver(from_actions=(_sight(_SQUARE),))
+        world.deliver(_sight(_SQUARE))
 
         assert [observation.time for observation in world.received.by_person[_ALICE]] == [
             ObservedTime("Day 1 深夜 0:00")
@@ -520,6 +518,7 @@ def _introduction(speaker: PersonId, where: SpotDeclaration = _SQUARE) -> SoundS
         source=Voice(whispered_to=NotWhispered(), reveals_names=(Introduction(speaker=speaker, learned=_LEARNED),)),
         involved=(),
         salience=Background(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
         withheld_from=frozenset({speaker}),
     )
@@ -544,7 +543,7 @@ class TestNameLearnedFromAnIntroduction:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_introduction(_ALICE),))
+        world.deliver(_introduction(_ALICE))
 
         assert world.received.templates_of(_BOB) == ["{actor}が名乗った。", "{person}は、{name}というらしい。"]
         assert _visible_names(world.received.by_person[_BOB][1]) == {"person": None, "name": "アリス"}
@@ -555,7 +554,7 @@ class TestNameLearnedFromAnIntroduction:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_introduction(_ALICE),))
+        world.deliver(_introduction(_ALICE))
 
         assert world.received.templates_of(_CAROL) == ["誰かの話し声がした。"]
         assert not world.knows_name(_CAROL, _ALICE)
@@ -567,7 +566,7 @@ class TestNameLearnedFromAnIntroduction:
         world.teleports(_ALICE, _DARK_ROOM)
         world.teleports(_BOB, _DARK_ROOM)
 
-        world.deliver(from_actions=(_introduction(_ALICE, _DARK_ROOM),))
+        world.deliver(_introduction(_ALICE, _DARK_ROOM))
 
         assert world.received.templates_of(_BOB) == ["{actor}が名乗った。"]
         assert not world.knows_name(_BOB, _ALICE)
@@ -577,8 +576,8 @@ class TestNameLearnedFromAnIntroduction:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_introduction(_ALICE),))
-        world.deliver(from_actions=(_introduction(_ALICE),))
+        world.deliver(_introduction(_ALICE))
+        world.deliver(_introduction(_ALICE))
 
         assert world.received.templates_of(_BOB) == [
             "{actor}が名乗った。",
@@ -590,9 +589,9 @@ class TestNameLearnedFromAnIntroduction:
         """alice の名前を知った bob には、次に届く alice の声から、alice が名前「アリス」で出る (名乗りの声の行は見た目のまま)。"""
         world = _World()
         world.names(_ALICE, "アリス")
-        world.deliver(from_actions=(_introduction(_ALICE),))
+        world.deliver(_introduction(_ALICE))
 
-        world.deliver(from_actions=(_spoken_by(_ALICE),))
+        world.deliver(_spoken_by(_ALICE))
 
         voice, _, next_voice = world.received.by_person[_BOB]
         assert _visible_names(voice) == {"actor": None}
@@ -612,6 +611,7 @@ def _calling(speaker: PersonId, target: PersonId, words: str, where: SpotDeclara
         ),
         involved=(),
         salience=Background(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
         withheld_from=frozenset({speaker}),
     )
@@ -626,7 +626,7 @@ class TestNameLearnedFromACall:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ"),))
+        world.deliver(_calling(_ALICE, _CAROL, "ハル、こっちだ"))
 
         assert world.received.templates_of(_BOB) == [
             "{actor}が{target}に向かって「ハル、こっちだ」と言った。",
@@ -642,7 +642,7 @@ class TestNameLearnedFromACall:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_calling(_ALICE, _CAROL, words),))
+        world.deliver(_calling(_ALICE, _CAROL, words))
 
         assert world.knows_name(_BOB, _CAROL)
 
@@ -652,7 +652,7 @@ class TestNameLearnedFromACall:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハルカ、こっちだ"),))
+        world.deliver(_calling(_ALICE, _CAROL, "ハルカ、こっちだ"))
 
         assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「ハルカ、こっちだ」と言った。"]
         assert not world.knows_name(_BOB, _CAROL)
@@ -663,7 +663,7 @@ class TestNameLearnedFromACall:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "おい、こっちだ"),))
+        world.deliver(_calling(_ALICE, _CAROL, "おい、こっちだ"))
 
         assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「おい、こっちだ」と言った。"]
         assert not world.knows_name(_BOB, _CAROL)
@@ -674,7 +674,7 @@ class TestNameLearnedFromACall:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ"),))
+        world.deliver(_calling(_ALICE, _CAROL, "ハル、こっちだ"))
 
         assert world.received.templates_of(_CAROL) == ["{actor}が{target}に向かって「ハル、こっちだ」と言った。"]
 
@@ -685,7 +685,7 @@ class TestNameLearnedFromACall:
         for person in (_ALICE, _BOB, _CAROL):
             world.teleports(person, _DARK_ROOM)
 
-        world.deliver(from_actions=(_calling(_ALICE, _CAROL, "ハル、こっちだ", _DARK_ROOM),))
+        world.deliver(_calling(_ALICE, _CAROL, "ハル、こっちだ", _DARK_ROOM))
 
         assert world.received.templates_of(_BOB) == ["{actor}が{target}に向かって「ハル、こっちだ」と言った。"]
         assert not world.knows_name(_BOB, _CAROL)
@@ -703,6 +703,7 @@ def _said(
         source=reach.voice_saying(speaker, SpeechContent(words), _LEARNED),
         involved=(),
         salience=Background(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
         withheld_from=frozenset({speaker}),
     )
@@ -716,7 +717,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_said(_ALICE, "私はアリス、測量に来た"),))
+        world.deliver(_said(_ALICE, "私はアリス、測量に来た"))
 
         assert world.received.templates_of(_BOB) == [
             "{actor}が「私はアリス、測量に来た」と言った。",
@@ -730,7 +731,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_said(_ALICE, "アリスだ！", Shout()),))
+        world.deliver(_said(_ALICE, "アリスだ！", Shout()))
 
         assert world.knows_name(_BOB, _ALICE)
 
@@ -741,7 +742,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_said(_ALICE, "ハルは鍵を取りに行った"),))
+        world.deliver(_said(_ALICE, "ハルは鍵を取りに行った"))
 
         assert world.received.templates_of(_BOB) == ["{actor}が「ハルは鍵を取りに行った」と言った。"]
         assert not world.knows_name(_BOB, _ALICE)
@@ -753,7 +754,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_said(_CAROL, "ハルカを探している"),))
+        world.deliver(_said(_CAROL, "ハルカを探している"))
 
         assert not world.knows_name(_BOB, _CAROL)
 
@@ -762,7 +763,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_said(_ALICE, "私はアリスだ"),))
+        world.deliver(_said(_ALICE, "私はアリスだ"))
 
         assert world.received.templates_of(_CAROL) == ["誰かの話し声がした。"]
         assert not world.knows_name(_CAROL, _ALICE)
@@ -774,7 +775,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world.teleports(_ALICE, _DARK_ROOM)
         world.teleports(_BOB, _DARK_ROOM)
 
-        world.deliver(from_actions=(_said(_ALICE, "私はアリスだ", where=_DARK_ROOM),))
+        world.deliver(_said(_ALICE, "私はアリスだ", where=_DARK_ROOM))
 
         assert world.received.templates_of(_BOB) == ["{actor}が「私はアリスだ」と言った。"]
         assert not world.knows_name(_BOB, _ALICE)
@@ -784,8 +785,8 @@ class TestNameLearnedFromOwnNameInSpeech:
         world = _World()
         world.names(_ALICE, "アリス")
 
-        world.deliver(from_actions=(_said(_ALICE, "アリスだ"),))
-        world.deliver(from_actions=(_said(_ALICE, "アリスだ"),))
+        world.deliver(_said(_ALICE, "アリスだ"))
+        world.deliver(_said(_ALICE, "アリスだ"))
 
         assert world.received.templates_of(_BOB) == [
             "{actor}が「アリスだ」と言った。",
@@ -800,7 +801,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world.names(_CAROL, "ハル")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_said(_ALICE, "ハル、私はアリスだ", OrdinaryVoice(_CAROL)),))
+        world.deliver(_said(_ALICE, "ハル、私はアリスだ", OrdinaryVoice(_CAROL)))
 
         voice, first, second = world.received.by_person[_BOB]
         assert _visible_names(first) == {"person": None, "name": "アリス"}
@@ -813,7 +814,7 @@ class TestNameLearnedFromOwnNameInSpeech:
         world.names(_ALICE, "アリス")
         world.teleports(_CAROL, _SQUARE)
 
-        world.deliver(from_actions=(_said(_ALICE, "アリスだ", Whisper(_CAROL)),))
+        world.deliver(_said(_ALICE, "アリスだ", Whisper(_CAROL)))
 
         assert world.knows_name(_CAROL, _ALICE)
         assert not world.knows_name(_BOB, _ALICE)

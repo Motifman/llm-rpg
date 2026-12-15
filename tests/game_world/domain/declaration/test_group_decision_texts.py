@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.salience import Notable
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import Abstain, Ballot, VoteFor
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
@@ -35,10 +36,11 @@ class TestGroupDecisionResultAnnouncement:
 
         told = rules.announced_when_decided(_KUZE, _BALLOTS, group_decision_texts(), _EVERYONE, _NOW)
 
-        assert (_named(told.text), told.audience, told.salience.stands_out(), told.at) == (
+        assert (_named(told.text), told.audience, told.salience.stands_out(), told.kind, told.at) == (
             "投票が終わった。kuze 2 票、棄権 1 票。kuzeに決まった。",
             _EVERYONE,
             True,
+            StimulusKindInDeliveryOrder.GROUP_DECISION_ENDED,
             _NOW,
         )
 
@@ -84,9 +86,10 @@ class TestBallotCastNotice:
         """mori が入れて sena と kuze が残ると、sena と kuze に「まだ 2 人が投票していない。」が届き、mori には届かない。"""
         (told,) = group_decision_texts().ballot_cast_to(_MORI, _EVERYONE, frozenset({_SENA, _KUZE}), _NOW)
 
-        assert (_named(told.text), told.audience) == (
+        assert (_named(told.text), told.audience, told.kind) == (
             "まだ 2 人が投票していない。",
             frozenset({_SENA, _KUZE}),
+            StimulusKindInDeliveryOrder.BALLOT_CAST,
         )
 
     def test_last_ballot_tells_nothing_because_the_result_follows(self) -> None:
@@ -101,9 +104,10 @@ class TestChoiceWithdrawnNotice:
         """mori が候補から外れ、sena の票が戻ると、sena にだけ「moriは投票の候補から外れた。moriに入れた票は戻り、もう一度投票できる。」が届く。"""
         (told,) = group_decision_texts().choice_withdrawn_to(_MORI, frozenset({_SENA}), _NOW)
 
-        assert (_named(told.text), told.audience) == (
+        assert (_named(told.text), told.audience, told.kind) == (
             "moriは投票の候補から外れた。moriに入れた票は戻り、もう一度投票できる。",
             frozenset({_SENA}),
+            StimulusKindInDeliveryOrder.BALLOT_RETURNED,
         )
 
     def test_ballots_coming_back_wake_those_waiting(self) -> None:

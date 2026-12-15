@@ -25,18 +25,10 @@ class PerceptionReportReceiver(Protocol):
 @dataclass(frozen=True)
 class DeliverPerceptionCommand:
     cause: PerceptionCause
-    from_actions: tuple[Stimulus, ...]
-    from_states: tuple[Stimulus, ...]
-
-    def in_delivery_order(self) -> tuple[Stimulus, ...]:
-        return (*_ranked(self.from_actions), *_ranked(self.from_states))
+    stimuli: tuple[Stimulus, ...]
 
     def carries_stimuli(self) -> bool:
-        return bool(self.from_actions or self.from_states)
-
-
-def _ranked(stimuli: tuple[Stimulus, ...]) -> list[Stimulus]:
-    return sorted(stimuli, key=lambda stimulus: stimulus.delivery_rank())
+        return bool(self.stimuli)
 
 
 @final
@@ -61,7 +53,7 @@ def _perceive(
     perceivers = perceivers_in_world(facts)
     handed_over = _PerceptionsHandedOver(session.aggregates())
     reached = PeopleReachedByStimuli(handed_over)
-    stimuli = command.in_delivery_order()
+    stimuli = command.stimuli
     reached.deliver_all(stimuli, perceivers, senses)
     sounds = session.aggregates().sounds_heard_by_monsters()
     for stimulus in stimuli:

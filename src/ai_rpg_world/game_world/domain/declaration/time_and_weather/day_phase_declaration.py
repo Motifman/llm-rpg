@@ -52,6 +52,9 @@ class DayPhaseDeclaration:
     def stimuli_when_entered(self, facts: WorldFacts, at: WorldTick) -> tuple[Stimulus, ...]:
         from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
         from ai_rpg_world.game_world.domain.perception.salience import Background
+        from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import (
+            StimulusKindInDeliveryOrder,
+        )
 
         if isinstance(self.announcement, NoAnnouncement):
             return ()
@@ -60,6 +63,7 @@ class DayPhaseDeclaration:
                 audience=self.addressees(facts, at),
                 text=self.announcement.about({}),
                 salience=Background(),
+                kind=StimulusKindInDeliveryOrder.TIME_OF_DAY_CHANGED,
                 at=at,
                 kept_while_fainted=False,
             ),

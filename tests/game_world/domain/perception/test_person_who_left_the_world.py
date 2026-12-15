@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInV
 from ai_rpg_world.game_world.domain.perception.perceiver import PersonWhoLeftTheWorld
 from ai_rpg_world.game_world.domain.perception.scene_conditions import SceneConditions
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.surroundings import NeighborContents, SpotContents, VisibleSurroundings
 from ai_rpg_world.game_world.domain.person.life_state import Alive, Down, Starvation
 from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
@@ -95,7 +96,7 @@ def _door_broken_in_the_square() -> SightStimulus:
         actor_departed=False,
         involved=(BOB, ALICE),
         salience=Notable(),
-        always_delivered=True,
+        kind=StimulusKindInDeliveryOrder.PERSON_FELL,
         at=_AT,
     )
 
@@ -110,6 +111,7 @@ def _door_crashing_in_the_square() -> SoundStimulus:
         source=Voice(whispered_to=NotWhispered()),
         involved=(BOB, ALICE),
         salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
     )
 
@@ -124,17 +126,28 @@ def _whisper_to_hal() -> SoundStimulus:
         source=Voice(whispered_to=ALICE),
         involved=(BOB, ALICE),
         salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
     )
 
 
 def _struck() -> BodilyStimulus:
-    return BodilyStimulus(person=ALICE, text=about("{striker}に殴られた", striker=BOB), salience=Notable(), at=_AT)
+    return BodilyStimulus(
+        person=ALICE,
+        text=about("{striker}に殴られた", striker=BOB),
+        salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+        at=_AT,
+    )
 
 
 def _told_to_gather() -> AnnouncementStimulus:
     return AnnouncementStimulus(
-        audience=frozenset({ALICE}), text=about("{caller}が皆を呼んでいる", caller=BOB), salience=Notable(), at=_AT
+        audience=frozenset({ALICE}),
+        text=about("{caller}が皆を呼んでいる", caller=BOB),
+        salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+        at=_AT,
     )
 
 
@@ -143,6 +156,7 @@ def _hal_rescued() -> AnnouncementStimulus:
         audience=frozenset({ALICE}),
         text=about("{each_person}は昇降機で外へ出た", each_person=ALICE),
         salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
         reaches_who_left_the_world=True,
     )

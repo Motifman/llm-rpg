@@ -91,6 +91,7 @@ from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnA
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NameInWords
 from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import (
     DeclaredOutcome,
     Died,
@@ -218,6 +219,7 @@ class TestStimulusTranslatorArrival:
 
         assert isinstance(completion, OwnActionCompletion) and isinstance(stimulus, SightStimulus)
         assert stimulus.withheld_from == frozenset({_HAL})
+        assert {completion.delivery_rank().kind, stimulus.kind} == {StimulusKindInDeliveryOrder.PERSON_WALKED_IN}
         assert (stimulus.where, stimulus.witness.clear.template.template, dict(stimulus.witness.clear.people)) == (
             SpotId("well"),
             "{actor}が「広場」から〈street の通路〉を通ってwellにやってきた。",
@@ -263,7 +265,10 @@ class TestStimulusTranslatorTeleportedArrival:
         [sight] = _translated(_entered(Teleported(_CRAWLED_OUT)), _design(), _facts_with_hal("alive"))
 
         assert isinstance(sight, SightStimulus)
-        assert sight.witness.clear.template.template == "{actor}が井戸から這い出してきた。"
+        assert (sight.witness.clear.template.template, sight.kind) == (
+            "{actor}が井戸から這い出してきた。",
+            StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
+        )
 
     @pytest.mark.parametrize("life", ["fallen", "dead"])
     def test_body_teleported_in_is_not_seen_arriving(self, life: str) -> None:
@@ -428,10 +433,11 @@ class TestStimulusTranslatorBuiltInActs:
         """ハルがつるはしをこっそり拾うと、井戸の見える刺激の文は「{actor}がつるはしを拾った。」で、こっそりのまま。"""
         stimulus = _sight(GroundItemPickupAttempt(_HAL, _PICKAXE, Stealthily()))
 
-        assert (stimulus.where, stimulus.witness.clear.template.template, stimulus.manner) == (
+        assert (stimulus.where, stimulus.witness.clear.template.template, stimulus.manner, stimulus.kind) == (
             SpotId("well"),
             "{actor}がつるはしを拾った。",
             Stealthily(),
+            StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
     def test_travelling_fills_the_destination_name_at_the_spot_left(self) -> None:
@@ -629,11 +635,12 @@ class TestStimulusTranslatorFailedActs:
         [seen] = _translated(_failed(_WORLD_REFUSED), _acts_design(failure_witness=True))
 
         assert isinstance(seen, SightStimulus)
-        assert (seen.where, seen.witness.clear.template.template, seen.target, seen.withheld_from) == (
+        assert (seen.where, seen.witness.clear.template.template, seen.target, seen.withheld_from, seen.kind) == (
             SpotId("well"),
             "{actor}が拾い損ねた。",
             NoTarget(),
             frozenset({_HAL}),
+            StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
     def test_refusal_by_the_precondition_is_seen_when_the_author_wrote_it(self) -> None:
@@ -741,11 +748,18 @@ class TestStimulusTranslatorHappenings:
         [stimulus] = _translated(_fired("cave_in"), _happenings_design())
 
         assert isinstance(stimulus, SoundStimulus)
-        assert (stimulus.origin, stimulus.loudness, stimulus.clear.template.template, stimulus.source) == (
+        assert (
+            stimulus.origin,
+            stimulus.loudness,
+            stimulus.clear.template.template,
+            stimulus.source,
+            stimulus.kind,
+        ) == (
             SpotId("well"),
             Loudness.LOUD,
             "坑道の奥で岩が崩れた。",
             Noise(),
+            StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
     def test_announcement_goes_to_the_audience_chosen_before_the_effect(self) -> None:
@@ -756,6 +770,7 @@ class TestStimulusTranslatorHappenings:
             audience=frozenset({_HAL}),
             text=TextWithUnassignedPeople("招集の鐘が鳴った。").about({}),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=_NOW,
         )
 
@@ -834,6 +849,7 @@ class TestStimulusTranslatorJointActions:
             audience=frozenset({_HAL}),
             text=TextWithUnassignedPeople("岩が動いた。").about({}),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=_NOW,
         )
 
@@ -885,6 +901,7 @@ class TestStimulusTranslatorOutcomes:
             audience=frozenset({_HAL}),
             text=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。").about({"each_person": _HAL}),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.OUTCOME_DECIDED,
             at=_NOW,
             reaches_who_left_the_world=True,
         )
@@ -948,6 +965,7 @@ class TestStimulusTranslatorTimeOfDay:
             audience=frozenset({_HAL}),
             text=_DAWN.about({}),
             salience=Background(),
+            kind=StimulusKindInDeliveryOrder.TIME_OF_DAY_CHANGED,
             at=_NOW,
             kept_while_fainted=False,
         )

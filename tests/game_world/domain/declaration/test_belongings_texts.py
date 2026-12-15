@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.objects_and_items.person_inventory import ItemGivenUpEvent, ItemReceivedEvent
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import DisplayName, ItemSpecId, PersonId, WorldTick
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
@@ -28,9 +29,10 @@ class TestBelongingsTexts:
         """ゲンがカンテラの灯を受け取ると、ゲンだけに「カンテラの灯を入手した。」が届く知らせになる。"""
         told = belongings_texts().received_by(_GEN, DisplayName("カンテラの灯"), WorldTick(3))
 
-        assert (told.audience, told.text.template.template, told.at) == (
+        assert (told.audience, told.text.template.template, told.kind, told.at) == (
             frozenset({_GEN}),
             "カンテラの灯を入手した。",
+            StimulusKindInDeliveryOrder.ITEM_RECEIVED,
             WorldTick(3),
         )
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import final
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
@@ -13,8 +13,9 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
     UnfilledNameInSeenArrivingException,
 )
 from ai_rpg_world.game_world.domain.people import NameInText
-from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, SightStimulus, Stimulus
+from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonOccupant
 
@@ -41,7 +42,9 @@ class SeenArriving:
     def seen_at(
         self, where: SpotId, arriving: PersonOccupant, destination: NameInText, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        stimuli = self.perception.seen_at(
+        # 同じまとまりに並ぶほかの人の着いたところに押し出されると、来たことが伝わらないので、この種類は重ねて見せる。
+        # 音は何人来たかを伝えないので重ねない
+        return self.perception.seen_at(
             where,
             arriving,
             {"destination": destination},
@@ -50,11 +53,7 @@ class SeenArriving:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
+            kind=StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
             # 着いた本人には、自分の着いたところの目撃は届けない
             withheld_from=frozenset({arriving.person}),
-        )
-        # 同じまとまりに並ぶほかの人の着いたところに押し出されると、来たことが伝わらない。音は何人来たかを伝えないので印を付けない
-        return tuple(
-            replace(stimulus, always_delivered=True) if isinstance(stimulus, SightStimulus) else stimulus
-            for stimulus in stimuli
         )

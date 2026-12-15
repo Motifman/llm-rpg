@@ -21,6 +21,7 @@ from ai_rpg_world.game_world.domain.perception import (
     SoundStimulus,
 )
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody
@@ -64,6 +65,7 @@ class TestPerceptionDeclarationSeenAt:
             target=NoTarget(),
             manner=Openly(),
             source=Noise(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
         )
 
@@ -81,7 +83,7 @@ class TestPerceptionDeclarationSeenAt:
             actor_departed=False,
             involved=(_HAL,),
             salience=Notable(),
-            always_delivered=False,
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             at=_NOW,
         )
 
@@ -104,6 +106,7 @@ class TestPerceptionDeclarationSeenAt:
             target=NoTarget(),
             manner=Openly(),
             source=Noise(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
         )
 
@@ -116,6 +119,7 @@ class TestPerceptionDeclarationSeenAt:
             source=Noise(),
             involved=(_HAL,),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             at=_NOW,
         )
 
@@ -146,6 +150,7 @@ class TestPerceptionDeclarationSeenAt:
                 target=mio,
                 manner=Openly(),
                 source=Noise(),
+                kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
                 present=WhoeverIsThere(),
             )
 
@@ -161,6 +166,7 @@ class TestPerceptionDeclarationSeenAt:
             target=NoTarget(),
             manner=Openly(),
             source=Noise(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
         )
 
@@ -179,6 +185,7 @@ class TestPerceptionDeclarationSeenAt:
                 target=NoTarget(),
                 manner=Openly(),
                 source=Noise(),
+                kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
                 present=WhoeverIsThere(),
             )
 
@@ -192,6 +199,7 @@ class TestPerceptionDeclarationSeenAt:
             target=NoTarget(),
             manner=Openly(),
             source=Noise(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
         )
 

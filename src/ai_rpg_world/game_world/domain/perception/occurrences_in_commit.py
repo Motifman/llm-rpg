@@ -23,8 +23,6 @@ from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
 from ai_rpg_world.game_world.domain.world_records.latest_actions import ActionAttemptFailedEvent, PersonActedEvent
 from ai_rpg_world.game_world.domain.world_records.scenario_progress import HappeningFiredEvent, ReactionFiredEvent
 
-_ACTION_EVENT_KINDS: Final = (PersonActedEvent, ActionAttemptFailedEvent)
-
 # 効果のイベントを、それを起こした行為や発火と一緒に届けるため、記録のイベントでまとまりを閉じる (D2206)。
 _CAUSES_CLOSING_AN_OCCURRENCE: Final[dict[type[DomainEvent], Callable[[Any], PerceptionCause]]] = {
     PersonActedEvent: lambda event: ActionTaken(actor=event.attempt.actor, kind=event.attempt.kind()),
@@ -43,12 +41,6 @@ _CAUSES_CLOSING_AN_OCCURRENCE: Final[dict[type[DomainEvent], Callable[[Any], Per
 class Occurrence:
     cause: PerceptionCause
     events: tuple[DomainEvent, ...]
-
-    def from_actions(self) -> tuple[DomainEvent, ...]:
-        return tuple(event for event in self.events if isinstance(event, _ACTION_EVENT_KINDS))
-
-    def from_states(self) -> tuple[DomainEvent, ...]:
-        return tuple(event for event in self.events if not isinstance(event, _ACTION_EVENT_KINDS))
 
 
 @final

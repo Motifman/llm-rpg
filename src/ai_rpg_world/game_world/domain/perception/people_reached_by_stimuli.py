@@ -35,7 +35,7 @@ class PeopleReachedByStimuli:
     ) -> None:
         handing = _HandingOver(self._recipient)
         tallies = []
-        for stimulus in stimuli:
+        for stimulus in sorted(stimuli, key=lambda one: one.delivery_rank()):
             tally = _StimulusTally(stimulus)
             for perceiver in perceivers:
                 handing.offer(stimulus, perceiver, senses, tally)

@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import replace
+from itertools import permutations
+
+import pytest
+
 from ai_rpg_world.game_world.domain.action.manner import Openly, Stealthily
 from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.lighting import Lighting
@@ -19,6 +24,7 @@ from ai_rpg_world.game_world.domain.perception import (
     SightStimulus,
     SightTexts,
     SoundStimulus,
+    Stimulus,
     Voice,
 )
 from ai_rpg_world.game_world.domain.perception.delivery_rank import Sense
@@ -26,6 +32,7 @@ from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPe
 from ai_rpg_world.game_world.domain.perception.people_reached_by_stimuli import PeopleReachedByStimuli
 from ai_rpg_world.game_world.domain.perception.perception_cause import HappeningFiring
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import StimulusDescription
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, Loudness, SoundReach
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel
@@ -75,16 +82,22 @@ class _Recipient:
 
 
 def _ache(person: PersonId, text: str) -> BodilyStimulus:
-    return BodilyStimulus(person=person, text=about(text), salience=Notable(), at=_AT)
+    return BodilyStimulus(
+        person=person, text=about(text), salience=Notable(), kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING, at=_AT
+    )
 
 
 def _call(text: str) -> AnnouncementStimulus:
-    return AnnouncementStimulus(audience=frozenset({ALICE, BOB}), text=about(text), salience=Notable(), at=_AT)
+    return AnnouncementStimulus(
+        audience=frozenset({ALICE, BOB}),
+        text=about(text),
+        salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+        at=_AT,
+    )
 
 
-def _fall_seen(
-    *, always_delivered: bool = False, noticed_later: NotNoticedLater | str = NotNoticedLater()
-) -> SightStimulus:
+def _fall_seen(*, fell: bool = False, noticed_later: NotNoticedLater | str = NotNoticedLater()) -> SightStimulus:
     return SightStimulus(
         where=SQUARE,
         witness=SightTexts(
@@ -99,13 +112,13 @@ def _fall_seen(
         actor_departed=False,
         involved=(ALICE, BOB),
         salience=Notable(),
-        always_delivered=always_delivered,
+        kind=StimulusKindInDeliveryOrder.PERSON_FELL if fell else StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
     )
 
 
 class TestPeopleReachedByStimuli:
-    """PeopleReachedByStimuli.deliver_all が、伝える量の同じ刺激 (出来事どうし) では 1 人に先に並んだ 1 つに絞り、always_delivered の刺激と世界の知らせは重ねて届けることを保証する。"""
+    """PeopleReachedByStimuli.deliver_all が、伝える量の同じ刺激 (出来事どうし) では 1 人に順の先の 1 つに絞り、倒れたことの刺激と世界の知らせは重ねて届けることを保証する。"""
 
     def test_second_stimulus_does_not_reach_someone_already_reached(self) -> None:
         """アリスに足の痛みが届いたあとの「ボブが倒れた」の目撃は、アリスには届かない。"""
@@ -158,15 +171,15 @@ class TestPeopleReachedByStimuli:
 
         assert recipient.perceived_texts == [(ALICE, "足が痛む"), (BOB, "{actor}が倒れた")]
 
-    def test_always_delivered_stimulus_reaches_someone_already_reached(self) -> None:
-        """アリスに足の痛みが届いたあとでも、always_delivered の「ボブが倒れた」は重ねて届く。"""
+    def test_fall_reaches_someone_already_reached(self) -> None:
+        """アリスに足の痛みが届いたあとでも、倒れたことの刺激「ボブが倒れた」は重ねて届く。"""
         recipient = _Recipient()
         reached = PeopleReachedByStimuli(recipient)
 
         reached.deliver_all(
             (
                 _ache(ALICE, "足が痛む"),
-                _fall_seen(always_delivered=True),
+                _fall_seen(fell=True),
             ),
             (awake(ALICE),),
             _BrightSenses(),
@@ -191,14 +204,14 @@ class TestPeopleReachedByStimuli:
         assert recipient.perceived_texts == [(ALICE, "足が痛む"), (ALICE, "鐘が鳴った")]
 
     def test_announcement_does_not_count_as_reaching(self) -> None:
-        """世界の知らせ「鐘が鳴った」が届いたあとのアリスにも、always_delivered でない「ボブが倒れた」の目撃が届く。"""
+        """世界の知らせ「鐘が鳴った」が届いたあとのアリスにも、重ねて届けない種類の目撃 (倒れていた人が息を引き取った) が届く。"""
         recipient = _Recipient()
         reached = PeopleReachedByStimuli(recipient)
 
         reached.deliver_all(
             (
                 _call("鐘が鳴った"),
-                _fall_seen(),
+                replace(_fall_seen(), kind=StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING),
             ),
             (awake(ALICE),),
             _BrightSenses(),
@@ -288,7 +301,13 @@ class TestPerceptionDeliveryReport:
         reached.deliver_all(
             (
                 _ache(ALICE, "足が痛む"),
-                AnnouncementStimulus(audience=frozenset({ALICE}), text=about("鐘が鳴った"), salience=Notable(), at=_AT),
+                AnnouncementStimulus(
+                    audience=frozenset({ALICE}),
+                    text=about("鐘が鳴った"),
+                    salience=Notable(),
+                    kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+                    at=_AT,
+                ),
             ),
             (awake(ALICE), awake(BOB)),
             _BrightSenses(),
@@ -337,7 +356,7 @@ def _talk_seen(*, to: PersonId | None = None, stealthily: bool = False) -> Sight
         actor_departed=False,
         involved=tuple(people.values()),
         salience=Background(),
-        always_delivered=False,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
         withheld_from=frozenset({BOB}),
     )
@@ -353,9 +372,56 @@ def _voice(*, to: PersonId | None = None, loudness: Loudness | None = None) -> S
         source=Voice(whispered_to=NotWhispered() if to is None else to),
         involved=(BOB,) if to is None else (BOB, to),
         salience=Background(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
         withheld_from=frozenset({BOB}),
     )
+
+
+def _seen_as(kind: StimulusKindInDeliveryOrder) -> SightStimulus:
+    texts = SightTexts(
+        clear=about(kind.name),
+        dim=NotSeenInDim(),
+        unseen_actor=NotSeenWithoutActor(),
+        noticed_later=NotNoticedLater(),
+    )
+    return replace(_fall_seen(), witness=texts, kind=kind)
+
+
+_FALL_AMONG_OTHERS = (
+    _seen_as(StimulusKindInDeliveryOrder.ACT_OR_HAPPENING),
+    _seen_as(StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN),
+    _seen_as(StimulusKindInDeliveryOrder.PERSON_FELL),
+    _seen_as(StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING),
+    replace(_call("OUTCOME_DECIDED"), kind=StimulusKindInDeliveryOrder.OUTCOME_DECIDED),
+)
+
+
+class TestTheOrderEventsCameInDoesNotMatter:
+    """まとまりの中でイベントの出た順が違っても、違う種類の刺激どうしなら、人に届くものが変わらないことを保証する (#2553)。"""
+
+    @pytest.mark.parametrize("stimuli", permutations(_FALL_AMONG_OTHERS))
+    def test_swapping_different_kinds_changes_nothing(self, stimuli: tuple[Stimulus, ...]) -> None:
+        """作者の文・転移で着いた・倒れた・倒れていた人が死んだ・結末を、どの順で渡しても、アリスには作者の文 → 着いた → 倒れた → 結末が届き、重ねて届けない死んだ文だけが落ちる。"""
+        recipient = _Recipient()
+
+        PeopleReachedByStimuli(recipient).deliver_all(stimuli, (awake(ALICE),), _BrightSenses())
+
+        assert [text for _, text in recipient.perceived_texts] == [
+            "ACT_OR_HAPPENING",
+            "PERSON_TELEPORTED_IN",
+            "PERSON_FELL",
+            "OUTCOME_DECIDED",
+        ]
+
+    def test_every_fall_of_one_occurrence_arrives(self) -> None:
+        """倒れた刺激が 2 つあれば、渡した順でどちらも届く。"""
+        recipient = _Recipient()
+        first, second = _fall_seen(fell=True), _seen_as(StimulusKindInDeliveryOrder.PERSON_FELL)
+
+        PeopleReachedByStimuli(recipient).deliver_all((first, second), (awake(ALICE),), _BrightSenses())
+
+        assert [text for _, text in recipient.perceived_texts] == ["{actor}が倒れた", "PERSON_FELL"]
 
 
 class TestWhatReachesEachPersonConveysTheMost:
@@ -400,24 +466,30 @@ class TestWhatReachesEachPersonConveysTheMost:
         assert voice.perceived_by == (ALICE,)
 
     def test_words_take_the_place_of_the_sight_in_the_order(self) -> None:
-        """見える刺激のあとに世界の知らせ「鐘が鳴った」、そのあとに声が並ぶとき、アリスには声が見える文の位置に入り、知らせより先に届く。"""
+        """見える刺激、世界の知らせ「鐘が鳴った」、種類の順が後の声の順に聞くとき、アリスには声が見える文の位置に入り、知らせより先に届く。"""
         recipient = _Recipient()
 
         PeopleReachedByStimuli(recipient).deliver_all(
-            (_talk_seen(), _call("鐘が鳴った"), _voice()), (awake(ALICE),), _VoiceCarries()
+            (
+                _talk_seen(),
+                _call("鐘が鳴った"),
+                replace(_voice(), kind=StimulusKindInDeliveryOrder.ITEM_RECEIVED),
+            ),
+            (awake(ALICE),),
+            _VoiceCarries(),
         )
 
         assert recipient.perceived_texts == [(ALICE, "{actor}が「灯りを点けよう」と言った"), (ALICE, "鐘が鳴った")]
 
-    def test_always_delivered_stimulus_is_kept_beside_the_words(self) -> None:
-        """always_delivered の「ボブが倒れた」のあとに声が届いても、倒れた知らせは消えずに残り、声も届く。届けた記録も、両方がアリスに届いたとする。"""
+    def test_fall_is_kept_beside_the_words(self) -> None:
+        """声がはっきり届いたアリスにも、倒れたことの刺激「ボブが倒れた」は重ねて届く。届けた記録も、両方がアリスに届いたとする。"""
         recipient = _Recipient()
         reached = PeopleReachedByStimuli(recipient)
 
-        reached.deliver_all((_fall_seen(always_delivered=True), _voice()), (awake(ALICE),), _VoiceCarries())
+        reached.deliver_all((_fall_seen(fell=True), _voice()), (awake(ALICE),), _VoiceCarries())
 
-        assert recipient.perceived_texts == [(ALICE, "{actor}が倒れた"), (ALICE, "{actor}が「灯りを点けよう」と言った")]
-        fall, voice = reached.report(HappeningFiring(HappeningId("fall")), _AT).stimuli
+        assert recipient.perceived_texts == [(ALICE, "{actor}が「灯りを点けよう」と言った"), (ALICE, "{actor}が倒れた")]
+        voice, fall = reached.report(HappeningFiring(HappeningId("fall")), _AT).stimuli
         assert (fall.perceived_by, voice.perceived_by) == ((ALICE,), (ALICE,))
 
     def test_sights_without_a_voice_draw_no_more_than_before(self) -> None:

@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
 from ai_rpg_world.game_world.domain.perception.salience import Notable
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 
 if TYPE_CHECKING:
@@ -172,7 +173,11 @@ class GroupDecisionStartNotice:
     ) -> tuple[AnnouncementStimulus, ...]:
         return tuple(
             AnnouncementStimulus(
-                audience=heard.listeners, text=self._text(called_by, heard, name_separator), salience=Notable(), at=at
+                audience=heard.listeners,
+                text=self._text(called_by, heard, name_separator),
+                salience=Notable(),
+                kind=StimulusKindInDeliveryOrder.GROUP_DECISION_STARTED,
+                at=at,
             )
             for heard in self.gathering.heard_apart(missing, audience)
         )

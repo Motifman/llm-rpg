@@ -5,6 +5,7 @@ from enum import IntEnum
 from typing import final
 
 from ai_rpg_world.game_world.domain.perception.salience import Salience
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 
 
 class Sense(IntEnum):
@@ -17,9 +18,10 @@ class Sense(IntEnum):
 @final
 @dataclass(frozen=True, order=True)
 class DeliveryRank:
+    kind: StimulusKindInDeliveryOrder
     sense: Sense
     stands_back: bool
 
     @classmethod
-    def of(cls, sense: Sense, salience: Salience) -> DeliveryRank:
-        return cls(sense=sense, stands_back=not salience.stands_out())
+    def of(cls, kind: StimulusKindInDeliveryOrder, sense: Sense, salience: Salience) -> DeliveryRank:
+        return cls(kind=kind, sense=sense, stands_back=not salience.stands_out())

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.exception.perception_exception import PerceivedItemSpecNotGivenException
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import DisplayName, ItemSpecId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
@@ -41,6 +42,7 @@ class WitnessedAct:
             manner=self.manner,
             source=self.source,
             present=present,
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             withheld_from=frozenset({actor.person}),
         )
 
