@@ -220,6 +220,29 @@ class TestLiteLlmCallsInThePromptDataset:
         choosing = next(c for c in calls if c["phase"] == "choose_action")
         assert choosing["response"]["raw"] is not None
 
+    def test_configured_cap_is_in_the_choosing_and_episode_writing_rows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """LLM_MAX_OUTPUT_TOKENS=4096 の設定で組んだ遊びを 1 巡り回すと、行動を選ぶ行と、離れるときのエピソードの書き起こしの行のどちらも、request に max_tokens=4096 が残る (#2562)。"""
+        monkeypatch.setattr(litellm_client, "_load_dotenv_if_available", lambda: None)
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
+        monkeypatch.setattr(litellm_client.litellm, "completion", _tool_response)
+        capture = LlmCallCapture()
+        settings = GameWorldPlaySettings.from_runtime_config(
+            {
+                "LLM_CLIENT": "litellm",
+                "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash",
+                "LLM_MAX_OUTPUT_TOKENS": "4096",
+            }
+        )
+
+        _play(game_world_writers(settings, capture), capture, round_limit=1).play(prompts=_sink(tmp_path), run_id="t")
+
+        assert {(c["phase"], c["request"]["kwargs"].get("max_tokens")) for c in _calls(tmp_path)} == {
+            ("choose_action", 4096),
+            ("episode_writing", 4096),
+        }
+
 
 def _writing_cut_off_while_thinking(*args: Any, **kwargs: Any) -> SimpleNamespace:
     if "tools" in kwargs:

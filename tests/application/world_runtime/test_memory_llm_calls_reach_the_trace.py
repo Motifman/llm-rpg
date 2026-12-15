@@ -34,12 +34,13 @@ class _Recorder:
         self.events.append((kind, payload))
 
 
-def _runtime_with_recorder() -> tuple[Any, _Recorder]:
+def _runtime_with_recorder(**config_overrides: Any) -> tuple[Any, _Recorder]:
     from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 
     config = runtime_config(
         llm_client_kind="litellm",
         llm_api_key="sk-test",
+        **config_overrides,
     )
     runtime = create_world_runtime(_SCENARIO, config=config)
     recorder = _Recorder()
@@ -54,6 +55,23 @@ def _json_response() -> SimpleNamespace:
     )
 
 
+def _backstory_completion(runtime: Any) -> Any:
+    from ai_rpg_world.being.application.handlers.write_backstory_handler import WriteBackstoryHandler
+
+    dispatcher = runtime._being_short_term_memory_store._handoff.__self__
+    handler = next(
+        r.handler.handler
+        for r in dispatcher._after_commit
+        if isinstance(getattr(r.handler, "handler", None), WriteBackstoryHandler)
+    )
+    return handler._write._writer._complete_json
+
+
+def _episode_completion(runtime: Any) -> Any:
+    writer = runtime._player_episode_writing._write_episodes._write_episodes._writer
+    return writer._completion.complete_episode_writing_json
+
+
 def _aux_components(recorder: _Recorder) -> list[str]:
     return [p["component"] for kind, p in recorder.events if kind == TraceEventKind.AUX_LLM_CALL]
 
@@ -63,16 +81,8 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
 
     def test_backstory_writing_call_is_traced_as_short_term_summary(self) -> None:
         """Being の短期記憶のいきさつを書く処理が LLM を呼ぶと、runtime の recorder に component=short_term_summary の aux_llm_call が 1 件届く。"""
-        from ai_rpg_world.being.application.handlers.write_backstory_handler import WriteBackstoryHandler
-
         runtime, recorder = _runtime_with_recorder()
-        dispatcher = runtime._being_short_term_memory_store._handoff.__self__
-        (handler,) = [
-            r.handler.handler
-            for r in dispatcher._after_commit
-            if isinstance(getattr(r.handler, "handler", None), WriteBackstoryHandler)
-        ][:1]
-        complete_json = handler._write._writer._complete_json
+        complete_json = _backstory_completion(runtime)
 
         with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
@@ -83,13 +93,24 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
     def test_episode_writing_call_is_traced_as_episode_writing(self) -> None:
         """エピソードの書き起こしが LLM を呼ぶと、runtime の recorder に component=episode_writing の aux_llm_call が 1 件届く。"""
         runtime, recorder = _runtime_with_recorder()
-        completion = runtime._player_episode_writing._write_episodes._write_episodes._writer._completion
+        complete_json = _episode_completion(runtime)
 
         with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
-            completion.complete_episode_writing_json([{"role": "user", "content": "x"}])
+            complete_json([{"role": "user", "content": "x"}])
 
         assert _aux_components(recorder) == ["episode_writing"]
+
+    def test_configured_output_cap_is_sent_by_both_writings(self) -> None:
+        """llm_max_output_tokens=4096 で組んだ runtime は、いきさつとエピソードの書き起こしのどちらにも max_tokens=4096 を送る (#2562)。"""
+        runtime, _ = _runtime_with_recorder(llm_max_output_tokens=4096)
+
+        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+            m_litellm.completion.return_value = _json_response()
+            _backstory_completion(runtime)([{"role": "user", "content": "x"}])
+            _episode_completion(runtime)([{"role": "user", "content": "x"}])
+
+        assert [call.kwargs["max_tokens"] for call in m_litellm.completion.call_args_list] == [4096, 4096]
 
 
 class TestEveryProductionClientIsGivenTheSink:

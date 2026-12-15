@@ -1,4 +1,4 @@
-"""出力の上限トークン数を設定で決め、主ターンの呼び出しに top-level の max_tokens として送り、prompt dataset の request に残すことを保証する (Issue #1595)。
+"""出力の上限トークン数を設定で決め、主ターンと書き起こしの呼び出しに top-level の max_tokens として送り、prompt dataset の request に残すことを保証する (Issue #1595、#2562)。
 
 thinking のトークン数は出力の上限に数えられる。mine_v1_005 では thinking のトークン数と
 呼び出しの時間の相関が 0.96 で、長く考えた回が 95 秒の上限で止まった。
@@ -7,14 +7,18 @@ thinking のトークン数は出力の上限に数えられる。mine_v1_005 �
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import pytest
 
+from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
+    reconstruct_request,
 )
 from ai_rpg_world.application.llm.wiring._llm_client_factory import (
     create_llm_client_from_config,
@@ -140,6 +144,119 @@ class TestPromptDatasetKeepsTheCap:
 
         rows = [json.loads(line) for line in (tmp_path / "prompt_dataset" / "calls.jsonl").read_text().splitlines()]
         assert rows[0]["request"]["kwargs"]["max_tokens"] == 4096
+
+
+_WRITING_METHODS = ["complete_episode_writing_json", "complete_short_term_summary_json"]
+
+
+def _json_response() -> Any:
+    import litellm
+
+    return litellm.ModelResponse(
+        choices=[{"message": {"role": "assistant", "content": '{"ok": true}'}, "finish_reason": "stop"}]
+    )
+
+
+def _write(client: LiteLLMClient, method: str, **kwargs: Any) -> dict[str, Any]:
+    with patch(_COMPLETION, return_value=_json_response()) as mock_completion:
+        getattr(client, method)(
+            [{"role": "system", "content": "JSON で書く"}, {"role": "user", "content": "x"}], **kwargs
+        )
+    return mock_completion.call_args.kwargs
+
+
+@pytest.mark.parametrize("method", _WRITING_METHODS)
+class TestWritingCallsSendTheOutputCap:
+    """エピソードといきさつの書き起こしが、主ターンと同じ出力の上限を送るかどうか (#2562)。"""
+
+    def test_configured_cap_is_sent_as_max_tokens(self, method: str) -> None:
+        """max_output_tokens=4096 で作ったクライアントは、書き起こしの呼び出しにも max_tokens=4096 を送る。"""
+        client = LiteLLMClient(model=_MODEL, api_key="sk-x", max_output_tokens=4096)
+
+        assert _write(client, method)["max_tokens"] == 4096
+
+    def test_cap_is_not_sent_when_unset(self, method: str) -> None:
+        """max_output_tokens を渡さないと、書き起こしの呼び出しに max_tokens の欄を送らない。"""
+        client = LiteLLMClient(model=_MODEL, api_key="sk-x")
+
+        assert "max_tokens" not in _write(client, method)
+
+    def test_thinking_stays_off_with_the_cap(self, method: str) -> None:
+        """主ターンの思考の強さが low で上限を送るときも、書き起こしの呼び出しは思考を止める指定のまま送る。"""
+        client = LiteLLMClient(model=_MODEL, api_key="sk-x", reasoning_effort="low", max_output_tokens=4096)
+
+        extra_body = _write(client, method)["extra_body"]
+
+        assert extra_body["reasoning"]["effort"] == "none"
+        assert extra_body["thinking"] == {"type": "disabled"}
+
+
+@pytest.mark.parametrize("method", _WRITING_METHODS)
+class TestPromptDatasetKeepsTheSentWritingRequest:
+    """書き起こしの行の request が、実際に送った引数と同じになるか (#2562)。"""
+
+    _KEY = "sk-secret-for-this-test"
+
+    def _client(self) -> LiteLLMClient:
+        return LiteLLMClient(
+            model=_MODEL,
+            api_key=self._KEY,
+            api_base="https://openrouter.ai/api/v1",
+            openrouter_provider="DeepInfra",
+            max_output_tokens=4096,
+        )
+
+    def _capture(self, run_dir: Path) -> Any:
+        context = PromptDatasetCallContext(
+            llm_call_id="call-1",
+            run_id="run1",
+            world_id=None,
+            being_id="gen",
+            player_id=1,
+            persona_id="gen",
+            character_name="ゲン",
+            turn_index=1,
+            world_tick=1,
+            phase="episode_writing",
+        )
+        return SimpleNamespace(
+            sink=PromptDatasetCaptureSink(run_dir=run_dir, run_id="run1", run_metadata={}), context=context
+        )
+
+    def test_recorded_request_equals_what_was_sent_without_the_key(self, tmp_path: Path, method: str) -> None:
+        """書き起こしの行から戻した要求は、送った引数から api_key を除いたものと一致する。記録係が足す空の tools と、伏せる api_base だけが違う。"""
+        sent = _write(self._client(), method, prompt_capture_context=self._capture(tmp_path))
+
+        dataset = tmp_path / "prompt_dataset"
+        (row,) = map(json.loads, (dataset / "calls.jsonl").read_text().splitlines())
+        prompts = map(json.loads, (dataset / "system_prompts.jsonl").read_text().splitlines())
+        toolsets = map(json.loads, (dataset / "toolsets.jsonl").read_text().splitlines())
+        recorded = reconstruct_request(
+            row, {p["system_prompt_id"]: p for p in prompts}, {t["toolset_id"]: t for t in toolsets}
+        )
+        assert recorded["max_tokens"] == 4096
+        assert {k: v for k, v in recorded.items() if k not in ("tools", "api_base")} == {
+            k: v for k, v in sent.items() if k not in ("api_key", "api_base")
+        }
+
+    def test_failed_call_keeps_the_sent_request(self, tmp_path: Path, method: str) -> None:
+        """呼び出しが例外で落ちても、その行の request.kwargs に、送った上限と思考を止める指定が残る。"""
+        capture = self._capture(tmp_path)
+        with patch(_COMPLETION, side_effect=ValueError("boom")), pytest.raises(LlmApiCallException):
+            getattr(self._client(), method)([{"role": "user", "content": "x"}], prompt_capture_context=capture)
+
+        (row,) = [json.loads(line) for line in (tmp_path / "prompt_dataset" / "calls.jsonl").read_text().splitlines()]
+        assert row["request"]["kwargs"]["max_tokens"] == 4096
+        assert row["request"]["kwargs"]["extra_body"]["reasoning"]["effort"] == "none"
+
+    def test_api_key_is_in_no_dataset_file(self, tmp_path: Path, method: str) -> None:
+        """送った引数に入っている API キーの文字列は、prompt_dataset のどのファイルにも現れない。"""
+        sent = _write(self._client(), method, prompt_capture_context=self._capture(tmp_path))
+
+        assert sent["api_key"] == self._KEY
+        files = [path for path in (tmp_path / "prompt_dataset").rglob("*") if path.is_file()]
+        assert "calls.jsonl" in {path.name for path in files}
+        assert [path.name for path in files if self._KEY in path.read_text(encoding="utf-8")] == []
 
 
 class TestRuntimeConfigCarriesTheCap:

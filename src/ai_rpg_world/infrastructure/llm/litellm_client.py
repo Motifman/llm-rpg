@@ -984,8 +984,10 @@ class LiteLLMClient(
     ) -> dict[str, Any]:
         start_monotonic = time.monotonic()
         response: Any = None
+        request_kwargs: dict[str, Any] = {}
         try:
-            response = self._send_json_request(messages)
+            request_kwargs = self._json_request_kwargs(messages)
+            response = self._send_json_request(request_kwargs)
             parsed = self._parse_json_object(response)
         except LlmApiCallException as e:
             self._record_aux_call(
@@ -995,7 +997,7 @@ class LiteLLMClient(
                 error_code=e.error_code,
             )
             self._record_aux_prompt_capture(
-                prompt_capture_context, messages, component, response=response, error=e, output=None
+                prompt_capture_context, request_kwargs, component, response=response, error=e, output=None
             )
             raise
         self._record_aux_call(
@@ -1005,14 +1007,14 @@ class LiteLLMClient(
             error_code=None,
         )
         self._record_aux_prompt_capture(
-            prompt_capture_context, messages, component, response=response, error=None, output=parsed
+            prompt_capture_context, request_kwargs, component, response=response, error=None, output=parsed
         )
         return parsed
 
     def _record_aux_prompt_capture(
         self,
         prompt_capture_context: Any | None,
-        messages: list[dict[str, Any]],
+        request_kwargs: Mapping[str, Any],
         component: AuxLlmComponent,
         *,
         response: Any,
@@ -1021,7 +1023,7 @@ class LiteLLMClient(
     ) -> None:
         self._record_prompt_capture(
             prompt_capture_context,
-            request_kwargs={"model": self._model, "messages": messages, "response_format": {"type": "json_object"}},
+            request_kwargs=request_kwargs,
             response=response,
             error=error,
             output=output,
@@ -1072,21 +1074,23 @@ class LiteLLMClient(
         except (TypeError, ValueError):
             return None
 
-    def _send_json_request(self, messages: list[dict[str, Any]]) -> Any:
+    def _json_request_kwargs(self, messages: list[dict[str, Any]]) -> dict[str, Any]:
         # JSON 抽出は行動選択ではない。agent turn の thinking 設定を継承すると
         # 費用だけでなく json_object との provider 互換性も悪化するため、
         # knob を増やさず全補助 JSON 呼び出しで明示的に止める。
         kwargs = self.completion_base_kwargs(reasoning_effort="none")
+        kwargs["messages"] = messages
+        kwargs["response_format"] = {"type": "json_object"}
+        # 送らないと gateway の既定で切られる。思考を止める指定を聞かないモデルは、それを思考で使い切る (#2562)
+        if self._max_output_tokens is not None:
+            kwargs["max_tokens"] = self._max_output_tokens
+        return kwargs
+
+    def _send_json_request(self, request_kwargs: dict[str, Any]) -> Any:
         try:
             # SDK 透過 retry は max_retries=0 で無効化済み。RateLimit / 一時 5xx の
             # みアプリ層で短い backoff retry する。
-            return self._call_with_selective_retry(
-                lambda: litellm.completion(
-                    messages=messages,
-                    response_format={"type": "json_object"},
-                    **kwargs,
-                )
-            )
+            return self._call_with_selective_retry(lambda: litellm.completion(**request_kwargs))
         except Exception as e:
             self._logger.exception("LiteLLM aux JSON completion failed: %s", e)
             error_code = "LLM_API_CALL_FAILED"
