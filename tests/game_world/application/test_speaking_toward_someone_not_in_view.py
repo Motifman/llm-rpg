@@ -252,13 +252,31 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         assert reply.warnings == ("「話す」では「reason」を指定できないので、使わなかった。",)
 
     def test_a_name_of_someone_who_can_be_chosen_is_still_refused(self, mine_village: WorldDesign) -> None:
-        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに今までどおり断り、相手に選べるのはゲンだと案内する。"""
+        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに断り、相手に選べるのはゲンで、to を省けば誰にも向けずに話せることを案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
 
         reply = village.chooses(_SAYO, "speak", reach="ふつうの声で話す", to="ゲン", content="お父さん")
 
         assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
-        assert text_naming_people(reply.text) == "「相手」に選んだ人は選べなかった。「相手」に選べるのは「ゲン」。"
+        assert text_naming_people(reply.text) == (
+            "「相手」に選んだ人は選べなかった。「相手」に選べるのは「ゲン」 (to を省くと誰にも向けない)。"
+        )
+
+    def test_whispering_to_someone_lying_in_view_does_not_tell_that_the_listener_may_be_left_out(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """明るい事務所で倒れているゲンへ、ハルもいるところでサヨがささやこうとすると、相手に選べるのはハル (見た目で呼ぶ) だとだけ案内する。ささやきは相手を省けないので、省けるとは言わない。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE, _HARU: _OFFICE})
+        village.knock_down(_GEN)
+
+        reply = village.chooses(
+            _SAYO, "speak", reach="ささやく", to={"person": village.handle_of(_GEN)}, content="お父さん"
+        )
+
+        assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
+        assert text_naming_people(reply.text) == (
+            "「相手」に選んだ人は選べなかった。「相手」に選べるのは「測量具を背負った年かさの男」。"
+        )
 
     def test_a_handle_of_no_one_in_the_world_is_not_written_back(self, mine_village: WorldDesign) -> None:
         """to に世界にいない人の印 (999) を書いてふつうの声で話すと、番号を文に出さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
@@ -269,7 +287,7 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
 
     def test_someone_lying_in_view_is_not_left_out_and_still_refused(self, mine_village: WorldDesign) -> None:
-        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに断り、相手に選べる人がいないことを案内する。"""
+        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに断り、相手に選べる人がいないことと、to を省けば誰にも向けずに話せることを案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
         village.knock_down(_GEN)
 
@@ -278,7 +296,7 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         )
 
         assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「相手」に選べるのは (なし)。"
+        assert reply.text == "「相手」に選べるのは (なし) (to を省くと誰にも向けない)。"
 
     def test_a_handle_of_the_speaker_herself_is_not_taken_as_the_listener(self, mine_village: WorldDesign) -> None:
         """サヨが自分の印を to に書いても、自分を相手として名指さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""

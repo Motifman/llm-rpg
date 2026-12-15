@@ -921,19 +921,22 @@ class TestOfferedActions:
 _HARU, _NATSU, _AKI = PersonId("haru"), PersonId("natsu"), PersonId("aki")
 _STAY_IN_MINE = group_decision("stay_in_mine")
 _WATCH_TONIGHT = group_decision("watch_tonight")
+_HOLD_THE_LAMP = replace(group_decision("hold_the_lamp"), abstain_allowed=False)
 
 
 class _Village:
-    """広場にハルとナツが、坑道にアキがいる。ハルからアキは見えない。「誰を坑道に残すか」と「今夜の見張り」の 2 つの集団の決定が、この順に宣言されている。どちらも棄権を許す。"""
+    """広場にハルとナツが、坑道にアキがいる。ハルからアキは見えない。「誰を坑道に残すか」「今夜の見張り」「灯りを持つ人」の 3 つの集団の決定が、この順に宣言されている。棄権を許さないのは「灯りを持つ人」だけ。"""
 
     def __init__(self) -> None:
         self.design = compose_world(
             nouns(
                 spots=[spot("square"), spot("mine")],
                 characters=[character("haru", "square"), character("natsu", "square"), character("aki", "mine")],
-                group_decisions=[_STAY_IN_MINE, _WATCH_TONIGHT],
+                group_decisions=[_STAY_IN_MINE, _WATCH_TONIGHT, _HOLD_THE_LAMP],
             ),
-            group_decision_rules=[everyone_votes_on(_STAY_IN_MINE), everyone_votes_on(_WATCH_TONIGHT)],
+            group_decision_rules=[
+                everyone_votes_on(decision) for decision in (_STAY_IN_MINE, _WATCH_TONIGHT, _HOLD_THE_LAMP)
+            ],
             person_interactions=(_WAVE,),
             built_in_action_perceptions_=built_in_action_perceptions(),
         )
@@ -950,13 +953,16 @@ class _Village:
         self.carry_out = CarryOutAction(self.scope, self.design)
 
     def open(
-        self, decision: GroupDecisionDeclaration, voters: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI})
+        self,
+        decision: GroupDecisionDeclaration,
+        voters: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI}),
+        choices: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI}),
     ) -> None:
         self.scope.run(
             lambda session: (
                 session.aggregates()
                 .group_decision(decision)
-                .start(voters, frozenset({_HARU, _NATSU, _AKI}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+                .start(voters, choices, NoActingPerson(), frozenset(), ANONYMOUS_START)
             )
         )
 
@@ -1116,18 +1122,45 @@ class TestListAvailableBallots:
         assert isinstance(chosen, ChosenActionAttempts)
         assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
 
-    def test_vote_for_a_choice_not_offered_is_refused_as_that_choice_not_as_abstaining(self) -> None:
-        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、断りの文は「選んだ人」と言い、書いた文字は断りの文にも [行動] の要約にも戻さず、選び先に選べる人を、ハルに見えている呼び名 (名前を知らない人は見た目) で並べる。"""
+    @pytest.mark.parametrize("written", ["棄権", "棄権する", "なし", "カイト"])
+    def test_vote_for_a_choice_not_offered_is_refused_telling_that_leaving_it_out_abstains(self, written: str) -> None:
+        """棄権できる決めごとの選び先に、候補に無い文字を書くと、棄権の票にはせず、選べる人を見えている呼び名で並べたあとに「(choice を省くと棄権)」を添えて断る。「棄権」でも「なし」でもいない人の名前でも同じ文で、書いた文字は断りの文にも [行動] の要約にも戻さない。"""
         village = _Village()
         village.open(_STAY_IN_MINE)
 
-        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="棄権する")
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice=written)
+
+        assert isinstance(chosen, MisfitChosenAction) and isinstance(chosen.text, TextWithPeople)
+        assert text_naming_people(chosen.text) == (
+            "「選び先」に選んだ人は選べなかった。"
+            "「選び先」に選べるのは「ハル」「natsu の見た目」「aki の見た目」 (choice を省くと棄権)。"
+        )
+        assert chosen.summary == f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
+
+    def test_vote_for_a_choice_not_offered_says_nothing_of_leaving_it_out_when_abstaining_is_not_allowed(self) -> None:
+        """棄権できる決めごとも開いているとき、棄権できない決めごとの選び先に「棄権」と書くと、選べる人だけを並べて断り、choice を省けるとは言わない。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+        village.open(_HOLD_THE_LAMP)
+
+        chosen = village.chosen(decision=_HOLD_THE_LAMP.name.text, choice="棄権")
 
         assert isinstance(chosen, MisfitChosenAction) and isinstance(chosen.text, TextWithPeople)
         assert text_naming_people(chosen.text) == (
             "「選び先」に選んだ人は選べなかった。「選び先」に選べるのは「ハル」「natsu の見た目」「aki の見た目」。"
         )
-        assert chosen.summary == f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
+
+    def test_vote_in_a_decision_left_without_choices_is_told_how_to_abstain_there(self) -> None:
+        """候補のアキが死んで選び先がいなくなった決めごとと、候補のいる別の決めごとが開いているとき、前者の選び先に「カイト」と書くと、その決めごとを選び違えたとは言わず、選び先に選べる人がいないことと、choice を省けば棄権になることを案内する。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE, choices=frozenset({_AKI}))
+        village.open(_WATCH_TONIGHT)
+        village.withdraw_dead(_STAY_IN_MINE, _AKI)
+
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="カイト")
+
+        assert isinstance(chosen, MisfitChosenAction)
+        assert chosen.text == "「選び先」に選べるのは (なし) (choice を省くと棄権)。"
 
     @pytest.mark.parametrize("left_out", [None, "", " "])
     def test_vote_with_a_blank_choice_is_read_as_abstaining(self, left_out: JsonValue) -> None:

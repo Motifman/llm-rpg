@@ -1962,6 +1962,37 @@ class TestChoosingAnOperationThatIsHidden:
         assert "担当ではなかった" not in _as_read(reply.text)
 
 
+class TestWhatTheEjectionVoteTellsAboutAbstaining:
+    """追放の投票で棄権のしかたが、【選べる操作】の行にも、選び先を書き違えたときの返事にも、同じ言い方で届くことを保証する (#2555)。"""
+
+    def test_vote_row_ends_with_how_to_abstain(self, station_drill: WorldDesign) -> None:
+        """招集のあとのハギの【選べる操作】の投票の行は、選べる 8 人のあとに「(choice を省くと棄権)」で終わる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        table = _tools_of(station, _HAGI).candidate_table()
+        assert table is not None and table.text.splitlines()[0] == (
+            'vote "追放の投票": "モリ", "セナ", "クゼ", "アオイ", "ハギ", "ユラ", "ジン", "サキ" (choice を省くと棄権)'
+        )
+
+    def test_writing_abstain_as_the_choice_is_answered_with_how_to_abstain(self, station_drill: WorldDesign) -> None:
+        """ハギがツールの呼び出しで choice に「棄権」と書くと、選べる 8 人のあとに「(choice を省くと棄権)」を添えて断られる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        move = _tools_of(station, _HAGI).move_from(
+            call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "棄権"}
+        )
+        assert move is not None
+
+        reply = station.chooses(_HAGI, "vote", **dict(move.arguments))
+
+        assert isinstance(reply, TurnGuidance)
+        assert _as_read(reply.text) == (
+            "「選び先」に選んだ人は選べなかった。「選び先」に選べるのは"
+            "「モリ」「セナ」「クゼ」「アオイ」「ハギ」「ユラ」「ジン」「サキ」 (choice を省くと棄権)。"
+        )
+
+
 class TestVotingAgainByName:
     """投票を済ませた人が、【選べる操作】に並ぶ名前で票の先を書くと、選べないと言われず、もう票を入れていたと断られることを保証する (#2539)。"""
 
@@ -1970,15 +2001,20 @@ class TestVotingAgainByName:
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
         station.votes_for(_SENA, _KUZE)
-        choices = OfferActionChoices(station.scope, station.design)(OfferActionChoicesCommand(_SENA))
-        tools = ActionTools(choices, OfferedBeingTools(), _as_read_name, recall_limit=3)
-        move = tools.move_from(call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"})
+        move = _tools_of(station, _SENA).move_from(
+            call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"}
+        )
         assert move is not None
 
         reply = station.chooses(_SENA, "vote", **dict(move.arguments))
 
         assert isinstance(reply, ActionRefused)
         assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople("もう票を入れていた。"), {})
+
+
+def _tools_of(station: _Station, person: PersonId) -> ActionTools:
+    choices = OfferActionChoices(station.scope, station.design)(OfferActionChoicesCommand(person))
+    return ActionTools(choices, OfferedBeingTools(), _as_read_name, recall_limit=3)
 
 
 def _as_read_name(person: object) -> str:

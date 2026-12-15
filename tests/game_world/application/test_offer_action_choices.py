@@ -146,7 +146,7 @@ class TestOfferActionChoices:
         to = next(value for value in ordinary.values if isinstance(value, PickOne))
 
         assert to.name == "to"
-        assert to.omitted_means == "誰にも向けない"
+        assert to.omission_note == "to を省くと誰にも向けない"
         assert [
             candidate.label.visible_name for candidate in to.candidates if isinstance(candidate.label, PersonInText)
         ] == ["サヨ"]
