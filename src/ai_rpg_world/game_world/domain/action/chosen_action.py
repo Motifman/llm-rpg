@@ -262,9 +262,14 @@ def _chosen(
     read = {*inline, *(step.value.name for step in offered.steps), *(i.value.name for i in offered.inputs)}
     unread = sorted(name for name, value in arguments.items() if name not in read and not _left_blank(value))
     # 途中で止まる道筋に当たっても、その先の段の値が書かれていれば、選び間違えた候補として断る
-    longer = [offer for offer in offers if len(offer[1].steps) > len(offered.steps)]
+    stops_at = len(offered.steps)
+    longer = [
+        offer
+        for offer in offers
+        if len(offer[1].steps) > stops_at and _picks_every_step(offer[1].steps[:stops_at], arguments)
+    ]
     if longer and any(name in {s.value.name for _, o in longer for s in o.steps} for name in unread):
-        return _Misfit(_unpicked(kind, longer, arguments, elsewhere, stopping_at=offered))
+        return _Misfit(_unpicked(kind, longer, arguments, elsewhere, offered.ends_early_as))
     misfit = _misfit_among_unread(kind, offered, unread, arguments, elsewhere)
     if misfit is not None:
         return misfit
@@ -354,7 +359,7 @@ def _unpicked(
     offers: list[tuple[ActionAttempt, OfferedAction]],
     arguments: Mapping[str, JsonValue],
     elsewhere: _Elsewhere,
-    stopping_at: OfferedAction | None = None,
+    left_out_means: DisplayName | None = None,
 ) -> str | TextWithPeople:
     depth = max(_picked_steps(offered.steps, arguments) for _, offered in offers)
     reachable = [offered for _, offered in offers if _picked_steps(offered.steps, arguments) == depth]
@@ -381,9 +386,6 @@ def _unpicked(
         None,
     )
     if misplaced is None:
-        left_out_means = (
-            stopping_at.ends_early_as if stopping_at is not None and depth == len(stopping_at.steps) else None
-        )
         return ChoicesAtOneStep.among(
             step.value, (offered.steps[depth] for offered in reachable), left_out_means
         ).told_after(opening)

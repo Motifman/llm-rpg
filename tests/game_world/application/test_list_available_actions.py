@@ -1138,8 +1138,9 @@ class TestListAvailableBallots:
         assert chosen.summary == f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
 
     def test_vote_for_a_choice_not_offered_says_nothing_of_leaving_it_out_when_abstaining_is_not_allowed(self) -> None:
-        """棄権できない決めごとの選び先に「棄権」と書くと、選べる人だけを並べて断り、choice を省けるとは言わない。"""
+        """棄権できる決めごとも開いているとき、棄権できない決めごとの選び先に「棄権」と書くと、選べる人だけを並べて断り、choice を省けるとは言わない。"""
         village = _Village()
+        village.open(_STAY_IN_MINE)
         village.open(_HOLD_THE_LAMP)
 
         chosen = village.chosen(decision=_HOLD_THE_LAMP.name.text, choice="棄権")
@@ -1149,8 +1150,8 @@ class TestListAvailableBallots:
             "「選び先」に選んだ人は選べなかった。「選び先」に選べるのは「ハル」「natsu の見た目」「aki の見た目」。"
         )
 
-    def test_leaving_the_choice_out_is_not_told_beside_the_candidates_of_another_step(self) -> None:
-        """候補のアキが死んで選び先がいなくなった決めごとと、候補のいる別の決めごとが開いているとき、前者に票を入れようとすると「決めごと」の候補が案内される。省けるのは選び先なので、その案内に「省くと棄権」は付かない。"""
+    def test_vote_in_a_decision_left_without_choices_is_told_how_to_abstain_there(self) -> None:
+        """候補のアキが死んで選び先がいなくなった決めごとと、候補のいる別の決めごとが開いているとき、前者の選び先に「カイト」と書くと、その決めごとを選び違えたとは言わず、選び先に選べる人がいないことと、choice を省けば棄権になることを案内する。"""
         village = _Village()
         village.open(_STAY_IN_MINE, choices=frozenset({_AKI}))
         village.open(_WATCH_TONIGHT)
@@ -1159,8 +1160,7 @@ class TestListAvailableBallots:
         chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="カイト")
 
         assert isinstance(chosen, MisfitChosenAction)
-        told = chosen.text if isinstance(chosen.text, str) else text_naming_people(chosen.text)
-        assert "「決めごと」に選べるのは" in told and "省くと" not in told
+        assert chosen.text == "「選び先」に選べるのは (なし) (choice を省くと棄権)。"
 
     @pytest.mark.parametrize("left_out", [None, "", " "])
     def test_vote_with_a_blank_choice_is_read_as_abstaining(self, left_out: JsonValue) -> None:
