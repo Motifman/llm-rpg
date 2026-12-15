@@ -18,6 +18,7 @@ from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
+    reconstruct_request,
 )
 from ai_rpg_world.application.llm.wiring._llm_client_factory import (
     create_llm_client_from_config,
@@ -158,7 +159,9 @@ def _json_response() -> Any:
 
 def _write(client: LiteLLMClient, method: str, **kwargs: Any) -> dict[str, Any]:
     with patch(_COMPLETION, return_value=_json_response()) as mock_completion:
-        getattr(client, method)([{"role": "user", "content": "x"}], **kwargs)
+        getattr(client, method)(
+            [{"role": "system", "content": "JSON で書く"}, {"role": "user", "content": "x"}], **kwargs
+        )
     return mock_completion.call_args.kwargs
 
 
@@ -221,13 +224,18 @@ class TestPromptDatasetKeepsTheSentWritingRequest:
         )
 
     def test_recorded_request_equals_what_was_sent_without_the_key(self, tmp_path: Path, method: str) -> None:
-        """calls.jsonl の request.kwargs は、送った引数から api_key を除いたものと一致する。記録係が足す tools_ref と、伏せる api_base だけが違う。"""
+        """書き起こしの行から戻した要求は、送った引数から api_key を除いたものと一致する。記録係が足す空の tools と、伏せる api_base だけが違う。"""
         sent = _write(self._client(), method, prompt_capture_context=self._capture(tmp_path))
 
-        (row,) = [json.loads(line) for line in (tmp_path / "prompt_dataset" / "calls.jsonl").read_text().splitlines()]
-        recorded = row["request"]["kwargs"]
+        dataset = tmp_path / "prompt_dataset"
+        (row,) = map(json.loads, (dataset / "calls.jsonl").read_text().splitlines())
+        prompts = map(json.loads, (dataset / "system_prompts.jsonl").read_text().splitlines())
+        toolsets = map(json.loads, (dataset / "toolsets.jsonl").read_text().splitlines())
+        recorded = reconstruct_request(
+            row, {p["system_prompt_id"]: p for p in prompts}, {t["toolset_id"]: t for t in toolsets}
+        )
         assert recorded["max_tokens"] == 4096
-        assert {k: v for k, v in recorded.items() if k not in ("tools_ref", "api_base")} == {
+        assert {k: v for k, v in recorded.items() if k not in ("tools", "api_base")} == {
             k: v for k, v in sent.items() if k not in ("api_key", "api_base")
         }
 

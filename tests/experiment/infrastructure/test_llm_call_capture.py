@@ -220,7 +220,9 @@ class TestLiteLlmCallsInThePromptDataset:
         choosing = next(c for c in calls if c["phase"] == "choose_action")
         assert choosing["response"]["raw"] is not None
 
-    def test_configured_cap_is_in_every_phase_of_the_run(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_configured_cap_is_in_the_choosing_and_episode_writing_rows(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """LLM_MAX_OUTPUT_TOKENS=4096 の設定で組んだ遊びを 1 巡り回すと、行動を選ぶ行と、離れるときのエピソードの書き起こしの行のどちらも、request に max_tokens=4096 が残る (#2562)。"""
         monkeypatch.setattr(litellm_client, "_load_dotenv_if_available", lambda: None)
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
