@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NotPerceived, Perceived, PerceptionOutcome
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
 from ai_rpg_world.game_world.domain.perception.salience import Salience
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.sound.sounds_this_tick import NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
@@ -26,6 +27,7 @@ class AnnouncementStimulus:
     audience: frozenset[PersonId]
     text: TextAboutPeople
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     reaches_who_left_the_world: bool = False
     kept_while_fainted: bool = True
@@ -43,7 +45,7 @@ class AnnouncementStimulus:
         pass
 
     def delivery_rank(self) -> DeliveryRank:
-        return DeliveryRank.of(Sense.ANNOUNCEMENT, self.salience)
+        return DeliveryRank.of(self.kind, Sense.ANNOUNCEMENT, self.salience)
 
     def most_it_can_convey(self) -> WhatPerceivedConveys:
         return WhatPerceivedConveys.WHAT_HAPPENED

@@ -6,6 +6,7 @@ from ai_rpg_world.game_world.domain.perception.bodily_stimulus import BodilyStim
 from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPerceivedReason
 from ai_rpg_world.game_world.domain.perception.perceived_quality import Felt
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NotPerceived, Perceived
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from tests.game_world.domain.perception._builders import ALICE, BOB, VIEW, about, awake, departed, fallen
@@ -13,7 +14,11 @@ from tests.game_world.domain.perception._builders import ALICE, BOB, VIEW, about
 
 def _cold_on(person=ALICE) -> BodilyStimulus:
     return BodilyStimulus(
-        person=person, text=about("{me}は寒さに震えた", me=person), salience=Notable(), at=WorldTick(4)
+        person=person,
+        text=about("{me}は寒さに震えた", me=person),
+        salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.PERSON_WOKE_UP,
+        at=WorldTick(4),
     )
 
 
@@ -52,7 +57,11 @@ class TestBodilyStimulusPerceivedBy:
     def test_a_background_feeling_does_not_call_attention(self) -> None:
         """Background の体の刺激は、本人が感じても calls_attention は偽。"""
         stimulus = BodilyStimulus(
-            person=ALICE, text=about("{me}は鍵を拾った", me=ALICE), salience=Background(), at=WorldTick(4)
+            person=ALICE,
+            text=about("{me}は鍵を拾った", me=ALICE),
+            salience=Background(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WOKE_UP,
+            at=WorldTick(4),
         )
 
         outcome = stimulus.perceived_by(awake(ALICE), VIEW)
@@ -69,5 +78,9 @@ class TestBodilyStimulusOnWaking:
         stimulus = BodilyStimulus.on_waking(ALICE, TextWithUnassignedPeople("目が覚めた。"), WorldTick(9))
 
         assert stimulus == BodilyStimulus(
-            person=ALICE, text=TextWithUnassignedPeople("目が覚めた。").about({}), salience=Notable(), at=WorldTick(9)
+            person=ALICE,
+            text=TextWithUnassignedPeople("目が覚めた。").about({}),
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WOKE_UP,
+            at=WorldTick(9),
         )

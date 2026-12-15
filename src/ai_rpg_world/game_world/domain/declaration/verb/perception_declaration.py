@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.perception import (
     Stimulus,
 )
 from ai_rpg_world.game_world.domain.perception.people_present import PeoplePresent
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonOccupant
 
@@ -71,6 +72,7 @@ class PerceptionDeclaration:
         manner: Manner,
         source: SoundSource,
         present: PeoplePresent,
+        kind: StimulusKindInDeliveryOrder,
         withheld_from: frozenset[PersonId] = frozenset(),
     ) -> tuple[Stimulus, ...]:
         people = {"actor": actor.person} | ({"target": target} if isinstance(target, PersonId) else {})
@@ -87,7 +89,7 @@ class PerceptionDeclaration:
                     actor_departed=actor.is_departed(),
                     involved=tuple(people.values()),
                     salience=self.salience,
-                    always_delivered=False,
+                    kind=kind,
                     at=at,
                     present=present,
                     withheld_from=withheld_from,
@@ -97,7 +99,7 @@ class PerceptionDeclaration:
         )
         if isinstance(self.sound, Silent):
             return sights
-        heard = self.sound.heard_at(where, people, names, source, self.salience, at)
+        heard = self.sound.heard_at(where, people, names, source, self.salience, kind, at)
         return (*sights, replace(heard, present=present, withheld_from=withheld_from, addressee=target))
 
     def seen_without_person_at(
@@ -106,6 +108,7 @@ class PerceptionDeclaration:
         names: Mapping[str, NameInText],
         at: WorldTick,
         made_by: MonsterId,
+        kind: StimulusKindInDeliveryOrder,
         target: PersonId | NoTarget = NoTarget(),
     ) -> tuple[Stimulus, ...]:
         people = {"target": target} if isinstance(target, PersonId) else {}
@@ -122,7 +125,7 @@ class PerceptionDeclaration:
                     actor_departed=False,
                     involved=tuple(people.values()),
                     salience=self.salience,
-                    always_delivered=False,
+                    kind=kind,
                     at=at,
                     addressee=target,
                 ),
@@ -130,7 +133,7 @@ class PerceptionDeclaration:
         )
         if isinstance(self.sound, Silent):
             return sights
-        heard = self.sound.heard_at(where, people, names, Noise(), self.salience, at)
+        heard = self.sound.heard_at(where, people, names, Noise(), self.salience, kind, at)
         return (*sights, replace(heard, made_by=made_by, addressee=target))
 
     def failure_seen_at(
@@ -157,7 +160,7 @@ class PerceptionDeclaration:
                 actor_departed=actor.is_departed(),
                 involved=tuple(people.values()),
                 salience=self.salience,
-                always_delivered=False,
+                kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
                 at=at,
                 withheld_from=frozenset({actor.person}),
                 addressee=target,

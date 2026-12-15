@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.perception import (
 )
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import PersonRevivedEvent
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
@@ -78,7 +79,7 @@ def _collapse() -> SightStimulus:
         actor_departed=False,
         involved=(_ALICE,),
         salience=Notable(),
-        always_delivered=False,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_COLLAPSED_AT,
     )
 
@@ -139,7 +140,7 @@ class _World:
         self._scope.run(
             lambda session: session.aggregates().vitals(_ALICE).take_damage(Damage(999), _FELL_AT, WorldHappening())
         )
-        deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), from_actions=(_collapse(),), from_states=()))
+        deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), stimuli=(_collapse(),)))
 
     def revives_alice(self) -> None:
         self._scope.run(lambda session: session.aggregates().vitals(_ALICE).revive(Rate(0.5), _WOKE_AT))

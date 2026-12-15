@@ -103,7 +103,7 @@ class TestSeenArrivingStimuli:
         assert (heard.withheld_from, heard.loudness) == (frozenset({_HAL}), Loudness.WHISPER)
 
     def test_sight_is_delivered_even_with_others_but_sound_is_not(self) -> None:
-        """見える刺激は、同じまとまりのほかの知覚と重なっても届ける印 (always_delivered) を持ち、聞こえる刺激は持たない。"""
+        """見える刺激は、同じまとまりのほかの知覚と重なっても届ける種類 (転移で着いた) になり、聞こえる刺激は同じ種類でも重ねて届けない。"""
         sound = SoundDeclaration(
             Loudness.WHISPER,
             clear=TextWithUnassignedPeople("金属の擦れる音がした。"),

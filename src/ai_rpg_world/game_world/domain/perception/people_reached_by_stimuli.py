@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final, final
 
@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
 )
 from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived, PerceptionDeliveredTo
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
+from ai_rpg_world.game_world.domain.perception.stimuli_in_delivery_order import StimuliInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
@@ -31,11 +32,11 @@ class PeopleReachedByStimuli:
         self._results: list[StimulusDeliveryResult] = []
 
     def deliver_all(
-        self, stimuli: Sequence[Stimulus], perceivers: tuple[Perceiver, ...], senses: PerceptionSenses
+        self, stimuli: Iterable[Stimulus], perceivers: tuple[Perceiver, ...], senses: PerceptionSenses
     ) -> None:
         handing = _HandingOver(self._recipient)
         tallies = []
-        for stimulus in stimuli:
+        for stimulus in StimuliInDeliveryOrder(stimuli):
             tally = _StimulusTally(stimulus)
             for perceiver in perceivers:
                 handing.offer(stimulus, perceiver, senses, tally)

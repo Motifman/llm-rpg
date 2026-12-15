@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.perception.not_seen_in_dim import NotSeenInD
 from ai_rpg_world.game_world.domain.perception.not_seen_without_actor import NotSeenWithoutActor
 from ai_rpg_world.game_world.domain.perception.salience import Background, Notable
 from ai_rpg_world.game_world.domain.perception.sight_stimulus import SightStimulus, SightTexts
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 
 
@@ -23,7 +24,9 @@ class ItemRanOutNotice:
 
     def when_carried(self, person: PersonId) -> BodilyStimulus | SightStimulus:
         # 持っていた本人には身の回りが変わることなので、考え直す目安にする。
-        return BodilyStimulus(person=person, text=self.text, salience=Notable(), at=self.at)
+        return BodilyStimulus(
+            person=person, text=self.text, salience=Notable(), kind=StimulusKindInDeliveryOrder.ITEM_RAN_OUT, at=self.at
+        )
 
     def when_lying(self, spot: SpotId) -> BodilyStimulus | SightStimulus:
         return SightStimulus(
@@ -37,6 +40,6 @@ class ItemRanOutNotice:
             actor_departed=False,
             involved=(),
             salience=Background(),
-            always_delivered=False,
+            kind=StimulusKindInDeliveryOrder.ITEM_RAN_OUT,
             at=self.at,
         )

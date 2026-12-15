@@ -29,8 +29,7 @@ class DeliverPerceptionOfCommittedEvents:
     def _command_for(self, occurrence: Occurrence, facts: WorldFacts) -> DeliverPerceptionCommand:
         return DeliverPerceptionCommand(
             cause=occurrence.cause,
-            from_actions=self._stimuli_of(occurrence.from_actions(), facts),
-            from_states=self._stimuli_of(occurrence.from_states(), facts),
+            stimuli=self._stimuli_of(occurrence.events, facts),
         )
 
     def _stimuli_of(self, events: tuple[DomainEvent, ...], facts: WorldFacts) -> tuple[Stimulus, ...]:

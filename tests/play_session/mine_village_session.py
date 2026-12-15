@@ -68,6 +68,7 @@ from ai_rpg_world.game_world.domain.perception import (
     SightTexts,
 )
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
@@ -347,7 +348,7 @@ def door_breaks_at(spot: SpotId, *, by: PersonId | None = None) -> SightStimulus
         actor_departed=False,
         involved=() if by is None else (by,),
         salience=Notable(),
-        always_delivered=False,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=WorldTick(0),
         present=WhoeverIsThere(),
     )

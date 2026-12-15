@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
     GroupDecisionTextPlaceholderException,
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 
@@ -38,12 +39,11 @@ class TestGroupDecisionStartNotice:
         """mori が始めると「moriが緊急招集をかけた。」が渡した全員に届く。"""
         notice = GroupDecisionStartNotice(_CALLED, _BUZZER)
 
-        assert (
-            _named(notice, _MORI),
-            notice.announced(_MORI, frozenset(), "・", _EVERYONE, WorldTick(3))[0].audience,
-        ) == (
+        [told] = notice.announced(_MORI, frozenset(), "・", _EVERYONE, WorldTick(3))
+        assert (_named(notice, _MORI), told.audience, told.kind) == (
             "moriが緊急招集をかけた。",
             _EVERYONE,
+            StimulusKindInDeliveryOrder.GROUP_DECISION_STARTED,
         )
 
     def test_started_by_a_happening_uses_the_text_without_caller(self) -> None:

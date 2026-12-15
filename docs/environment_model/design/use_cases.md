@@ -52,7 +52,7 @@ class SettleWorldConditions:
 class DeliverPerceptionOfCommittedEvents:          # CommittedEventsDistributor の receiver。ハンドラより先に動く
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
         # OccurrencesInCommit.split でまとまりに分け (1 つの行為、1 回の発火、時の経過のイベント 1 つ。D2206)
-        # → まとまりごとに StimulusTranslator で刺激に変え、行為のイベントの刺激と状態のイベントの刺激に分けて DeliverPerception
+        # → まとまりごとに StimulusTranslator で刺激に変え、まとめて DeliverPerception
         # → 刺激が 1 つも無いまとまりは渡さない
         # 気を失ったまま結末が決まった人には、結末の知らせをここで MissedNotices にためてから、DeliverNoticesOnLeavingHandler が渡す。receiver がハンドラより先に動くことに頼る (D2203)
         ...

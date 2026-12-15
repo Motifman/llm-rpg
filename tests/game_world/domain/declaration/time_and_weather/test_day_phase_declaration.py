@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.exception.time_and_weather_exception import 
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import AnnouncementStimulus, Background
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import DeclaredOutcome, PersonVitals
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
@@ -121,6 +122,7 @@ class TestDayPhaseAnnouncement:
             audience=frozenset({_HARU, _TOMO}),
             text=_MORNING.about({}),
             salience=Background(),
+            kind=StimulusKindInDeliveryOrder.TIME_OF_DAY_CHANGED,
             at=_AT,
             kept_while_fainted=False,
         )

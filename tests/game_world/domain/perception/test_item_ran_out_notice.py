@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.perception import (
     SightStimulus,
     SightTexts,
 )
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 
 _TEXT = TextWithUnassignedPeople("カンテラの灯が燃え尽きた。").about({})
@@ -27,7 +28,11 @@ class TestItemRanOutNotice:
     def test_item_carried_by_hal_becomes_a_notable_bodily_stimulus_to_hal(self) -> None:
         """ハルが持っていた品物の時間が切れると、ハル本人の体の刺激になり、目立つ刺激になる。"""
         assert CarriedBy(PersonId("hal")).read(_NOTICE) == BodilyStimulus(
-            person=PersonId("hal"), text=_TEXT, salience=Notable(), at=WorldTick(7)
+            person=PersonId("hal"),
+            text=_TEXT,
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ITEM_RAN_OUT,
+            at=WorldTick(7),
         )
 
     def test_item_lying_at_the_plaza_becomes_a_background_sight_there(self) -> None:
@@ -43,6 +48,6 @@ class TestItemRanOutNotice:
             actor_departed=False,
             involved=(),
             salience=Background(),
-            always_delivered=False,
+            kind=StimulusKindInDeliveryOrder.ITEM_RAN_OUT,
             at=WorldTick(7),
         )

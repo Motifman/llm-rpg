@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.exception.perception_exception import (
     SeenByNoOneNotAllowedException,
 )
 from ai_rpg_world.game_world.domain.perception import SightStimulus
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import DiedAfterFalling, DiedOnTheSpot
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
@@ -95,11 +96,11 @@ class TestDiedAt:
         )
 
         assert isinstance(sight, SightStimulus)
-        assert (sight.where, sight.involved, sight.withheld_from, sight.always_delivered, sight.at) == (
+        assert (sight.where, sight.involved, sight.withheld_from, sight.kind, sight.at) == (
             _SQUARE,
             (_SAYO,),
             frozenset({_SAYO}),
-            False,
+            StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING,
             WorldTick(3),
         )
 
@@ -126,7 +127,7 @@ class TestDiedOnTheSpot:
             )
 
     def test_killed_at_a_spot_is_seen_there_even_with_others_but_not_by_the_dead(self) -> None:
-        """広場でその場で死んだサヨの体があれば、その場で死んだ文から広場の見える刺激を 1 つ作り、ほかと重なっても届ける印を付け、サヨ本人は受け取る人から外す。"""
+        """広場でその場で死んだサヨの体があれば、その場で死んだ文から広場の見える刺激を 1 つ作り、ほかと重なっても届く「その場で死んだ」種類にし、サヨ本人は受け取る人から外す。"""
         (sight,) = _died_on_the_spot("{actor}が倒れ、そのまま息絶えた。").died_at(
             _SQUARE, _SAYO, WorldTick(3), DiedOnTheSpot()
         )
@@ -136,11 +137,11 @@ class TestDiedOnTheSpot:
             _SQUARE, _SAYO, WorldTick(3), DiedAfterFalling()
         )
         assert isinstance(written_as_died, SightStimulus)
-        assert (sight.witness, sight.where, sight.withheld_from, sight.always_delivered, sight.at) == (
+        assert (sight.witness, sight.where, sight.withheld_from, sight.kind, sight.at) == (
             written_as_died.witness,
             _SQUARE,
             frozenset({_SAYO}),
-            True,
+            StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
             WorldTick(3),
         )
 
@@ -171,15 +172,15 @@ class TestFellAt:
     """PersonPerceptions.fell_at が、体のある場所の人に、ほかと重なっても届く見える刺激を作り、本人には渡さないことを保証する。"""
 
     def test_fallen_at_a_spot_is_seen_there_even_with_others_but_not_by_the_fallen(self) -> None:
-        """広場で倒れたサヨの体があれば、広場の見える刺激を 1 つ作り、ほかと重なっても届ける印を付け、サヨ本人は受け取る人から外す。"""
+        """広場で倒れたサヨの体があれば、広場の見える刺激を 1 つ作り、ほかと重なっても届く「倒れた」種類にし、サヨ本人は受け取る人から外す。"""
         (sight,) = _fell("{actor}が倒れ、動かなくなった。").fell_at(_SQUARE, _SAYO, WorldTick(3))
 
         assert isinstance(sight, SightStimulus)
-        assert (sight.where, sight.involved, sight.withheld_from, sight.always_delivered, sight.at) == (
+        assert (sight.where, sight.involved, sight.withheld_from, sight.kind, sight.at) == (
             _SQUARE,
             (_SAYO,),
             frozenset({_SAYO}),
-            True,
+            StimulusKindInDeliveryOrder.PERSON_FELL,
             WorldTick(3),
         )
 

@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.domain.perception.perception_outcome import (
 )
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
 from ai_rpg_world.game_world.domain.perception.salience import Salience
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.sound.hearing_quality import (
     HearingQuality,
@@ -179,6 +180,7 @@ class SoundStimulus:
     source: SoundSource
     involved: tuple[PersonId, ...]
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     present: PeoplePresent = field(default_factory=WhoeverIsThere)
     withheld_from: frozenset[PersonId] = frozenset()
@@ -198,7 +200,7 @@ class SoundStimulus:
         sounds.note(self.origin, senses.reach_of(self.origin, self.loudness), self.at, self.made_by)
 
     def delivery_rank(self) -> DeliveryRank:
-        return DeliveryRank.of(Sense.SOUND, self.salience)
+        return DeliveryRank.of(self.kind, Sense.SOUND, self.salience)
 
     def most_it_can_convey(self) -> WhatPerceivedConveys:
         return self.source.conveys_when_clear()

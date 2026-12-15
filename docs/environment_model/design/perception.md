@@ -16,10 +16,10 @@ Being の契約の観測 (文は TextWithAssignedPeople のまま。人のプレ
 確定したイベントは、まとまりに分けて刺激に変える (D2206)。
 
 - 行為と、作者の出来事・反応・二人で合わせる操作の発火は、1 回ずつを 1 まとまりにする。確定したイベントを出た順 (`DomainEvent.sequence`) に読み、行為と発火の記録のイベント (`PersonActedEvent`、`ActionAttemptFailedEvent`、`HappeningFiredEvent`、`ReactionFiredEvent`、`JointActionCompletedEvent`、`JointActionTimedOutEvent`) までを 1 まとまりにする。効果は記録より先に当たるので、その発火の効果から出たイベントは、その発火のまとまりに入る。最後の記録より後に出たイベント (世界の終わりなど) は、最後のまとまりに入る
-- 時の経過 (`WorldTickAdvancedEvent` を含む確定) では、イベント 1 つずつを 1 まとまりにする。同じ tick に広場へ着いたハルとゲンは、広場のサヨにどちらも届く
+- 時間を進めた部分 (`WorldTickAdvancedEvent` を含む) では、イベント 1 つずつを 1 まとまりにする。時計が進んだあとの落ち着かせは、確定は同じでも別に配られるので (`session.end_part`)、上の発火の決まりに従う。同じ tick に広場へ着いたハルとゲンは、広場のサヨにどちらも届く
 - どちらでもない確定 (ハンドラの確定など) は、確定全体で 1 まとまり。原因は名前の無い原因 (`UnnamedCause`) で、イベントの種類名を並べる
 
-1 つのまとまりから出た刺激は、1 人には、知覚できたもののうちいちばん多くを伝えるもの 1 つだけを渡す (D2268-20)。扉が開くのを見た人に、同じ扉の音を別の観測として重ねないため。伝える量は「言葉」(何が言われたか) と「出来事」(何が起きたか) の 2 段階で、言葉まで伝えるのは声 (`Voice`) をはっきり聞いたときだけ。伝える量が同じなら、下の聞く順で先のものを渡す。後ろの刺激は、すでに渡すと決めたものより多くを伝えうるときだけ試すので、見える刺激のこっそりの見落としの抽選を余分に引かない。差し替えた刺激は、受け取る人の観測の順で、差し替えられた刺激の位置に入る。数えるのは、同じものを別の感覚で知る刺激 (本人の体・見える・聞こえる) だけで、世界の知らせ (結末、時間帯、作者の `announcement_to`) は数えず、ほかと重なっても届ける。世界の知らせは見聞きしたことの言い換えではなく、別のことを伝えるため (D2203)。聞く順は、行為のイベント (`PersonActedEvent`、`ActionAttemptFailedEvent`) から作った刺激が先で、状態のイベントから作った刺激が後。その中では 本人の体 → 見える → 聞こえる → 世界の知らせ。同じ種類の刺激が 2 つ以上あれば、目立つ刺激 (`Notable`) を目立たない刺激 (`Background`) より先にし、それも同じならイベントの通し番号の順 (出た順) にする。順はイベントの種類と刺激の目立ち方で決め、集約をまたいでイベントが集まる順には頼らない。数える刺激のうち、`always_delivered` の刺激 (倒れたこと、獣の死んだ・逃げた文、瞬間移動の着いたところの見え方) だけは、ほかと重なっても届ける。
+1 つのまとまりから出た刺激は、1 人には、知覚できたもののうちいちばん多くを伝えるもの 1 つだけを渡す (D2268-20)。扉が開くのを見た人に、同じ扉の音を別の観測として重ねないため。伝える量は「言葉」(何が言われたか) と「出来事」(何が起きたか) の 2 段階で、言葉まで伝えるのは声 (`Voice`) をはっきり聞いたときだけ。伝える量が同じなら、下の聞く順で先のものを渡す。後ろの刺激は、すでに渡すと決めたものより多くを伝えうるときだけ試すので、見える刺激のこっそりの見落としの抽選を余分に引かない。差し替えた刺激は、受け取る人の観測の順で、差し替えられた刺激の位置に入る。数えるのは、同じものを別の感覚で知る刺激 (本人の体・見える・聞こえる) だけで、世界の知らせ (結末、時間帯、作者の `announcement_to`) は数えず、ほかと重なっても届ける。世界の知らせは見聞きしたことの言い換えではなく、別のことを伝えるため (D2203)。聞く順は、起きたことの種類 (`StimulusKindInDeliveryOrder`) の順 (D2553)。行為・失敗・作者の出来事・合わせる操作の文が最初で、着いた、獣が逃げた・死んだ、人が倒れた・死んだ、各種の知らせと続く。種類が同じなら 本人の体 → 見える → 聞こえる → 世界の知らせ、感覚も同じなら目立つ刺激 (`Notable`) を目立たない刺激 (`Background`) より先にし、それも同じならイベントの通し番号の順 (出た順) にする。違う種類の刺激どうしでは、イベントの出た順を入れ替えても届くものは変わらない。数える刺激のうち、決まった種類の見える刺激 (倒れたこと、その場で死んだこと、獣の死んだ・逃げた文、瞬間移動の着いたところの見え方。`is_seen_even_with_others`) だけは、ほかと重なっても届ける。
 
 知覚の決まりはドメインサービスにしない。規則は知覚する人 (`Perceiver`) と刺激、明るさと音の値に置き、世界を何でも読める窓口 (`WorldFacts`) は渡さない。
 
@@ -122,7 +122,7 @@ class SightStimulus:
     actor_departed: bool                  # 行った人が去った人。生きている人には unseen_actor の文を届け、去った人には clear の文を届ける
     involved: tuple[PersonId, ...]
     salience: Salience
-    always_delivered: bool                # 同じまとまりの作者の文が伝えないことを伝えるもの (倒れたこと、獣の死んだ・逃げた文、瞬間移動の着いたところ) だけ真。殴りかかった文を見ても、倒れたことは別に知る
+    kind: StimulusKindInDeliveryOrder     # 起きたことの種類。届ける順と、ほかと重なっても届けるかが決まる (D2553)。殴りかかった文を見ても、倒れたことは別に知る
     at: WorldTick
     present: WhoeverIsThere | PeopleWhoWereThere   # 作者の場所の知らせと行為の知らせは、効果の前の居場所に置き直して聞く (D2207、D2216)
 
@@ -140,6 +140,7 @@ class SoundStimulus:
     source: Voice | Noise
     involved: tuple[PersonId, ...]
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     present: WhoeverIsThere | PeopleWhoWereThere
 
@@ -161,6 +162,7 @@ class BodilyStimulus:                     # 行った本人の結果もこれ。
     person: PersonId
     text: TextAboutPeople
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
 
     def perceived_by(self, perceiver: Perceiver, view: PeopleAsSeen) -> PerceptionOutcome: ...
@@ -171,6 +173,7 @@ class AnnouncementStimulus:
     audience: frozenset[PersonId]         # 刺激に変える役が PeopleSelection で選んでおく。知覚の規則には facts を渡さないため
     text: TextAboutPeople
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     reaches_who_left_the_world: bool = False   # 結末の知らせだけが真。世界から外れた人には、これが真の知らせだけが届く
     kept_while_fainted: bool = True            # 時間帯の知らせだけが偽。倒れている相手には届けず、ためもしない

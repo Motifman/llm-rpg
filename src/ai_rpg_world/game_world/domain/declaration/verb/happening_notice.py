@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.perception import (
     Stimulus,
 )
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 
 if TYPE_CHECKING:
@@ -60,7 +61,7 @@ class SightAt:
                 actor_departed=False,
                 involved=(),
                 salience=self.salience,
-                always_delivered=False,
+                kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
                 at=at,
                 present=present,
             ),
@@ -86,7 +87,9 @@ class SoundFrom:
     def stimuli(
         self, audience: frozenset[PersonId], present: PeopleWhoWereThere, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        heard = self.sound.heard_at(self.spot.spot_id, {}, {}, Noise(), self.salience, at)
+        heard = self.sound.heard_at(
+            self.spot.spot_id, {}, {}, Noise(), self.salience, StimulusKindInDeliveryOrder.ACT_OR_HAPPENING, at
+        )
         return (replace(heard, present=present),)
 
     def reach_before_the_effect(self, facts: WorldFacts, trigger: Trigger) -> NoticeReach:
@@ -109,7 +112,15 @@ class AnnouncementTo:
     def stimuli(
         self, audience: frozenset[PersonId], present: PeopleWhoWereThere, at: WorldTick
     ) -> tuple[Stimulus, ...]:
-        return (AnnouncementStimulus(audience=audience, text=self.text.about({}), salience=self.salience, at=at),)
+        return (
+            AnnouncementStimulus(
+                audience=audience,
+                text=self.text.about({}),
+                salience=self.salience,
+                kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+                at=at,
+            ),
+        )
 
     def reach_before_the_effect(self, facts: WorldFacts, trigger: Trigger) -> NoticeReach:
         return NoticeReach(audience=self.audience.select(facts, trigger), present=PeopleWhoWereThere())

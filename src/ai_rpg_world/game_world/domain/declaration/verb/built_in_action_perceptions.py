@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import SpotId, WorldTick
@@ -126,6 +127,7 @@ class BuiltInActionPerceptions:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             # 着いた本人には、目撃の文ではなく、着いたことを本人の知覚として返す
             withheld_from=frozenset({arriving.person}),
         )

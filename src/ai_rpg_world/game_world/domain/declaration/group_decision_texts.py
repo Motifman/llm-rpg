@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
 from ai_rpg_world.game_world.domain.perception.salience import Background, Notable
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress.group_decision import Abstain, Ballot, VoteFor
 
@@ -52,7 +53,15 @@ class GroupDecisionTexts:
         if not yet_to_cast:
             return ()
         text = self.ballot_cast.with_names({"remaining": _Number(str(len(yet_to_cast)))}).about({})
-        return (AnnouncementStimulus(audience=voters - {voter}, text=text, salience=Background(), at=at),)
+        return (
+            AnnouncementStimulus(
+                audience=voters - {voter},
+                text=text,
+                salience=Background(),
+                kind=StimulusKindInDeliveryOrder.BALLOT_CAST,
+                at=at,
+            ),
+        )
 
     def choice_withdrawn_to(
         self, choice: PersonId, returned_to: frozenset[PersonId], at: WorldTick
@@ -61,7 +70,15 @@ class GroupDecisionTexts:
         if not returned_to:
             return ()
         text = self.choice_withdrawn.about({"choice": choice})
-        return (AnnouncementStimulus(audience=returned_to, text=text, salience=Notable(), at=at),)
+        return (
+            AnnouncementStimulus(
+                audience=returned_to,
+                text=text,
+                salience=Notable(),
+                kind=StimulusKindInDeliveryOrder.BALLOT_RETURNED,
+                at=at,
+            ),
+        )
 
     def result_announced(
         self,
@@ -79,7 +96,13 @@ class GroupDecisionTexts:
         breakdown = self.breakdown_of(ballots) if reveals_ballots else None
         if breakdown is not None:
             result = result.followed_by(breakdown)
-        return AnnouncementStimulus(audience=audience, text=result, salience=Notable(), at=at)
+        return AnnouncementStimulus(
+            audience=audience,
+            text=result,
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.GROUP_DECISION_ENDED,
+            at=at,
+        )
 
     def tally_of(self, ballots: frozenset[Ballot]) -> TextAboutPeople:
         votes = _votes(ballots)
