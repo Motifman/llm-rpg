@@ -96,7 +96,7 @@ class TestGameWorldPlayDeliversNotices:
         assert _perceived_by_haru(play)[len(before) :] == ["目が覚めた。", "ここにはミオがいる。"]
 
     def test_person_who_leaves_unconscious_perceives_the_outcome(self) -> None:
-        """気を失ったハルが「取り残された」に決まって体ごと世界から外れて確定すると、ハルの短期記憶に「ハルは坑道に取り残された。」が入る。"""
+        """気を失ったハルが「取り残された」に決まって体ごと世界から外れて確定すると、ハルの短期記憶に「あなたは坑道に取り残された。」が入る。"""
         play, nouns = _started_play()
         play._scope.run(_haru_falls)
         before = _perceived_by_haru(play)
@@ -108,4 +108,4 @@ class TestGameWorldPlayDeliversNotices:
 
         play._scope.run(stranded)
 
-        assert _perceived_by_haru(play)[len(before) :] == ["ハルは坑道に取り残された。"]
+        assert _perceived_by_haru(play)[len(before) :] == ["あなたは坑道に取り残された。"]

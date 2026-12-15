@@ -102,10 +102,6 @@ class _AllowedLeak:
 _EXIT_TO_BEING_CONTRACT = "写し先が being.contract の型なので、game_world の型を観測の出口で写す"
 
 _ALLOWED_LEAKS: tuple[_AllowedLeak, ...] = (
-    _AllowedLeak("observation_exit.py", TYPE_SWITCH, "case PersonRef():", _EXIT_TO_BEING_CONTRACT),
-    _AllowedLeak("observation_exit.py", TYPE_SWITCH, "case Unidentified():", _EXIT_TO_BEING_CONTRACT),
-    _AllowedLeak("observation_exit.py", TYPE_SWITCH, "case DisplayName():", _EXIT_TO_BEING_CONTRACT),
-    _AllowedLeak("observation_exit.py", TYPE_SWITCH, "case NoVisibleName():", _EXIT_TO_BEING_CONTRACT),
     _AllowedLeak("observation_exit.py", TYPE_SWITCH, "case UnsummarizedAction():", _EXIT_TO_BEING_CONTRACT),
     _AllowedLeak("observation_exit.py", TYPE_SWITCH, "case NothingNoticed():", _EXIT_TO_BEING_CONTRACT),
 )

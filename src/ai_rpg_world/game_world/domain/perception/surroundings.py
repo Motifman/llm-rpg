@@ -25,7 +25,13 @@ from ai_rpg_world.game_world.domain.exception.surroundings_exception import (
 )
 from ai_rpg_world.game_world.domain.lighting import Lighting, SeesClearly, SeesNothing, SeesShapes, SightQuality
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.people import PersonHandle, PersonRef, TextWithUnassignedPeople, Unidentified
+from ai_rpg_world.game_world.domain.people import (
+    PersonAssignedInText,
+    PersonHandle,
+    PersonRef,
+    TextWithUnassignedPeople,
+    Unidentified,
+)
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
@@ -326,7 +332,7 @@ class NeighborSight:
     def identifies(self, person: PersonHandle) -> bool:
         return any(person == named.handle for named in _named((*self.people, *self.fallen)))
 
-    def line_in(self, wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
+    def line_in(self, wording: SceneTexts, holes: dict[str, PersonAssignedInText]) -> str:
         # 遠目では死んでいるか分からないので、倒れた人と死んだ人を分けない
         standing = _holes_for(_named(self.people), wording, holes)
         fallen = _holes_for(_named(self.fallen), wording, holes)
@@ -359,7 +365,7 @@ def _shapes(seen: tuple[SeenPerson, ...]) -> int:
     return sum(1 for person in seen if isinstance(person.person, Unidentified))
 
 
-def _holes_for(people: list[PersonRef], wording: SceneTexts, holes: dict[str, PersonRef | Unidentified]) -> str:
+def _holes_for(people: list[PersonRef], wording: SceneTexts, holes: dict[str, PersonAssignedInText]) -> str:
     keys = []
     for person in people:
         key = f"person_{len(holes) + 1}"
@@ -524,7 +530,7 @@ class VisibleSurroundings:
             wording.description.format(description=description),
             *self.conditions.lines(wording, words, clock),
         ]
-        holes: dict[str, PersonRef | Unidentified] = {}
+        holes: dict[str, PersonAssignedInText] = {}
         lines = [_letters(line) for line in written]
         lines += self._destination_lines(wording, names, holes)
         lines += [_letters(line) for line in self._distant_view_lines(wording)]
@@ -537,7 +543,7 @@ class VisibleSurroundings:
         return TextWithAssignedPeople("\n".join(lines), holes)
 
     def _people_lines(
-        self, wording: SceneTexts, names: NamesInScene, holes: dict[str, PersonRef | Unidentified]
+        self, wording: SceneTexts, names: NamesInScene, holes: dict[str, PersonAssignedInText]
     ) -> list[str]:
         everyone = (*self.people, *self.bodies)
         if not everyone:
@@ -561,7 +567,7 @@ class VisibleSurroundings:
         return [wording.monsters, *(seen.line_in(wording) for seen in self.monsters)]
 
     def _destination_lines(
-        self, wording: SceneTexts, names: NamesInScene, holes: dict[str, PersonRef | Unidentified]
+        self, wording: SceneTexts, names: NamesInScene, holes: dict[str, PersonAssignedInText]
     ) -> list[str]:
         here = self.spot.spot_id
         neighbors = {neighbor.spot: neighbor for neighbor in self.neighbors}

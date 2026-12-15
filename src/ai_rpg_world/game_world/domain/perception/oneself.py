@@ -9,10 +9,9 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_t
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.people import (
     PeopleSeenBy,
-    PersonRef,
+    PersonAssignedInText,
     TextAboutPeople,
     TextWithAssignedPeople,
-    Unidentified,
 )
 from ai_rpg_world.game_world.domain.person import Busy
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
@@ -162,7 +161,7 @@ class Oneself:
         ]
 
     def doing_lines(
-        self, wording: SceneTexts, clock: ClockWording, holes: dict[str, PersonRef | Unidentified]
+        self, wording: SceneTexts, clock: ClockWording, holes: dict[str, PersonAssignedInText]
     ) -> list[str]:
         """人の穴の名前を場面のほかの人と重ならないものに変え、``holes`` に足した行を、format の書き方で返す。"""
         if isinstance(self.doing, NotDoingAnything):
@@ -209,7 +208,7 @@ def _doing(person: PersonId, facts: WorldFacts, text: TextAboutPeople, until: Wo
     return DoingNow(text=text.seen_by(PeopleSeenBy.in_world(person, facts)), until=shown_until)
 
 
-def _rekeyed(text: TextWithAssignedPeople, prefix: str, holes: dict[str, PersonRef | Unidentified]) -> str:
+def _rekeyed(text: TextWithAssignedPeople, prefix: str, holes: dict[str, PersonAssignedInText]) -> str:
     rebuilt: list[str] = []
     for literal, name, _, _ in Formatter().parse(text.template):
         rebuilt.append(_escaped(literal))

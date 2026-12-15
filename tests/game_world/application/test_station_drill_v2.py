@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.being.application.action_tools import ActionTools
+from ai_rpg_world.being.application.names_for_people import name_for, text_naming_people
 from ai_rpg_world.being.contract import (
     AgentMove,
     JsonValue,
     Observation,
     OfferedBeingTools,
-    PersonInText,
     TextWithPeople,
 )
 from ai_rpg_world.experiment.infrastructure.game_world_play import (
@@ -30,6 +30,10 @@ from ai_rpg_world.game_world.application.committed_events_distributor import Com
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
 from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
     DeliverPerceptionOfCommittedEvents,
+)
+from ai_rpg_world.game_world.application.describe_action_taken import (
+    DescribeActionTaken,
+    DescribeActionTakenCommand,
 )
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.list_available_actions import (
@@ -123,12 +127,7 @@ def _someone_off_duty(person: str) -> str:
 def _as_read(body: TextWithPeople | str) -> str:
     if isinstance(body, str):
         return body
-    return body.template.format(
-        **{
-            key: person.visible_name or person.appearance if isinstance(person, PersonInText) else "誰か"
-            for key, person in body.people.items()
-        }
-    )
+    return text_naming_people(body)
 
 
 class _Observations:
@@ -1762,7 +1761,7 @@ class TestMeetingNoticesReachEveryone:
     def test_majority_result_reaches_the_living_and_the_departed_with_who_voted_for_whom(
         self, station_drill: WorldDesign
     ) -> None:
-        """アオイが死んで去ったあと、4 人がクゼに、2 人がジンに入れ、ジンが棄権せずサキに入れると、セナにも去ったアオイにも、票の多い順の集計・追放された人・誰が誰に入れたかが 1 つの知らせで届く。"""
+        """アオイが死んで去ったあと、4 人がクゼに、2 人がジンに入れ、ジンが棄権せずサキに入れると、セナにも去ったアオイにも、票の多い順の集計・追放された人・誰が誰に入れたかが 1 つの知らせで届く。セナの文でだけ、セナは「あなた」になる。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _AOI)
         station.tick()
@@ -1776,12 +1775,15 @@ class TestMeetingNoticesReachEveryone:
 
         result = (
             "投票が終わった。クゼ 4 票、ジン 2 票、サキ 1 票。クゼが追放された。"
-            "ハギ→クゼ、モリ→クゼ、セナ→クゼ、ユラ→クゼ、クゼ→ジン、サキ→ジン、ジン→サキ。"
+            "ハギ→クゼ、モリ→クゼ、{sena}→クゼ、ユラ→クゼ、クゼ→ジン、サキ→ジン、ジン→サキ。"
         )
-        assert (result in station.read_by(_SENA), result in station.read_by(_AOI)) == (True, True)
+        assert (
+            result.format(sena="あなた") in station.read_by(_SENA),
+            result.format(sena="セナ") in station.read_by(_AOI),
+        ) == (True, True)
 
     def test_tied_result_says_no_one_was_ejected(self, station_drill: WorldDesign) -> None:
-        """3 人がクゼに、3 人がジンに入れ、ハギとジンが棄権して並ぶと「投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。」に、誰が誰に入れたかと棄権した 2 人が続けて届く。"""
+        """3 人がクゼに、3 人がジンに入れ、ハギとジンが棄権して並ぶと「投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。」に、誰が誰に入れたかと棄権した 2 人が続けてセナに届く。"""
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
 
@@ -1794,7 +1796,7 @@ class TestMeetingNoticesReachEveryone:
 
         assert (
             "投票が終わった。ジン 3 票、クゼ 3 票、棄権 2 票。誰も追放されなかった。"
-            "クゼ→ジン、サキ→ジン、ユラ→ジン、アオイ→クゼ、モリ→クゼ、セナ→クゼ、ハギ・ジンは棄権。"
+            "クゼ→ジン、サキ→ジン、ユラ→ジン、アオイ→クゼ、モリ→クゼ、あなた→クゼ、ハギ・ジンは棄権。"
         ) in station.read_by(_SENA)
 
     def test_meeting_lapsing_without_ballots_says_none_were_cast_after_the_lapse(
@@ -2014,11 +2016,7 @@ class TestVotingAgainByName:
 
 def _tools_of(station: _Station, person: PersonId) -> ActionTools:
     choices = OfferActionChoices(station.scope, station.design)(OfferActionChoicesCommand(person))
-    return ActionTools(choices, OfferedBeingTools(), _as_read_name, recall_limit=3)
-
-
-def _as_read_name(person: object) -> str:
-    return person.visible_name if isinstance(person, PersonInText) and person.visible_name else "誰か"
+    return ActionTools(choices, OfferedBeingTools(), name_for, recall_limit=3)
 
 
 class TestMeetingNamesAndCarriesOutTheDead:
@@ -2117,3 +2115,94 @@ class TestMeetingNamesAndCarriesOutTheDead:
         read = station.read_by(_JIN)
         assert "ここにはセナがいる。" in read
         assert not any("モリ" in text for text in read)
+
+
+class TestReaderIsCalledYou:
+    """文の中の人がその文を読む本人なら、どの種類の文でも名前ではなく「あなた」と読め、ほかの人には名前のままで、選ぶ候補の名前は変わらないことを保証する (#2584)。"""
+
+    def test_the_caller_reads_you_called_the_meeting(self, station_drill: WorldDesign) -> None:
+        """モリが緊急招集ボタンを押すと、モリには「あなたが緊急招集をかけた。…」、セナには「モリが緊急招集をかけた。…」が届く。"""
+        station = _Station(station_drill)
+
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        called = "が緊急招集をかけた。集会室に全員が集まった。ここでできるのは、話すことと投票だけになった。"
+        assert [text for text in station.read_by(_MORI) if "緊急招集" in text] == [f"あなた{called}"]
+        assert f"モリ{called}" in station.read_by(_SENA)
+
+    def test_the_reported_dead_reads_you_were_found(self, station_drill: WorldDesign) -> None:
+        """セナが物資庫で死んだモリを知らせると、モリには「セナが倒れているあなたを見つけ、皆に知らせた。」が届く。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        station.put(_SENA, "storage")
+
+        station.does_to(_SENA, _MORI, _REPORT)
+
+        assert "セナが倒れているあなたを見つけ、皆に知らせた。" in station.read_by(_MORI)
+
+    def test_voters_and_choices_read_you_in_the_ballots(self, station_drill: WorldDesign) -> None:
+        """モリがクゼに、クゼがモリに、セナがセナ自身に入れて話し合いが閉じると、モリとセナのそれぞれに、集計と内訳の自分だけが「あなた」になった結果が届く。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_MORI, _KUZE)
+        station.votes_for(_KUZE, _MORI)
+        station.votes_for(_SENA, _SENA)
+
+        station.lets_the_meeting_lapse()
+
+        assert (
+            "投票が終わった。クゼ 1 票、あなた 1 票、セナ 1 票。誰も追放されなかった。"
+            "あなた→クゼ、クゼ→あなた、セナ→セナ。"
+        ) in station.read_by(_MORI)
+        assert (
+            "投票が終わった。クゼ 1 票、モリ 1 票、あなた 1 票。誰も追放されなかった。"
+            "モリ→クゼ、クゼ→モリ、あなた→あなた。"
+        ) in station.read_by(_SENA)
+
+    def test_the_ejected_and_the_winners_read_you_in_their_outcome(self, station_drill: WorldDesign) -> None:
+        """クゼとジンを順に追放すると、クゼには「あなたは投票で追放され、…」、サキには「…あなたたちクルーの勝ちだ。」が届き、どちらの結末の文にも自分の名前は無い。"""
+        station = _Station(station_drill)
+
+        _ejects(station, _KUZE, _MORI)
+        station.tick(6)
+        _ejects(station, _JIN, _SENA)
+
+        assert [text for text in station.read_by(_KUZE) if "この場から退いた" in text] == [
+            "あなたは投票で追放され、この場から退いた。"
+        ]
+        assert [text for text in station.read_by(_SAKI) if "勝ちだ" in text] == [
+            "インポスターは一人も残っていない。あなたたちクルーの勝ちだ。"
+        ]
+
+    def test_the_one_spoken_to_reads_toward_you(self, station_drill: WorldDesign) -> None:
+        """集会室でモリがセナに向かって話すと、セナには「モリがあなたに向かって「…」と言った。」、サキには「モリがセナに向かって「…」と言った。」と聞こえる。"""
+        station = _Station(station_drill)
+        for person in (_MORI, _SENA, _SAKI):
+            station.put(person, "hall")
+
+        reply = station.chooses(
+            _MORI, "speak", content="聞いて", to=station.handle_of(_MORI, _SENA), reach="ふつうの声で話す"
+        )
+
+        assert isinstance(reply, ActionDone)
+        assert "モリがあなたに向かって「聞いて」と言った。" in station.read_by(_SENA)
+        assert "モリがセナに向かって「聞いて」と言った。" in station.read_by(_SAKI)
+
+    def test_voting_for_oneself_is_chosen_by_name_and_recorded_as_you(self, station_drill: WorldDesign) -> None:
+        """投票の候補にはジン自身も「ジン」の名前で並び、ツールに「ジン」と書いて選べて、行動の記録だけが「「あなた」へ投票した」になる。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        tools = _tools_of(station, _JIN)
+        move = tools.move_from(call_id="call", tool_name="vote", arguments={"decision": "追放の投票", "choice": "ジン"})
+        table = tools.candidate_table()
+        assert move is not None and table is not None
+
+        reply = station.chooses(_JIN, "vote", **dict(move.arguments))
+
+        assert isinstance(reply, ActionDone)
+        told = DescribeActionTaken(_WORLD, station.scope, station.design, half_hour_ticks_from_midnight())(
+            DescribeActionTakenCommand(reply, "call")
+        )
+        assert ('"ジン"' in table.text, "あなた" in table.text) == (True, False)
+        assert isinstance(told.taken.action_summary, TextWithPeople)
+        assert text_naming_people(told.taken.action_summary) == "「あなた」へ投票した"

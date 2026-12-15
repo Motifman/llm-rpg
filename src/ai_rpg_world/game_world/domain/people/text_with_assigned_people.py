@@ -11,14 +11,14 @@ from ai_rpg_world.game_world.domain.exception.people_exception import (
     PlaceholdersAndPeopleMismatchException,
 )
 from ai_rpg_world.game_world.domain.people._person_placeholders import person_placeholders_in
-from ai_rpg_world.game_world.domain.people.person_ref import PersonRef, Unidentified
+from ai_rpg_world.game_world.domain.people.person_ref import PersonAssignedInText
 
 
 @final
 @dataclass(frozen=True)
 class TextWithAssignedPeople:
     template: str
-    people: Mapping[str, PersonRef | Unidentified]
+    people: Mapping[str, PersonAssignedInText]
 
     def __post_init__(self) -> None:
         placeholders = person_placeholders_in(self.template)

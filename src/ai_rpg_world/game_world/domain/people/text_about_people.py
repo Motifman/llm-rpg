@@ -48,7 +48,7 @@ class TextAboutPeople:
         )
 
     def seen_by(self, view: PeopleAsSeen) -> TextWithAssignedPeople:
-        return self.template.assign({key: view.ref_of(person) for key, person in self.people.items()})
+        return self.template.assign({key: view.in_text(person) for key, person in self.people.items()})
 
     def unidentified(self) -> TextWithAssignedPeople:
         return self.template.assign({key: Unidentified() for key in self.people})

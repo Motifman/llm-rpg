@@ -34,6 +34,7 @@ from ai_rpg_world.being.contract.offered_being_tools import OfferedBeingTools
 from ai_rpg_world.being.contract.text_with_people import (
     PersonInText,
     PersonPlaceholderValue,
+    ReaderInText,
     TextWithPeople,
     UnidentifiedPerson,
 )
@@ -67,6 +68,7 @@ __all__ = [
     "PersonInText",
     "PersonPlaceholderValue",
     "PickOne",
+    "ReaderInText",
     "Route",
     "Scene",
     "SeenOrHeard",

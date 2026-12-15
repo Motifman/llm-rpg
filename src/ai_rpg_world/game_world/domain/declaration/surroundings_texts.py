@@ -12,7 +12,12 @@ from ai_rpg_world.game_world.domain.exception.surroundings_texts_exception impor
     PersonInSurroundingsNoticeException,
     UnfillableSceneTextException,
 )
-from ai_rpg_world.game_world.domain.people import PersonRef, TextWithUnassignedPeople, Unidentified
+from ai_rpg_world.game_world.domain.people import (
+    PersonAssignedInText,
+    PersonRef,
+    TextWithUnassignedPeople,
+    Unidentified,
+)
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName
 
@@ -207,7 +212,7 @@ class SurroundingsTexts:
     ) -> TextWithAssignedPeople:
         if not people and not down and not dead:
             raise NoPeopleToListException("there is no one to list in the surroundings")
-        holes: dict[str, PersonRef | Unidentified] = {}
+        holes: dict[str, PersonAssignedInText] = {}
         parts = [
             self._listing(text, group, holes)
             for text, group in ((self.people_here, people), (self.down_here, down), (self.dead_here, dead))
@@ -219,7 +224,7 @@ class SurroundingsTexts:
         self,
         text: TextWithUnassignedPeople,
         group: tuple[PersonRef | Unidentified, ...],
-        holes: dict[str, PersonRef | Unidentified],
+        holes: dict[str, PersonAssignedInText],
     ) -> str:
         # 1 つの穴には 1 人しか入らず、名前は見る人の側で埋まる。つなぐのは名前ではなく穴どうしになる。
         keys = []

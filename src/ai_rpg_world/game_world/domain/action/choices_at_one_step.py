@@ -6,8 +6,7 @@ from typing import final
 
 from ai_rpg_world.being.contract import TextWithPeople
 from ai_rpg_world.game_world.domain.action.offered_action import OfferedStep, OfferedValue
-from ai_rpg_world.game_world.domain.people import PersonRef
-from ai_rpg_world.game_world.domain.people.person_ref import Unidentified
+from ai_rpg_world.game_world.domain.people import PersonAssignedInText, PersonRef
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.people.text_with_unassigned_people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName
@@ -33,7 +32,7 @@ class ChoicesAtOneStep:
         text = TextWithUnassignedPeople(opening.template).followed_by(
             TextWithUnassignedPeople.literal(f"「{self.value.label}」{self.value.listing_note}に選べるのは")
         )
-        people: dict[str, PersonRef | Unidentified] = dict(opening.people)
+        people: dict[str, PersonAssignedInText] = dict(opening.people)
         for index, candidate in enumerate(self.candidates):
             if isinstance(candidate, PersonRef):
                 key = f"choice{index}"

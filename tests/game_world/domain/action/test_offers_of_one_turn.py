@@ -44,6 +44,9 @@ class _SeenByGen:
     def ref_of(self, person: PersonId) -> PersonRef:
         return _SAYO_AS_SEEN
 
+    def in_text(self, person: PersonId) -> PersonRef:
+        return _SAYO_AS_SEEN
+
     def knowing(self, person: PersonId) -> _SeenByGen:
         return self
 

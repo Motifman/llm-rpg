@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.game_world.domain.people.person_ref import NoVisibleName, PersonRef
+from ai_rpg_world.game_world.domain.people.person_ref import NoVisibleName, PersonRef, ViewerInText
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
 if TYPE_CHECKING:
@@ -34,6 +34,9 @@ class PeopleSeenBy:
             appearance=self.register.appearance_of(person),
             visible_name=self._visible_name_of(person),
         )
+
+    def in_text(self, person: PersonId) -> PersonRef | ViewerInText:
+        return ViewerInText() if person == self.viewer else self.ref_of(person)
 
     def knowing(self, person: PersonId) -> PeopleSeenBy:
         return replace(self, names_known=_AlsoKnowing(self.names_known, person))
