@@ -10,11 +10,12 @@ description: 短期記憶からエピソードといきさつを裏で書き起�
 - **エピソードは 2 回書かれない** (`NoEpisodeWrittenTwice`)。同じ出来事が 2 つのエピソードに入ると、思い出すたびに同じ話が重なって見える。
 - **出来事は、黙って消えない** (`NoSilentLoss`)。起きた出来事は、いつでも次のどれかに当てはまる。
   - エピソードに書かれた
-  - 書けなかったことが失敗として数えられた (`handler_failed`、`capacity`、`shutdown_timeout`)
+  - 書けなかったことが失敗として数えられた (`handler_failed`、`capacity`、`shutdown_timeout`)か、不具合として error ログに残った
   - 書き起こしの途中にある
   - まだ短期記憶にあり、書いた所の印より後にある
 
   これが破れると、エージェントは自分の過去を失い、run の報告にも何も出ない。
+- **不具合のあった run は、終わりにも続きにも進まない** (`DefectStopsTheRun`)。裏の書き起こしでこちらのコードの不具合が起きたら、止め方の印を書く前に止まる (design_decisions D2563)。破れると、記憶の欠けた run が最後まで回ったことになるか、続きから回せてしまう。
 
 モデルは [formal/memory_writing/MemoryWriting.tla](../../../formal/memory_writing/MemoryWriting.tla) にある。検査器には TLC (TLA+ のモデル検査器) を使う。この流れが壊れるのは、裏のスレッドの書き起こし、ターン、離れること、中断と再開が混ざる順によってである。混ざり方をすべてたどれるモデル検査が、この問いに合う。
 
@@ -47,8 +48,8 @@ sync commit: 5e4ccce2f6dacc825d54ccd9caaa36140a8cc0a5
 ## 回し方
 
 ```bash
-formal/memory_writing/check.sh            # 5 つの設定。1 分ほど
-formal/memory_writing/check.sh --mutants  # 加えて、わざと壊したモデル 6 つが捕まることも確かめる。2 分ほど
+formal/memory_writing/check.sh            # 6 つの設定。1 分半ほど
+formal/memory_writing/check.sh --mutants  # 加えて、わざと壊したモデル 9 つが捕まることも確かめる。3 分ほど
 ```
 
 設定は 2 系統ある。短い系統は、ターンを 8 までとし、次のターンに入る観測と入り直しを含める。長い系統は、ターンを 11 までとし、上限で外すことが何度も起きる。ただし次のターンに入る観測は含めない。
@@ -58,6 +59,7 @@ formal/memory_writing/check.sh --mutants  # 加えて、わざと壊したモデ
 | `OK no_duplicates.cfg` / `no_duplicates_long.cfg` `holds` | 離れるときの待ちが時間切れになる場合も含めて、エピソードは重ならない |
 | `OK no_loss_when_leave_waits.cfg` / `..._long.cfg` `holds` | 離れるときの待ちが時間切れにならなければ、出来事は黙って消えない |
 | `OK no_loss.cfg holds` | 離れるときの待ちが時間切れになっても、出来事は黙って消えない |
+| `OK stops_on_defect.cfg holds` | 不具合がいつ起きても、終わりにも続きにも進まない |
 | `FAIL ...` | 期待と違う。反例は `formal/memory_writing/out/<設定>.log` にある |
 | `covered code changed since sync commit ...` | 対象のコードが変わった。モデルがまだ合っているかを確かめる |
 
@@ -90,7 +92,12 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2417 / design_decisions D2417
 | `Submit` の 2 つの仕事の順 (いきさつ → エピソード) | `MemoryWritingOnThreads.write_with` で登録する順と、`EventDispatcher` が登録順に投入すること。どちらの仕事も、受け手のキーは `being_id` |
 | `Submit` の上限 (`MaxPending`) | `AsyncEventExecutor._accept` の `pending_count >= max_pending`。`capacity` で断ったエピソードは失敗として数えられる |
 | `pending`、`ready` (先頭から 1 つずつ) | `AsyncEventExecutor._queues[key]`、`_ready[key]`。Being ごとに届いた順 |
-| `RunJob` / `FailJob` | `_run_recipient` の `work.run()` の成功と失敗 (`handler_failed`) |
+| `RunJob` / `FailJob` | `_run_recipient` の `work.run()` の成功と、LLM から使える返事を得られなかった失敗 (`handler_failed` と数える) |
+| `BreakJob` / `BreakOnApply` | `work.run()` と `handler.apply` の不具合。`MemoryWritingOnThreads._note_defect` が覚え、error ログに残す。モデルでは、ログに残ったことも `counted` に入れる |
+| `defect` | `MemoryWritingOnThreads._first_defect` |
+| `StopOnDefect` → `"broken"` | `_raise_defect` が `take_in_finished`・`finish`・`shutdown` で投げ、`GameWorldPlay.play` が書き終わった分を記憶に入れてから抜けること。モデルは不具合のあともしばらく進めてよい (起きうる順はモデルのほうが多い) |
+| `Resume` と `Finish` の `~defect` | `play` が、止め方の印 (`stop`) の前に `memory_writing.shutdown()` を呼び、不具合があればそこで抜けること |
+| `carriedOn` | モデルだけの記録。不具合を持ったまま `Resume` か `Finish` に進んだか |
 | `ApplyResult` (play の間はいつでも) | `ChooseAction.prompt` の先頭の `take_in_finished`。コードではターンの始めだけで反映するが、モデルはいつでも反映できる (起きうる順はモデルのほうが多い) |
 | `ApplyBackstory` | `AddBackstoryToShortTermMemory` → `ShortTermMemory.add_backstory`。古い範囲は `ShortTermMemoryStaleBackstoryException` で断る |
 | `ApplyEpisodes` | `AddEpisodesToMemory.add`。`has_written_in_episodes` が、結果の範囲 (`ShortTermMemoryRangeFilledEvent.span_to_write_in_episodes`) が書いた範囲と重なるかを見て、重ならなければ入れて `mark_written_in_episodes` で範囲を足す |
@@ -110,14 +117,15 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2417 / design_decisions D2417
 - **Being は 1 人だけにした。** Being ごとの列は互いに独立である。混ざるのは `capacity` の数え方だけで、それは `MaxPending` を小さくすれば 1 人でも起こせる。
 - **出来事の中身、並び順 (`_in_recent_order`)、返事を待っている 1 手 (`_awaiting`) は省いた。** どれも、どのターンまでを外すか、どこまで書いたかには関わらない。
 - **いきさつの世代の上限 (`BACKSTORY_GENERATIONS`) は省いた。**
-- **`prepare_failed`、`submit_failed`、反映の失敗 (`application_failed`) は、モデルにない。** どれも失敗として数えられる。ただし数えられるだけで、出来事が残るとは限らない。たとえば、いきさつが先に反映されて範囲が外れたあと、エピソードの反映が落ちると、出来事は短期記憶にも残らない。
+- **材料を組む所 (`prepare_failed`) と仕事を渡す所 (`submit_failed`) の不具合は、別の手にしていない。** 仕事を受けた直後に `BreakJob` が起きるのと同じ形になる。
+- **不具合で止まったあとの記憶は、調べない。** 続きから回せないので、次の run には渡らない。
 
 ## 範囲
 
 - **短い系統**: `FOLD = 2` (範囲は 4 ターン、上限は 8 ターン)、ターンは 8 まで、仕事の列の上限は 3、中断・再開と入り直しは合わせて 1 回まで。この範囲をすべてたどる。
 - **長い系統**: 同じ上限で、ターンは 11 まで。次のターンに入る観測は含めない。
 
-これより長い run や大きな上限での振る舞いは保証しない。決まりは、範囲の大きさの比だけで決まる。範囲が埋まる・遅れる・上限で外す・中断して再開する・入り直す、はどれもこの範囲の中で起きる。それぞれの手が働いていることは、`--mutants` の 6 つの変異がそれぞれの性質を落とすことで確かめた。
+これより長い run や大きな上限での振る舞いは保証しない。決まりは、範囲の大きさの比だけで決まる。範囲が埋まる・遅れる・上限で外す・中断して再開する・入り直す、はどれもこの範囲の中で起きる。それぞれの手が働いていることは、`--mutants` の 9 つの変異がそれぞれの性質を落とすことで確かめた。
 
 ## 本当の不具合か、モデルの誤りか
 

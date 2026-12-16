@@ -6,6 +6,7 @@ import pytest
 
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard
 from ai_rpg_world.being.domain.backstory_writer import WrittenBackstory
+from ai_rpg_world.being.domain.being_exceptions import BackstoryWritingResponseException
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Perception
 from ai_rpg_world.being.infrastructure.llm_backstory_writer import (
@@ -139,12 +140,18 @@ class TestLlmBackstoryWriter:
 
     @pytest.mark.parametrize(
         "response",
-        [{"emotional_summary": "気分"}, {"compressed_activity": " "}, ["流れ"]],
-        ids=["no-flow", "blank-flow", "not-object"],
+        [
+            {"emotional_summary": "気分"},
+            {"compressed_activity": " "},
+            ["流れ"],
+            {"compressed_activity": "流れ\ud83d"},
+            {"compressed_activity": "流れ", "emotional_summary": "気分\ud83d"},
+        ],
+        ids=["no-flow", "blank-flow", "not-object", "flow-cannot-be-stored", "mood-cannot-be-stored"],
     )
     def test_broken_response_is_rejected(self, response: Any) -> None:
-        """流れが無い、空白だけ、JSON object でない応答は ValueError。短期記憶はいきさつを待ち続け、遅れたら知らせるので、書き直される。"""
-        with pytest.raises(ValueError):
+        """流れが無い、空白だけ、JSON object でない、保存できない文字 (対の片方だけのサロゲート) を含む応答は BackstoryWritingResponseException。短期記憶はいきさつを待ち続け、遅れたら知らせるので、書き直される。"""
+        with pytest.raises(BackstoryWritingResponseException):
             _write(LlmBackstoryWriter(_Completion(response)))
 
     def test_range_without_experiences_carries_the_previous_backstory_without_calling(self) -> None:

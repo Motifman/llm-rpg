@@ -78,6 +78,10 @@ class EpisodeWritingResponseException(BeingDomainException):
     error_code = "BEING.EPISODE_WRITING_RESPONSE"
 
 
+class BackstoryWritingResponseException(BeingDomainException):
+    error_code = "BEING.BACKSTORY_WRITING_RESPONSE"
+
+
 class MemoValidationException(BeingDomainException):
     error_code = "BEING.MEMO_VALIDATION"
 
@@ -169,6 +173,7 @@ class BeingAlreadyStoredException(BeingDomainException):
 __all__ = [
     "AcquaintanceDuplicatedException",
     "AcquaintanceValidationException",
+    "BackstoryWritingResponseException",
     "BeingAlreadyAttachedException",
     "BeingAlreadyStoredException",
     "BeingAttachmentValidationException",

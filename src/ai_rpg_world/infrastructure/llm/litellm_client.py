@@ -247,6 +247,10 @@ def _build_reasoning_block(effort: str) -> dict[str, Any] | None:
     }
 
 
+# 同じ文字を繰り返して崩れた応答では、数字が長すぎると素の ValueError、入れ子が深すぎると RecursionError になる
+_UNREADABLE_JSON = (ValueError, TypeError, RecursionError)
+
+
 def _extract_first_json_object(text: str) -> str:
     """JSON mode が崩れて前後テキストやコードフェンスを含む応答から JSON object を抜き出す。"""
     stripped = text.strip()
@@ -267,7 +271,7 @@ def _extract_first_json_object(text: str) -> str:
     try:
         obj = json.loads(stripped)
         return json.dumps(obj, ensure_ascii=False)
-    except (json.JSONDecodeError, TypeError):
+    except _UNREADABLE_JSON:
         pass
     start = stripped.find("{")
     if start < 0:
@@ -1121,7 +1125,7 @@ class LiteLLMClient(
         extracted_content = _extract_first_json_object(content)
         try:
             parsed = json.loads(extracted_content)
-        except (json.JSONDecodeError, TypeError) as e:
+        except _UNREADABLE_JSON as e:
             raise LlmApiCallException(
                 f"Aux JSON completion content is not valid JSON: {e}",
                 error_code="LLM_AUX_JSON_INVALID_JSON",

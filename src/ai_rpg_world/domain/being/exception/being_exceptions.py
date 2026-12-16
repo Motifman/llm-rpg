@@ -1,6 +1,7 @@
 from ai_rpg_world.being.domain.being_exceptions import (
     AcquaintanceDuplicatedException,
     AcquaintanceValidationException,
+    BackstoryWritingResponseException,
     BeingAlreadyAttachedException,
     BeingAlreadyStoredException,
     BeingAttachmentValidationException,
@@ -40,6 +41,7 @@ from ai_rpg_world.being.domain.being_exceptions import (
 __all__ = [
     "AcquaintanceDuplicatedException",
     "AcquaintanceValidationException",
+    "BackstoryWritingResponseException",
     "BeingAlreadyAttachedException",
     "BeingAlreadyStoredException",
     "BeingAttachmentValidationException",

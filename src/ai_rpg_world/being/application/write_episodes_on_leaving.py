@@ -13,7 +13,7 @@ from ai_rpg_world.being.application.episode_writing import (
 from ai_rpg_world.being.application.recent_events_text import experience_lines
 from ai_rpg_world.being.application.write_episodes import WriteEpisodes, WriteEpisodesCommand
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeWriter, EpisodeWritingCallFailed
+from ai_rpg_world.being.domain.episode_writer import EpisodeWriter, EpisodeWritingGotNoUsableReply
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Experience
 from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan
@@ -30,7 +30,7 @@ class WriteEpisodesOnLeavingCommand:
 
 @dataclass(frozen=True)
 class EpisodesOnLeaving:
-    """``result`` が None なら、まとめていない出来事が行にならず、書き手を呼ばなかったか、書き手の呼び出しが失敗した。
+    """``result`` が None なら、まとめていない出来事が行にならず、書き手を呼ばなかったか、書き手が使える返事を得られなかった。
 
     ``not_written_because`` があるときは、出来事に印を付けていない。
 
@@ -49,7 +49,7 @@ class WriteEpisodesOnLeaving:
     """まだエピソードに書いていない出来事だけを書く。範囲が埋まって裏で書いている途中の範囲も含める。
 
     書いたら短期記憶の印が進み、出来事は残る。書けなければ印を進めず、次に離れるときに書き直せるようにする。
-    書き手の LLM の呼び出しの失敗は理由を返し、それ以外の例外はそのまま投げる。
+    書き手が使える返事を得られなかったときは理由を返し、それ以外の例外はそのまま投げる。
     """
 
     def __init__(self, scope: BeingScope, writer: EpisodeWriter) -> None:
@@ -78,8 +78,8 @@ class WriteEpisodesOnLeaving:
                     written_turn=command.written_turn,
                 )
             )
-        # provider が空や上限切れを返すのは不具合ではないので、止めずに理由を返す (#2560)
-        except EpisodeWritingCallFailed as failure:
+        # LLM が空や崩れた返事を返すのは不具合ではないので、止めずに理由を返す (#2560、#2563)
+        except EpisodeWritingGotNoUsableReply as failure:
             return EpisodesOnLeaving(
                 experience_count=len(experiences),
                 result=None,

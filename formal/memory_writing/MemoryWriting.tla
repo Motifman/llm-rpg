@@ -13,10 +13,10 @@ None == 0
 
 VARIABLES
     turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-    episodes, counted, pending, ready, phase, restarts, occurred, writtenSpans
+    episodes, counted, pending, ready, phase, restarts, occurred, writtenSpans, defect, carriedOn
 
 vars == <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-          episodes, counted, pending, ready, phase, restarts, occurred, writtenSpans>>
+          episodes, counted, pending, ready, phase, restarts, occurred, writtenSpans, defect, carriedOn>>
 
 Max(a, b) == IF a >= b THEN a ELSE b
 MaxOf(S) == CHOOSE x \in S : \A y \in S : y <= x
@@ -41,6 +41,8 @@ Init ==
     /\ restarts = 0
     /\ occurred = {}
     /\ writtenSpans = {}
+    /\ defect = FALSE
+    /\ carriedOn = FALSE
 
 Submit(js) ==
     IF Len(js) = 0 THEN <<pending, counted>>
@@ -76,7 +78,7 @@ EndTurn(t, m0) ==
        /\ awaitedSince' = IF filled \/ overdue THEN t ELSE awaitedSince
        /\ pending' = submitted[1]
        /\ counted' = submitted[2]
-       /\ UNCHANGED <<latestBackstory, writtenUntil, episodes, ready, phase, restarts, writtenSpans>>
+       /\ UNCHANGED <<latestBackstory, writtenUntil, episodes, ready, phase, restarts, writtenSpans, defect, carriedOn>>
 
 TakeTurn ==
     /\ phase = "play"
@@ -92,7 +94,7 @@ PerceiveNext ==
     /\ mem' = mem \cup {<<turn + 1, "observation">>}
     /\ occurred' = occurred \cup {<<turn + 1, "observation">>}
     /\ UNCHANGED <<turn, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, pending, ready, phase, restarts, writtenSpans>>
+                   episodes, counted, pending, ready, phase, restarts, writtenSpans, defect, carriedOn>>
 
 TurnWithoutMove ==
     /\ phase = "play"
@@ -101,19 +103,28 @@ TurnWithoutMove ==
 
 RunJob ==
     /\ pending # <<>>
-    /\ phase \notin {"stopping", "shutting", "done"}
+    /\ phase \notin {"stopping", "shutting", "done", "broken"}
     /\ ready' = Append(ready, Head(pending))
     /\ pending' = Tail(pending)
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, phase, restarts, occurred, writtenSpans>>
+                   episodes, counted, phase, restarts, occurred, writtenSpans, defect, carriedOn>>
 
 FailJob ==
     /\ pending # <<>>
-    /\ phase \notin {"stopping", "shutting", "done"}
+    /\ phase \notin {"stopping", "shutting", "done", "broken"}
     /\ pending' = Tail(pending)
     /\ counted' = LostWith(Head(pending))
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, ready, phase, restarts, occurred, writtenSpans>>
+                   episodes, ready, phase, restarts, occurred, writtenSpans, defect, carriedOn>>
+
+BreakJob ==
+    /\ pending # <<>>
+    /\ phase \notin {"stopping", "shutting", "done", "broken"}
+    /\ pending' = Tail(pending)
+    /\ counted' = LostWith(Head(pending))
+    /\ defect' = TRUE
+    /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
+                   episodes, ready, phase, restarts, occurred, writtenSpans, carriedOn>>
 
 ApplyBackstory(j) ==
     IF latestBackstory # None /\ j.until <= latestBackstory
@@ -133,18 +144,27 @@ ApplyEpisodes(j) ==
 
 ApplyResult ==
     /\ ready # <<>>
-    /\ phase \in {"play", "leaving", "stopping", "shutting"}
+    /\ phase \in {"play", "leaving", "stopping", "shutting", "broken"}
     /\ ready' = Tail(ready)
     /\ IF Head(ready).kind = "backstory"
        THEN ApplyBackstory(Head(ready)) /\ UNCHANGED <<episodes, writtenUntil, writtenSpans>>
        ELSE ApplyEpisodes(Head(ready)) /\ UNCHANGED <<mem, recentFrom, awaitedUntil, latestBackstory>>
-    /\ UNCHANGED <<turn, awaitedSince, counted, pending, phase, restarts, occurred>>
+    /\ UNCHANGED <<turn, awaitedSince, counted, pending, phase, restarts, occurred, defect, carriedOn>>
+
+BreakOnApply ==
+    /\ ready # <<>>
+    /\ phase \in {"play", "leaving", "stopping", "shutting", "broken"}
+    /\ ready' = Tail(ready)
+    /\ counted' = LostWith(Head(ready))
+    /\ defect' = TRUE
+    /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
+                   episodes, pending, phase, restarts, occurred, writtenSpans, carriedOn>>
 
 StartLeaving ==
     /\ phase = "play"
     /\ phase' = "leaving"
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, pending, ready, restarts, occurred, writtenSpans>>
+                   episodes, counted, pending, ready, restarts, occurred, writtenSpans, defect, carriedOn>>
 
 WriteOnLeaving ==
     /\ phase = "leaving"
@@ -156,7 +176,7 @@ WriteOnLeaving ==
           /\ writtenSpans' = IF rest = {} THEN writtenSpans ELSE writtenSpans \cup Span(Max(recentFrom, writtenUntil + 1), MaxOf({x[1] : x \in mem}))
     /\ phase' = "left"
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory,
-                   counted, pending, ready, restarts, occurred>>
+                   counted, pending, ready, restarts, occurred, defect, carriedOn>>
 
 FailOnLeaving ==
     /\ phase = "leaving"
@@ -164,14 +184,19 @@ FailOnLeaving ==
     /\ LeaveWaitMayRunOut \/ pending = <<>>
     /\ phase' = "left"
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, pending, ready, restarts, occurred, writtenSpans>>
+                   episodes, counted, pending, ready, restarts, occurred, writtenSpans, defect, carriedOn>>
 
 DropUnfinished(next) ==
     /\ pending' = <<>>
     /\ counted' = counted \cup UNION {pending[i].material : i \in {k \in 1..Len(pending) : pending[k].kind = "episodes"}}
     /\ phase' = next
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, ready, restarts, occurred, writtenSpans>>
+                   episodes, ready, restarts, occurred, writtenSpans, defect, carriedOn>>
+
+StopOnDefect ==
+    /\ defect
+    /\ phase \in {"play", "leaving", "stopping", "shutting"}
+    /\ DropUnfinished("broken")
 
 Interrupt ==
     /\ phase = "play"
@@ -181,10 +206,12 @@ Interrupt ==
 Resume ==
     /\ phase = "stopping"
     /\ ready = <<>>
+    /\ ~defect
+    /\ carriedOn' = defect
     /\ phase' = "play"
     /\ restarts' = restarts + 1
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, pending, ready, occurred, writtenSpans>>
+                   episodes, counted, pending, ready, occurred, writtenSpans, defect>>
 
 ShutDown ==
     /\ phase = "left"
@@ -193,9 +220,11 @@ ShutDown ==
 Finish ==
     /\ phase = "shutting"
     /\ ready = <<>>
+    /\ ~defect
+    /\ carriedOn' = defect
     /\ phase' = "done"
     /\ UNCHANGED <<turn, mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, pending, ready, restarts, occurred, writtenSpans>>
+                   episodes, counted, pending, ready, restarts, occurred, writtenSpans, defect>>
 
 Reenter ==
     /\ phase = "done"
@@ -204,15 +233,16 @@ Reenter ==
     /\ restarts' = restarts + 1
     /\ turn' = IF writtenUntil > turn THEN turn + 1 ELSE turn
     /\ UNCHANGED <<mem, recentFrom, awaitedUntil, awaitedSince, latestBackstory, writtenUntil,
-                   episodes, counted, pending, ready, occurred, writtenSpans>>
+                   episodes, counted, pending, ready, occurred, writtenSpans, defect, carriedOn>>
 
 Done ==
-    /\ phase = "done"
+    /\ \/ phase = "done"
+       \/ phase = "broken" /\ ready = <<>>
     /\ UNCHANGED vars
 
 Next ==
     \/ TakeTurn \/ PerceiveNext \/ TurnWithoutMove
-    \/ RunJob \/ FailJob \/ ApplyResult
+    \/ RunJob \/ FailJob \/ BreakJob \/ ApplyResult \/ BreakOnApply \/ StopOnDefect
     \/ StartLeaving \/ WriteOnLeaving \/ FailOnLeaving
     \/ Interrupt \/ Resume \/ ShutDown \/ Finish \/ Reenter \/ Done
 
@@ -230,11 +260,15 @@ Kept(t) ==
 
 NoSilentLoss == \A t \in occurred : Kept(t)
 
+DefectStopsTheRun == ~carriedOn
+
 NoEpisodeWrittenTwice == \A e \in Experiences : episodes[e] <= 1
 
 TypeOK ==
     /\ turn \in 0..MaxTurn
     /\ mem \subseteq Experiences
-    /\ phase \in {"play", "leaving", "left", "stopping", "shutting", "done"}
+    /\ phase \in {"play", "leaving", "left", "stopping", "shutting", "done", "broken"}
+    /\ defect \in BOOLEAN
+    /\ carriedOn \in BOOLEAN
     /\ Len(pending) + Len(ready) <= MaxPending
 ====
