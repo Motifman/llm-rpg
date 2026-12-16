@@ -227,10 +227,12 @@ class TestLlmEpisodeWriterFailures:
             {"episodes": [_item(), {"about": "金庫", "recall_when": "鍵"}]},
             {"episodes": [_item(), _item(body="  ")]},
             {"episodes": [_item(), _item(recall_when=3)]},  # type: ignore[arg-type]
+            {"episodes": [_item(), _item(about="金庫\ud83d")]},
+            {"episodes": [_item(), _item(body="開いた\ud83d")]},
         ],
     )
     def test_malformed_response_returns_no_content(self, response: Any) -> None:
-        """応答の形が 2 回とも崩れていれば、正しい項目があっても 1 件も返さず EpisodeWritingResponseException を投げる。"""
+        """応答の形が 2 回とも崩れているか、保存できない文字 (対の片方だけのサロゲート) を含めば、正しい項目があっても 1 件も返さず EpisodeWritingResponseException を投げる。"""
         completion = _Completion(response)
 
         with pytest.raises(EpisodeWritingResponseException):

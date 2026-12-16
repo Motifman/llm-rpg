@@ -10,9 +10,11 @@ from typing import Any
 
 from ai_rpg_world.being.application.recent_events_text import experiences_text
 from ai_rpg_world.being.domain.backstory_writer import BackstoryWriter, WrittenBackstory
+from ai_rpg_world.being.domain.being_exceptions import BackstoryWritingResponseException
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Experience
 from ai_rpg_world.being.infrastructure.self_lines import self_lines
+from ai_rpg_world.being.infrastructure.storable_text import is_storable
 
 FLOW_MAX_CHARS = 300
 MOOD_MAX_CHARS = 120
@@ -117,12 +119,15 @@ def _messages(
 def _read(response: Any) -> tuple[str, str, dict[str, int]]:
     """流れと気分と、上限を超えて切り詰めた項目と切り詰める前の長さ。"""
     if not isinstance(response, dict):
-        raise ValueError("backstory response must be a JSON object")
+        raise BackstoryWritingResponseException("backstory response must be a JSON object")
     flow = response.get("compressed_activity")
     if not isinstance(flow, str) or not flow.strip():
-        raise ValueError("backstory response has no compressed_activity")
+        raise BackstoryWritingResponseException("backstory response has no compressed_activity")
     mood = response.get("emotional_summary", "")
     texts = {"flow": flow.strip(), "mood": mood.strip() if isinstance(mood, str) else ""}
+    for key, text in texts.items():
+        if not is_storable(text):
+            raise BackstoryWritingResponseException(f"backstory {key} holds characters that cannot be stored")
     limits = {"flow": FLOW_MAX_CHARS, "mood": MOOD_MAX_CHARS}
     truncated = {key: len(text) for key, text in texts.items() if len(text) > limits[key]}
     return texts["flow"][:FLOW_MAX_CHARS], texts["mood"][:MOOD_MAX_CHARS], truncated

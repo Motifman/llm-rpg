@@ -20,6 +20,10 @@ class WrittenBackstory:
     truncated: dict[str, int] = field(default_factory=dict)
 
 
+class BackstoryWritingGotNoUsableReply(Exception):
+    pass
+
+
 class BackstoryWriter(ABC):
     @abstractmethod
     def write(
@@ -38,7 +42,8 @@ class BackstoryWriter(ABC):
         から来る (#1339 / #1548 で ``Persona`` に移す)。
 
         書けなければ例外を投げる。短期記憶はいきさつを待ち続け、遅れたら知らせるので、書き直される。
+        使える返事を得られなかったことは ``BackstoryWritingGotNoUsableReply`` で投げる。ほかの例外は不具合として扱われる。
         """
 
 
-__all__ = ["BackstoryWriter", "WrittenBackstory"]
+__all__ = ["BackstoryWriter", "BackstoryWritingGotNoUsableReply", "WrittenBackstory"]

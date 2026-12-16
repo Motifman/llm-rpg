@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
@@ -16,6 +17,7 @@ from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
 from ai_rpg_world.being.application.learn_name_of_acquaintance import LearnNameOfAcquaintance
 from ai_rpg_world.being.application.leave_environment import LeaveEnvironment
 from ai_rpg_world.being.application.memo_argument import MEMO_FIELD_NAME
+from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingDefect
 from ai_rpg_world.being.application.perceive_observation import PerceiveObservation
 from ai_rpg_world.being.application.prepare_being import PrepareBeing
 from ai_rpg_world.being.application.receive_action_taken import ReceiveActionTaken
@@ -467,25 +469,25 @@ class GameWorldPlay:
             }
             stopped = self._play_rounds(PlayRoundsCommand(self.world))
             stopped_as = self._stopped_as(stopped)
-            if stopped_as is RoundsStoppedAs.INTERRUPTED:
-                # 中断では環境から離れないので、書き終わった書き起こしを記憶に入れてから止める
-                self.memory_writing.shutdown()
-                left_environment: tuple[PersonLeftEnvironment, ...] = ()
-            else:
+            left_environment: tuple[PersonLeftEnvironment, ...] = ()
+            if stopped_as is RoundsStoppedAs.ENDED:
                 left_environment = self._end_play(EndPlaySessionCommand(self.world))
+            # 書き終わった書き起こしを記憶に入れる。ここで不具合が見つかった run を続きから回させないよう、止め方より先に行う
+            self.memory_writing.shutdown()
             # 止め方は続きから回せることを示す最後の印なので、続きに要る乱数の状態を先に残す
             self._store.keep_random_state(self._random.state())
             self._play_scope.run(lambda session: session.turn_rounds().get(self.world).stop(stopped_as))
             last_tick = self._scope.run(lambda session: session.facts().now())
+        except BaseException:
+            # 書き終わった書き起こしは捨てない。不具合は見つけたときにログに残るので、止まった本当の理由を隠さない
+            with suppress(MemoryWritingDefect):
+                self.memory_writing.shutdown()
+            raise
         finally:
             try:
-                # 書き終わった書き起こしを捨てないよう、例外で抜けても止める
-                self.memory_writing.shutdown()
+                self._world_file.close()
             finally:
-                try:
-                    self._world_file.close()
-                finally:
-                    self._beings_store.close()
+                self._beings_store.close()
         resent = self._choosing.resent_choices()
         return GameWorldPlayResult(
             stopped=stopped,

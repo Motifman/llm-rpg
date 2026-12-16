@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -22,8 +23,21 @@ from ai_rpg_world.being.application.choose_action import (
     ChooseActionCommand,
     ToolCallReply,
 )
+from ai_rpg_world.being.domain.backstory_writer import (
+    BackstoryWriter,
+    BackstoryWritingGotNoUsableReply,
+    WrittenBackstory,
+)
+from ai_rpg_world.being.domain.being_exceptions import (
+    BackstoryWritingResponseException,
+    EpisodeWritingResponseException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter, EpisodeWritingCallFailed
+from ai_rpg_world.being.domain.episode_writer import (
+    EpisodeContents,
+    EpisodeWriter,
+    EpisodeWritingGotNoUsableReply,
+)
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
@@ -31,9 +45,10 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import game_world_writers
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
+    BackstoryWriterTellingNoUsableReply,
     CapturedActionChoosing,
-    CapturedEpisodeWriting,
     CountedPromptSink,
+    EpisodeWriterTellingNoUsableReply,
     LabeledChooseAction,
     LabeledEpisodeWriter,
     LlmCallCapture,
@@ -199,7 +214,7 @@ class TestLiteLlmCallsInThePromptDataset:
     def test_writing_calls_are_kept_with_whose_memory_they_are(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """20 巡り回すと、いきさつの書き起こしの行が、誰の記憶かの名前つきで残り、その行のプロンプトの人柄と一致する。行動を選ぶ行には生の返事が入る。"""
+        """20 巡り回すと、いきさつの書き起こしの行が、誰の記憶かの名前つきで残り、その行のプロンプトの人柄と一致する。行動を選ぶ行には生の返事が入る。偽の返事はいきさつの形をしていないので、4 人分を書けなかったと数えて最後まで回る (#2563)。"""
         monkeypatch.setattr(litellm_client, "_load_dotenv_if_available", lambda: None)
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
         monkeypatch.setattr(litellm_client.litellm, "completion", _tool_response)
@@ -208,7 +223,11 @@ class TestLiteLlmCallsInThePromptDataset:
             {"LLM_CLIENT": "litellm", "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash"}
         )
 
-        _play(game_world_writers(settings, capture), capture, round_limit=20).play(prompts=_sink(tmp_path), run_id="t")
+        result = _play(game_world_writers(settings, capture), capture, round_limit=20).play(
+            prompts=_sink(tmp_path), run_id="t"
+        )
+
+        assert result.writing_failures == {"handler_failed": 4}
 
         calls = _calls(tmp_path)
         writing = [c for c in calls if c["phase"] == "backstory_writing"]
@@ -254,8 +273,15 @@ def _writing_cut_off_while_thinking(*args: Any, **kwargs: Any) -> SimpleNamespac
     return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason="length")], usage=usage)
 
 
+def _writing_without_episodes(*args: Any, **kwargs: Any) -> SimpleNamespace:
+    reply = _tool_response(*args, **kwargs)
+    if "tools" not in kwargs:
+        reply.choices[0].message.content = json.dumps({"memories": []})
+    return reply
+
+
 class TestLeavingWithLiteLlmWritingCutOff:
-    """LiteLLM で組んだ新しい世界で、離れるときの書き起こしが空の応答を受けても、遊びが全員を離れさせて数えることを保証する (#2560)。"""
+    """LiteLLM で組んだ新しい世界で、離れるときの書き起こしが使えない応答を受けても、遊びが全員を離れさせて数えることを保証する (#2560)。"""
 
     def test_every_person_leaves_and_the_failures_are_counted(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """書き起こしの応答が思考で上限に届いて中身が空でも、1 巡り回した遊びは例外を上げずに終わり、4 人とも理由つきで離れ、leaving_writing_failed: 4 と数える。"""
@@ -273,6 +299,23 @@ class TestLeavingWithLiteLlmWritingCutOff:
         assert [left.left.episodes.not_written_because for left in result.left_environment] == [
             "LlmApiCallException: Missing message content from aux JSON completion"
         ] * 4
+
+    def test_replies_of_a_broken_shape_are_counted_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """書き起こしの応答が JSON としては読めるが episodes を持たないまま 2 回続いても、例外を上げずに 4 人とも理由つきで離れ、leaving_writing_failed: 4 と数える (#2563)。"""
+        monkeypatch.setattr(litellm_client, "_load_dotenv_if_available", lambda: None)
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test-not-real")
+        monkeypatch.setattr(litellm_client.litellm, "completion", _writing_without_episodes)
+        capture = LlmCallCapture()
+        settings = GameWorldPlaySettings.from_runtime_config(
+            {"LLM_CLIENT": "litellm", "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash"}
+        )
+
+        result = _play(game_world_writers(settings, capture), capture, round_limit=1).play()
+
+        assert result.writing_failures == {"leaving_writing_failed": 4}
+        reasons = [left.left.episodes.not_written_because for left in result.left_environment]
+        assert len(reasons) == 4
+        assert all(reason and reason.startswith("EpisodeWritingResponseException: ") for reason in reasons)
 
 
 class _WritingAfterTheOther(EpisodeWriter):
@@ -417,31 +460,73 @@ class TestResentChoicesAreCounted:
         assert (result.choices_resent_without_thinking, result.resent_choices_still_without_a_move) == (0, 0)
 
 
-class TestEpisodeWritingCallFailure:
-    """CapturedEpisodeWriting が、LLM の呼び出しの失敗を書き起こしの呼び出しの失敗として包み直すことを保証する (#2560)。"""
+class _EpisodeWriterRaising(EpisodeWriter):
+    def __init__(self, error: Exception) -> None:
+        self._error = error
 
-    def test_api_failure_becomes_episode_writing_call_failed(self) -> None:
-        """クライアントが LlmApiCallException を投げると、型と本文を残した EpisodeWritingCallFailed になる。"""
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        raise self._error
 
-        class _EmptyContent:
-            def complete_episode_writing_json(self, messages: list[dict[str, str]], prompt_capture_context: Any) -> Any:
-                raise LlmApiCallException(
-                    "Missing message content from aux JSON completion", error_code="LLM_AUX_JSON_EMPTY_CONTENT"
-                )
 
-        writing = CapturedEpisodeWriting(cast(Any, _EmptyContent()), LlmCallCapture())
+class _BackstoryWriterRaising(BackstoryWriter):
+    def __init__(self, error: Exception) -> None:
+        self._error = error
 
-        with pytest.raises(EpisodeWritingCallFailed, match="^LlmApiCallException: Missing message content"):
-            writing.complete_episode_writing_json([{"role": "user", "content": "x"}])
+    def write(self, **_: Any) -> WrittenBackstory:
+        raise self._error
 
-    def test_other_errors_are_not_wrapped(self) -> None:
-        """LLM の呼び出しの失敗でない例外は包まずにそのまま上げる。不具合として run を止めるため。"""
 
-        class _Broken:
-            def complete_episode_writing_json(self, messages: list[dict[str, str]], prompt_capture_context: Any) -> Any:
-                raise KeyError("bug")
+def _write_episodes_after(error: Exception) -> None:
+    EpisodeWriterTellingNoUsableReply(_EpisodeWriterRaising(error)).write(
+        persona=Persona(name="ゲン"), persona_text="", events_text="x"
+    )
 
-        writing = CapturedEpisodeWriting(cast(Any, _Broken()), LlmCallCapture())
 
-        with pytest.raises(KeyError):
-            writing.complete_episode_writing_json([{"role": "user", "content": "x"}])
+def _write_backstory_after(error: Exception) -> None:
+    BackstoryWriterTellingNoUsableReply(_BackstoryWriterRaising(error)).write(
+        persona=Persona(name="ゲン"), persona_text="", experiences=(), previous=None, until_turn=1, written_turn=2
+    )
+
+
+_EMPTY_REPLY = LlmApiCallException("Missing message content", error_code="LLM_AUX_JSON_EMPTY_CONTENT")
+
+
+class TestWritersTellingNoUsableReply:
+    """run が使う 2 つの書き手が、LLM から使える返事を得られなかったことだけを、数えて続ける例外に包み直すことを保証する (#2560、#2563)。"""
+
+    @pytest.mark.parametrize(
+        ("error", "told"),
+        [
+            (_EMPTY_REPLY, "^LlmApiCallException: Missing message content"),
+            (EpisodeWritingResponseException("no episodes list"), "^EpisodeWritingResponseException: no episodes list"),
+        ],
+        ids=["call-failed", "broken-shape"],
+    )
+    def test_episode_writer_tells_it_got_no_usable_reply(self, error: Exception, told: str) -> None:
+        """エピソードの LLM の呼び出しの失敗と返事の形の崩れは、元の型と本文を文に残した EpisodeWritingGotNoUsableReply になり、元の例外が原因に付く。"""
+        with pytest.raises(EpisodeWritingGotNoUsableReply, match=told) as raised:
+            _write_episodes_after(error)
+
+        assert raised.value.__cause__ is error
+
+    @pytest.mark.parametrize(
+        ("error", "told"),
+        [
+            (_EMPTY_REPLY, "^LlmApiCallException: Missing message content"),
+            (BackstoryWritingResponseException("no flow"), "^BackstoryWritingResponseException: no flow"),
+        ],
+        ids=["call-failed", "broken-shape"],
+    )
+    def test_backstory_writer_tells_it_got_no_usable_reply(self, error: Exception, told: str) -> None:
+        """いきさつの LLM の呼び出しの失敗と返事の形の崩れは、元の型と本文を文に残した BackstoryWritingGotNoUsableReply になり、元の例外が原因に付く。"""
+        with pytest.raises(BackstoryWritingGotNoUsableReply, match=told) as raised:
+            _write_backstory_after(error)
+
+        assert raised.value.__cause__ is error
+
+    @pytest.mark.parametrize("write", [_write_episodes_after, _write_backstory_after], ids=["episodes", "backstory"])
+    def test_other_errors_are_not_wrapped(self, write: Callable[[Exception], None]) -> None:
+        """それ以外の例外は、ValueError のような広い型でも包まずにそのまま上げる。不具合として run を止めるため。"""
+        for error in (KeyError("bug"), ValueError("bug")):
+            with pytest.raises(type(error), match="bug"):
+                write(error)

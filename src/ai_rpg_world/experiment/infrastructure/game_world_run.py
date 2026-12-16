@@ -23,7 +23,9 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import (
 )
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import LITELLM, GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
+    BackstoryWriterTellingNoUsableReply,
     CapturedEpisodeWriting,
+    EpisodeWriterTellingNoUsableReply,
     LlmCallCapture,
     captured_backstory_writing,
 )
@@ -158,8 +160,10 @@ def game_world_writers(settings: GameWorldPlaySettings, capture: LlmCallCapture)
         raise ValueError("OPENAI_API_KEY is not set. The game world needs it to call the LLM")
     return GameWorldWriters(
         action_choosing=client,
-        episode_writer=LlmEpisodeWriter(CapturedEpisodeWriting(client, capture)),
-        backstory_writer=LlmBackstoryWriter(captured_backstory_writing(client, capture)),
+        episode_writer=EpisodeWriterTellingNoUsableReply(LlmEpisodeWriter(CapturedEpisodeWriting(client, capture))),
+        backstory_writer=BackstoryWriterTellingNoUsableReply(
+            LlmBackstoryWriter(captured_backstory_writing(client, capture))
+        ),
         aux_calls=aux_calls,
     )
 

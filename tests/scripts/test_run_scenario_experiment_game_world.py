@@ -6,6 +6,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -17,14 +18,20 @@ sys.path.insert(0, str(_REPO_ROOT))
 from scripts.run_scenario_experiment import main  # noqa: E402
 
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession  # noqa: E402
+from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # noqa: E402
+from ai_rpg_world.being.application.handlers.write_episodes_handler import WriteEpisodesHandler  # noqa: E402
+from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingDefect  # noqa: E402
+from ai_rpg_world.being.domain import short_term_memory  # noqa: E402
+from ai_rpg_world.being.domain.backstory_writer import WrittenBackstory  # noqa: E402
 from ai_rpg_world.being.domain.being_id import BeingId  # noqa: E402
-from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWritingCallFailed  # noqa: E402
+from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWritingGotNoUsableReply  # noqa: E402
 from ai_rpg_world.being.domain.persona import Persona  # noqa: E402
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore  # noqa: E402
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter  # noqa: E402
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import game_world_run  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult, GameWorldWriters  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick  # noqa: E402
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import connect_world_file  # noqa: E402
@@ -784,7 +791,9 @@ class TestResumingAGameWorldRun:
 class _GenCannotBeWritten(ScriptedEpisodeWriter):
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
         if persona.name == "ゲン":
-            raise EpisodeWritingCallFailed("LlmApiCallException: Missing message content from aux JSON completion")
+            raise EpisodeWritingGotNoUsableReply(
+                "LlmApiCallException: Missing message content from aux JSON completion"
+            )
         return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
 
 
@@ -836,3 +845,77 @@ class TestLeavingWhenTheWritingCallFails:
         assert end["memory_writing_failures"] == {}
         counts = {entry["person"]: entry["experience_count"] for entry in end["left_environment"]}  # type: ignore[union-attr]
         assert counts == {"gen": 12, "haru": 6, "mio": 6, "sayo": 6}
+
+
+class _ReleasingInTheThirdRound(MurmuringActionChoosing):
+    def __init__(self, release: threading.Event) -> None:
+        super().__init__()
+        self._release = release
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        label = current_label()
+        if label is not None and label.tick == 2:
+            self._release.set()
+        return super().choose_action(messages, tools, reasoning_off=reasoning_off)
+
+
+class _BackstoryHeldUntilTheThirdRound(ScriptedBackstoryWriter):
+    def __init__(self, release: threading.Event) -> None:
+        super().__init__()
+        self._release = release
+
+    def write(self, **kwargs: Any) -> WrittenBackstory:
+        assert self._release.wait(5)
+        return super().write(**kwargs)
+
+
+class TestMemoryWritingInTheRunOutput:
+    """裏の書き起こしで起きたことが、数えて続けるものは report に、止めるものは run_end に、見分けられる名前で残ることを保証する (#2563)。"""
+
+    @pytest.fixture(autouse=True)
+    def _range_filled_every_two_turns(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(short_term_memory, "RECENT_TURNS", 2)
+        monkeypatch.setattr(short_term_memory, "FOLD_TURNS", 1)
+        monkeypatch.setattr(short_term_memory, "BACKSTORY_OVERDUE_TURNS", 1)
+
+    def test_second_backstory_of_the_same_range_is_named_in_the_report(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """4 人のいきさつが遅れて同じ範囲が 2 つずつ届いても run は 0 で終わり、run_end と report.md に stale_backstory: 4 と、ほかの失敗と別の名前で残る。"""
+        release = threading.Event()
+        monkeypatch.setattr(
+            game_world_run,
+            "game_world_writers",
+            lambda settings, capture: GameWorldWriters(
+                action_choosing=_ReleasingInTheThirdRound(release),
+                episode_writer=ScriptedEpisodeWriter(),
+                backstory_writer=_BackstoryHeldUntilTheThirdRound(release),
+            ),
+        )
+        out = tmp_path / "run"
+
+        code = main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert (code, _run_end(out)["memory_writing_failures"]) == (0, {"stale_backstory": 4})
+        assert "memory writing failures: {'stale_backstory': 4}" in (out / "report.md").read_text()
+
+    def test_defect_is_named_in_the_run_end(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """書いたエピソードを記憶に入れる所が不具合で落ちると、run は例外で止まり、run_end は ERROR で、どのハンドラのどの段かと元の例外が残り、report.md は作られない。"""
+
+        def broken(self: object, result: object) -> None:
+            raise KeyError("a bug in our code")
+
+        monkeypatch.setattr(WriteEpisodesHandler, "apply", broken)
+        out = tmp_path / "run"
+
+        with pytest.raises(MemoryWritingDefect):
+            main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        end = _run_end(out)
+        assert end["outcome"] == "ERROR"
+        assert "MemoryWritingDefect" in str(end["error"])
+        assert "WriteEpisodesHandler application_failed" in str(end["error"])
+        assert "KeyError: 'a bug in our code'" in str(end["error"])
+        assert not (out / "report.md").exists()

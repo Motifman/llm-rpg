@@ -16,7 +16,7 @@ from ai_rpg_world.being.domain.being_attachment import BeingAttachment
 from ai_rpg_world.being.domain.being_exceptions import BeingNotAttachedException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeIndex
-from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents, EpisodeWritingCallFailed
+from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents, EpisodeWritingGotNoUsableReply
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, ShortTermMemory, ShortTermMemoryRangeFilledEvent
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
@@ -190,7 +190,7 @@ class _FailingWriter:
 
 class _CallFailingWriter:
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
-        raise EpisodeWritingCallFailed("LlmApiCallException: Missing message content from aux JSON completion")
+        raise EpisodeWritingGotNoUsableReply("LlmApiCallException: Missing message content from aux JSON completion")
 
 
 class TestLeavingWhenTheWritingCallFails:

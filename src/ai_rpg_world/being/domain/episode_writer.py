@@ -33,7 +33,7 @@ class EpisodeContents:
     rewritten: bool = False
 
 
-class EpisodeWritingCallFailed(Exception):
+class EpisodeWritingGotNoUsableReply(Exception):
     pass
 
 
@@ -46,8 +46,8 @@ class EpisodeWriter(ABC):
         から来る (#1339 / #1548 で ``Persona`` に移す)。
 
         書けなければ例外を投げる。崩れた応答からは 1 件も拾わない。中身の薄い記憶を混ぜないため。
-        LLM の呼び出しの失敗は ``EpisodeWritingCallFailed`` で投げてよい。不具合の例外と分けて受け止められる。
+        使える返事を得られなかったことは ``EpisodeWritingGotNoUsableReply`` で投げる。ほかの例外は不具合として扱われる。
         """
 
 
-__all__ = ["EpisodeContent", "EpisodeContents", "EpisodeWriter", "EpisodeWritingCallFailed"]
+__all__ = ["EpisodeContent", "EpisodeContents", "EpisodeWriter", "EpisodeWritingGotNoUsableReply"]

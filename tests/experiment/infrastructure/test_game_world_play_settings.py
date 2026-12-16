@@ -3,11 +3,13 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall, AuxLlmComponent
-from ai_rpg_world.being.infrastructure.llm_backstory_writer import LlmBackstoryWriter
-from ai_rpg_world.being.infrastructure.llm_episode_writer import LlmEpisodeWriter
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import aux_call_payload, game_world_writers
-from ai_rpg_world.experiment.infrastructure.llm_call_capture import LlmCallCapture
+from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
+    BackstoryWriterTellingNoUsableReply,
+    EpisodeWriterTellingNoUsableReply,
+    LlmCallCapture,
+)
 from ai_rpg_world.infrastructure.llm import litellm_client
 from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
@@ -92,8 +94,8 @@ class TestLlmSettings:
         writers = game_world_writers(settings, LlmCallCapture())
 
         assert isinstance(writers.action_choosing, LiteLLMClient)
-        assert isinstance(writers.episode_writer, LlmEpisodeWriter)
-        assert isinstance(writers.backstory_writer, LlmBackstoryWriter)
+        assert isinstance(writers.episode_writer, EpisodeWriterTellingNoUsableReply)
+        assert isinstance(writers.backstory_writer, BackstoryWriterTellingNoUsableReply)
 
     def test_missing_api_key_is_refused_before_the_run(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """OPENAI_API_KEY が無いまま LLM_CLIENT=litellm で組むと、run を始める前に ValueError で断る。"""
