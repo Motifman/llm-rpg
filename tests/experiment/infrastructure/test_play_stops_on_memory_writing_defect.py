@@ -126,6 +126,19 @@ class _BreaksInBackground(ScriptedEpisodeWriter):
         return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
 
 
+class _FinishesInBackgroundWhenReleased(ScriptedEpisodeWriter):
+    def __init__(self, started: threading.Event, release: threading.Event) -> None:
+        super().__init__()
+        self._started = started
+        self._release = release
+
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        if _is_background():
+            self._started.set()
+            self._release.wait(5)
+        return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
+
+
 class _SlowInBackground(ScriptedEpisodeWriter):
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
         if _is_background():
@@ -225,6 +238,21 @@ class TestPlayStopsOnMemoryWritingDefect:
             play.now()
         with pytest.raises(sqlite3.ProgrammingError, match="closed"):
             play._beings_store.checkpoint()
+
+    def test_writing_finished_while_stopping_on_another_error_is_kept(self, tmp_path: Path) -> None:
+        """行動選びの不具合で止まる途中に書き終わったエピソードは、捨てずに beings.sqlite に残る。落ちた run を調べる材料になる。"""
+        started, release = threading.Event(), threading.Event()
+        play = _play(
+            tmp_path,
+            round_limit=10,
+            episode_writer=_FinishesInBackgroundWhenReleased(started, release),
+            choosing=_ChoosingBreaksWhileWriting(started, release),
+        )
+
+        with pytest.raises(ZeroDivisionError, match="another bug"):
+            play.play()
+
+        assert any(_episodes(tmp_path))
 
 
 class TestInterruptedPlayKeepsLateWriting:

@@ -142,6 +142,23 @@ class TestFailedCallsAreRecordedToo:
         assert call.error_code == exc_info.value.error_code == "LLM_API_CALL_FAILED"
         assert (call.prompt_tokens, call.cost_usd) == (None, None)
 
+    @pytest.mark.parametrize(
+        "content",
+        ['{"episodes": [' + "1" * 5000, '{"episodes": ' + "[" * 5000],
+        ids=["endless-digits", "endless-nesting"],
+    )
+    def test_json_too_big_to_read_is_a_failed_call(self, content: str) -> None:
+        """同じ文字を繰り返して崩れ、数字が長すぎるか入れ子が深すぎて読めない応答も、JSON でない応答と同じ LlmApiCallException になる (#2563)。"""
+        client = _client(_Sink())
+        with patch(_LITELLM) as m_litellm:
+            m_litellm.completion.return_value = _response(
+                content, usage=_usage(prompt=200, completion=4096, cached=0, cost=0.001)
+            )
+            with pytest.raises(LlmApiCallException) as raised:
+                client.complete_episode_writing_json([{"role": "user", "content": "x"}])
+
+        assert raised.value.error_code == "LLM_AUX_JSON_INVALID_JSON"
+
     def test_invalid_json_records_failure_with_tokens_already_spent(self) -> None:
         """応答が JSON でないとき、success=False と error_code に加え、使ったトークンと費用も残す。"""
         sink = _Sink()
