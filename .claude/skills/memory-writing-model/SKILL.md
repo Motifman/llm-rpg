@@ -41,7 +41,7 @@ description: 短期記憶からエピソードといきさつを裏で書き起�
 - `src/ai_rpg_world/play_session/application/resume_play_session.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`play` で止める所)
 
-sync commit: 5e4ccce2f6dacc825d54ccd9caaa36140a8cc0a5
+sync commit: 6f76505692ff91f89e09e4e6444b5c7aae44714e
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。PR は squash でマージされ、ブランチのコミットは `main` に残らない。sync commit には、マージしたあとの `main` のコミットを書く。
 
@@ -104,7 +104,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2417 / design_decisions D2417
 | `writtenSpans` | `ShortTermMemory._written_in_episodes` (`TurnsWrittenInEpisodes`)。モデルではターンの集まりで持つ |
 | `Job(...).from`、`Span(j.from, j.until)` | `span_to_write_in_episodes`: 範囲の始まり (`range_from`) と書いた所の次のターンの遅いほうから、範囲の終わりまで |
 | エピソードの材料 (`eps.material`) | `ShortTermMemoryRangeFilledEvent.experiences_to_write_in_episodes` |
-| `StartLeaving` → `ApplyResult` → `WriteOnLeaving` / `FailOnLeaving` | `EndPlaySession` が Being ごとに呼ぶ `LeaveEnvironment.execute`。`finish` で待ち、終わった分を反映する。そのあと `WriteEpisodesOnLeaving.execute` が `unsummarized()` を書き、印を最後のターンへ進める。離れるときに書いた範囲は、材料を読んだときの `span_of_unsummarized()`。外れた範囲は含めない。コードは読むことと書いたとすることを別の確定の範囲で行うが、書いたとする範囲は読んだときに決めるので、モデルでは 1 手にまとめた。書けなければ例外で抜け、範囲は増えない |
+| `StartLeaving` → `ApplyResult` → `WriteOnLeaving` / `FailOnLeaving` | `EndPlaySession` が Being ごとに呼ぶ `LeaveEnvironment.execute`。`finish` で待ち、終わった分を反映する。そのあと `WriteEpisodesOnLeaving.execute` が `unsummarized()` を書き、印を最後のターンへ進める。離れるときに書いた範囲は、材料を読んだときの `span_of_unsummarized()`。外れた範囲は含めない。コードは読むことと書いたとすることを別の確定の範囲で行うが、書いたとする範囲は読んだときに決めるので、モデルでは 1 手にまとめた。書き手が使える返事を得られなければ、理由を返して離れ終え、範囲は増えない |
 | `LeaveWaitMayRunOut` | `finish` の `wait_for` が `writing_wait_limit_seconds` で切れるか |
 | `Interrupt` → `Resume` | `GameWorldPlay.play` が `INTERRUPTED` で止めるときに呼ぶ `memory_writing.shutdown()` と、続きから回す run。新しい run では、仕事の列は空から始まり、短期記憶はそのまま続く |
 | `ShutDown` → `Finish` | run の終わりの `memory_writing.shutdown()`。`AsyncEventExecutor.shutdown` が残った仕事を `shutdown_timeout` として捨て、`apply_all_results` が終わった分を反映する |
