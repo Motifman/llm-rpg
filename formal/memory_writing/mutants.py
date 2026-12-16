@@ -49,6 +49,27 @@ MUTANTS = [
         "no_loss.cfg",
         "NoSilentLoss",
     ),
+    (
+        "GameWorldPlay.play が、終わりの shutdown で不具合が見つかる前に、終わりの印を書く (D2563 の前の順)",
+        '    /\\ phase = "shutting"\n    /\\ ready = <<>>\n    /\\ ~defect\n',
+        '    /\\ phase = "shutting"\n    /\\ ready = <<>>\n',
+        "stops_on_defect.cfg",
+        "DefectStopsTheRun",
+    ),
+    (
+        "MemoryWritingOnThreads.shutdown が、不具合を投げずに中断の印まで進ませる",
+        '    /\\ phase = "stopping"\n    /\\ ready = <<>>\n    /\\ ~defect\n',
+        '    /\\ phase = "stopping"\n    /\\ ready = <<>>\n',
+        "stops_on_defect.cfg",
+        "DefectStopsTheRun",
+    ),
+    (
+        "MemoryWritingOnThreads が、記憶に入れる所の不具合をどこにも残さない",
+        "    /\\ counted' = LostWith(Head(ready))\n",
+        "    /\\ counted' = counted\n",
+        "no_loss.cfg",
+        "NoSilentLoss",
+    ),
 ]
 
 
