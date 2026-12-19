@@ -23,11 +23,13 @@
 
 順 1 (使われていないもの) だけは、3 つを待たずに始められる。
 
+**この案は、#2236 の決定を 1 つ変える提案でもある。** [#2236 の 2026-12-05 のコメント](https://github.com/Motifman/llm-rpg/issues/2236#issuecomment-7419239088)は、「sns を新しい世界へ移す」ことも、古いコードを消す前の条件に挙げている。順 1〜7 は SNS の本体に触れないので、SNS を移す前に進めたい。始める前に、それでよいかをオーナーに確かめる。認められなければ、SNS を移してから順 1 を始める。
+
 ## 3. 消す順番の案
 
 各行が 1 本の区切り。上から順に消す。使う側から消すので、どこで止めても残りは動く。
 
-| 順 | 消すもの | src | 関係する試験 | SNS の決定 |
+| 順 | 消すもの | src | 関係する試験 | SNS をどうするかの決定 |
 |---|---|---|---|---|
 | 1 | 今も使われていないもの | 135 ファイル、15,080 行 | 93 ファイル | 待たない |
 | 2 | 古い世界の入口。`presentation`、古い世界だけの scripts と make のターゲット、profile、`demos/escape_game`、`demos/survival_island` | 19 ファイル、2,254 行 | 84 ファイル | 待たない |
@@ -97,7 +99,12 @@
 | 扱い | もの |
 |---|---|
 | 残す | `tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment`、`docs` |
-| 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures`、`tests/quality` のうち golden を作る 2 ファイル |
+| 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures` |
+| 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
+| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `judgment_helpers.py`、`runtime_config_helpers.py`、`trace_helpers.py`、`support` の `command_scope_fakes.py`、`command_scope_stack.py`、`overflow_sinks.py`、`prompt_baseline.py`、`trace_recorders.py`。使うのは古い側の試験と `tests/support` の中だけ。`memory_turn_helpers.py` は今もどこからも使われていない |
+| 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
+| 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験、`test_jev_typed_judgment_probe.py` (古い側の Jev の部品を確かめる) |
+| スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
 | 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` |
 | 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |
 
@@ -132,7 +139,15 @@ SNS の本体は `domain/sns` (43 ファイル)、`application/social` (51)、`i
 
 SNS をエージェントに見せていた部分 (`application/llm/services/executors/public_sns_executor.py`、`sns_executor.py`、`application/world_runtime/public_sns_wiring.py`、観測の `sns_formatter.py`) は、順 3〜5 で消える。新しい世界につなぐときの参考にするなら、履歴から読む。
 
-決めてほしいこと: SNS を先に新しい側へ移すか、移す時期まで今の場所に残すか、いったん履歴に残して消すか。順 1〜7 はどれを選んでも変わらない。順 8 は、残す場合だけ先に上の表の所を切る。
+#2236 で決まっているのは、SNS を新しい世界へ移し、そのあとで古い側を消すこと。それを変えるかどうかを、オーナーに決めてほしい:
+
+| 選び方 | 今の決定との関係 |
+|---|---|
+| SNS を移してから、古い側を消し始める | 決定どおり |
+| 順 1〜7 を先に進め、SNS は移す時期まで今の場所に残す | 消し始める前の条件を変える提案 |
+| SNS も、いったん履歴に残して消す | 「移す」という決定そのものを変える提案 |
+
+順 1〜7 の中身は、どれを選んでも変わらない。順 8 は、今の場所に残す場合だけ、先に上の表の所を切る。
 
 ### 4-5. profile、シナリオ、マップ
 
@@ -147,6 +162,7 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 |---|---|
 | 消す (順 2) | `docs/old_world_runs.md` と、CLAUDE.md の「古い世界の run」。`docs/README.md`、`docs/running_scenarios.md`、`.env.example` からの参照と、`docs/running_scenarios.md` の JSON のシナリオの注意も外す |
 | 直す | CLAUDE.md の「アーキテクチャ」の図と 1 ターンの流れ、ドメイン例外の参考先。`docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`docs/README.md`、`.env.example`、`verify` スキルの `legacy-world-run.md` と索引 |
+| 直す (古い側を消すのを待たずにできる) | `docs/trace_observability_review.md`。CLAUDE.md と PR のテンプレートから案内され、これからも使う。「発火・配信・表示」の節が、recipient strategy、formatter、`schedules_turn` という古い世界の仕組みで書かれているので、新しい世界の言葉 (ドメインイベント、刺激への翻訳と知覚、本人の観測とプロンプト) に書き直す |
 | 消すか作り直す | `trace-analysis` スキル (古い trace の種類を読む)、`docs/trace_viewer_spec.md` |
 | 記録として残す | `docs/design_decisions/`、`docs/memory_system/`、`docs/experiments/`、`docs/quality_checks/` の過去の検証、`docs/test_audits/`、`docs/refactoring/`、`docs/refactor_plans/`、この `inventory/` |
 
