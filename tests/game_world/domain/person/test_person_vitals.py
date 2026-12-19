@@ -644,7 +644,7 @@ class TestBusy:
 
 
 class TestStartActing:
-    """start_acting が、行為を始めた人を体の使い方に応じて疲れさせ、行っているあいだを始め、去った人には何もしないことを保証する。"""
+    """start_acting が、行為を始めた人を体の使い方に応じて疲れさせ、行っているあいだを始め、去った人と気を失った人には何もしないことを保証する。"""
 
     def test_acting_while_busy_does_not_end_the_ongoing_action_early(self) -> None:
         """tick 7 まで行っている人が tick 2 までの行為を始めても、終わりは tick 7 のままで、PersonBecameBusyEvent は出ない。"""
@@ -691,6 +691,17 @@ class TestStartActing:
 
         assert vitals.fatigue() == FatigueAmount(0)
         assert vitals.is_busy(WorldTick(2))
+
+    def test_person_who_fell_by_the_action_is_neither_tired_nor_busy(self) -> None:
+        """自分の行為の効果で気を失った人は、体を使う tick 30 までの行為でも、疲れも行っているあいだも持たず、イベントもためない。"""
+        vitals = _fallen()
+        vitals.clear_events()
+
+        vitals.start_acting(UsesBody(), busy_until(WorldTick(30)), _fatigue(per_exertion=2))
+
+        assert vitals.fatigue() == FatigueAmount(0)
+        assert not vitals.is_busy(WorldTick(29))
+        assert vitals.get_events() == []
 
     def test_dead_person_acting_changes_nothing(self) -> None:
         """死んだ人 (去った人として行う) が行為を始めても、疲れも行っているあいだも変わらず、イベントもためない。"""

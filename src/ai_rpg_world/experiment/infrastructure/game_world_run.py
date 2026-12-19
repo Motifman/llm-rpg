@@ -8,7 +8,6 @@ from typing import Any
 
 from typing_extensions import assert_never
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
 from ai_rpg_world.application.llm.wiring._llm_client_factory import create_llm_client_from_config
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import ResolvedLlmRuntimeConfig
 from ai_rpg_world.being.infrastructure.llm_backstory_writer import LlmBackstoryWriter
@@ -22,6 +21,7 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import (
     GameWorldWriters,
 )
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import LITELLM, GameWorldPlaySettings
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     BackstoryWriterTellingNoUsableReply,
     CapturedEpisodeWriting,

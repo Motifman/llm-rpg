@@ -211,16 +211,16 @@ class TestTheGuardedPopulationIsNotEmpty:
         """
         found = _contract_modules()
 
-        assert len(found) >= 40, (
+        assert len(found) >= 35, (
             f"contracts / interfaces のモジュールが {len(found)} 件しか"
-            f"見つかりません (2026-08-11 時点で 48 件)。走査条件か _SRC "
+            f"見つかりません (2026-12-20 時点で 38 件)。走査条件か _SRC "
             f"({_SRC}) を確認してください"
         )
 
     def test_the_known_target_is_in_the_guarded_set(self) -> None:
         """今回の欠陥があったモジュールが、走査範囲に入っている。
 
-        件数だけ見ていると、別の 40 件を拾って本命が漏れていても気づけない。
+        件数だけ見ていると、別の 35 件を拾って本命が漏れていても気づけない。
         """
         assert "ai_rpg_world.application.observation.contracts.interfaces" in _contract_modules()
 

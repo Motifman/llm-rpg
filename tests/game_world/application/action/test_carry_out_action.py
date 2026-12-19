@@ -4,8 +4,8 @@ import pytest
 
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
-from ai_rpg_world.game_world.domain.action.built_in_attempts import EnterSectionAttempt
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy
+from ai_rpg_world.game_world.domain.action.built_in_attempts import EnterSectionAttempt, TravelAttempt
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import ActorCannotAct, Busy
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
@@ -13,9 +13,10 @@ from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregat
 from ai_rpg_world.game_world.domain.exception.game_world_exception import CountBelowZeroException
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import OccupantNotInSectionException
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonBecameBusyEvent
+from ai_rpg_world.game_world.domain.person import WorldHappening
+from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonBecameBusyEvent, PersonFellEvent
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import FatigueAmount, Ticks, WorldTick
+from ai_rpg_world.game_world.domain.value_object import Damage, FatigueAmount, Ticks, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, PersonBody
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent, PersonActedEvent
 from tests.game_world.application.action.world_for_action_tests import ALICE, BOB, CAGE, SHAFT, WorldForActions
@@ -118,6 +119,49 @@ class _EntersCageThenBreaks:
     def change_world(self, attempt: EnterSectionAttempt, facts: WorldFacts, world: WorldAggregates) -> Ticks:
         world.whereabouts().enter_section(PersonBody(attempt.actor), CAGE, frozenset())
         raise CountBelowZeroException("a bug in counting people")
+
+
+class _EntersCageAndFalls:
+    def unmet_precondition(self, attempt: TravelAttempt, facts: WorldFacts) -> FailureReason | HiddenFailure | None:
+        return None
+
+    def change_world(self, attempt: TravelAttempt, facts: WorldFacts, world: WorldAggregates) -> Ticks:
+        world.whereabouts().enter_section(PersonBody(attempt.actor), CAGE, frozenset())
+        world.vitals(attempt.actor).take_damage(Damage(999), facts.now(), WorldHappening())
+        return Ticks(5)
+
+
+class TestCarryOutActionThatFellsTheActor:
+    """CarryOutAction が、行為の効果で行った本人が気を失っても、行為を起きたこととして確定させることを保証する (#2601)。"""
+
+    def test_action_is_committed_with_everything_it_changed(self) -> None:
+        """区画に入ると同時に痛手 999 で倒れる、体を使う 5 tick の行為は ActionDone を返し、アリスは区画の中で倒れている。疲れも行っているあいだも付かず、倒れたイベントのあとに PersonActedEvent が確定する。"""
+        world = WorldForActions()
+
+        reply = world.carry_out(TravelAttempt(ALICE, SHAFT), _EntersCageAndFalls())
+
+        facts = world.read().facts()
+        vitals = facts.vitals(ALICE)
+        assert isinstance(reply, ActionDone)
+        assert (vitals.is_down(), vitals.fatigue(), vitals.is_busy(facts.now())) == (True, FatigueAmount(0), False)
+        assert facts.whereabouts().is_in_section(PersonBody(ALICE), CAGE)
+        kinds = [type(event) for event in world.events()]
+        assert kinds.index(PersonFellEvent) < kinds.index(PersonActedEvent)
+
+    def test_person_who_was_already_down_is_still_refused(self) -> None:
+        """行為の前から倒れている人の同じ行為は ActorCannotAct で断られ、区画に入らない。"""
+        world = WorldForActions()
+        world.scope.run(
+            lambda session: (
+                session.aggregates().vitals(ALICE).take_damage(Damage(999), session.facts().now(), WorldHappening())
+            )
+        )
+
+        reply = world.carry_out(TravelAttempt(ALICE, SHAFT), _EntersCageAndFalls())
+
+        assert isinstance(reply, ActionRefused)
+        assert reply.refusal.reason == ActorCannotAct()
+        assert world.read().facts().whereabouts().is_in_section(PersonBody(ALICE), CAGE) is False
 
 
 class TestCarryOutActionBug:

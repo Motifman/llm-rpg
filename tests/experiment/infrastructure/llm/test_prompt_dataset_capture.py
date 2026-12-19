@@ -1,6 +1,6 @@
 import json
 
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
     compute_request_hash,

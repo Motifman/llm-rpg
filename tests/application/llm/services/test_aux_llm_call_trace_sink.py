@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import (
-    AuxLlmCall,
-    AuxLlmComponent,
-)
 from ai_rpg_world.application.llm.services.aux_llm_call_trace_sink import (
     AuxLlmCallTraceSink,
 )
 from ai_rpg_world.application.trace import TraceEventKind
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
+    AuxLlmCall,
+    AuxLlmComponent,
+)
 
 
 class _Recorder:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.application.llm.contracts.llm_call_metrics import (
+from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
     LlmCallMetrics,
 )
 

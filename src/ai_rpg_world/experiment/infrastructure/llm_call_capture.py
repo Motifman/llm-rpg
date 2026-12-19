@@ -9,11 +9,6 @@ from dataclasses import dataclass
 from typing import Any, final
 from uuid import uuid4
 
-from ai_rpg_world.application.llm.exceptions import LlmApiCallException
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
-    PromptDatasetCallContext,
-    PromptDatasetCaptureSink,
-)
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCompletion,
     ActionChoosingReply,
@@ -36,6 +31,11 @@ from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWri
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Experience
 from ai_rpg_world.being.infrastructure.llm_episode_writer import EpisodeWritingCompletion
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
+    PromptDatasetCallContext,
+    PromptDatasetCaptureSink,
+)
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.play_session.application.beings_taking_turns import ChoiceOutcome

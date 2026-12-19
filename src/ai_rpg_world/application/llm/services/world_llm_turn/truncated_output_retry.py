@@ -13,34 +13,9 @@ from typing import Any
 
 from ai_rpg_world.application.trace import TraceEventKind
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
+from ai_rpg_world.experiment.infrastructure.llm.call_outcome_watch import RETRY_REASONING_EFFORT, CallOutcomeWatch
 
-TRUNCATED_FINISH_REASON = "length"
-RETRY_REASONING_EFFORT = "none"
-_REASONING_OFF = frozenset({"", "none"})
 _logger = logging.getLogger(__name__)
-
-
-class CallOutcomeWatch:
-    """1 回の呼び出しの計測を受け、打ち切りの理由と考えの段階を覚えてから、trace の記録係へ渡す。
-
-    trace の記録係が無いとき (``inner`` が None) も覚える。呼び直すかの判断を trace の有無に左右させないため。
-    """
-
-    def __init__(self, inner: Any | None) -> None:
-        self._inner = inner
-        self.finish_reason: str | None = None
-        self.reasoning_effort: str | None = None
-
-    def record(self, metrics: Any) -> None:
-        self.finish_reason = getattr(metrics, "finish_reason", None)
-        self.reasoning_effort = getattr(metrics, "reasoning_effort", None)
-        if self._inner is not None:
-            self._inner.record(metrics)
-
-    @property
-    def cut_off_while_reasoning(self) -> bool:
-        """考えを有効にした呼び出しが、出力の上限で打ち切られた。考えを止めない呼び出しは、呼び直しても同じになる。"""
-        return self.finish_reason == TRUNCATED_FINISH_REASON and (self.reasoning_effort or "") not in _REASONING_OFF
 
 
 def _record_retry(wiring: Any, player_id: PlayerId, **payload: Any) -> None:
@@ -134,4 +109,4 @@ def invoke_retrying_truncated_output(
     return tool_call
 
 
-__all__ = ["CallOutcomeWatch", "TruncatedOutputRetryAllowance", "invoke_retrying_truncated_output"]
+__all__ = ["TruncatedOutputRetryAllowance", "invoke_retrying_truncated_output"]

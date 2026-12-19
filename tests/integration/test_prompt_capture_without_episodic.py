@@ -8,14 +8,14 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
-    PromptDatasetCaptureSink,
-)
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
+    PromptDatasetCaptureSink,
+)
 from tests.demos._world_runtime_helpers import create_world_runtime_session
 
 _SCENARIO_PATH = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
