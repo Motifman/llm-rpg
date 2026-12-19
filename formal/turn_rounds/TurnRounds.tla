@@ -13,12 +13,12 @@ VARIABLES
     phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
     givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
     calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
-    restLeft, restCutShort, unableTurn
+    restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing
 
 vars == <<phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
           givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
           calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
-          restLeft, restCutShort, unableTurn>>
+          restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing>>
 
 Current == closed + 1
 Order == CHOOSE f \in [1..Cardinality(People) -> People] : \A i, j \in DOMAIN f : i # j => f[i] # f[j]
@@ -54,6 +54,9 @@ Init ==
     /\ restLeft = [p \in People |-> 0]
     /\ restCutShort = FALSE
     /\ unableTurn = FALSE
+    /\ restReason = {}
+    /\ skippedWithoutReason = FALSE
+    /\ passedWhileChoosing = FALSE
 
 StopBetweenRounds ==
     /\ phase = "between"
@@ -62,7 +65,7 @@ StopBetweenRounds ==
     /\ UNCHANGED <<closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
                    givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
                    calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
-                   restLeft, restCutShort, unableTurn>>
+                   restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing>>
 
 OpenRound ==
     /\ phase = "between"
@@ -82,6 +85,8 @@ OpenRound ==
            /\ restCutShort' = (restCutShort \/ \E p \in d : r[p] = "free" /\ restLeft[p] > 0)
            /\ restLeft' = [p \in People |-> IF p \notin d /\ restLeft[p] > 0 THEN restLeft[p] - 1 ELSE restLeft[p]]
            /\ unableTurn' = (unableTurn \/ \E p \in d : r[p] = "unable")
+           /\ skippedWithoutReason' = (skippedWithoutReason \/ \E p \in People \ d : r[p] = "free" /\ p \notin restReason)
+           /\ restReason' = restReason \ {p \in d : r[p] = "free"}
            /\ skippedFree' = [p \in People |-> IF r[p] = "free" /\ p \notin d THEN skippedFree[p] + 1 ELSE 0]
     /\ finished' = {}
     /\ held' = [p \in People |-> {}]
@@ -89,7 +94,7 @@ OpenRound ==
     /\ wokenPending' = {}
     /\ phase' = "open"
     /\ UNCHANGED <<closed, failures, streak, streakRounds, givenUp, worldEnded, nextObservation,
-                   wakes, calls, passedOn>>
+                   wakes, calls, passedOn, passedWhileChoosing>>
 
 BeginChoosingAlone ==
     /\ phase = "open"
@@ -101,7 +106,7 @@ BeginChoosingAlone ==
     /\ UNCHANGED <<phase, closed, due, finished, held, waiting, failures, streak, streakRounds,
                    givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
                    calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn,
-                   restLeft, restCutShort, unableTurn>>
+                   restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing>>
 
 TakeTurn ==
     /\ phase = "open"
@@ -143,6 +148,8 @@ TakeTurn ==
               /\ addressed' = IF mineCalls THEN (addressed1 \ {p}) \cup {p} ELSE addressed1 \ {p}
               /\ calledPending' = IF tooLateForThisTurn /\ cl THEN calledPending \cup {q} ELSE calledPending
               /\ wokenPending' = IF tooLateForThisTurn /\ wk THEN wokenPending \cup {q} ELSE wokenPending
+              /\ passedWhileChoosing' = (passedWhileChoosing \/ (emit /\ q \in choosing \ {p} /\ passedOn'[o] > 0))
+              /\ restReason' = IF outcome \in {"waited", "failed"} THEN restReason \cup {p} ELSE restReason
               /\ restLeft' = [x \in People |->
                     IF x = p THEN (IF outcome = "waited" /\ p \notin wokenPending THEN WakeAfter ELSE 0)
                     ELSE IF x = q /\ tooLateForThisTurn /\ wk THEN 0 ELSE restLeft[x]]
@@ -153,7 +160,7 @@ TakeTurn ==
               /\ worldEnded' = (worldEnded \/ ended)
               /\ phase' = IF StopsMidRound /\ (givenUp1 \/ worldEnded \/ ended) THEN "stopped" ELSE "open"
     /\ UNCHANGED <<closed, due, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
-                   restCutShort, unableTurn>>
+                   restCutShort, unableTurn, skippedWithoutReason>>
 
 CloseRound ==
     /\ phase = "open"
@@ -176,7 +183,7 @@ CloseRound ==
     /\ phase' = "between"
     /\ UNCHANGED <<due, finished, choosing, held, failures, streak, streakRounds,
                    givenUp, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
-                   restCutShort, unableTurn>>
+                   restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing>>
 
 Done ==
     /\ phase = "stopped"
@@ -206,6 +213,12 @@ CallGivesTheNextTurn == ~callMissed
 WakingGivesTheNextTurn == ~wakeMissed
 
 RestEndsOnlyForAReason == ~restCutShort
+
+FreePeopleAreSkippedOnlyForAReason == ~skippedWithoutReason
+
+NothingIsPassedWhileChoosing == ~passedWhileChoosing
+
+NoRoundAfterTheWorldEnds == worldEnded => phase # "open"
 
 UnablePeopleGetNoTurn == ~unableTurn
 

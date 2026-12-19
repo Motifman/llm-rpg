@@ -23,9 +23,9 @@ MUTANTS = [
         "WaitingIsBounded",
     ),
     (
-        "TurnRounds.notice_observation が、選んでいる人の観測を預けたうえで、すぐにも渡す",
-        "               passedNow == emit /\\ ~isHeld\n",
-        "               passedNow == emit\n",
+        "TurnRounds.finish_turn が、預かった観測を 2 回渡す",
+        "IF x \\in mine THEN passed1[x] + 1 ELSE passed1[x]]\n",
+        "IF x \\in mine THEN passed1[x] + 2 ELSE passed1[x]]\n",
         "at_once.cfg",
         "NoObservationPassedTwice",
     ),
@@ -136,6 +136,34 @@ MUTANTS = [
         "                                                THEN passed1[x] + 1 ELSE passed1[x]]\n",
         "at_once_three_people.cfg",
         "EveryObservationIsPassedOrHeld",
+    ),
+    (
+        "WaitingPeople.woken_after が、渡された巡り数を見ずに、いつも 1 巡りで起こす",
+        "Current - waiting[p] > WakeAfter\n",
+        "Current - waiting[p] > 1\n",
+        "one_by_one_longer_rest.cfg",
+        "RestEndsOnlyForAReason",
+    ),
+    (
+        "TurnRounds.finish_turn が、手を打った人まで待たせる",
+        'IF outcome = "waited" \\/ waitsAfterFailing THEN',
+        'IF outcome \\in {"waited", "acted"} \\/ waitsAfterFailing THEN',
+        "one_by_one.cfg",
+        "FreePeopleAreSkippedOnlyForAReason",
+    ),
+    (
+        "TurnRounds.notice_observation が、呼びかけと目立つ出来事だけを預け、ほかは選んでいる人にもすぐ渡す",
+        "               isHeld == emit /\\ q \\in ch\n",
+        "               isHeld == emit /\\ q \\in ch /\\ (wk \\/ cl)\n",
+        "at_once.cfg",
+        "NothingIsPassedWhileChoosing",
+    ),
+    (
+        "PlayRounds が、世界が終わったかを問わずに、次の巡りを始める",
+        "    /\\ ~worldEnded /\\ ~givenUp /\\ closed < MaxRounds\n",
+        "    /\\ ~givenUp /\\ closed < MaxRounds\n",
+        "one_by_one.cfg",
+        "NoRoundAfterTheWorldEnds",
     ),
 ]
 

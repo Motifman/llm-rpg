@@ -58,9 +58,10 @@ check() {
   fi
 }
 
-check at_once.cfg           holds    nine-safety-properties
-check at_once_three_people.cfg holds nine-safety-properties
-check one_by_one.cfg        holds    nine-safety-properties
+check at_once.cfg           holds    twelve-safety-properties
+check at_once_three_people.cfg holds twelve-safety-properties
+check one_by_one.cfg        holds    twelve-safety-properties
+check one_by_one_longer_rest.cfg holds twelve-safety-properties
 check held_when_stopped.cfg violated NothingHeldWhenStopped
 check held_when_stopped_at_round_end.cfg holds NothingHeldWhenStopped
 check held_when_giving_up.cfg holds OnlyTheWorldEndingLeavesObservationsHeld

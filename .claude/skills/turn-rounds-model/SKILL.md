@@ -13,8 +13,11 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 - **待っている人は、`wake_waiting_after` の巡り数を超えて飛ばされない** (`WaitingIsBounded`)。手が空いている人が、いつまでも待たされない。
 - **行為の途中の人への呼びかけは、次の巡りの手番になる** (`CallGivesTheNextTurn`)。呼びかけが本人の場面を組んだあとに届いた場合 (預かられた場合も含む) と、手番の無い巡りに届いた場合が対象。次の巡りで行為の途中なら、手番が回る。
 - **目立つ出来事に気づいた人は、手が空いていれば、次の巡りの手番になる** (`WakingGivesTheNextTurn`)。待つと決めた人も起きる。対象になる観測の届き方は、呼びかけと同じ。自分の行為で自分に届いたものは除く。
-- **待つと決めた人の休みは、理由なく切り上げられない** (`RestEndsOnlyForAReason`)。待つと決めてから `wake_waiting_after` の巡り数だけ手番が飛ぶか、目立つ出来事に気づくまで、手が空いていても手番は回らない。
-- **動けない人には、手番が回らない** (`UnablePeopleGetNoTurn`)。
+- **待つと決めた人の休みは、理由なく切り上げられない** (`RestEndsOnlyForAReason`)。待つと決めてから `wake_waiting_after` の巡り数だけ手番が飛ぶか、目立つ出来事に気づくまで、手が空いていても手番は回らない。待っているあいだに行為の途中で呼ばれて手番を取ったら、そのあとは見ない。
+- **手が空いている人が飛ばされるのは、待つと決めたか、選べなかったあとだけ** (`FreePeopleAreSkippedOnlyForAReason`)。手を打った人は、次も手が空いていれば手番になる。
+- **考えている最中の人には、どの観測も渡らない** (`NothingIsPassedWhileChoosing`)。呼びかけでも目立つ出来事でもない、ふつうの観測も預かる。
+- **世界が終わったあとに、巡りは続かない** (`NoRoundAfterTheWorldEnds`)。
+- **巡りの頭で動けない人には、その巡りの手番が回らない** (`UnablePeopleGetNoTurn`)。巡りの途中で倒れた人には手番が残り、その人の行為は世界の側が断る。
 - **行為の途中の人に手番が回るのは、呼ばれたときだけ** (`MiddleTurnOnlyWhenCalled`)。手番の無い巡り (気を失っていた、移動していた) に届いた呼びかけは、その次の巡りまでで消える。いつまでも持ち越されない。
 - **失敗の連続で止まるときは、預かっている観測が無い** (`OnlyTheWorldEndingLeavesObservationsHeld`)。預かりが残ったまま止まるのは、世界が終わったときだけ。F1 が起きる範囲を決めている。
 - **止まらなくなる状態が無い。** TLC の deadlock 検査で見る。巡りが閉じられない、誰も手を打てない、といった状態のこと。
@@ -50,17 +53,18 @@ sync commit: 0daead014fa59a6ee373665c078e7736a61b56cb
 ## 回し方
 
 ```bash
-formal/turn_rounds/check.sh            # 6 つの設定。30 秒ほど
-formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル 18 個が捕まることも確かめる。50 秒ほど
+formal/turn_rounds/check.sh            # 7 つの設定。40 秒ほど
+formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル 22 個が捕まることも確かめる。60 秒ほど
 ```
 
 同時に 2 つ回さない。ログと TLC の作業用の置き場所 (`out/`) を共有しているので、正しいモデルでも `FAIL ... got error` になることがある。
 
 | 行 | 意味 |
 |---|---|
-| `OK at_once.cfg nine-safety-properties holds` | 並べて考えるとき、上の性質のうち `OnlyTheWorldEndingLeavesObservationsHeld` を除く 9 つが成り立ち、止まらなくなる状態も無い |
-| `OK at_once_three_people.cfg nine-safety-properties holds` | 3 人で並べて考えるときも同じ。1 人に観測が 2 つ預かられる状態は、この設定で見る |
-| `OK one_by_one.cfg nine-safety-properties holds` | 1 人ずつ考えるときも同じ。預かりが起きないので、`NoObservationPassedTwice` と `NothingHeldBetweenRounds` はこの設定では破れようがない |
+| `OK at_once.cfg twelve-safety-properties holds` | 並べて考えるとき、上の性質のうち `OnlyTheWorldEndingLeavesObservationsHeld` を除く 12 個が成り立ち、止まらなくなる状態も無い |
+| `OK at_once_three_people.cfg twelve-safety-properties holds` | 3 人で並べて考えるときも同じ。1 人に観測が 2 つ預かられる状態は、この設定で見る |
+| `OK one_by_one.cfg twelve-safety-properties holds` | 1 人ずつ考えるときも同じ。預かりが起きないので、`NoObservationPassedTwice`、`NothingHeldBetweenRounds`、`NothingIsPassedWhileChoosing` はこの設定では破れようがない |
+| `OK one_by_one_longer_rest.cfg twelve-safety-properties holds` | 待つ人を起こす巡り数が 2 のときも同じ。1 のままでは、巡り数の設定を見ずに起こす誤りが見えない |
 | `OK held_when_stopped.cfg NothingHeldWhenStopped violated` | 巡りの途中で止まると、預かった観測が渡されない (F1)。F1 が直るまでは、violated が期待どおりの結果 |
 | `OK held_when_stopped_at_round_end.cfg NothingHeldWhenStopped holds` | 止める理由が出ても巡りを閉じてから止めれば、預かった観測は残らず、捨てられもしない。F1 では採らず、F2 の失敗の連続で止まるときに採った形 |
 | `OK held_when_giving_up.cfg OnlyTheWorldEndingLeavesObservationsHeld holds` | 失敗の連続で止まるときは、預かった観測は残らない。3 人の設定で確かめる |
@@ -97,7 +101,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2432
 
 世界の結末につながる出来事ほど、まだ考えていた人の記憶から抜ける。
 
-**決まったが、まだ直していない。** run が終わるとき、預かった観測を、手を打たせずに、向けられた人へすべて渡してから、環境を離れさせる。巡りを閉じてから止める形は採らない。決まったことの全文は Issue #2432 のコメントにある。直したら、`held_when_stopped.cfg` の期待を `holds` に変える。
+**決まったが、まだ直していない。** run が終わるとき、預かった観測を、手を打たせずに、向けられた人へすべて渡してから、環境を離れさせる。巡りを閉じてから止める形は採らない。決まったことの全文は Issue #2432 のコメントにある。直したら、モデルにも、止まるときに預かりを渡す手を足し、`held_when_stopped.cfg` の期待を `holds` に変える。
 
 ### F2: 巡りの途中で止めた run は、続きから回せない
 
@@ -113,7 +117,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433
 
 provider の障害で失敗が続いて止まった run を、別の provider で続きから回す、という使い方は、いまはできない。
 
-**決まったが、まだ直していない。** 失敗の連続で止まるときは、その巡りを閉じてから止め、続きから回すときに失敗の数えを消す。世界が終わった run は、入り直す前に `_resumable_from` で断る。決まったことの全文は Issue #2433 のコメントにある。
+**決まったが、まだ直していない。** 失敗の連続で止まるときは、その巡りを閉じてから止め、続きから回すときに失敗の数えを消す。F1 と違い、その巡りの残りの人の選択は待ち、選べた人は手を打つ。世界が終わった run は、入り直す前に `_resumable_from` で断る。決まったことの全文は Issue #2433 のコメントにある。`StopsMidRound` は、世界の終わりと失敗の連続をまとめて切り替えるので、直すときは 2 つに分ける。
 
 ## モデルとコードの対応
 
@@ -134,16 +138,16 @@ provider の障害で失敗が続いて止まった run を、別の provider �
 | `phase' = "stopped"` (巡りの途中) | `PlayRounds._play_one_round` が `PlayStopped(reason, turns.let_go())` を返す |
 | `CloseRound` | `TurnRounds.close_round` と、時間を進めること (`AcceptWorldTimePassage`) を 1 つの確定で行う。時間を進めたあとの片付けで世界が終わることがあり、誰か 1 人に観測が 1 つ届くことがある。そのとき考えている人はいないので、観測はそのまま渡る |
 | `StopsMidRound` | 巡りの途中で止まるか。いまのコードは止まる (`TRUE`)。`FALSE` は、止める理由が出ても巡りを閉じてから止める。F1 では採らず、F2 の失敗の連続で止まるときに採った形 |
-| `skippedFree`、`calledPending`、`promptBuilt`、`callMissed`、`wokenPending`、`wakeMissed`、`uncalledTurn`、`restLeft`、`restCutShort`、`unableTurn` | モデルだけの記録。性質を書くために使う |
+| `skippedFree`、`calledPending`、`promptBuilt`、`callMissed`、`wokenPending`、`wakeMissed`、`uncalledTurn`、`restLeft`、`restCutShort`、`unableTurn`、`restReason`、`skippedWithoutReason`、`passedWhileChoosing` | モデルだけの記録。性質を書くために使う |
 
 ### 省いたもの
 
-- **大きさ**: 人は 2 人、巡りは 4 つまで、観測は全部で 3 つまで。`at_once_three_people.cfg` と `held_when_giving_up.cfg` は、人 3 人、巡り 3 つまで、観測 2 つまで。2 人では、相手が 1 人しかいないので、1 人に観測が 2 つ預かられる状態に届かない。失敗の連続で止まるときの順も、手を打つ人、観測を預かる人、失敗する人の 3 人がそろわないと起きない。
+- **大きさ**: 人は 2 人、巡りは 4 つまで、観測は全部で 3 つまで。`at_once_three_people.cfg` と `held_when_giving_up.cfg` は、人 3 人、巡り 3 つまで、観測 2 つまで。2 人では、相手が 1 人しかいないので、1 人に観測が 2 つ預かられる状態に届かない。失敗の連続で止まるときの順も、手を打つ人、観測を預かる人、失敗する人の 3 人がそろわないと起きない。`one_by_one_longer_rest.cfg` は、観測 2 つまで。
 - **数の決まり**: コードと違う値で小さくした。比も保っていない。
 
   | 決まり | モデル | コード |
   |---|---|---|
-  | 待つ人を起こす巡り数 (`WakeAfter`) | 1 | `PLAY_WAKE_WAITING_AFTER_ROUNDS`。profile では 3 |
+  | 待つ人を起こす巡り数 (`WakeAfter`) | 1 (`one_by_one_longer_rest.cfg` は 2) | `PLAY_WAKE_WAITING_AFTER_ROUNDS`。profile では 3 |
   | 止める失敗の連続 (`FailuresToGiveUp`) | 3 回 (`held_when_giving_up.cfg` は 1 回) | 8 回 |
   | 失敗の連続がまたがる巡り数 (`RoundsToGiveUp`) | 2 巡り | 2 巡り |
   | 待たせる失敗の回数 (`FailuresBeforeWaiting`) | 2 回 | 3 回 |
@@ -154,13 +158,13 @@ provider の障害で失敗が続いて止まった run を、別の provider �
 - **観測の数を絞った。** 1 つの手が出す観測は 1 つまでにした。観測の中身と順も省いた。預かった観測は本人の手のあとで渡されるので、本人の手で起きた新しい観測より後に届くことがある。順は、Being の短期記憶が出来事の順 (`OccurrenceOrder`) で並べ直す。
 - **巡りの途中の例外は省いた。** 場面を組めないときと、選んだ手を記憶に残せないときも、その人の失敗には数えず、例外として run を止める。F1 と同じく、預かりが渡されない。
 - **続けて選べなかった人が待つことは、性質にしていない。** モデルには入れている。待ち始めたかどうかを決めるには、コードと同じ数え方で失敗を数えるしかなく、独立に書けないため。`RestEndsOnlyForAReason` が見るのは、自分で待つと決めた人だけ。
-- **いつ失敗の連続で止めるかは、性質にしていない。** 止まったときに預かりが無いことだけを見る。 モデルには入れているので、ほかの性質と混ざる順は確かめている。止めるかどうかは、考え終わった順で変わる。たとえば、ある巡りでハルが失敗し、ミオが選べたとする。ミオが後に終われば、連続は切れる。ハルが後に終われば、連続は 1 から続く。これは決まりそのもので、正しい答えをコードと独立に書けないため。
+- **いつ失敗の連続で止めるかは、性質にしていない。** 止まったときに預かりが無いことだけを見る。モデルには入れているので、ほかの性質と混ざる順は確かめている。止めるかどうかは、考え終わった順で変わる。たとえば、ある巡りでハルが失敗し、ミオが選べたとする。ミオが後に終われば、連続は切れる。ハルが後に終われば、連続は 1 から続く。これは決まりそのもので、正しい答えをコードと独立に書けないため。
 
 ## 範囲
 
 人 2 人、巡り 4 つ、観測 3 つまでを、並べて考える場合と 1 人ずつ考える場合で、すべてたどる。3 人の 2 つの設定は、並べて考える場合だけを、上の「大きさ」の範囲でたどる。これより大きな run での振る舞いは保証しない。
 
-`--mutants` の 18 個の変異は、待つ人を巡りの数で起こすことと目立つ出来事で起こすこと、待つと決めた人を早く起こさないこと、動けない人に手番を回さないこと、呼ばれたときの手番、呼びかけを持ち越さないこと、預かりの受け渡し、観測を 2 回渡さないことと捨てないこと、2 つ以上預かった観測をすべて渡すこと、止まらなくなる状態、自分の行為で自分に届いた呼びかけ、失敗の連続が切れること、をそれぞれ落とす。何回失敗したら止めるかを落とす変異は無い。上の「省いたもの」のとおり、その数は性質にしていない。
+`--mutants` の 22 個の変異は、待つ人を巡りの数で起こすことと目立つ出来事で起こすこと、待つと決めた人を早く起こさないこと、動けない人に手番を回さないこと、待つ理由の無い人を飛ばさないこと、考えている最中の人に渡さないこと、世界が終わったあとに巡りを始めないこと、呼ばれたときの手番、呼びかけを持ち越さないこと、預かりの受け渡し、観測を 2 回渡さないことと捨てないこと、2 つ以上預かった観測をすべて渡すこと、止まらなくなる状態、自分の行為で自分に届いた呼びかけ、失敗の連続が切れること、をそれぞれ落とす。何回失敗したら止めるかを落とす変異は無い。上の「省いたもの」のとおり、その数は性質にしていない。
 
 性質を足したら、それを破る変異も足す。`OnlyTheWorldEndingLeavesObservationsHeld` は、はじめ 2 人の設定に足したとき、通っていたが何も確かめていなかった。変異が捕まらないことで分かった。
 
