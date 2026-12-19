@@ -332,24 +332,27 @@ class NeighborSight:
     def identifies(self, person: PersonHandle) -> bool:
         return any(person == named.handle for named in _named((*self.people, *self.fallen)))
 
-    def line_in(self, wording: SceneTexts, holes: dict[str, PersonAssignedInText]) -> str:
+    def line_in(self, wording: SceneTexts, place: DisplayName, holes: dict[str, PersonAssignedInText]) -> str:
         # 遠目では死んでいるか分からないので、倒れた人と死んだ人を分けない
         standing = _holes_for(_named(self.people), wording, holes)
         fallen = _holes_for(_named(self.fallen), wording, holes)
+        spot = _letters(place.text)
         line = ""
         if standing and fallen:
-            line += _filled(wording.seen_beyond_with_fallen, {"people": standing, "fallen": fallen})
+            line += _filled(wording.seen_beyond_with_fallen, {"spot": spot, "people": standing, "fallen": fallen})
         elif standing:
-            line += _filled(wording.seen_beyond, {"people": standing})
+            line += _filled(wording.seen_beyond, {"spot": spot, "people": standing})
         elif fallen:
-            line += _filled(wording.fallen_seen_beyond, {"fallen": fallen})
+            line += _filled(wording.fallen_seen_beyond, {"spot": spot, "fallen": fallen})
         shapes, fallen_shapes = _shapes(self.people), _shapes(self.fallen)
         if shapes and fallen_shapes:
-            line += _letters(wording.shapes_beyond_with_fallen.format(count=shapes, fallen=fallen_shapes))
+            line += _letters(
+                wording.shapes_beyond_with_fallen.format(spot=place.text, count=shapes, fallen=fallen_shapes)
+            )
         elif shapes:
-            line += _letters(wording.shapes_beyond.format(count=shapes))
+            line += _letters(wording.shapes_beyond.format(spot=place.text, count=shapes))
         elif fallen_shapes:
-            line += _letters(wording.fallen_shapes_beyond.format(fallen=fallen_shapes))
+            line += _letters(wording.fallen_shapes_beyond.format(spot=place.text, fallen=fallen_shapes))
         return line
 
 
@@ -577,17 +580,14 @@ class VisibleSurroundings:
             if far is None:
                 continue
             state = shown.passage.state(shown.state)
+            place = names.spot_name(far)
             status = wording.passable if state.traversable else wording.impassable.format(state=state.display_name.text)
-            line = _letters(
-                wording.destination.format(
-                    passage=shown.passage.name.text, spot=names.spot_name(far).text, status=status
-                )
-            )
+            line = _letters(wording.destination.format(passage=shown.passage.name.text, spot=place.text, status=status))
             if self.shows_description:
                 line += _letters(_passage_description_in(wording, shown.passage))
             neighbor = neighbors.get(far)
             if neighbor is not None and shown.sees_through():
-                line += neighbor.line_in(wording, holes)
+                line += neighbor.line_in(wording, place, holes)
             lines.append(line)
         return [_letters(wording.destinations), *lines] if lines else []
 

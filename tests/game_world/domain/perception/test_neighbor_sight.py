@@ -144,11 +144,11 @@ class TestNeighborOnTheDestinationLine:
     """VisibleSurroundings.scene_with が、隣の人を、その場所へ続く見通せる通路の接続先の行の後ろに出すことを保証する。"""
 
     def test_people_seen_clearly_are_named_on_the_line(self) -> None:
-        """明るい隣の 2 人は、接続先の行に「{人}と{人}の姿が見える」と、名前の穴で出る。"""
+        """明るい隣の 2 人は、接続先の行に「{隣の場所}に、{人}と{人}の姿が見える」と、名前の穴で出る。"""
         neighbor = _well_with(2, 1).seen_with(SeesClearly())
 
         assert _destination_line(_seen_over("open", neighbor)) == TextWithPeople(
-            template='  - "to_well の通路" → "well の名前"（通行可）  {person_1}と{person_2}の姿が見える',
+            template='  - "to_well の通路" → "well の名前"（通行可）  well の名前に、{person_1}と{person_2}の姿が見える',
             people={
                 "person_1": PersonInText(handle=1, appearance="1 番の見た目", visible_name=None),
                 "person_2": PersonInText(handle=2, appearance="2 番の見た目", visible_name=None),
@@ -156,12 +156,15 @@ class TestNeighborOnTheDestinationLine:
         )
 
     def test_people_seen_as_shapes_are_counted(self) -> None:
-        """薄暗い隣の 2 人は、名前を出さず「薄暗がりに人影が 2 つ見える」と数だけ出る。"""
+        """薄暗い隣の 2 人は、名前を出さず「{隣の場所}の薄暗がりに、人影が 2 つ見える」と数だけ出る。"""
         neighbor = _well_with(1, 2).seen_with(SeesShapes())
 
         line = _destination_line(_seen_over("open", neighbor))
 
-        assert line.template == '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに人影が 2 つ見える'
+        assert (
+            line.template
+            == '  - "to_well の通路" → "well の名前"（通行可）  well の名前の薄暗がりに、人影が 2 つ見える'
+        )
 
     def test_people_in_the_dark_are_not_shown(self) -> None:
         """暗い隣にいる人は見えず、接続先の行は今までどおり通路と行き先だけになる。"""
@@ -217,8 +220,8 @@ class TestNeighborBesideTheRestOfTheScene:
 
         assert here is not None and isinstance(here.text, str)
         assert [line for line in here.text.splitlines() if "well の名前" in line] == [
-            '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに人影が 1 つ見える',
-            '  - "rope の通路" → "well の名前"（通行可）  薄暗がりに人影が 1 つ見える',
+            '  - "to_well の通路" → "well の名前"（通行可）  well の名前の薄暗がりに、人影が 1 つ見える',
+            '  - "rope の通路" → "well の名前"（通行可）  well の名前の薄暗がりに、人影が 1 つ見える',
             '  - "hatch の通路" → "well の名前"（通行不可 — 閉じている）',
         ]
 
@@ -239,7 +242,9 @@ class TestNeighborBesideTheRestOfTheScene:
             "person_2": 1,
             "person_3": 3,
         }
-        assert '  - "rope の通路" → "well の名前"（通行可）  {person_2}の姿が見える' in here.text.template
+        assert (
+            '  - "rope の通路" → "well の名前"（通行可）  well の名前に、{person_2}の姿が見える' in here.text.template
+        )
 
     def test_people_next_door_are_not_part_of_the_scene_observation(self) -> None:
         """同じ場所に誰もいなければ、隣に人が見えていても、場面の観測 (perceived_by) は出さない。"""
@@ -252,44 +257,69 @@ class TestManyAndFallenPeopleNextDoor:
     """隣に 3 人以上いるときの並べ方と、隣で倒れている人 (死んだ人も含む) の出し方を保証する。"""
 
     def test_three_people_are_joined_with_commas(self) -> None:
-        """明るい隣の 3 人は「と」でなく読点でつなぎ、「{1}、{2}、{3}の姿が見える」と出る。"""
+        """明るい隣の 3 人は「と」でなく読点でつなぎ、「{隣の場所}に、{1}、{2}、{3}の姿が見える」と出る。"""
         line = _destination_line(_seen_over("open", _well_with(1, 2, 3).seen_with(SeesClearly())))
 
         assert (
             line.template
-            == '  - "to_well の通路" → "well の名前"（通行可）  {person_1}、{person_2}、{person_3}の姿が見える'
+            == '  - "to_well の通路" → "well の名前"（通行可）  well の名前に、{person_1}、{person_2}、{person_3}の姿が見える'
         )
 
     def test_fallen_person_is_told_apart_from_those_standing(self) -> None:
-        """明るい隣で 1 人が立ち 1 人が倒れていると、「{立つ人}の姿と、倒れている{倒れた人}が見える」と出る。"""
+        """明るい隣で 1 人が立ち 1 人が倒れていると、「{隣の場所}に、{立つ人}の姿と、倒れている{倒れた人}が見える」と出る。"""
         line = _destination_line(_seen_over("open", _well_with(1, fallen=(2,)).seen_with(SeesClearly())))
 
         assert line.template == (
-            '  - "to_well の通路" → "well の名前"（通行可）  {person_1}の姿と、倒れている{person_2}が見える'
+            '  - "to_well の通路" → "well の名前"（通行可）  well の名前に、{person_1}の姿と、倒れている{person_2}が見える'
         )
         assert line.people["person_2"].handle == 2
 
     def test_only_fallen_people_are_seen_lying(self) -> None:
-        """明るい隣に倒れている 2 人だけがいると、「倒れている{1}と{2}が見える」と出る。"""
+        """明るい隣に倒れている 2 人だけがいると、「{隣の場所}に、倒れている{1}と{2}が見える」と出る。"""
         line = _destination_line(_seen_over("open", _well_with(fallen=(1, 2)).seen_with(SeesClearly())))
 
         assert (
-            line.template == '  - "to_well の通路" → "well の名前"（通行可）  倒れている{person_1}と{person_2}が見える'
+            line.template
+            == '  - "to_well の通路" → "well の名前"（通行可）  well の名前に、倒れている{person_1}と{person_2}が見える'
         )
 
     def test_fallen_shapes_are_counted_apart_in_the_dusk(self) -> None:
-        """薄暗い隣で 1 人が立ち 1 人が倒れていると、「薄暗がりに人影が 1 つ、倒れた人影が 1 つ見える」と出る。"""
+        """薄暗い隣で 1 人が立ち 1 人が倒れていると、「{隣の場所}の薄暗がりに、人影が 1 つ、倒れた人影が 1 つ見える」と出る。"""
         line = _destination_line(_seen_over("open", _well_with(1, fallen=(2,)).seen_with(SeesShapes())))
 
         assert line.template == (
-            '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに人影が 1 つ、倒れた人影が 1 つ見える'
+            '  - "to_well の通路" → "well の名前"（通行可）  well の名前の薄暗がりに、人影が 1 つ、倒れた人影が 1 つ見える'
         )
 
     def test_only_fallen_shapes_in_the_dusk(self) -> None:
-        """薄暗い隣に倒れている 1 人だけがいると、「薄暗がりに倒れた人影が 1 つ見える」と出る。"""
+        """薄暗い隣に倒れている 1 人だけがいると、「{隣の場所}の薄暗がりに、倒れた人影が 1 つ見える」と出る。"""
         line = _destination_line(_seen_over("open", _well_with(fallen=(1,)).seen_with(SeesShapes())))
 
-        assert line.template == '  - "to_well の通路" → "well の名前"（通行可）  薄暗がりに倒れた人影が 1 つ見える'
+        assert (
+            line.template
+            == '  - "to_well の通路" → "well の名前"（通行可）  well の名前の薄暗がりに、倒れた人影が 1 つ見える'
+        )
+
+
+class TestPlaceNameIsPartOfTheLine:
+    """隣に見える人の文に入る場所の名前が、人の穴として読まれないことを保証する。"""
+
+    def test_braces_in_the_place_name_stay_letters(self) -> None:
+        """名前が「{well}」の隣に 1 人が見えても、場所の名前は文字のまま出て、人の穴は 1 つだけになる。"""
+
+        class _BracedNames(_Names):
+            def spot_name(self, spot_id: SpotId) -> DisplayName:
+                return DisplayName(f"{{{spot_id.value}}}")
+
+        surroundings = _seen_over("open", _well_with(1).seen_with(SeesClearly()))
+
+        here = surroundings.scene_with(
+            surroundings_texts(), _BracedNames(), world_words(), clock_wording(), _ONESELF
+        ).here
+
+        assert here is not None and isinstance(here.text, TextWithPeople)
+        assert "  {{well}}に、{person_1}の姿が見える" in here.text.template
+        assert list(here.text.people) == ["person_1"]
 
 
 class TestNextSpotWhereSeen:

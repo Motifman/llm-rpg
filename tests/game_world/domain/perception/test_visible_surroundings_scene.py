@@ -378,7 +378,7 @@ class TestDistantViews:
                 (
                     _TOP,
                     "接続先:",
-                    '  - "to_well の通路" → "well の名前"（通行可）  {person_1}の姿が見える',
+                    '  - "to_well の通路" → "well の名前"（通行可）  well の名前に、{person_1}の姿が見える',
                     "遠くに見えるもの:",
                     "  - 谷の向こうに村の屋根が見える",
                     _NO_OBJECTS,
@@ -463,7 +463,7 @@ class TestPassageDescriptions:
         assert "防火扉。" not in str(_text(surroundings))
 
     def test_description_comes_before_the_people_seen_beyond(self) -> None:
-        """説明つきの通路の向こうに人が見えるとき、説明の後ろに「〜の姿が見える」が付く。"""
+        """説明つきの通路の向こうに人が見えるとき、説明の後ろに「{隣の場所}に、〜の姿が見える」が付く。"""
         surroundings = VisibleSurroundings.seen_with(
             SeesClearly(),
             contents(passages=(passage("fire_door", to="well", description=_FIRE_DOOR),)),
@@ -474,7 +474,7 @@ class TestPassageDescriptions:
         text = _text(surroundings)
         assert isinstance(text, TextWithPeople)
         assert (
-            '  - "fire_door の通路" → "well の名前"（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。  {person_1}の姿が見える'
+            '  - "fire_door の通路" → "well の名前"（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。  well の名前に、{person_1}の姿が見える'
             in text.template.splitlines()
         )
 
