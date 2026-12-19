@@ -51,7 +51,7 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 - `src/ai_rpg_world/game_world/application/accept_world_time_passage.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`_stopped_as` と、止めたあとの流れ)
 
-sync commit: 0daead014fa59a6ee373665c078e7736a61b56cb
+sync commit: c7b4276df28492cb864c073c98947dc4593b5d05
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。PR は squash でマージされ、ブランチのコミットは `main` に残らない。sync commit には、マージしたあとの `main` のコミットを書く。
 
@@ -97,7 +97,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2432 。決まりと理由は 
 - **時間を進めたあとに世界が終わったとき。** 考えている人がいないので、観測はそのまま渡る。
 - **1 人ずつ考えるとき。** 手を打つ人のほかに、考えている人がいない。
 
-巡りの途中で例外が上がった場合は、直していない。`PlayRounds` が `let_go` してから例外を上げ直し、`EndPlaySession` も `stop` も呼ばれないので、預かりは渡されない。この経路はモデルに無い。止め方が残らないので、続きから回すのは `ResumeRefusedError` で断られる。
+巡りの途中で例外が上がった場合は、渡さないと決めた (D2432)。`PlayRounds` が `let_go` してから例外を上げ直し、`EndPlaySession` も `stop` も呼ばれないので、預かりは渡されない。この経路はモデルに無い。止め方が残らないので、続きから回すのは `ResumeRefusedError` で断られる。
 
 ### F2: 巡りの途中で止めた run は、続きから回せなかった (直した)
 
