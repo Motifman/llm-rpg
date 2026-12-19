@@ -1,0 +1,68 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, final
+
+from ai_rpg_world.game_world.domain.exception.status_effect_exception import PersonNamedInStatusEffectTextException
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, StatusEffectType, WorldTick
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.perception.bodily_stimulus import BodilyStimulus
+
+
+@final
+@dataclass(frozen=True)
+class StatusEffectDeclaration:
+    status_effect_type: StatusEffectType
+    name: DisplayName
+    damage_per_tick: Damage
+    feels: TextWithUnassignedPeople
+    began_text: TextWithUnassignedPeople
+    ended_text: TextWithUnassignedPeople
+
+    def __post_init__(self) -> None:
+        for field_name, text in (
+            ("feels", self.feels),
+            ("began_text", self.began_text),
+            ("ended_text", self.ended_text),
+        ):
+            if text.placeholders():
+                raise PersonNamedInStatusEffectTextException(
+                    f"{field_name} tells one person about their own body and cannot name people,"
+                    f" got {text.template!r}; remove the braces"
+                )
+
+    def felt_as(self) -> str:
+        return self.feels.template.format()
+
+    def began_in(self, person: PersonId, at: WorldTick) -> BodilyStimulus:
+        # perception をモジュールの頭で import すると、action の読み込みと循環する。
+        from ai_rpg_world.game_world.domain.perception.bodily_stimulus import BodilyStimulus
+        from ai_rpg_world.game_world.domain.perception.salience import Notable
+        from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import (
+            StimulusKindInDeliveryOrder,
+        )
+
+        return BodilyStimulus(
+            person=person,
+            text=self.began_text.about({}),
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
+            at=at,
+        )
+
+    def ended_in(self, person: PersonId, at: WorldTick) -> BodilyStimulus:
+        from ai_rpg_world.game_world.domain.perception.bodily_stimulus import BodilyStimulus
+        from ai_rpg_world.game_world.domain.perception.salience import Background
+        from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import (
+            StimulusKindInDeliveryOrder,
+        )
+
+        return BodilyStimulus(
+            person=person,
+            text=self.ended_text.about({}),
+            salience=Background(),
+            kind=StimulusKindInDeliveryOrder.STATUS_EFFECT_ENDED,
+            at=at,
+        )

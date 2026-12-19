@@ -28,12 +28,13 @@ from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
     NoAnnouncementWithoutCaller,
 )
 from ai_rpg_world.game_world.domain.effect.spot_and_passage_effects import ChangeAtmosphereEffect
+from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect
 from ai_rpg_world.game_world.domain.effect.whereabouts_effects import TeleportEffect
 from ai_rpg_world.game_world.domain.effect.world_progress_effects import StartGroupDecisionEffect
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
-from ai_rpg_world.game_world.domain.value_object import FlagId, ObjectId, StateKeyId
+from ai_rpg_world.game_world.domain.value_object import FlagId, ObjectId, StateKeyId, Ticks
 from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
@@ -44,6 +45,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_layout import Yaml
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import ScenarioOrigins
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import Unreadable, YamlNode
+from tests.game_world.support.status_effects_for_tests import status_effect_declaration
 from tests.game_world.support.world_design_for_tests import group_decision, item_spec, nouns, obj, spot
 
 BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
@@ -54,12 +56,14 @@ BELL_TOWER = replace(
         ObjectStateKeyDeclaration(ObjectId("bell_tower"), StateKeyId("cracked"), FlagStateKind(), FlagValue(False)),
     ),
 )
+VENOM = status_effect_declaration("venom")
 NOUNS = nouns(
     flags=(BELL,),
     spots=(spot("hall"),),
     objects=(BELL_TOWER,),
     item_specs=(item_spec("coin"),),
     group_decisions=(EXILE,),
+    status_effects=(VENOM,),
 )
 AT = YamlPath.root() / "happenings" / "dusk" / "effect"
 EVERYONE_ALIVE = PeopleSelection(where=IsAliveCondition(who=EachPerson(), failure_text=NoText()))
@@ -110,6 +114,17 @@ class TestEffectNode:
     def test_kill_takes_whom_to_kill(self) -> None:
         """kill: { who: target } は、行為の相手をその場で死なせる KillEffect になる。"""
         assert _read("kill: { who: target }") == KillEffect(who=Target())
+
+    def test_add_status_effect_takes_whom_what_and_how_long(self) -> None:
+        """add_status_effect は、相手・宣言された状態・続く tick の数を持つ AddStatusEffectEffect になる。"""
+        assert _read("add_status_effect: { who: target, status_effect: venom, ticks: 10 }") == AddStatusEffectEffect(
+            who=Target(), status_effect=VENOM, ticks=Ticks(10)
+        )
+
+    def test_status_effect_for_a_single_tick_is_refused(self) -> None:
+        """続く tick に 1 を書くと、1 回だけの痛手は damage で書くよう言って Unreadable になる。"""
+        with pytest.raises(Unreadable, match="write damage for a single blow"):
+            _read("add_status_effect: { who: target, status_effect: venom, ticks: 1 }")
 
     def test_unwritten_atmosphere_field_is_unchanged_and_null_is_absent(self) -> None:
         """change_atmosphere で書かなかった欄は変えず (Unchanged)、null を書いた匂いは無くす (NoSmell)。"""

@@ -59,6 +59,7 @@ from ai_rpg_world.game_world.domain.effect.spot_and_passage_effects import (
     RemovePassageEffect,
     RevealPassageEffect,
 )
+from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect
 from ai_rpg_world.game_world.domain.effect.weight import Weight
 from ai_rpg_world.game_world.domain.effect.whereabouts_effects import (
     PutIntoSectionEffect,
@@ -95,6 +96,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     state_value,
     subject,
     this_item,
+    ticks,
     words,
 )
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import YamlNode
@@ -128,6 +130,7 @@ class EffectReader:
             "revive": self._revive,
             "satisfy_hunger": self._satisfy_hunger,
             "rest": self._rest,
+            "add_status_effect": self._add_status_effect,
             "give_item": self._give_item,
             "take_item": self._take_item,
             "move_item": self._move_item,
@@ -229,6 +232,14 @@ class EffectReader:
         fields = node.fields("who", "amount")
         return RestEffect(
             who=self._subject(fields.required("who")), amount=FatigueAmount(fields.required("amount").integer())
+        )
+
+    def _add_status_effect(self, node: KindedNode) -> Effect:
+        fields = node.fields("who", "status_effect", "ticks")
+        return AddStatusEffectEffect(
+            who=self._subject(fields.required("who")),
+            status_effect=self._names.status_effect(fields.required("status_effect")),
+            ticks=ticks(fields.required("ticks")),
         )
 
     def _give_item(self, node: KindedNode) -> Effect:

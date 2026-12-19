@@ -40,7 +40,7 @@ from ai_rpg_world.game_world.domain.person.person_outcomes import (
 )
 from ai_rpg_world.game_world.domain.person.person_vitals import NotBusy, PersonVitals, PersonVitalsMemento
 from ai_rpg_world.game_world.domain.person.shown_body import LastShownBody, NothingShownYet, ShownBody
-from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect, StatusEffectType
+from ai_rpg_world.game_world.domain.person.status_effect import StatusEffectMemento
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     DisplayName,
@@ -52,6 +52,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterId,
     OutcomeId,
     PersonId,
+    StatusEffectType,
     WorldId,
     WorldTick,
 )
@@ -60,6 +61,7 @@ from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
+from tests.game_world.support.status_effects_for_tests import status_effect
 from tests.game_world.support.world_design_for_tests import character
 
 _WORLD = WorldId("island")
@@ -70,8 +72,8 @@ _CAROL = PersonId("carol")
 
 def _vitals() -> PersonVitalsMemento:
     vitals = PersonVitals.start(_ALICE, HitPoints(current=10, maximum=10))
-    vitals.add_status_effect(StatusEffect(StatusEffectType("poisoned"), WorldTick(9)))
-    vitals.add_status_effect(StatusEffect(StatusEffectType("chilled"), WorldTick(4)))
+    vitals.add_status_effect(status_effect("poisoned", expires_at=9))
+    vitals.add_status_effect(status_effect("chilled", expires_at=4))
     vitals.start_action(
         Busy(
             until=WorldTick(12),
@@ -226,7 +228,7 @@ class TestRoundTrip:
                 replace(
                     _vitals(),
                     status_effects=frozenset(
-                        StatusEffect(StatusEffectType(f"effect_{n}"), WorldTick(9)) for n in range(8)
+                        StatusEffectMemento(StatusEffectType(f"effect_{n}"), WorldTick(9)) for n in range(8)
                     ),
                 ),
                 "status_effects",

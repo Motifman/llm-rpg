@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, StatusEffectType, WorldTick
 
 
 @final
@@ -26,11 +26,17 @@ class Starvation:
 
 @final
 @dataclass(frozen=True)
+class SufferedStatusEffect:
+    kind: StatusEffectType
+
+
+@final
+@dataclass(frozen=True)
 class WorldHappening:
     pass
 
 
-FallCause = StruckByPerson | StruckByMonster | Starvation | WorldHappening
+FallCause = StruckByPerson | StruckByMonster | Starvation | SufferedStatusEffect | WorldHappening
 
 
 @final

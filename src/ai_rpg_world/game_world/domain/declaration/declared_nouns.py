@@ -28,6 +28,7 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
     SpotDeclaration,
     SpotSectionDeclaration,
 )
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.domain.exception.action_exception import UndeclaredNounException
 from ai_rpg_world.game_world.domain.exception.world_design_exception import UnknownNameFlaw, WorldDesignFlawsException
@@ -48,6 +49,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     PersonId,
     SpotId,
     SpotSectionId,
+    StatusEffectType,
     WorldStageId,
 )
 
@@ -124,6 +126,7 @@ class DeclaredNouns:
         outcomes: Iterable[OutcomeDeclaration],
         monster_specs: Iterable[MonsterSpecDeclaration] = (),
         monster_spawns: Iterable[MonsterSpawnDeclaration] = (),
+        status_effects: Iterable[StatusEffectDeclaration] = (),
     ) -> None:
         self._flags = _DeclaredOfKind("flag", "flag_id", flags)
         self._spots = _DeclaredOfKind("spot", "spot_id", spots)
@@ -139,6 +142,7 @@ class DeclaredNouns:
         self._outcomes = _DeclaredOfKind("outcome", "outcome_id", outcomes)
         self._monster_specs = _DeclaredOfKind("monster_kind", "monster_spec_id", monster_specs)
         self._monster_spawns = _DeclaredOfKind("monster_spawn", "spawn_id", monster_spawns)
+        self._status_effects = _DeclaredOfKind("status_effect", "status_effect_type", status_effects)
         flaws = [
             *self._duplicated_name_flaws(),
             *self._passage_flaws(),
@@ -149,6 +153,7 @@ class DeclaredNouns:
             *self._character_flaws(),
             *self._monster_spec_flaws(),
             *self._monster_spawn_flaws(),
+            *self._status_effects_named_alike_flaws(),
         ]
         if flaws:
             raise WorldDesignFlawsException(flaws)
@@ -302,6 +307,15 @@ class DeclaredNouns:
     def all_monster_spawns(self) -> tuple[MonsterSpawnDeclaration, ...]:
         return tuple(self._monster_spawns)
 
+    def status_effect(self, name: str, at: DesignLocation) -> StatusEffectDeclaration:
+        return self._status_effects.get(name, at)
+
+    def status_effect_of(self, status_effect_type: StatusEffectType) -> StatusEffectDeclaration:
+        return self._status_effects.with_id(status_effect_type)
+
+    def require_declared_status_effect(self, status_effect_type: StatusEffectType) -> None:
+        self._status_effects.require(status_effect_type)
+
     def _duplicated_name_flaws(self) -> list[DesignFlaw]:
         kinds: tuple[_DeclaredOfKind[Any], ...] = (
             self._flags,
@@ -318,6 +332,7 @@ class DeclaredNouns:
             self._outcomes,
             self._monster_specs,
             self._monster_spawns,
+            self._status_effects,
         )
         return [flaw for kind in kinds for flaw in kind.duplicated_name_flaws()]
 
@@ -473,6 +488,18 @@ class DeclaredNouns:
             )
             for spec in self._monster_specs
             if first_named.setdefault(spec.name.text, spec.monster_spec_id) != spec.monster_spec_id
+        ]
+
+    def _status_effects_named_alike_flaws(self) -> list[DesignFlaw]:
+        # 本人は身体の状態の行の名前で見分けるので、重なると、どの手当てが要るかが分からない
+        first_named: dict[str, StatusEffectType] = {}
+        return [
+            DesignFlaw(
+                self._status_effects.location(effect, "name"),
+                f"status_effect {effect.name.text!r} is named the same as {first_named[effect.name.text].value!r}",
+            )
+            for effect in self._status_effects
+            if first_named.setdefault(effect.name.text, effect.status_effect_type) != effect.status_effect_type
         ]
 
     def _monster_spawn_flaws(self) -> list[DesignFlaw]:

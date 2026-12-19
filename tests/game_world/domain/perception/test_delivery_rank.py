@@ -121,6 +121,7 @@ _TOLD_IN_THIS_ORDER = (
     StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING,
     StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
     StimulusKindInDeliveryOrder.ITEM_RECEIVED,
+    StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
     StimulusKindInDeliveryOrder.BALLOT_CAST,
     StimulusKindInDeliveryOrder.BALLOT_RETURNED,
     StimulusKindInDeliveryOrder.GROUP_DECISION_ENDED,
@@ -145,28 +146,34 @@ class TestKindsAreToldInTheDecidedOrder:
         assert _in_delivery_order(fell, told) == [told, fell]
 
 
-class TestSeenEvenWithOthers:
+_DELIVERED_ON_TOP_OF_OTHERS = {
+    StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
+    StimulusKindInDeliveryOrder.MONSTER_FLED,
+    StimulusKindInDeliveryOrder.MONSTER_DIED,
+    StimulusKindInDeliveryOrder.PERSON_FELL,
+    StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
+    StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
+}
+
+
+class TestPerceivedEvenWithOthers:
     """ほかの刺激と重なっても届けるかが、刺激の種類で決まることを保証する。"""
 
     def test_only_these_kinds_of_sights_are_delivered_on_top_of_others(self) -> None:
-        """見える刺激のうち重ねて届けるのは、転移で着いた・獣が逃げた・獣が死んだ・人が倒れた・人がその場で死んだ、の 5 種類だけ。"""
-        assert {kind for kind in StimulusKindInDeliveryOrder if _sight(kind=kind).always_delivered} == {
-            StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
-            StimulusKindInDeliveryOrder.MONSTER_FLED,
-            StimulusKindInDeliveryOrder.MONSTER_DIED,
-            StimulusKindInDeliveryOrder.PERSON_FELL,
-            StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
-        }
+        """見える刺激のうち重ねて届けるのは、転移で着いた・獣が逃げた・獣が死んだ・人が倒れた・人がその場で死んだ・状態にかかった、の 6 種類だけ。"""
+        kinds = {kind for kind in StimulusKindInDeliveryOrder if _sight(kind=kind).always_delivered}
 
-    def test_sounds_bodies_and_announcements_are_not(self) -> None:
-        """音・体・知らせの刺激は、人が倒れた種類でも重ねて届ける印を持たない。"""
+        assert kinds == _DELIVERED_ON_TOP_OF_OTHERS
+
+    def test_bodily_stimuli_follow_the_same_kinds(self) -> None:
+        """本人の体の刺激も同じ 6 種類だけを重ねて届ける。状態が終わったことは重ねない。"""
+        kinds = {kind for kind in StimulusKindInDeliveryOrder if replace(_bodily(), kind=kind).always_delivered}
+
+        assert kinds == _DELIVERED_ON_TOP_OF_OTHERS
+
+    def test_sounds_and_announcements_are_not(self) -> None:
+        """音と知らせの刺激は、人が倒れた種類でも重ねて届ける印を持たない。"""
         fell = StimulusKindInDeliveryOrder.PERSON_FELL
 
-        assert not any(
-            stimulus.always_delivered
-            for stimulus in (
-                replace(_bodily(), kind=fell),
-                replace(_sound(), kind=fell),
-                replace(_announcement(), kind=fell),
-            )
-        )
+        assert not replace(_sound(), kind=fell).always_delivered
+        assert not replace(_announcement(), kind=fell).always_delivered
