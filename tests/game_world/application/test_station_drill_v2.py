@@ -2117,6 +2117,23 @@ class TestMeetingNamesAndCarriesOutTheDead:
         assert not any("モリ" in text for text in read)
 
 
+class TestBodySeenBeyondAPassageIsToldWithItsPlace:
+    """通路の説明に自分のいる場所の名前が入っていても、向こうに見える遺体がどの場所にあるかを名前で書くことを保証する (#2590)。"""
+
+    def test_mori_in_the_storage_reads_that_hagi_lies_in_the_machine_room(self, station_drill: WorldDesign) -> None:
+        """機関室にセナと倒れたハギがいると、物資庫のモリの「機関室の渡り」の行は、通路の説明の後ろに「機関室に、セナの姿と、倒れているハギが見える」と続く。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _HAGI, "machine_room")
+        station.put(_KUZE, "hall")
+        station.put(_SENA, "machine_room")
+        station.put(_MORI, "storage")
+
+        assert (
+            '  - "機関室の渡り" → "機関室"（通行可） — 機関室から物資庫へ抜ける短い渡り。'
+            "  機関室に、セナの姿と、倒れているハギが見える"
+        ) in station.surroundings_read_by(_MORI).splitlines()
+
+
 class TestReaderIsCalledYou:
     """文の中の人がその文を読む本人なら、どの種類の文でも名前ではなく「あなた」と読め、ほかの人には名前のままで、選ぶ候補の名前は変わらないことを保証する (#2584)。"""
 

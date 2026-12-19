@@ -342,7 +342,7 @@ class TestSpeakingTowardSomeoneSeenNextDoor:
         assert noticed == "煤けた坑夫の上着を着た初老の男は北の竪坑口にいて、ここにはいないので、その場に向けて言った。"
 
     def test_sayo_is_told_where_gen_lies_when_he_has_fallen_next_door(self, mine_village: WorldDesign) -> None:
-        """鍛冶場で倒れたゲンも、事務所のサヨの場面に「倒れているゲン」と出て、話しかけると「ゲンは鍛冶場にいて、ここにはいない」が届く。"""
+        """鍛冶場で倒れたゲンも、事務所のサヨの場面に「鍛冶場に、倒れているゲンが見える」と出て、話しかけると「ゲンは鍛冶場にいて、ここにはいない」が届く。"""
         village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
         village.knock_down(_GEN)
 
@@ -351,4 +351,4 @@ class TestSpeakingTowardSomeoneSeenNextDoor:
         )
 
         assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。"
-        assert any("倒れているゲンが見える" in line for line in village.scene_of(_SAYO))
+        assert any("鍛冶場に、倒れているゲンが見える" in line for line in village.scene_of(_SAYO))

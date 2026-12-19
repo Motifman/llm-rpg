@@ -95,17 +95,19 @@ class TestNextSpotInTheScene:
     """広間のアリスの【現在地と周囲】に、扉の向こうの居間のボブがどう出るかを保証する。"""
 
     def test_bob_in_a_bright_parlor_is_named(self) -> None:
-        """居間が明るく扉が開いていると、扉の行にボブが名前の穴で「の姿が見える」と出る。"""
+        """居間が明るく扉が開いていると、扉の行にボブが「parlorに、{人}の姿が見える」と、名前の穴で出る。"""
         line = _House(Lighting.BRIGHT).door_line()
 
-        assert line.template == f"{_DOOR_LINE}（通行可）  {{person_1}}の姿が見える"
+        assert line.template == f"{_DOOR_LINE}（通行可）  parlorに、{{person_1}}の姿が見える"
         assert [p.appearance for p in line.people.values()] == ["bob の見た目"]
 
     def test_bob_in_a_dusky_parlor_is_a_shape(self) -> None:
-        """居間が薄暗いと、ボブは名前でなく「薄暗がりに人影が 1 つ見える」と出る。"""
+        """居間が薄暗いと、ボブは名前でなく「parlorの薄暗がりに、人影が 1 つ見える」と出る。"""
         line = _House(Lighting.DUSKY).door_line()
 
-        assert line == TextWithPeople(template=f"{_DOOR_LINE}（通行可）  薄暗がりに人影が 1 つ見える", people={})
+        assert line == TextWithPeople(
+            template=f"{_DOOR_LINE}（通行可）  parlorの薄暗がりに、人影が 1 つ見える", people={}
+        )
 
     def test_bob_in_a_dark_parlor_is_not_shown(self) -> None:
         """居間が暗いと、扉の行は通路と行き先だけで、ボブは出ない。"""

@@ -379,14 +379,14 @@ surroundings_texts:
     impassable: "通行不可 — {state}"
     distant_views: "遠くに見えるもの:"
     distant_view: "  - {view}"
-    seen_beyond: "  {people}の姿が見える"
-    seen_beyond_with_fallen: "  {people}の姿と、倒れている{fallen}が見える"
-    fallen_seen_beyond: "  倒れている{fallen}が見える"
+    seen_beyond: "  {spot}に、{people}の姿が見える"
+    seen_beyond_with_fallen: "  {spot}に、{people}の姿と、倒れている{fallen}が見える"
+    fallen_seen_beyond: "  {spot}に、倒れている{fallen}が見える"
     names_joiner_for_two: と
     names_joiner: 、
-    shapes_beyond: "  薄暗がりに人影が {count} つ見える"
-    shapes_beyond_with_fallen: "  薄暗がりに人影が {count} つ、倒れた人影が {fallen} つ見える"
-    fallen_shapes_beyond: "  薄暗がりに倒れた人影が {fallen} つ見える"
+    shapes_beyond: "  {spot}の薄暗がりに、人影が {count} つ見える"
+    shapes_beyond_with_fallen: "  {spot}の薄暗がりに、人影が {count} つ、倒れた人影が {fallen} つ見える"
+    fallen_shapes_beyond: "  {spot}の薄暗がりに、倒れた人影が {fallen} つ見える"
     objects: "オブジェクト:"
     object: '  - "{object}" ({look}) — {description}'
     object_without_look: '  - "{object}" — {description}'
