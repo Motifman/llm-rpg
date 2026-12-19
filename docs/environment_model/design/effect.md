@@ -36,7 +36,7 @@ class WorldAggregates(Protocol):
     def for_one_effect(self) -> WorldAggregates: ...
         # 1 つの効果を当て始めるときに呼ぶ。返した入口は、そこから後に出たイベントを覚えている
     def events_in_this_effect(self) -> tuple[DomainEvent, ...]: ...
-        # for_one_effect から後に出て、巻き戻されていないイベント。for_one_effect を通していなければ空
+        # for_one_effect から後に出て、巻き戻されていないイベント。for_one_effect を通さずに問うと EffectBeginningNotMarkedException
 ```
 
 - `bring_item_into_world` は集約の操作ではなく「作って入れる」リポジトリの操作なので、値を返す
@@ -138,7 +138,7 @@ class RandomItemOf:                         # 見えない荷の中から世界�
 
 1 つの効果を当て始めてから終わるまで (1 つの行為、1 つの出来事・反応・二人で合わせる操作、1 つの投票の結果、段階を出る・入る効果の 1 つ) の途中で倒れたか死んだ人への、続く `DamageEffect`・`HealEffect`・`SatisfyHungerEffect`・`RestEffect` は、何もせずに飛ばす。`KillEffect` は当て、倒れている人を `PersonVitals.die_where_fallen` で死なせる。始まる前から倒れていた人への効果は、今までどおり集約が断る (D2604)。
 
-見分けるのは `body_effects.py` の `_fell_midway`。いま動けず、`events_in_this_effect` にその人の `PersonFellEvent` か `PersonDiedEvent` があれば、途中で倒れた人。効果を当て始めるところは `for_one_effect` を通す。
+見分けるのは `body_effects.py` の `_fell_midway`。いま動けず、`events_in_this_effect` にその人の `PersonFellEvent` か `PersonDiedEvent` があれば、途中で倒れた人。効果を当て始めるところは `for_one_effect` を通す。忘れると、体への効果を当てたところで、誰も倒れていなくても `EffectBeginningNotMarkedException` で run が止まる。
 
 ## 倒れた理由
 

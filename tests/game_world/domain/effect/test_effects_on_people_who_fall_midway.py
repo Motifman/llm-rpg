@@ -25,6 +25,8 @@ from ai_rpg_world.game_world.domain.effect.combined_effects import (
 )
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.item_effects import GiveItemEffect, TakeItemEffect
+from ai_rpg_world.game_world.domain.exception.effect_exception import EffectBeginningNotMarkedException
+from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
 from ai_rpg_world.game_world.domain.exception.person_exception import PersonNotAliveException
 from ai_rpg_world.game_world.domain.person import (
     Alive,
@@ -302,3 +304,19 @@ class TestForEveryone:
         )
 
         assert (_hp_of(world, ALICE), _hp_of(world, BOB)) == (0, 7)
+
+
+class TestBeginningNotMarked:
+    """for_one_effect で始まりを区切らずに体への効果を当てると、断りではない例外で止まることを保証する (#2604)。"""
+
+    @pytest.mark.parametrize(
+        "effect", [*_further_body_effects(Target()), KillEffect(Target())], ids=[*_FURTHER_IDS, "kill"]
+    )
+    def test_body_effect_stops_even_when_no_one_is_down(self, effect: Effect) -> None:
+        """誰も倒れていなくても EffectBeginningNotMarkedException が上がるので、人が倒れる場面を待たずに区切り忘れが見つかる。世界の断り (WorldRefusal) ではない。"""
+        world = _world()
+
+        with pytest.raises(EffectBeginningNotMarkedException) as stopped:
+            effect.apply(world.facts(), world.aggregates(), _ALICE_ACTS_ON_BOB)
+
+        assert not isinstance(stopped.value, WorldRefusal)

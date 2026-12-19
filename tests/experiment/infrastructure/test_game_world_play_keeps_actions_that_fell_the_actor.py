@@ -17,6 +17,12 @@ from ai_rpg_world.being.infrastructure.scripted_backstory_writer import Scripted
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldPlayResult, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
+from ai_rpg_world.game_world.domain.action.interaction_attempts import ObjectInteractionAttempt
+from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
+from ai_rpg_world.game_world.domain.exception.effect_exception import EffectBeginningNotMarkedException
+from ai_rpg_world.game_world.domain.value_object import Ticks
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
 _SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
@@ -224,3 +230,19 @@ class TestGameWorldPlaySkipsBodyEffectsOnPeopleWhoFellMidway:
 
         assert result.refused_actions == {}
         assert "60/100" in choosing.prompts[_HARU][-1]
+
+    def test_entrance_that_forgets_to_mark_the_beginning_stops_the_run(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """物への操作が効果の始まりを区切り忘れた世界で、ハルが痛手 5 の岩を登ると、行為の断りにはならず、EffectBeginningNotMarkedException で run が止まる。"""
+
+        def take_effect_without_marking(
+            attempt: ObjectInteractionAttempt, design: WorldDesign, facts: WorldFacts, world: WorldAggregates
+        ) -> Ticks:
+            attempt.interaction.effect.apply(facts, world, attempt)
+            return Ticks(1)
+
+        monkeypatch.setattr(ObjectInteractionAttempt, "take_effect", take_effect_without_marking)
+
+        with pytest.raises(EffectBeginningNotMarkedException):
+            _play(tmp_path, _FALLS.replace("100", "5"), _ByPerson({_HARU: [_CLIMBS]}), rounds=2)

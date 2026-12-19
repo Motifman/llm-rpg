@@ -18,10 +18,11 @@ if TYPE_CHECKING:
 def _fell_midway(person: PersonId, world: WorldAggregates) -> bool:
     # 生死の値を効果の始めと比べると、起こされて同じ tick に倒れ直した人を、前から倒れていた人と取り違える。
     # 出たイベントで見れば、小さな範囲の巻き戻しで倒れたことが無くなったときも合う (#2604)
-    return not world.vitals(person).can_act() and any(
+    fell = any(
         isinstance(event, (PersonFellEvent, PersonDiedEvent)) and event.person == person
         for event in world.events_in_this_effect()
     )
+    return fell and not world.vitals(person).can_act()
 
 
 @final

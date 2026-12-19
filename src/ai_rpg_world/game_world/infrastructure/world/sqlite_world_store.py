@@ -53,6 +53,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 )
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
+from ai_rpg_world.game_world.domain.exception.effect_exception import EffectBeginningNotMarkedException
 from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import (
     AggregateNotInWorldException,
@@ -787,5 +788,5 @@ class _SqliteWorldAggregates(WorldAggregates):
     def events_in_this_effect(self) -> tuple[DomainEvent, ...]:
         began_after = self._effect_began_after
         if began_after is None:
-            return ()
+            raise EffectBeginningNotMarkedException("a body effect was applied without WorldAggregates.for_one_effect")
         return tuple(event for event in self._session.events_so_far() if event.sequence > began_after)
