@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.monster.monster_spawn_records import (
     MonsterKill,
     MonsterSpawnRecords,
     MonsterSpawnRecordsMemento,
+    SpawnedMonster,
 )
 from ai_rpg_world.game_world.domain.monster.monster_state import (
     AttackPerson,
@@ -55,6 +56,7 @@ __all__ = [
     "MonsterMemento",
     "MonsterSpawnRecords",
     "MonsterSpawnRecordsMemento",
+    "SpawnedMonster",
     "MonsterSpawnedEvent",
     "MonsterState",
     "Resting",

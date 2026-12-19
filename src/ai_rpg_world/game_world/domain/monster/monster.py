@@ -157,21 +157,6 @@ class Monster(AggregateRoot[MonsterEvent]):
         return monster
 
     @classmethod
-    def all_at_world_start(cls, nouns: DeclaredNouns, now: WorldTick) -> tuple[Monster, ...]:
-        numbers: dict[MonsterSpecId, int] = {}
-        monsters: list[Monster] = []
-        for spawn, monster_id in _ids_by_spawn(nouns):
-            numbers[spawn.spec] = numbers.get(spawn.spec, 0) + 1
-            monsters.append(
-                cls.spawn(monster_id, spawn, nouns.monster_spec_of(spawn.spec), MonsterNumber(numbers[spawn.spec]), now)
-            )
-        return tuple(monsters)
-
-    @staticmethod
-    def ids_in_spawn_order(nouns: DeclaredNouns) -> tuple[MonsterId, ...]:
-        return tuple(monster_id for _, monster_id in _ids_by_spawn(nouns))
-
-    @classmethod
     def from_memento(cls, memento: MonsterMemento, nouns: DeclaredNouns) -> Monster:
         return cls(
             memento.monster_id,
@@ -316,11 +301,3 @@ class Monster(AggregateRoot[MonsterEvent]):
 
     def state(self) -> MonsterState:
         return self._state
-
-
-def _ids_by_spawn(nouns: DeclaredNouns) -> tuple[tuple[MonsterSpawnDeclaration, MonsterId], ...]:
-    return tuple(
-        (spawn, MonsterId(f"{spawn.spawn_id.value}_{index}"))
-        for spawn in nouns.all_monster_spawns()
-        for index in range(1, spawn.count.value + 1)
-    )

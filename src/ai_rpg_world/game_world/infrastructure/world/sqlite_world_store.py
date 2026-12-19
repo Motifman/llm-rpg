@@ -768,5 +768,8 @@ class _SqliteWorldAggregates(WorldAggregates):
         self.item(item).leave_world()
         self._session.take_out_of_world(ItemMemento, item.value)
 
+    def bring_monster_into_world(self, monster: Monster) -> None:
+        self._session.bring_into_world(MonsterMemento, monster.monster_id.value, monster)
+
     def attempt_apart(self, work: Callable[[], None]) -> None:
         self._session.attempt_apart(work)

@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, final
+
+from ai_rpg_world.game_world.domain.monster.monster import Monster
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+    from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration
+    from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
+
+
+@final
+class MonstersComeAndGo:
+    @classmethod
+    def settle(cls, facts: WorldFacts, world: WorldAggregates) -> None:
+        for spawn in facts.nouns().all_monster_spawns():
+            cls._let_in(spawn, facts, world)
+
+    @staticmethod
+    def _let_in(spawn: MonsterSpawnDeclaration, facts: WorldFacts, world: WorldAggregates) -> None:
+        nouns = facts.nouns()
+        records = world.monster_spawn_records()
+        records.note_spawned(spawn)
+        for monster_id in records.in_world_from(spawn.spawn_id):
+            monster = Monster.spawn(
+                monster_id, spawn, nouns.monster_spec_of(spawn.spec), records.number_of(monster_id, nouns), facts.now()
+            )
+            world.bring_monster_into_world(monster)
+            world.whereabouts().place(monster.body(), nouns.spot_of(spawn.home))

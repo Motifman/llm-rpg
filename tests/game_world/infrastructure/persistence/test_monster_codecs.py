@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.domain.monster import (
     Resting,
     Returning,
     Searching,
+    SpawnedMonster,
 )
 from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
@@ -43,6 +44,10 @@ _DAMAGED_BEAST = MonsterMemento(
 )
 _TWO_KILLS = MonsterSpawnRecordsMemento(
     world_id=WorldId("mine"),
+    spawned=(
+        SpawnedMonster(MonsterId("north_beast_1"), MonsterSpawnId("north_beast"), in_world=False),
+        SpawnedMonster(MonsterId("south_beast_2"), MonsterSpawnId("south_beast"), in_world=True),
+    ),
     kills=(
         MonsterKill(MonsterId("south_beast_2"), MonsterSpawnId("south_beast"), PersonId("haru"), WorldTick(7)),
         MonsterKill(MonsterId("north_beast_1"), MonsterSpawnId("north_beast"), PersonId("mio"), WorldTick(9)),
@@ -62,7 +67,7 @@ class TestRoundTrip:
 
     @pytest.mark.parametrize("kind", sorted(_MEMENTOS))
     def test_changed_memento_survives_a_round_trip(self, kind: str) -> None:
-        """痛手を受けた個体 (HP 45/60、番号 3) も、倒された記録 2 件の帳簿も、その種類の行になり、読み戻すと同じ memento になる。"""
+        """痛手を受けた個体 (HP 45/60、番号 3) も、湧いた個体 2 匹 (1 匹は世界を離れた) と倒された記録 2 件の帳簿も、その種類の行になり、読み戻すと同じ memento になる。"""
         memento = _MEMENTOS[kind]
 
         stored = GAME_WORLD_CODECS.stored(memento)
@@ -117,3 +122,10 @@ class TestUnreadableRows:
 
         with pytest.raises(StoredMementoUnreadableException, match="sleepwalking"):
             GAME_WORLD_CODECS.memento(stored, MonsterMemento)
+
+    def test_spawn_records_from_before_spawned_monsters_were_kept_are_refused(self) -> None:
+        """湧いた個体を持たない版 1 の帳簿の行は、版が合わないので止まる (続きから回せない)。"""
+        stored = replace(GAME_WORLD_CODECS.stored(_TWO_KILLS), version=1)
+
+        with pytest.raises(StoredMementoUnreadableException):
+            GAME_WORLD_CODECS.memento(stored, MonsterSpawnRecordsMemento)

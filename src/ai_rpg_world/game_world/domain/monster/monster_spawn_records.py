@@ -1,14 +1,35 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.exception.game_world_exception import require_distinct_memento_keys
-from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterKillAlreadyNotedException
-from ai_rpg_world.game_world.domain.value_object import MonsterId, MonsterSpawnId, PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.exception.monster_exception import (
+    MonsterKillAlreadyNotedException,
+    MonsterNeverSpawnedException,
+    MonsterSpawnAlreadyInWorldException,
+)
+from ai_rpg_world.game_world.domain.value_object import (
+    MonsterId,
+    MonsterNumber,
+    MonsterSpawnId,
+    MonsterSpecId,
+    PersonId,
+    WorldId,
+    WorldTick,
+)
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+    from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration
+
+
+@final
+@dataclass(frozen=True)
+class SpawnedMonster:
+    monster: MonsterId
+    spawn: MonsterSpawnId
+    in_world: bool
 
 
 @final
@@ -24,9 +45,13 @@ class MonsterKill:
 @dataclass(frozen=True)
 class MonsterSpawnRecordsMemento:
     world_id: WorldId
+    spawned: tuple[SpawnedMonster, ...]
     kills: tuple[MonsterKill, ...]
 
     def __post_init__(self) -> None:
+        require_distinct_memento_keys(
+            [spawned.monster for spawned in self.spawned], f"world {self.world_id.value} spawns a monster twice"
+        )
         require_distinct_memento_keys(
             [kill.monster for kill in self.kills], f"world {self.world_id.value} notes a monster killed twice"
         )
@@ -34,26 +59,64 @@ class MonsterSpawnRecordsMemento:
 
 @final
 class MonsterSpawnRecords:
-    def __init__(self, world_id: WorldId, kills: tuple[MonsterKill, ...]) -> None:
+    def __init__(self, world_id: WorldId, spawned: tuple[SpawnedMonster, ...], kills: tuple[MonsterKill, ...]) -> None:
         self._world_id = world_id
+        self._spawned = list(spawned)
         self._kills = list(kills)
 
     @classmethod
     def start(cls, world_id: WorldId) -> MonsterSpawnRecords:
-        return cls(world_id, ())
+        return cls(world_id, (), ())
 
     @classmethod
     def from_memento(cls, memento: MonsterSpawnRecordsMemento, nouns: DeclaredNouns) -> MonsterSpawnRecords:
-        for kill in memento.kills:
-            nouns.monster_spawn_of(kill.spawn)
-        return cls(memento.world_id, memento.kills)
+        for spawn in [spawned.spawn for spawned in memento.spawned] + [kill.spawn for kill in memento.kills]:
+            nouns.monster_spawn_of(spawn)
+        return cls(memento.world_id, memento.spawned, memento.kills)
 
     @property
     def world_id(self) -> WorldId:
         return self._world_id
 
     def memento(self) -> MonsterSpawnRecordsMemento:
-        return MonsterSpawnRecordsMemento(world_id=self._world_id, kills=tuple(self._kills))
+        return MonsterSpawnRecordsMemento(
+            world_id=self._world_id, spawned=tuple(self._spawned), kills=tuple(self._kills)
+        )
+
+    def note_spawned(self, spawn: MonsterSpawnDeclaration) -> None:
+        if self.is_in_world(spawn.spawn_id):
+            raise MonsterSpawnAlreadyInWorldException(f"{spawn.spawn_id.value} is already in the world")
+        # 湧き直した個体は別の個体なので、前の個体の ID を使い回さず続きの番号にする (D2602)
+        spawned_before = sum(spawned.spawn == spawn.spawn_id for spawned in self._spawned)
+        self._spawned += [
+            SpawnedMonster(MonsterId(f"{spawn.spawn_id.value}_{spawned_before + index}"), spawn.spawn_id, in_world=True)
+            for index in range(1, spawn.count.value + 1)
+        ]
+
+    def note_left(self, spawn: MonsterSpawnId) -> None:
+        self._spawned = [
+            replace(spawned, in_world=False) if spawned.spawn == spawn else spawned for spawned in self._spawned
+        ]
+
+    def is_in_world(self, spawn: MonsterSpawnId) -> bool:
+        return any(spawned.in_world for spawned in self._spawned if spawned.spawn == spawn)
+
+    def in_world(self) -> tuple[MonsterId, ...]:
+        return tuple(spawned.monster for spawned in self._spawned if spawned.in_world)
+
+    def in_world_from(self, spawn: MonsterSpawnId) -> tuple[MonsterId, ...]:
+        return tuple(spawned.monster for spawned in self._spawned if spawned.in_world and spawned.spawn == spawn)
+
+    def spec_of(self, monster: MonsterId, nouns: DeclaredNouns) -> MonsterSpecId:
+        for spawned in self._spawned:
+            if spawned.monster == monster:
+                return nouns.monster_spawn_of(spawned.spawn).spec
+        raise MonsterNeverSpawnedException(f"{monster.value} has never spawned in {self._world_id.value}")
+
+    def number_of(self, monster: MonsterId, nouns: DeclaredNouns) -> MonsterNumber:
+        spec = self.spec_of(monster, nouns)
+        same_kind = [spawned.monster for spawned in self._spawned if nouns.monster_spawn_of(spawned.spawn).spec == spec]
+        return MonsterNumber(same_kind.index(monster) + 1)
 
     def note_kill(self, monster: MonsterId, spawn: MonsterSpawnId, killed_by: PersonId, at: WorldTick) -> None:
         if any(kill.monster == monster for kill in self._kills):
