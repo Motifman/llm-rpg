@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.monster import (
     MonsterAttackedPersonEvent,
     MonsterDamagedEvent,
     MonsterDiedEvent,
+    MonsterLeftWorldEvent,
     MonsterSpawnedEvent,
     MonsterStateChangedEvent,
 )
@@ -284,6 +285,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemPutAwayEvent,
         ItemStateChangedEvent,
         MonsterDamagedEvent,
+        MonsterLeftWorldEvent,
         MonsterSpawnedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,

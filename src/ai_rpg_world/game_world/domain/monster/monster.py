@@ -74,6 +74,14 @@ class MonsterDiedEvent(DomainEvent):
 
 @final
 @dataclass(frozen=True, kw_only=True)
+class MonsterLeftWorldEvent(DomainEvent):
+    monster: MonsterId
+    spawn: MonsterSpawnId
+    at: WorldTick
+
+
+@final
+@dataclass(frozen=True, kw_only=True)
 class MonsterStateChangedEvent(DomainEvent):
     monster: MonsterId
     before: MonsterState
@@ -94,7 +102,12 @@ class MonsterAttackedPersonEvent(DomainEvent):
 
 
 MonsterEvent = (
-    MonsterSpawnedEvent | MonsterDamagedEvent | MonsterDiedEvent | MonsterStateChangedEvent | MonsterAttackedPersonEvent
+    MonsterSpawnedEvent
+    | MonsterDamagedEvent
+    | MonsterDiedEvent
+    | MonsterStateChangedEvent
+    | MonsterAttackedPersonEvent
+    | MonsterLeftWorldEvent
 )
 
 
@@ -138,6 +151,7 @@ class Monster(AggregateRoot[MonsterEvent]):
         self._state = state
         # 襲った時刻は状態でなく個体が持つ。追う相手を替えても、`every` より早く襲わないように
         self._last_attack = last_attack
+        self._in_world = True
 
     @classmethod
     def spawn(
@@ -235,6 +249,14 @@ class Monster(AggregateRoot[MonsterEvent]):
             )
         )
 
+    def leave_world(self, now: WorldTick) -> None:
+        if not self._in_world:
+            return
+        self._in_world = False
+        self.add_event(
+            MonsterLeftWorldEvent(**new_event_stamp(), monster=self._monster_id, spawn=self._spawn.spawn_id, at=now)
+        )
+
     def _after_struck(self, by: PersonId, now: WorldTick) -> MonsterState:
         if self._spec.flees_at(self._hp) or self._spec.temperament.flees_when_struck():
             return Fleeing(threat=by, last_seen=now)
@@ -284,11 +306,7 @@ class Monster(AggregateRoot[MonsterEvent]):
         return self._number
 
     def called(self, nouns: DeclaredNouns) -> DisplayName:
-        # 居合わせた数でなく世界の数で決める。場所によって同じ獣の呼び名が変わらないように (D2420)
-        same_kind = sum(spawn.count.value for spawn in nouns.all_monster_spawns() if spawn.spec == self._spawn.spec)
-        if same_kind == 1:
-            return self._spec.name
-        return DisplayName(f"{self._spec.name.text} ({self._number.value})")
+        return nouns.monster_called(self._spec.monster_spec_id, self._number)
 
     def description(self) -> DescriptionText:
         return self._spec.description

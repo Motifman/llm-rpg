@@ -569,6 +569,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Monster.remember_attack_on": lambda: _with(
         _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
     ),
+    "Monster.leave_world": lambda: _with(_monster(), lambda m: m.leave_world(WorldTick(1))),
     "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW)),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),

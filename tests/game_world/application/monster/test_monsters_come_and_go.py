@@ -1,0 +1,339 @@
+"""present_while を書いた湧きの獣が、条件の成り立つあいだだけ世界にいることを、夜の沼の小さな世界で、時間を進める手順 (AcceptWorldTimePassage) を通して保証する。"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Callable
+from contextlib import closing
+from pathlib import Path
+from typing import TypeVar
+
+import pytest
+
+from ai_rpg_world.being.contract import Observation, TextWithPeople
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+)
+from ai_rpg_world.game_world.application.command_scope import CommandScope
+from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
+from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
+    DeliverPerceptionOfCommittedEvents,
+)
+from ai_rpg_world.game_world.application.monster.handlers.note_monster_kill_handler import NoteMonsterKillHandler
+from ai_rpg_world.game_world.application.monster.note_monster_kill import NoteMonsterKill
+from ai_rpg_world.game_world.application.observation_exit import ObservationExit
+from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
+from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.monster import Chasing, MonsterDiedEvent, Resting
+from ai_rpg_world.game_world.domain.person import WorldHappening
+from ai_rpg_world.game_world.domain.value_object import (
+    Damage,
+    DisplayName,
+    HitPoints,
+    MonsterId,
+    MonsterSpawnId,
+    PersonId,
+    SpotId,
+    WorldId,
+    WorldTick,
+)
+from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, NotAtSpot, PersonBody
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
+from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.swamp_at_night import SWAMP_AT_NIGHT, swamp_at_night
+from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
+
+_Read = TypeVar("_Read")
+_WORLD = WorldId("swamp")
+_HARU, _MIO = PersonId("haru"), PersonId("mio")
+_SWAMP, _SHORE = SpotId("swamp"), SpotId("shore")
+_NIGHT_SNAKE = MonsterSpawnId("night_snake")
+_FIRST, _SECOND = MonsterId("night_snake_1"), MonsterId("night_snake_2")
+
+
+class _Observations:
+    def __init__(self) -> None:
+        self.by_person: dict[PersonId, list[str]] = {}
+
+    def receive(self, person: PersonId, observation: Observation) -> None:
+        body = observation.body
+        text = body.template if isinstance(body, TextWithPeople) else body
+        self.by_person.setdefault(person, []).append(text)
+
+
+class _Swamp:
+    def __init__(self, root: Path, scenario: str = SWAMP_AT_NIGHT) -> None:
+        self._path = root / "world.sqlite"
+        self.design = load_scenario(swamp_at_night(root, scenario)).design
+        self._store = SqliteWorldStore.create(
+            self._path,
+            world_id=_WORLD,
+            scenario="swamp",
+            scenario_hash="swamp",
+            design=self.design,
+            random=SeedableRandomSource(0),
+        )
+        OpenWorld(self._store)(OpenWorldCommand(world_id=_WORLD, design=self.design))
+        self._wire()
+        self._scope.run(self._name_people)
+
+    @staticmethod
+    def _name_people(session: WorldSession) -> None:
+        session.people_register().name(_HARU, DisplayName("ハル"))
+        session.people_register().name(_MIO, DisplayName("ミオ"))
+
+    def _wire(self) -> None:
+        distributor = CommittedEventsDistributor()
+        self._scope = CommandScope(self._store, distributor)
+        self.observations = _Observations()
+        exit = ObservationExit(_WORLD, half_hour_ticks_from_midnight(), clock_wording(), self.observations)
+        distributor.register_receiver(
+            DeliverPerceptionOfCommittedEvents(
+                self._scope, self.design, DeliverPerception(self._scope, exit, PerceptionReportsReceived())
+            )
+        )
+        distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(self._scope)))
+
+    def reopen(self) -> None:
+        self._store.close()
+        self._store = SqliteWorldStore.open(
+            self._path, scenario_hash="swamp", design=self.design, random=SeedableRandomSource(0)
+        )
+        self._wire()
+
+    def pass_time(self, ticks: int = 1) -> None:
+        for _ in range(ticks):
+            AcceptWorldTimePassage(self._scope, self.design)(AcceptWorldTimePassageCommand())
+
+    def read(self, work: Callable[[WorldSession], _Read]) -> _Read:
+        return self._scope.run(work)
+
+    def in_world(self) -> list[str]:
+        return [monster.value for monster in self.read(lambda s: s.aggregates().monster_spawn_records().in_world())]
+
+    def snake_rows(self) -> tuple[int, int]:
+        """(獣の個体の行の数, 居場所に残る獣の数)。"""
+        with closing(sqlite3.connect(self._path)) as connection:
+            (rows,) = connection.execute("SELECT COUNT(*) FROM world_state WHERE kind = 'monster'").fetchone()
+        bodies = self.read(
+            lambda s: sum(
+                isinstance(occupant, MonsterBody)
+                for spot in (_SWAMP, _SHORE)
+                for occupant in s.facts().whereabouts().occupants_at(self.design.nouns.spot_of(spot))
+            )
+        )
+        return rows, bodies
+
+    def strike(self, monster: MonsterId, amount: int) -> None:
+        self._scope.run(lambda s: s.aggregates().monster(monster).take_damage(Damage(amount), _HARU, s.facts().now()))
+
+    def move(self, person: PersonId, spot: SpotId) -> None:
+        self._scope.run(
+            lambda s: (
+                s.aggregates()
+                .whereabouts()
+                .teleport(PersonBody(person), self.design.nouns.spot_of(spot), s.facts().now())
+            )
+        )
+
+    def walk(self, person: PersonId, start: SpotId, end: SpotId) -> None:
+        def set_off(session: WorldSession) -> None:
+            passages = session.facts().passages()
+            allowed = frozenset(
+                passage.passage_id for passage in self.design.nouns.all_passages() if passages.is_traversable(passage)
+            )
+            route = self.design.route(start, end, allowed)
+            session.aggregates().whereabouts().start_travel(PersonBody(person), route)  # type: ignore[arg-type]
+
+        self._scope.run(set_off)
+
+    def hp_of(self, person: PersonId) -> int:
+        return self.read(lambda s: s.facts().vitals(person).hp().current)
+
+    def forget(self) -> None:
+        self.observations.by_person.clear()
+
+    def told(self, person: PersonId) -> list[str]:
+        return self.observations.by_person.get(person, [])
+
+
+@pytest.fixture
+def swamp(tmp_path: Path) -> _Swamp:
+    return _Swamp(tmp_path)
+
+
+class TestComingAndGoing:
+    """獣が、条件が真に変わった tick にねぐらへ湧き、偽に変わった tick に世界から外れることを保証する。"""
+
+    def test_snake_is_in_the_swamp_only_at_night(self, swamp: _Swamp) -> None:
+        """夜 (tick 2-4) のあいだだけ大蛇が世界にいて、昼 (tick 0-1) と朝 (tick 5-7) にはいない。"""
+        seen = [swamp.in_world()]
+        for _ in range(7):
+            swamp.pass_time()
+            seen.append(swamp.in_world())
+
+        assert seen == [[], [], ["night_snake_1"], ["night_snake_1"], ["night_snake_1"], [], [], []]
+
+    def test_gone_snake_leaves_neither_its_row_nor_its_body(self, swamp: _Swamp) -> None:
+        """夜には個体の行も居場所も 1 つあり、朝になると両方とも残らない。"""
+        swamp.pass_time(2)
+        at_night = swamp.snake_rows()
+        swamp.pass_time(3)
+
+        assert (at_night, swamp.snake_rows()) == ((1, 1), (0, 0))
+
+    def test_snake_attacks_on_the_tick_it_comes(self, swamp: _Swamp) -> None:
+        """沼に立つハルは、夜になって大蛇が湧いた tick 2 のうちに襲われ、HP が 5 減る。"""
+        swamp.pass_time(1)
+        before = swamp.hp_of(_HARU)
+        swamp.pass_time(1)
+
+        assert before - swamp.hp_of(_HARU) == 5
+
+    def test_snake_gone_at_dawn_does_not_attack_on_that_tick(self, swamp: _Swamp) -> None:
+        """ハルを襲い続けていた大蛇も、朝になった tick 5 には襲わずに消え、ハルの HP は減らない。"""
+        swamp.pass_time(4)
+        before = swamp.hp_of(_HARU)
+        swamp.pass_time(1)
+
+        assert before == swamp.hp_of(_HARU)
+
+    def test_next_snake_is_another_one_with_full_hp_that_has_forgotten_its_prey(self, swamp: _Swamp) -> None:
+        """夜に 15 の痛手を負った大蛇 (HP 5/20) は朝に消え、次の夜には続きの番号の別の個体が、HP 20/20 で沼に休んで湧く。"""
+        swamp.pass_time(2)
+        swamp.strike(_FIRST, 15)
+        chasing = swamp.read(lambda s: s.facts().monster(_FIRST).state())
+        for person in (_HARU, _MIO):
+            swamp.read(
+                lambda s, person=person: (
+                    s.aggregates().vitals(person).take_damage(Damage(100), WorldTick(2), WorldHappening())
+                )
+            )
+        swamp.pass_time(8)
+
+        assert chasing == Chasing(_HARU)
+        assert swamp.in_world() == ["night_snake_2"]
+        assert swamp.read(
+            lambda s: (
+                s.facts().monster(_SECOND).health(),
+                s.facts().monster(_SECOND).state(),
+                s.facts().whereabouts().spot_of(MonsterBody(_SECOND)),
+            )
+        ) == (HitPoints(20, 20), Resting(), _SWAMP)
+
+    def test_every_monster_of_the_spawn_comes_and_goes(self, tmp_path: Path) -> None:
+        """2 匹の湧きは、夜に 2 匹とも湧き、朝に 2 匹とも消える。"""
+        swamp = _Swamp(tmp_path, SWAMP_AT_NIGHT.replace("count: 1", "count: 2"))
+
+        swamp.pass_time(2)
+        at_night = swamp.in_world()
+        swamp.pass_time(3)
+
+        assert (at_night, swamp.in_world()) == (["night_snake_1", "night_snake_2"], [])
+
+
+class TestLeavingFromElsewhere:
+    """ねぐらを離れた獣も、条件が外れた tick に、いる所から消えることを保証する。"""
+
+    def test_snake_that_chased_someone_out_is_gone_at_dawn(self, swamp: _Swamp) -> None:
+        """岸辺へ逃げたハルを追って岸辺に来た大蛇も、朝になった tick に消える。"""
+        swamp.pass_time(2)
+        swamp.walk(_HARU, _SWAMP, _SHORE)
+        swamp.pass_time(2)
+        followed_to = swamp.read(lambda s: s.facts().whereabouts().spot_of(MonsterBody(_FIRST)))
+        swamp.pass_time(1)
+
+        assert (followed_to, swamp.in_world(), swamp.snake_rows()) == (_SHORE, [], (0, 0))
+
+    def test_snake_arriving_on_the_tick_it_goes_is_gone(self, swamp: _Swamp) -> None:
+        """夜の最後の tick に岸辺へ歩き出し、朝になった tick に着く大蛇は、着いて消える。時間を進める手順は止まらない。"""
+        swamp.pass_time(3)
+        swamp.walk(_HARU, _SWAMP, _SHORE)
+        swamp.pass_time(1)
+        on_the_way = swamp.read(lambda s: s.facts().whereabouts().spot_of(MonsterBody(_FIRST)))
+        swamp.pass_time(1)
+
+        assert (on_the_way, swamp.in_world()) == (NotAtSpot(), [])
+
+
+class TestKilledMonsters:
+    """倒された獣が、条件の成り立つあいだは死骸のまま湧かず、条件が外れて戻ると湧き直すことを保証する。"""
+
+    def test_killed_snake_stays_dead_for_the_night_and_comes_back_the_next(self, swamp: _Swamp) -> None:
+        """夜の tick 2 に倒した大蛇は、その夜は死骸のまま新しい個体は湧かず、朝に死骸も消え、次の夜に 2 匹目が湧く。"""
+        swamp.pass_time(2)
+        swamp.strike(_FIRST, 20)
+        swamp.pass_time(2)
+        that_night = swamp.in_world(), swamp.read(lambda s: s.facts().monster(_FIRST).is_dead())
+        swamp.pass_time(1)
+        morning = swamp.in_world()
+        swamp.pass_time(5)
+
+        assert (that_night, morning, swamp.in_world()) == ((["night_snake_1"], True), [], ["night_snake_2"])
+
+    def test_spawn_killed_on_two_nights_is_noted_twice_and_stays_killed(self, swamp: _Swamp) -> None:
+        """2 晩続けて倒すと倒された記録は別の個体の 2 件になり、朝に大蛇が消えても湧きは倒されたと答える。"""
+        swamp.pass_time(2)
+        swamp.strike(_FIRST, 20)
+        swamp.pass_time(8)
+        swamp.strike(_SECOND, 20)
+        swamp.pass_time(3)
+
+        records = swamp.read(lambda s: s.aggregates().monster_spawn_records())
+        assert [kill.monster for kill in records.memento().kills] == [_FIRST, _SECOND]
+        assert records.was_killed(_NIGHT_SNAKE) is True
+
+
+class TestWhenItIsChecked:
+    """条件を、世界の始まりと時間が進むときだけ確かめることを保証する。"""
+
+    def test_condition_true_at_the_start_brings_it_in_when_the_world_opens(self, tmp_path: Path) -> None:
+        """昼にいる大蛇なら、時間が進む前の、世界の始まり (tick 0) から沼にいる。"""
+        swamp = _Swamp(tmp_path, SWAMP_AT_NIGHT.replace("time_of_day_is: night", "time_of_day_is: noon"))
+
+        assert swamp.in_world() == ["night_snake_1"]
+
+    def test_flag_raised_by_a_happening_takes_effect_on_the_next_tick(self, tmp_path: Path) -> None:
+        """停電の旗が上がっているあいだだけいる獣は、出来事が旗を上げた tick 1 にはまだ湧かず、次に時間が進んだ tick 2 に湧く。"""
+        scenario = (
+            SWAMP_AT_NIGHT.replace("time_of_day_is: night", "flag_is_raised: blackout")
+            + """flags:
+  blackout: {}
+happenings:
+  power_fails: { condition: { tick_at_least: 1 }, once: true, effect: { raise_flag: blackout } }
+"""
+        )
+        swamp = _Swamp(tmp_path, scenario)
+
+        swamp.pass_time(1)
+        when_raised = swamp.in_world()
+        swamp.pass_time(1)
+
+        assert (when_raised, swamp.in_world()) == ([], ["night_snake_1"])
+
+
+class TestReopening:
+    """止めて開き直しても、いる・いないと番号が変わらないことを保証する。"""
+
+    def test_reopened_world_neither_adds_nor_loses_snakes(self, swamp: _Swamp) -> None:
+        """夜に開き直しても大蛇は同じ 1 匹のままで、朝に開き直してもいないまま、次の夜は続きの番号の 2 匹目が湧く。"""
+        swamp.pass_time(3)
+        swamp.reopen()
+        reopened_at_night = swamp.in_world()
+        swamp.pass_time(1)
+        later_that_night = swamp.in_world()
+        swamp.pass_time(1)
+        swamp.reopen()
+        reopened_in_the_morning = swamp.in_world()
+        swamp.pass_time(5)
+
+        assert (reopened_at_night, later_that_night, reopened_in_the_morning, swamp.in_world()) == (
+            ["night_snake_1"],
+            ["night_snake_1"],
+            [],
+            ["night_snake_2"],
+        )

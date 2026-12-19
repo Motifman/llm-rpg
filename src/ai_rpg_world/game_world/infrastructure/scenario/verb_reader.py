@@ -26,8 +26,16 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptionsDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.monster_presence_declaration import MonsterPresenceDeclaration
 from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import Gathering, GroupDecisionStartNotice
-from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, MonsterSpecId, ObjectId, SpotId
+from ai_rpg_world.game_world.domain.value_object import (
+    DisplayName,
+    InteractionId,
+    MonsterSpawnId,
+    MonsterSpecId,
+    ObjectId,
+    SpotId,
+)
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
@@ -42,6 +50,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.noun_reader import (
     GROUP_DECISION_FIELDS,
     ITEM_SPEC_FIELDS,
     MONSTER_KIND_FIELDS,
+    MONSTER_SPAWN_FIELDS,
     OBJECT_FIELDS,
     PASSAGE_FIELDS,
     SECTION_FIELDS,
@@ -110,6 +119,7 @@ class ReadVerbs:
     joint_actions: list[JointActionDeclaration] = field(default_factory=list)
     person_interactions: list[InteractionDeclaration] = field(default_factory=list)
     monster_perceptions_by_spec: list[MonsterPerceptionsDeclaration] = field(default_factory=list)
+    monster_presences: list[MonsterPresenceDeclaration] = field(default_factory=list)
 
 
 def _argument_kind(node: YamlNode) -> TextArgument | ItemArgument:
@@ -172,7 +182,21 @@ class VerbReader:
             self._add(self._read.person_interactions, lambda: self.interaction(name, interaction, has_target=True))
         for name, kind in self._entries(scenario.nested("monster_kinds")):
             self._monster_kind_verbs(name, kind)
+        for name, spawn in self._entries(scenario.nested("monster_spawns")):
+            self._monster_spawn_verbs(name, spawn)
         return self._read
+
+    def _monster_spawn_verbs(self, name: str, node: YamlNode) -> None:
+        fields = self._collector.attempt(lambda: node.fields(*MONSTER_SPAWN_FIELDS))
+        present_while = None if fields is None else fields.optional("present_while")
+        if present_while is None:
+            return
+        self._add(
+            self._read.monster_presences,
+            lambda: MonsterPresenceDeclaration(
+                spawn=MonsterSpawnId(name), present_while=self._conditions.read(present_while)
+            ),
+        )
 
     def _monster_kind_verbs(self, name: str, node: YamlNode) -> None:
         fields = self._collector.attempt(

@@ -171,7 +171,7 @@ MONSTER_KIND_FIELDS = (
     "drops",
     "perceptions",
 )
-MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory")
+MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory", "present_while")
 _TEMPERAMENTS: dict[str, Temperament] = {
     "hostile": Hostile(),
     "territorial": Territorial(),

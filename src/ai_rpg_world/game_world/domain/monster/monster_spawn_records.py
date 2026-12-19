@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.exception.monster_exception import (
     MonsterSpawnAlreadyInWorldException,
 )
 from ai_rpg_world.game_world.domain.value_object import (
+    DisplayName,
     MonsterId,
     MonsterNumber,
     MonsterSpawnId,
@@ -112,6 +113,9 @@ class MonsterSpawnRecords:
             if spawned.monster == monster:
                 return nouns.monster_spawn_of(spawned.spawn).spec
         raise MonsterNeverSpawnedException(f"{monster.value} has never spawned in {self._world_id.value}")
+
+    def called(self, monster: MonsterId, nouns: DeclaredNouns) -> DisplayName:
+        return nouns.monster_called(self.spec_of(monster, nouns), self.number_of(monster, nouns))
 
     def number_of(self, monster: MonsterId, nouns: DeclaredNouns) -> MonsterNumber:
         spec = self.spec_of(monster, nouns)

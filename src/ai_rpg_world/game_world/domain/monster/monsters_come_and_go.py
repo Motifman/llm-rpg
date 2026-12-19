@@ -2,20 +2,27 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, final
 
+from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.monster.monster import Monster
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration
+    from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
     from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
 
 
 @final
 class MonstersComeAndGo:
     @classmethod
-    def settle(cls, facts: WorldFacts, world: WorldAggregates) -> None:
+    def settle(cls, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> None:
+        records = world.monster_spawn_records()
         for spawn in facts.nouns().all_monster_spawns():
-            cls._let_in(spawn, facts, world)
+            present = design.monster_present_while(spawn.spawn_id).holds(facts, WorldTimePassing(facts.now()))
+            if present and not records.is_in_world(spawn.spawn_id):
+                cls._let_in(spawn, facts, world)
+            elif not present and records.is_in_world(spawn.spawn_id):
+                cls._send_away(spawn, facts, world)
 
     @staticmethod
     def _let_in(spawn: MonsterSpawnDeclaration, facts: WorldFacts, world: WorldAggregates) -> None:
@@ -28,3 +35,13 @@ class MonstersComeAndGo:
             )
             world.bring_monster_into_world(monster)
             world.whereabouts().place(monster.body(), nouns.spot_of(spawn.home))
+
+    @staticmethod
+    def _send_away(spawn: MonsterSpawnDeclaration, facts: WorldFacts, world: WorldAggregates) -> None:
+        records = world.monster_spawn_records()
+        for monster_id in records.in_world_from(spawn.spawn_id):
+            monster = world.monster(monster_id)
+            monster.leave_world(facts.now())
+            world.whereabouts().remove(monster.body())
+            world.take_monster_out_of_world(monster_id)
+        records.note_left(spawn.spawn_id)

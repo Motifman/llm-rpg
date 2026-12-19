@@ -43,7 +43,7 @@ class OpenWorld:
         # 反応の真偽は世界の状態を読んで決まるので、置き終えた世界で書き留める。書き留める前の一手で真になると反応が起きない (#2514)
         session = self._store.session()
         try:
-            MonstersComeAndGo.settle(session.facts(), session.aggregates())
+            MonstersComeAndGo.settle(command.design, session.facts(), session.aggregates())
             session.scenario_progress().note_reaction_truths_at_world_start(command.design.reactions(), session.facts())
         except BaseException:
             session.roll_back()

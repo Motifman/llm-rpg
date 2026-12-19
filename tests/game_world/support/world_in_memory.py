@@ -209,6 +209,7 @@ def _design(
         monster_doing=monster_doing_texts(),
         monster_perceptions=monster_perceptions(),
         monster_perceptions_by_spec=(),
+        monster_presences=(),
         person_perceptions=person_perceptions(),
         warnings=(),
     )
