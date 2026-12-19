@@ -8,13 +8,13 @@ from typing import Any
 import httpx
 import pytest
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import (
-    AuxLlmCall,
-    AuxLlmComponent,
-)
 from ai_rpg_world.application.llm.ports.typed_judgment_port import (
     NoulQuestion,
     TypedJudgmentUnavailableException,
+)
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
+    AuxLlmCall,
+    AuxLlmComponent,
 )
 from ai_rpg_world.infrastructure.llm.jev_typed_judgment_adapter import (
     JevTypedJudgmentAdapter,

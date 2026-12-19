@@ -14,7 +14,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any
 
-ToolChoice = str | dict[str, Any]
+from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import ToolChoice
 
 
 class ILLMClient(ABC):

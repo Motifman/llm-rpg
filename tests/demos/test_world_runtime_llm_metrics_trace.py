@@ -12,9 +12,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ai_rpg_world.application.llm.contracts.llm_call_metrics import LlmCallMetrics
 from ai_rpg_world.application.trace import TraceEventKind
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
+from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import LlmCallMetrics
 
 
 class _CapturingTraceRecorder:
@@ -166,8 +166,8 @@ class TestPhaseAMetricsSink:
         pid = PlayerId(int(state.runtime.scenario.player_spawns[0].player_id))
         state.llm_wiring.run_phase_a(pid)
 
-        from ai_rpg_world.application.llm.contracts.llm_call_metrics import LlmCallMetrics
         from ai_rpg_world.application.llm.services.world_llm_turn.truncated_output_retry import CallOutcomeWatch
+        from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import LlmCallMetrics
 
         assert isinstance(client.last_sink, CallOutcomeWatch)
         client.last_sink.record(

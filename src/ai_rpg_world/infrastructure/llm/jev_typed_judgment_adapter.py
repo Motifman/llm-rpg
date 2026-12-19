@@ -37,11 +37,6 @@ from typing import Any, Union
 
 import httpx
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import (
-    AuxLlmCall,
-    AuxLlmCallSink,
-    AuxLlmComponent,
-)
 from ai_rpg_world.application.llm.ports.typed_judgment_port import (
     ChoiceQuestion,
     ITypedJudgmentPort,
@@ -51,6 +46,11 @@ from ai_rpg_world.application.llm.ports.typed_judgment_port import (
     Question,
     ScoreQuestion,
     TypedJudgmentUnavailableException,
+)
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
+    AuxLlmCall,
+    AuxLlmCallSink,
+    AuxLlmComponent,
 )
 
 logger = logging.getLogger(__name__)

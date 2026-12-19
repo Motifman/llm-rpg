@@ -6,8 +6,8 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
 from ai_rpg_world.application.trace import TraceEventKind
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
 
 logger = logging.getLogger(__name__)
 

@@ -19,12 +19,12 @@ from ai_rpg_world.application.llm.contracts.dtos import LlmCommandResultDto
 from ai_rpg_world.application.llm.services.dynamic_argument_candidates import (
     build_dynamic_argument_candidate_snapshot,
 )
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
+from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
+from ai_rpg_world.domain.player.value_object.player_id import PlayerId
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCallContext,
     new_llm_call_id,
 )
-from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 
 logger = logging.getLogger(__name__)
 

@@ -26,11 +26,11 @@ import os
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCallSink
 from ai_rpg_world.application.llm.ports.typed_judgment_port import ITypedJudgmentPort
 from ai_rpg_world.application.llm.services.typed_judgment_stub import (
     DeterministicTypedJudgmentPort,
 )
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCallSink
 
 if TYPE_CHECKING:
     from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (

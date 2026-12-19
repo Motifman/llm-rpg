@@ -19,16 +19,16 @@ import dotenv
 import litellm
 import pytest
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
-    PromptDatasetCallContext,
-    PromptDatasetCaptureSink,
-)
 from ai_rpg_world.application.llm.wiring._llm_client_factory import create_llm_client_from_config
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import ResolvedLlmRuntimeConfig
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import aux_call_payload, game_world_writers
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
+    PromptDatasetCallContext,
+    PromptDatasetCaptureSink,
+)
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     CapturedActionChoosing,
     CapturedEpisodeWriting,

@@ -26,15 +26,6 @@ from litellm import InternalServerError as LitellmInternalServerError
 from litellm import RateLimitError as LitellmRateLimitError
 from litellm import ServiceUnavailableError as LitellmServiceUnavailableError
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import (
-    AuxLlmCall,
-    AuxLlmCallSink,
-    AuxLlmComponent,
-)
-from ai_rpg_world.application.llm.contracts.llm_call_metrics import (
-    LlmCallMetrics,
-    LlmCallMetricsSink,
-)
 from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.ports.llm_client_port import ILLMClient, ToolChoice
 from ai_rpg_world.application.llm.ports.short_term_memory_completion_ports import (
@@ -51,6 +42,15 @@ from ai_rpg_world.being.application.choose_action import (
     ToolCallReply,
 )
 from ai_rpg_world.being.infrastructure.llm_episode_writer import EpisodeWritingCompletion
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
+    AuxLlmCall,
+    AuxLlmCallSink,
+    AuxLlmComponent,
+)
+from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
+    LlmCallMetrics,
+    LlmCallMetricsSink,
+)
 
 _DEFAULT_MODEL = "openai/gpt-5-mini"
 DEFAULT_LLM_MODEL = _DEFAULT_MODEL

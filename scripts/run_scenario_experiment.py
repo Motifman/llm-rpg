@@ -50,9 +50,6 @@ for p in (_REPO_ROOT, _REPO_ROOT / "src"):
     if s not in sys.path:
         sys.path.insert(0, s)
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import (  # noqa: E402
-    AuxLlmComponent,
-)
 from ai_rpg_world.application.trace import (  # noqa: E402
     JsonlTraceRecorder,
     TraceEventKind,
@@ -60,6 +57,9 @@ from ai_rpg_world.application.trace import (  # noqa: E402
 from ai_rpg_world.application.trace.recorder import load_trace_events  # noqa: E402
 from ai_rpg_world.domain.world_graph.value_object.game_end_result import (  # noqa: E402
     GameEndResult,
+)
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (  # noqa: E402
+    AuxLlmComponent,
 )
 
 logger = logging.getLogger("run_scenario_experiment")
@@ -1605,7 +1605,7 @@ def main(argv: list[str] | None = None) -> int:
         no_html=args.no_html,
         no_progress_jsonl=args.no_progress_jsonl,
     )
-    from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
+    from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
         PromptDatasetCaptureSink,
     )
 
@@ -1761,7 +1761,6 @@ def _run_game_world(
     config_source_path: Path | None,
     runtime_config_source: Mapping[str, str],
 ) -> int:
-    from ai_rpg_world.application.llm.services.prompt_dataset_capture import PromptDatasetCaptureSink
     from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import StoredBeingsMismatchException
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.game_world_run import (
@@ -1771,6 +1770,7 @@ def _run_game_world(
         prepare_game_world_play,
         run_summary,
     )
+    from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCaptureSink
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
     from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
     from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import StoredWorldMismatchException

@@ -15,16 +15,16 @@ from unittest.mock import patch
 import pytest
 
 from ai_rpg_world.application.llm.exceptions import LlmApiCallException
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
-    PromptDatasetCallContext,
-    PromptDatasetCaptureSink,
-    reconstruct_request,
-)
 from ai_rpg_world.application.llm.wiring._llm_client_factory import (
     create_llm_client_from_config,
 )
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
+)
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
+    PromptDatasetCallContext,
+    PromptDatasetCaptureSink,
+    reconstruct_request,
 )
 from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 

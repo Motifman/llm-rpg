@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import pytest
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import (
+from ai_rpg_world.application.llm.exceptions import LlmApiCallException
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
     AuxLlmCall,
     AuxLlmComponent,
 )
-from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 _LITELLM = "ai_rpg_world.infrastructure.llm.litellm_client.litellm"
