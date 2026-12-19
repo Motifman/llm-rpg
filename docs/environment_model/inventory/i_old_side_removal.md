@@ -2,7 +2,7 @@
 
 古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番の案。作業はまだ始めていない。
 
-- 調べた版: origin/main `fe4546ee3` (2026-12-20)。#2614 (`make experiment` の既定の切り替え) の前
+- 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
 - 古い側のフォルダごとの扱いは #2236 で決まっている。SNS は新しい世界へ移し、ほかは消す。SNS のつなぎ方はまだ決まっていない
 
@@ -60,7 +60,7 @@
 - `scripts/run_scenario_experiment.py`: 新しい世界へ渡す所だけ残す。残りが薄くなるので、`run_game_world_experiment.py` と 1 つにするかもここで決める
 - `scripts/fuzz_scenario_with_random_agents.py`: JSON のシナリオを回す経路を外す (D2431)
 - `"world"` の無い profile を渡したとき、古い世界だったことを言って止める
-- `Makefile`: `experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop`、`build-trace-viewer` を消し、`experiment` から `PUBLISH` と `SNAPSHOT_*` を外す
+- `Makefile`: `experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop`、`build-trace-viewer` を消し、`experiment` から `PUBLISH` と `SNAPSHOT_*` を外す。これらのターゲットだけが使う変数 (`OLD_WORLD_PROFILE_HINT`、`SURVIVAL_*`、`COOP_*`) と、help の「古い世界だけ」の行も消す。`WRITTEN_EXPERIMENT_PROFILE` と `stop_unless_profile_is_written` は、新しい世界の `experiment-resume-game-world` も使うので残す
 
 ## 4. 種類ごとの一覧
 
@@ -145,7 +145,7 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 
 | 扱い | もの |
 |---|---|
-| 消す (順 2) | `docs/old_world_runs.md` と、CLAUDE.md の「古い世界の run」(どちらも #2614 で入る) |
+| 消す (順 2) | `docs/old_world_runs.md` と、CLAUDE.md の「古い世界の run」。`docs/README.md`、`docs/running_scenarios.md`、`.env.example` からの参照と、`docs/running_scenarios.md` の JSON のシナリオの注意も外す |
 | 直す | CLAUDE.md の「アーキテクチャ」の図と 1 ターンの流れ、ドメイン例外の参考先。`docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`docs/README.md`、`.env.example`、`verify` スキルの `legacy-world-run.md` と索引 |
 | 消すか作り直す | `trace-analysis` スキル (古い trace の種類を読む)、`docs/trace_viewer_spec.md` |
 | 記録として残す | `docs/design_decisions/`、`docs/memory_system/`、`docs/experiments/`、`docs/quality_checks/` の過去の検証、`docs/test_audits/`、`docs/refactoring/`、`docs/refactor_plans/`、この `inventory/` |
