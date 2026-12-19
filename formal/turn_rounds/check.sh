@@ -63,8 +63,8 @@ check at_once_three_people.cfg holds twelve-safety-properties
 check one_by_one.cfg        holds    twelve-safety-properties
 check one_by_one_longer_rest.cfg holds twelve-safety-properties
 check held_when_stopped.cfg holds NothingHeldWhenStopped
-check held_when_stopped_at_round_end.cfg holds NothingHeldWhenStopped
-check held_when_giving_up.cfg holds OnlyTheWorldEndingLeavesObservationsHeld
+check resuming_at_once.cfg  holds    eighteen-safety-properties
+check resuming_one_by_one.cfg holds  eighteen-safety-properties
 
 if [ "${1:-}" = "--mutants" ]; then
   python3 "$HERE/mutants.py" || status=1

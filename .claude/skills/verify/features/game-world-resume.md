@@ -26,7 +26,8 @@ Preconditions:
 
 ## Gotchas
 
-- 巡りの途中で落ちた run は開き直さない (#2346)。前の run の `report.md` の結末と `exit=0` を先に確かめる
+- 世界が終わった run は、`the world has ended` と断られる。選べない失敗が続いて止まった run (`outcome: CHOOSING_KEPT_FAILING`、`exit=1`) は続きから回せる (D2433)
+- 巡りの途中で落ちた run は開き直さない (#2346)。前の run の `trace.jsonl` の `run_end` に `stopped_as` があるかを先に確かめる。落ちた run には無い。`exit` の値では見分けられない
 - 再開に使えるのは、同じシナリオの中身で開いた世界だけ。シナリオを書き換えたあとに古い run を再開すると、`scenario_hash` が違うので止まる。これは正しい動作
 - 表の形の版 (`storage_version`) が変わる変更のあとも、古い run は開けずに止まる
 - `MAX_WORLD_TICKS` は、通算の巡りではなく、この run で回す巡りの数

@@ -846,6 +846,15 @@ def _three_rounds_played(round_limit: int = 3) -> TurnRounds:
     return rounds
 
 
+def _given_up() -> TurnRounds:
+    """4 人とも 2 巡り続けて選べず、巡りの切れ目で中断したところ。"""
+    rounds = _rounds()
+    for _ in range(2):
+        _play_round(rounds, _ALL_FREE, haru=_FAILED, sayo=_FAILED, gen=_FAILED, mio=_FAILED)
+    rounds.stop(RoundsStoppedAs.INTERRUPTED)
+    return rounds
+
+
 class TestStoppingAndResumingRounds:
     """TurnRounds の stop と resume が、中断は巡りの切れ目にだけ置き、止めた巡りだけを続けさせることを保証する (#2346)。"""
 
@@ -916,6 +925,63 @@ class TestStoppingAndResumingRounds:
         assert rounds.reason_to_stop() is None
         _play_round(rounds, _ALL_FREE)
         assert rounds.reason_to_stop() == RoundLimitReached()
+
+    def test_rounds_resumed_after_giving_up_count_failures_from_the_start(self) -> None:
+        """4 人とも 2 巡り選べずに諦めて止めた巡りを続けると、止める理由が消え、7 件の失敗では諦めず、2 巡りにまたがる 8 件でまた諦める。"""
+        rounds = _given_up()
+
+        rounds.resume(RoundCount(10))
+
+        after_resuming = rounds.reason_to_stop()
+        rounds.open_round(_ALL_FREE)
+        for person in _ALL_FREE:
+            rounds.finish_turn(person, _FAILED)
+        rounds.close_round()
+        rounds.open_round(_ALL_FREE)
+        for person in (_HARU, _SAYO, _GEN):
+            rounds.finish_turn(person, _FAILED)
+        after_seven = rounds.reason_to_stop()
+        rounds.finish_turn(_MIO, _FAILED)
+        assert (after_resuming, after_seven) == (None, None)
+        assert rounds.reason_to_stop() == ChoosingKeptFailing((_FAILED.reason,) * 8)
+
+    def test_rounds_resumed_after_giving_up_let_everyone_who_only_failed_act(self) -> None:
+        """諦めるまでに 3 回選べず待ちに入っていたハルとゲンも、続けた最初の巡りでターンが回る。自分で待つと決めたサヨは待ったままでいる。"""
+        rounds = _rounds(wake_waiting_after=10)
+        three = {p: FreeToAct() for p in (_SAYO, _HARU, _GEN)}
+        _play_round(rounds, three, haru=_FAILED, gen=_FAILED, sayo=Waited())
+        for _ in range(2):
+            _play_round(rounds, three, haru=_FAILED, gen=_FAILED)
+        for _ in range(2):
+            _play_round(rounds, {_MIO: FreeToAct()}, mio=_FAILED)
+        assert isinstance(rounds.reason_to_stop(), ChoosingKeptFailing)
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+
+        rounds.resume(RoundCount(10))
+        rounds.open_round(_ALL_FREE)
+
+        assert set(rounds.due_turns()) == {_HARU, _GEN, _MIO}
+
+    def test_rounds_resumed_after_giving_up_count_each_persons_failures_from_the_start(self) -> None:
+        """2 回ずつ選べずに諦めて止めた巡りを続けて、ミオがまた 1 回選べなくても、待ちに入らず次の巡りでターンが回る。"""
+        rounds = _given_up()
+        rounds.resume(RoundCount(10))
+
+        _play_round(rounds, {_MIO: FreeToAct()}, mio=_FAILED)
+        rounds.open_round({_MIO: FreeToAct()})
+
+        assert rounds.due_turns() == (_MIO,)
+
+    def test_rounds_resumed_from_the_limit_keep_counting_failures(self) -> None:
+        """失敗が 4 件続いたところで上限に届いて止めた巡りを続けると、数えは残り、あと 4 件で諦める。通しで回したときと同じにするため。"""
+        rounds = _rounds(round_limit=1)
+        _play_round(rounds, _ALL_FREE, haru=_FAILED, sayo=_FAILED, gen=_FAILED, mio=_FAILED)
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+
+        rounds.resume(RoundCount(10))
+        _play_round(rounds, _ALL_FREE, haru=_FAILED, sayo=_FAILED, gen=_FAILED, mio=_FAILED)
+
+        assert isinstance(rounds.reason_to_stop(), ChoosingKeptFailing)
 
     def test_stopped_rounds_keep_how_they_stopped_through_the_memento(self) -> None:
         """中断した巡りを memento から作り直すと、止め方が中断のまま残る。"""

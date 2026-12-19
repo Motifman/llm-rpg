@@ -164,7 +164,7 @@ class TestPlayRoundsStops:
         assert takers.asked == []
 
     def test_choosing_that_keeps_failing_stops_the_play(self) -> None:
-        """4 人とも LLM の呼び出しに失敗し続けると、8 件目 (2 巡り目の最後) で、8 件の理由を持つ ChoosingKeptFailing で止まり、時間は 1 しか進まない。"""
+        """4 人とも LLM の呼び出しに失敗し続けると、8 件目のある 2 巡り目を閉じて時間を進めてから、8 件の理由を持つ ChoosingKeptFailing で止まる。"""
         session = MineVillageSession().started()
         before = _now(session)
         failed = ChoiceFailed("Timeout: no reply")
@@ -174,7 +174,7 @@ class TestPlayRoundsStops:
 
         assert stopped == PlayStopped(ChoosingKeptFailing(("Timeout: no reply",) * 8))
         assert len(takers.finished) == 8
-        assert _now(session).value - before.value == 1
+        assert _now(session).value - before.value == 2
 
     def test_play_given_up_on_choosing_asks_nobody_when_called_again(self) -> None:
         """選ぶことを諦めて止まった遊びをもう一度回すと、誰にも頼まずに ChoosingKeptFailing で止まる。"""
@@ -190,17 +190,23 @@ class TestPlayRoundsStops:
         assert isinstance(stopped.reason, ChoosingKeptFailing)
         assert again.asked == []
 
-    def test_choosing_that_keeps_failing_lets_the_rest_go_and_keeps_what_was_discarded(self) -> None:
-        """選び続けた失敗で巡りの途中で止まると、頼む先に残りを手放させ、捨てた選択を止まった結果に載せる。"""
+    def test_people_left_in_the_round_take_their_turns_after_choosing_kept_failing(self) -> None:
+        """3 巡り目の 1 人目で失敗が 8 件続いても、その巡りの残りの 3 人にターンを終えさせ、巡りを閉じてから ChoosingKeptFailing で止まる。"""
         session = MineVillageSession().started()
-        mios = DiscardedChoice(person=_MIO, exchange=None, failure=None)
         failed = ChoiceFailed("Timeout: no reply")
-        takers = _TurnTakersForTests(outcomes={person: failed for person in _EVERYONE}, discarded=(mios,))
+
+        class FailsFromTheSecondToTheNinthTurn(_TurnTakersForTests):
+            def finish(self, person: PersonId) -> FinishedTurn:
+                self.finished.append(person)
+                return FinishedTurn(person, failed if 2 <= len(self.finished) <= 9 else Acted())
+
+        takers = FailsFromTheSecondToTheNinthTurn()
 
         stopped = session.play_rounds(takers)(PlayRoundsCommand(WORLD))
 
-        assert stopped == PlayStopped(ChoosingKeptFailing(("Timeout: no reply",) * 8), (mios,))
-        assert takers.turns.let_go_count == 1
+        assert stopped == PlayStopped(ChoosingKeptFailing(("Timeout: no reply",) * 8))
+        assert len(takers.finished) == 12
+        assert session.turn_rounds.get(WORLD).memento().open_round is None
 
 
 class TestPlayRoundsTurns:

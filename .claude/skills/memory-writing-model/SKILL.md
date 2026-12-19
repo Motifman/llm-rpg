@@ -108,7 +108,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2417 / design_decisions D2417
 | `LeaveWaitMayRunOut` | `finish` の `wait_for` が `writing_wait_limit_seconds` で切れるか |
 | `Interrupt` → `Resume` | `GameWorldPlay.play` が `INTERRUPTED` で止めるときに呼ぶ `memory_writing.shutdown()` と、続きから回す run。新しい run では、仕事の列は空から始まり、短期記憶はそのまま続く |
 | `ShutDown` → `Finish` | run の終わりの `memory_writing.shutdown()`。`AsyncEventExecutor.shutdown` が残った仕事を `shutdown_timeout` として捨て、`apply_all_results` が終わった分を反映する |
-| `Reenter` | 結末 (`ENDED`) で止めた run を続きから回すとき、`ResumePlaySession` が `EnterEnvironment` で入り直させる。短期記憶はそのまま続く。ターンは、離れたときの `MemoryTurn.separate_on_leaving` で、書いた所が今のターンより先なら 1 進んでいる |
+| `Reenter` | 終わり (`ENDED`) で止め、世界がまだ続いている run を続きから回すとき、`ResumePlaySession` が `EnterEnvironment` で入り直させる。短期記憶はそのまま続く。ターンは、離れたときの `MemoryTurn.separate_on_leaving` で、書いた所が今のターンより先なら 1 進んでいる |
 | `MaxRestarts` | `Resume` と `Reenter` を合わせた回数 |
 | `occurred` | モデルだけの記録。起きた出来事の集まりで、`NoSilentLoss` が見る |
 
