@@ -165,6 +165,34 @@ MUTANTS = [
         "one_by_one.cfg",
         "NoRoundAfterTheWorldEnds",
     ),
+    (
+        "EndPlaySession が、残りの人に考えるのをやめさせずに終える (let_everyone_stop_choosing を呼ばない)",
+        'THEN "stopping" ELSE "open"\n',
+        'THEN "stopped" ELSE "open"\n',
+        "held_when_stopped.cfg",
+        "NothingHeldWhenStopped",
+    ),
+    (
+        "TurnRounds.let_everyone_stop_choosing が、預かった観測を渡さずに捨てる",
+        "IF o \\in heldByAnyone THEN passedOn[o] + 1 ELSE passedOn[o]]\n",
+        "passedOn[o]]\n",
+        "at_once.cfg",
+        "EveryObservationIsPassedOrHeld",
+    ),
+    (
+        "TurnRounds.let_everyone_stop_choosing が、預かった観測を 2 回渡す",
+        "IF o \\in heldByAnyone THEN passedOn[o] + 1 ELSE passedOn[o]]\n",
+        "IF o \\in heldByAnyone THEN passedOn[o] + 2 ELSE passedOn[o]]\n",
+        "at_once.cfg",
+        "NoObservationPassedTwice",
+    ),
+    (
+        "TurnRounds.let_everyone_stop_choosing が、考えるのをやめさせずに預かりを渡す",
+        "    /\\ choosing' = {}\n    /\\ held' = [p \\in People |-> {}]\n    /\\ passedWhileChoosing'",
+        "    /\\ choosing' = choosing\n    /\\ held' = [p \\in People |-> {}]\n    /\\ passedWhileChoosing'",
+        "at_once.cfg",
+        "NothingIsPassedWhileChoosing",
+    ),
 ]
 
 
