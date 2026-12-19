@@ -107,6 +107,36 @@ MUTANTS = [
         "one_by_one.cfg",
         "WakingGivesTheNextTurn",
     ),
+    (
+        "TurnRounds.finish_turn が、待つと決めた人を待たせない",
+        "               waiting2 == IF outcome = \"waited\" \\/ waitsAfterFailing THEN [waiting1 EXCEPT ![p] = Current]\n"
+        "                           ELSE waiting1\n",
+        "               waiting2 == waiting1\n",
+        "one_by_one.cfg",
+        "RestEndsOnlyForAReason",
+    ),
+    (
+        "WaitingPeople.woken_after が、待つ人を 1 巡り早く起こす",
+        "Current - waiting[p] > WakeAfter\n",
+        "Current - waiting[p] >= WakeAfter\n",
+        "one_by_one.cfg",
+        "RestEndsOnlyForAReason",
+    ),
+    (
+        "TurnRounds._skip_reason が、動けない人にも手番を回す",
+        '\\/ (r[p] = "middle" /\\ p \\in addressed)}\n',
+        '\\/ (r[p] = "middle" /\\ p \\in addressed) \\/ r[p] = "unable"}\n',
+        "one_by_one.cfg",
+        "UnablePeopleGetNoTurn",
+    ),
+    (
+        "TurnRounds.finish_turn が、預かった観測が 2 つ以上あっても、1 つだけ渡して残りを捨てる",
+        "IF x \\in mine THEN passed1[x] + 1 ELSE passed1[x]]\n",
+        "IF x \\in mine /\\ (\\A y \\in mine : x <= y)\n"
+        "                                                THEN passed1[x] + 1 ELSE passed1[x]]\n",
+        "at_once_three_people.cfg",
+        "EveryObservationIsPassedOrHeld",
+    ),
 ]
 
 
