@@ -683,7 +683,8 @@ class WorldDesign:
         return self.monster_perceptions_of(spawned.spec).emerged_at(home, spawned.monster, called, spawned.at)
 
     def monster_left_world_stimuli(self, left: MonsterLeftWorldEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        if isinstance(left.left_from, NotAtSpot):
+        # 死骸に消えた文を使うと、生きて逃げたと読める (#2602)
+        if left.was_dead or isinstance(left.left_from, NotAtSpot):
             return ()
         called = facts.monster_spawn_records().called(left.monster, self._nouns)
         return self.monster_perceptions_of(left.spec).vanished_from(left.left_from, left.monster, called, left.at)

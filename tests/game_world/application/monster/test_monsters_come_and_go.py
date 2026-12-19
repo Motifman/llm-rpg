@@ -437,3 +437,13 @@ class TestBeingTold:
         told = swamp.told(_HARU)
         assert "大蛇が水面を割って鎌首をもたげた。" in told
         assert "大蛇の姿が見えなくなった。" in told
+
+    def test_dead_body_is_gone_without_a_word(self, swamp: _Swamp) -> None:
+        """夜に倒した大蛇の死骸が朝に消えても、沼のハルには姿が見えなくなった文が届かず、届くのは朝の知らせだけ。"""
+        swamp.pass_time(2)
+        swamp.strike(_FIRST, 20)
+        swamp.pass_time(2)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        assert (swamp.in_world(), swamp.told(_HARU)) == ([], ["朝になった。"])

@@ -79,6 +79,7 @@ class MonsterLeftWorldEvent(DomainEvent):
     spec: MonsterSpecId
     spawn: MonsterSpawnId
     left_from: SpotId | NotAtSpot
+    was_dead: bool
     at: WorldTick
 
 
@@ -262,6 +263,7 @@ class Monster(AggregateRoot[MonsterEvent]):
                 spec=self._spec.monster_spec_id,
                 spawn=self._spawn.spawn_id,
                 left_from=here,
+                was_dead=self.is_dead(),
                 at=now,
             )
         )
