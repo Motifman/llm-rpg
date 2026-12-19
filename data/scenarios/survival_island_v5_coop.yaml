@@ -76,6 +76,115 @@ spots:
             - not: { weather_is: storm }
         text: 北東の遠くに、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。
       - { when: *clear_view, text: 浜の北に、森の緑が広がっている。 }
+    objects:
+      driftwood_pile:
+        name: 流木の山
+        description: 浜の奥の、雨のかからない岩の陰に溜まる流木。よく燃える。
+        state_keys:
+          left: { kind: { stock: { capacity: 3, refills_every: 12 } }, initial: 3 }
+        looks:
+          - { when: { object_stock_at_least: { key: driftwood_pile.left, amount: 1 } }, text: 乾いた流木が残っている }
+          - { when: { all_of: [] }, text: 今は、乾いた流木は残っていない }
+        interactions:
+          gather_driftwood:
+            display_label: 流木を拾う
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: driftwood_pile.left, amount: 1 }
+                  failure_text: 乾いた流木はもう拾ってしまっていた。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: driftwood_pile.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: driftwood, count: 1 }
+            success_text: 乾いた流木を一本拾い上げた。
+            perceived_as:
+              witness: { clear: "{actor}が流木を拾った。" }
+              sound: null
+      storm_driftwood:
+        name: 嵐が打ち上げた流木
+        description: 嵐の波が、浜の奥の雨のかからない岩の陰まで運んだ流木。
+        appearance: { hidden_until_revealed: true }
+        state_keys:
+          left: { kind: { stock: { capacity: 4, refills_every: null } }, initial: 4 }
+        looks:
+          - { when: { object_stock_at_least: { key: storm_driftwood.left, amount: 1 } }, text: 使えそうな流木が残っている }
+          - { when: { all_of: [] }, text: 使えそうな流木は残っていない }
+        interactions:
+          gather_storm_driftwood:
+            display_label: 流木を拾う
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: storm_driftwood.left, amount: 1 }
+                  failure_text: 使えそうな流木はもう残っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: storm_driftwood.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: driftwood, count: 1 }
+            success_text: 岩の陰から流木を一本拾い上げた。
+            perceived_as:
+              witness: { clear: "{actor}が嵐の運んだ流木を拾った。" }
+              sound: null
+      tide_debris:
+        name: 波が運んだ漂着物
+        description: 浜の砂に半分埋もれた漂着物。海藻と砂利が絡みついている。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: tide_debris.emptied, value: true } }, text: 漁られたあとだ }
+          - { when: { all_of: [] }, text: まだ漁られていない }
+        interactions:
+          search_debris:
+            display_label: 漂着物を漁る
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: tide_debris.emptied, value: true } }
+                  failure_text: 漂着物にはもう何も残っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: tide_debris.emptied, value: true }
+                  - give_item: { who: actor, item_spec: flint, count: 1 }
+            success_text: 海藻を払うと、火打ち石が一つ出てきた。
+            perceived_as:
+              witness: { clear: "{actor}が漂着物を漁った。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
+      wreck_hold:
+        name: 難破船の船倉
+        description: 斜めに横たわった船倉。中に濡れた工具箱が見える。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: wreck_hold.emptied, value: true } }, text: 漁られたあとだ }
+          - { when: { all_of: [] }, text: まだ漁られていない }
+        interactions:
+          search_wreck_hold:
+            display_label: 船倉を漁る
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: wreck_hold.emptied, value: true } }
+                  failure_text: 船倉にはもう何も残っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: wreck_hold.emptied, value: true }
+                  - give_item: { who: actor, item_spec: bone_knife, count: 1 }
+                  - give_item: { who: actor, item_spec: vine_rope, count: 1 }
+            success_text: 工具箱から、骨のナイフと丸めた蔓のロープを見つけた。
+            perceived_as:
+              witness: { clear: "{actor}が難破船の船倉を漁った。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
+    discoverables:
+      buried_driftwood:
+        found_text: 砂に半分埋もれた流木を見つけた。芯まで乾いていて、よく燃えそうだ。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { give_item: { who: actor, item_spec: driftwood, count: 1 } }
+        finding: once_in_world
 
   campsite:
     name: 拠点
@@ -83,6 +192,110 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 遠い波音と森のざわめき }
     distant_views:
       - { when: *clear_view, text: 北東に、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。 }
+    objects:
+      fire_pit:
+        name: 焚き火跡
+        description: 張り出した岩の陰に石を組んだ焚き火跡。流木と枯れ葉の束に火打ち石で火を付ければ、火を起こせそうだ。
+        state_keys:
+          lit: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: fire_pit.lit, value: true } }, text: 火が燃えている }
+          - { when: { all_of: [] }, text: 火は消えている }
+        interactions:
+          build_fire:
+            display_label: 焚き火を起こす
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: fire_pit.lit, value: true } }
+                  failure_text: 焚き火はもう燃えていた。
+                - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                  failure_text: くべる流木を持っていなかった。
+                - has_item: { who: actor, item_spec: dry_leaves, count: 1 }
+                  failure_text: 火種にする枯れ葉を持っていなかった。
+                - has_item: { who: actor, item_spec: flint, count: 1 }
+                  failure_text: 火打ち石を持っていなかった。
+              failure_text: 火は起こせなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: driftwood, count: 1 }
+                  - take_item: { who: actor, item_spec: dry_leaves, count: 1 }
+                  - set_object_value: { key: fire_pit.lit, value: true }
+            success_text: 枯れ葉に火打ち石で火種を移し、流木に火が回った。焚き火が燃えはじめた。
+            perceived_as:
+              witness: { clear: "{actor}が焚き火を起こした。" }
+              sound: null
+          cook_fish:
+            display_label: 魚を焼く
+            precondition:
+              all_of:
+                - object_value_is: { key: fire_pit.lit, value: true }
+                  failure_text: 焚き火は燃えていなかった。
+                - has_item: { who: actor, item_spec: raw_fish, count: 1 }
+                  failure_text: 焼ける魚を持っていなかった。
+              failure_text: 魚は焼けなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: raw_fish, count: 1 }
+                  - give_item: { who: actor, item_spec: cooked_fish, count: 1 }
+            success_text: 魚を焚き火で香ばしく焼き上げた。
+            perceived_as:
+              witness: { clear: "{actor}が焚き火で魚を焼いた。" }
+              sound: null
+      crafting_log:
+        name: 加工用の丸太
+        description: 平らに削られた丸太。刃物があれば、ここで流木と蔓のロープから釣竿を作れそうだ。
+        interactions:
+          craft_fishing_rod:
+            display_label: 釣竿を削り出す
+            precondition:
+              all_of:
+                - any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }]
+                  failure_text: 削るための刃物を持っていなかった。
+                - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                  failure_text: 竿にする流木を持っていなかった。
+                - has_item: { who: actor, item_spec: vine_rope, count: 1 }
+                  failure_text: 糸の代わりにする蔓のロープを持っていなかった。
+              failure_text: 釣竿は作れなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: driftwood, count: 1 }
+                  - take_item: { who: actor, item_spec: vine_rope, count: 1 }
+                  - give_item: { who: actor, item_spec: fishing_rod, count: 1 }
+            success_text: 流木を削り、ほぐした蔓を糸の代わりに結びつけて、釣竿を作り上げた。
+            perceived_as:
+              witness: { clear: "{actor}が丸太の上で釣竿を削り出した。" }
+              sound: null
+      camp_notice_board:
+        name: 板切れの掲示
+        description: 焚き火跡の脇に立てられた、平たい板切れ。隅に古い走り書きがあり、余白に短い言葉を書き残せる。
+        state_keys:
+          note: { kind: written_text, initial: null }
+        looks:
+          - when: { all_of: [] }
+            text: { text: "書き置き: {written}", reads: { written: { object_value: camp_notice_board.note, when_empty: まだ無い } } }
+        interactions:
+          read_old_words:
+            display_label: 古い走り書きを読む
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            success_text: 先に流れ着いた誰かの走り書きが残っていた。「狼煙ハ一人デハ守レヌ。頂ハ風ガ強イ。二人デ火ヲ囲メ」
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が板切れの掲示の古い字を読んでいる。" }
+              sound: null
+              salience: background
+          write_note:
+            display_label: 板切れに書き残す
+            arguments: { body: { text: 板切れに書く言葉 } }
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            effect:
+              write_text: { key: camp_notice_board.note, body_argument: body }
+            success_text: 板切れの掲示の余白を拭い、新しい言葉を書き残した。
+            perceived_as:
+              witness: { clear: "{actor}が板切れに何かを書き残した。" }
+              sound: null
 
   tidal_pools:
     name: 干潟
@@ -90,6 +303,38 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩の間に海水の寄せる音 }
     distant_views:
       - { when: *clear_view, text: 北の空に、切り立った山の影が見える。 }
+    objects:
+      shellfish_rocks:
+        name: 貝の岩棚
+        description: 満ち潮のときも頭を出している岩棚。付いた貝は、手で剥がして採れる。
+        state_keys:
+          left: { kind: { stock: { capacity: 12, refills_every: 6 } }, initial: 12 }
+        looks:
+          - { when: { object_stock_at_least: { key: shellfish_rocks.left, amount: 3 } }, text: 手の届く所に貝が群がっている }
+          - { when: { all_of: [] }, text: 手の届く貝はほとんど残っていない }
+        interactions:
+          gather_shellfish:
+            display_label: 貝を採る
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: shellfish_rocks.left, amount: 3 }
+                  failure_text: 手の届く貝は採り尽くしたあとだった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: shellfish_rocks.left, amount: 3 }
+                  - give_item: { who: actor, item_spec: shellfish, count: 3 }
+            success_text: 岩から貝を三つ剥がし取った。
+            perceived_as:
+              witness: { clear: "{actor}が岩棚で貝を採った。" }
+              sound: null
+    discoverables:
+      hidden_shellfish:
+        found_text: 岩陰を探ると、手頃な貝を一つ見つけた。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { give_item: { who: actor, item_spec: shellfish, count: 1 } }
+        finding: once_in_world
 
   rocky_shore:
     name: 岩礁海岸
@@ -97,11 +342,140 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩を砕く波音 }
     distant_views:
       - { when: *clear_view, text: 北東の遠くに、切り立った山の影が見える。 }
+    objects:
+      deep_fishing_point:
+        name: 沖の釣り場
+        description: 岩から沖へ釣り糸を垂らせる場所。釣竿があれば、深い海の魚を狙える。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 40 } }, initial: 1 }
+        looks:
+          - { when: { any_of: [{ time_of_day_is: night }, { time_of_day_is: predawn }] }, text: 水面は暗く、水の中は見えない }
+          - { when: { weather_is: storm }, text: 波が高く、水の中は見えない }
+          - { when: { object_stock_at_least: { key: deep_fishing_point.left, amount: 1 } }, text: 深い所に大きな魚影が見える }
+          - { when: { all_of: [] }, text: 魚影は見えない }
+        interactions:
+          fish_deep:
+            display_label: 沖で釣りをする
+            precondition:
+              all_of:
+                - has_item: { who: actor, item_spec: fishing_rod, count: 1 }
+                  failure_text: 沖まで糸を届かせる釣竿を持っていなかった。
+                - not: { time_of_day_is: night }
+                  failure_text: 夜の水面は暗く、糸の先も魚も見えなかった。
+                - not: { time_of_day_is: predawn }
+                  failure_text: まだ暗く、糸の先も魚も見えなかった。
+                - not: { weather_is: storm }
+                  failure_text: 波が高すぎて、糸を垂らせなかった。
+                - object_stock_at_least: { key: deep_fishing_point.left, amount: 1 }
+                  failure_text: 魚は散ってしまったあとで、糸はぴくりとも動かなかった。
+              failure_text: 釣りはできなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: deep_fishing_point.left, amount: 1 }
+                  - &deep_sea_catch
+                    random_branch:
+                      branches:
+                        - { weight: 60, effect: { give_item: { who: actor, item_spec: raw_fish, count: 1 } } }
+                        - { weight: 60, effect: { give_item: { who: actor, item_spec: raw_fish, count: 2 } } }
+                        - { weight: 25, effect: { give_item: { who: actor, item_spec: shellfish, count: 1 } } }
+                        - { weight: 25, effect: { give_item: { who: actor, item_spec: shellfish, count: 2 } } }
+                        - { weight: 20, effect: { give_item: { who: actor, item_spec: driftwood, count: 1 } } }
+                        - { weight: 2, effect: { give_item: { who: actor, item_spec: chart_fragment, count: 1 } } }
+                  - *deep_sea_catch
+            success_text: 竿が大きくしなり、糸を二度引き上げた。
+            perceived_as:
+              witness: { clear: "{actor}が沖へ釣り糸を垂らした。" }
+              sound: { loudness: whisper, clear: 水の跳ねる音がした。, muffled: かすかな水音がした。 }
+      slippery_cliff_edge:
+        name: 濡れた岩の縁
+        description: 海へ張り出した岩の縁。波しぶきで濡れていて、足場は悪い。
+        interactions:
+          peer_over:
+            display_label: 縁から沖を覗き込む
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            effect:
+              damage: { who: actor, amount: 5 }
+            success_text: 縁から身を乗り出したところで足を滑らせ、岩で擦り傷を作った。
+            perceived_as:
+              witness: { clear: "{actor}が濡れた岩の縁で足を滑らせた。" }
+              sound: { loudness: normal, clear: 岩の上で足を滑らせる音がした。, muffled: かすかな物音がした。 }
+      stone_outcrop:
+        name: 割れた石の転がる岩場
+        description: 波に割られた石が転がっている。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 36 } }, initial: 1 }
+        looks:
+          - { when: { object_stock_at_least: { key: stone_outcrop.left, amount: 1 } }, text: 刃になりそうな石片がある }
+          - { when: { all_of: [] }, text: 刃になりそうな石片は見当たらない }
+        interactions:
+          pick_sharp_stone:
+            display_label: 鋭い石を拾う
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: stone_outcrop.left, amount: 1 }
+                  failure_text: 刃になりそうな石片はもう残っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: stone_outcrop.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: sharp_stone, count: 1 }
+            success_text: 刃のように使えそうな石片を拾い上げた。
+            perceived_as:
+              witness: { clear: "{actor}が岩場で石片を拾った。" }
+              sound: null
+    discoverables:
+      wedged_stone:
+        found_text: 岩の隙間から、刃のように鋭い石片を見つけた。
+        condition: { search_count_at_least: { who: actor, count: 2 } }
+        when_found: { give_item: { who: actor, item_spec: sharp_stone, count: 1 } }
+        finding: once_in_world
 
   hidden_cove:
     name: 隠し入江
     description: 干潟の奥、岩陰に隠れた小さな入江。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩肌に当たる波の音 }
+    objects:
+      buried_chest:
+        name: 砂に埋もれた箱
+        description: 砂に半分埋まった、錆びついた木箱。蓋は風化している。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: buried_chest.emptied, value: true } }, text: 蓋が開いていて、中は空だ }
+          - { when: { all_of: [] }, text: 蓋は閉じている }
+        interactions:
+          open_chest:
+            display_label: 箱を開ける
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: buried_chest.emptied, value: true } }
+                  failure_text: 箱はもう空だった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: buried_chest.emptied, value: true }
+                  - give_item: { who: actor, item_spec: flint, count: 1 }
+                  - give_item: { who: actor, item_spec: dry_leaves, count: 1 }
+            success_text: 箱の中から、火打ち石と乾いた枯れ葉の束を見つけた。誰かが備えとして残したのだろうか。
+            perceived_as:
+              witness: { clear: "{actor}が砂に埋もれた箱を開けた。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
+      cove_carving:
+        name: 岩肌の刻み跡
+        description: 入江の奥の岩肌に、誰かがナイフで彫った古い覚え書きが残っている。
+        interactions:
+          read_carving:
+            display_label: 刻み跡を読む
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            success_text: 島の道順が刻まれていた。「山ハ川沿イガ本道。ダガ沼ヲ北東ヘ抜ケ、墜チタ鉄ノ鳥ノ脇ヲ登レバ高地ノ泉ニ出ル。泉ヨリ上ハ一本道也」
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が入江の岩肌の刻み跡を読んでいる。" }
+              sound: null
+              salience: background
 
   forest_edge:
     name: 森の入口
@@ -109,6 +483,32 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 葉ずれの音 }
     distant_views:
       - { when: *clear_view, text: 北東に、切り立った山がそびえている。 }
+    objects:
+      coconut_palm:
+        name: 椰子の木
+        description: 高く伸びた椰子の木。根元に実が落ちる。
+        state_keys:
+          left: { kind: { stock: { capacity: 8, refills_every: 5 } }, initial: 8 }
+        looks:
+          - { when: { object_stock_at_least: { key: coconut_palm.left, amount: 2 } }, text: 根元に実が転がっている }
+          - { when: { all_of: [] }, text: 根元に実はほとんど落ちていない }
+        interactions:
+          gather_coconut:
+            display_label: 落ちた椰子の実を拾う
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: coconut_palm.left, amount: 2 }
+                  failure_text: 落ちている椰子の実はもう拾ってしまっていた。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: coconut_palm.left, amount: 2 }
+                  - give_item: { who: actor, item_spec: coconut, count: 2 }
+            success_text: 落ちた椰子の実を二つ拾った。
+            perceived_as:
+              witness: { clear: "{actor}が落ちた椰子の実を拾った。" }
+              sound: null
 
   forest_clearing:
     name: 森の広場
@@ -116,6 +516,38 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 風に揺れる葉のざわめき }
     distant_views:
       - { when: *clear_view, text: 木々の切れ間から、北東の空に切り立った山が見える。 }
+    objects:
+      fallen_leaves:
+        name: 積もった枯れ葉
+        description: 張り出した枝の下に、風が吹き寄せる枯れ葉。雨に濡れない。
+        state_keys:
+          left: { kind: { stock: { capacity: 2, refills_every: 24 } }, initial: 2 }
+        looks:
+          - { when: { object_stock_at_least: { key: fallen_leaves.left, amount: 1 } }, text: 集められそうな枯れ葉がある }
+          - { when: { all_of: [] }, text: 今は、乾いた枯れ葉は残っていない }
+        interactions:
+          gather_dry_leaves:
+            display_label: 枯れ葉を集める
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: fallen_leaves.left, amount: 1 }
+                  failure_text: 乾いた枯れ葉はもう集めてしまっていた。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: fallen_leaves.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: dry_leaves, count: 1 }
+            success_text: 両手いっぱいに乾いた枯れ葉を集めて束にした。
+            perceived_as:
+              witness: { clear: "{actor}が乾いた枯れ葉を集めた。" }
+              sound: null
+    discoverables:
+      sheltered_leaves:
+        found_text: 倒木の陰に、雨を避けて乾いた枯れ葉が残っているのを見つけた。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { give_item: { who: actor, item_spec: dry_leaves, count: 1 } }
+        finding: once_in_world
 
   berry_grove:
     name: ベリーの茂み
@@ -123,21 +555,193 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 茂みの葉が擦れ合う音 }
     distant_views:
       - { when: *clear_view, text: 北東の空に、切り立った山が見える。 }
+    objects:
+      berry_bush_east:
+        name: 東の野いちごの茂み
+        description: 斜面の東側の茂み。
+        state_keys:
+          left: { kind: { stock: { capacity: 12, refills_every: 6 } }, initial: 12 }
+        looks:
+          - { when: { object_stock_at_least: { key: berry_bush_east.left, amount: 3 } }, text: 赤く熟した実がなっている }
+          - { when: { all_of: [] }, text: 熟した実はほとんど残っていない }
+        interactions:
+          pick_berries:
+            display_label: 野いちごを摘む
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: berry_bush_east.left, amount: 3 }
+                  failure_text: 熟した実はもう摘んでしまっていた。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: berry_bush_east.left, amount: 3 }
+                  - give_item: { who: actor, item_spec: wild_berry, count: 3 }
+            success_text: 熟した野いちごを三つ摘んだ。
+            perceived_as:
+              witness: { clear: "{actor}が野いちごを摘んだ。" }
+              sound: null
+      berry_bush_west:
+        name: 西の野いちごの茂み
+        description: 斜面の西側の茂み。東よりやや小さい。
+        state_keys:
+          left: { kind: { stock: { capacity: 8, refills_every: 6 } }, initial: 8 }
+        looks:
+          - { when: { object_stock_at_least: { key: berry_bush_west.left, amount: 2 } }, text: 赤く熟した実がなっている }
+          - { when: { all_of: [] }, text: 熟した実はほとんど残っていない }
+        interactions:
+          pick_berries:
+            display_label: 野いちごを摘む
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: berry_bush_west.left, amount: 2 }
+                  failure_text: 熟した実はもう摘んでしまっていた。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: berry_bush_west.left, amount: 2 }
+                  - give_item: { who: actor, item_spec: wild_berry, count: 2 }
+            success_text: 熟した野いちごを二つ摘んだ。
+            perceived_as:
+              witness: { clear: "{actor}が野いちごを摘んだ。" }
+              sound: null
 
   deep_forest:
     name: 深い森
     description: 木々が密集した、昼でも薄暗い森の奥。倒木がいくつも横たわっている。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 湿った落ち葉の崩れる音と、枝のきしむ音 }
+    objects:
+      north_mushrooms:
+        name: 倒木の北側のキノコ
+        description: 倒木の北側に生える、白い傘のキノコ。軸は根元まで真っ白だ。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 60 } }, initial: 1 }
+          picked: { kind: count, initial: 0 }
+        looks:
+          - { when: { object_count_at_least: { key: north_mushrooms.picked, count: 6 } }, text: 根まで枯れて、もう生えてきそうにない }
+          - { when: { object_stock_at_least: { key: north_mushrooms.left, amount: 1 } }, text: 摘めるキノコが生えている }
+          - { when: { all_of: [] }, text: 摘めるキノコは生えていない }
+        interactions:
+          gather_mushroom:
+            display_label: キノコを採る
+            precondition:
+              all_of:
+                - not: { object_count_at_least: { key: north_mushrooms.picked, count: 6 } }
+                  failure_text: 群落は根まで枯れていて、摘めるキノコは無かった。
+                - object_stock_at_least: { key: north_mushrooms.left, amount: 1 }
+                  failure_text: 摘めるキノコは生えていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: north_mushrooms.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: white_stemmed_mushroom, count: 1 }
+                  - add_to_object_count: { key: north_mushrooms.picked, amount: 1 }
+            success_text: 軸の白いキノコを摘み取った。
+            perceived_as:
+              witness: { clear: "{actor}が倒木の北側のキノコを採った。" }
+              sound: null
+      south_mushrooms:
+        name: 倒木の南側のキノコ
+        description: 倒木の南側に生える、白い傘のキノコ。軸の根元がうっすら赤い。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 60 } }, initial: 1 }
+        looks:
+          - { when: { object_stock_at_least: { key: south_mushrooms.left, amount: 1 } }, text: 摘めるキノコが生えている }
+          - { when: { all_of: [] }, text: 摘めるキノコは生えていない }
+        interactions:
+          gather_mushroom:
+            display_label: キノコを採る
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: south_mushrooms.left, amount: 1 }
+                  failure_text: 摘めるキノコは生えていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: south_mushrooms.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: reddish_stemmed_mushroom, count: 1 }
+            success_text: 軸の赤みがかったキノコを摘み取った。
+            perceived_as:
+              witness: { clear: "{actor}が倒木の南側のキノコを採った。" }
+              sound: null
 
   forest_stream:
     name: 森の小川
     description: 苔むした岩の間を細い小川が流れている。岸辺に腰を下ろせる場所がある。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩の間を流れる水の音 }
+    objects:
+      stream_fishing_point:
+        name: 小川の淀み
+        description: 岸辺の岩棚から糸を垂らせる淀み。釣竿があれば魚が釣れそうだ。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 32 } }, initial: 1 }
+        looks:
+          - { when: { any_of: [{ time_of_day_is: night }, { time_of_day_is: predawn }] }, text: 水面は暗く、水の中は見えない }
+          - { when: { object_stock_at_least: { key: stream_fishing_point.left, amount: 1 } }, text: 淀みに魚影が見える }
+          - { when: { all_of: [] }, text: 魚影は見えない }
+        interactions:
+          fish_stream:
+            display_label: 小川で釣りをする
+            precondition:
+              all_of:
+                - has_item: { who: actor, item_spec: fishing_rod, count: 1 }
+                  failure_text: 糸を垂らす釣竿を持っていなかった。
+                - not: { time_of_day_is: night }
+                  failure_text: 夜の水面は暗く、糸の先も魚も見えなかった。
+                - not: { time_of_day_is: predawn }
+                  failure_text: まだ暗く、糸の先も魚も見えなかった。
+                - object_stock_at_least: { key: stream_fishing_point.left, amount: 1 }
+                  failure_text: 魚は散ってしまったあとで、糸はぴくりとも動かなかった。
+              failure_text: 釣りはできなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: stream_fishing_point.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: raw_fish, count: 1 }
+            success_text: 竿に魚が掛かった。引き上げて岸に上げた。
+            perceived_as:
+              witness: { clear: "{actor}が小川で釣り糸を垂らした。" }
+              sound: { loudness: whisper, clear: 水の跳ねる音がした。, muffled: かすかな水音がした。 }
+    discoverables:
+      rock_pool:
+        found_text: 岩のくぼみに澄んだ水が溜まっているのを見つけ、竹筒に汲んだ。
+        condition: { search_count_at_least: { who: actor, count: 1 } }
+        when_found: { give_item: { who: actor, item_spec: fresh_water, count: 1 } }
+        finding: once_in_world
 
   tall_oak:
     name: 大樫の樹
     description: 森の中でいちばん高くそびえる大樫。根元には蔓が絡みついている。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 風に揺れる大樹のきしみ }
+    objects:
+      oak_branches:
+        name: 大樫の枝
+        description: 登りやすい枝振り。明るいうちに上まで登れば、視界が開けそうだ。
+        interactions:
+          climb:
+            display_label: 樹に登って島を見渡す
+            precondition:
+              all_of:
+                - not: { time_of_day_is: night }
+                  failure_text: 枝の上まで登ったが、暗くて何も見渡せなかった。
+                - not: { time_of_day_is: predawn }
+                  failure_text: 枝の上まで登ったが、暗くて何も見渡せなかった。
+                - not: { weather_is: storm }
+                  failure_text: 枝が風で大きく揺れていて、登れなかった。
+              failure_text: うまくいかなかった。
+            success_text: 枝の上から島が見渡せた。川は拠点の脇から上流へ、さらに高地の泉へと続き、その先の山麓から山道が山頂へ伸びている。もう一本、南東の沼の奥から斜面を這い上がる筋も見えた。墜落した機体のあたりから高地の泉へつながっているらしい。どちらを行っても、山頂へは高地の泉を越えることになる。
+            perceived_as:
+              witness: { clear: "{actor}が大樫の枝を登っていった。" }
+              sound: null
+    discoverables:
+      root_vines:
+        found_text: 根元に絡んだ丈夫な蔓を見つけ、縄にして巻き取った。
+        condition: { search_count_at_least: { who: actor, count: 2 } }
+        when_found: { give_item: { who: actor, item_spec: vine_rope, count: 1 } }
+        finding: once_in_world
 
   river_mouth:
     name: 河口
@@ -145,6 +749,32 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 川と海が交わる水音 }
     distant_views:
       - { when: *clear_view, text: 川の上手、北東に、切り立った山がそびえている。 }
+    objects:
+      river_edge:
+        name: 河口の水辺
+        description: 流れのゆるい水辺。水には少し塩気がある。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 12 } }, initial: 1 }
+        looks:
+          - { when: { object_stock_at_least: { key: river_edge.left, amount: 1 } }, text: 澄んだ水が汲めそうだ }
+          - { when: { all_of: [] }, text: 水が濁っている }
+        interactions:
+          draw_water:
+            display_label: 河口の水を汲む
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: river_edge.left, amount: 1 }
+                  failure_text: 水は濁っていて、まだ汲めなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: river_edge.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: fresh_water, count: 1 }
+            success_text: 竹筒に河口の水を汲んだ。塩気は薄く、飲めそうだった。
+            perceived_as:
+              witness: { clear: "{actor}が水を汲んだ。" }
+              sound: { loudness: whisper, clear: 水の跳ねる音がした。, muffled: かすかな水音がした。 }
 
   river_upper:
     name: 川の上流
@@ -158,6 +788,32 @@ spots:
     distant_views:
       - { when: *clear_view, text: 北東に山頂がそびえている。頂に石を積んだ台が見える。 }
       - { when: *clear_view, text: 南西の低いところに、森と白い砂浜が見える。 }
+    objects:
+      spring_source:
+        name: 湧水の口
+        description: 岩の隙間から冷たい水が湧き出ている。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 12 } }, initial: 1 }
+        looks:
+          - { when: { object_stock_at_least: { key: spring_source.left, amount: 1 } }, text: 澄んだ水が汲めそうだ }
+          - { when: { all_of: [] }, text: 水が濁っている }
+        interactions:
+          draw_water:
+            display_label: 湧水を汲む
+            precondition:
+              all_of:
+                - object_stock_at_least: { key: spring_source.left, amount: 1 }
+                  failure_text: 水は濁っていて、まだ汲めなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: spring_source.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: fresh_water, count: 2 }
+            success_text: 湧水を竹筒に二つ分汲んだ。冷たくて澄んでいた。
+            perceived_as:
+              witness: { clear: "{actor}が水を汲んだ。" }
+              sound: { loudness: whisper, clear: 水の跳ねる音がした。, muffled: かすかな水音がした。 }
 
   foothills:
     name: 山麓
@@ -165,6 +821,35 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 山風と、小石の転がる音 }
     distant_views:
       - { when: *clear_view, text: 北東の上のほうに、石を積んだ台のある山頂が見える。 }
+    objects:
+      trail_cairn:
+        name: 石積みの目印
+        description: 分かれ道に積まれた石の目印。古い字の彫られた石の上に、字を刻める薄い石が載っている。
+        state_keys:
+          note: { kind: written_text, initial: null }
+        looks:
+          - when: { all_of: [] }
+            text: { text: "書き置き: {written}", reads: { written: { object_value: trail_cairn.note, when_empty: まだ無い } } }
+        interactions:
+          read_old_words:
+            display_label: 古い字を読む
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            success_text: 石にたどたどしく彫られた覚え書きが残っていた。「頂ノ狼煙ニ細切レノ流木ハ役立タヌ。三本ハ焚カネバ煙ハ谷ヲ越エヌ」
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が石積みの目印の古い字を読んでいる。" }
+              sound: null
+              salience: background
+          write_note:
+            display_label: 薄い石に刻む
+            arguments: { body: { text: 石に刻む言葉 } }
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            effect:
+              write_text: { key: trail_cairn.note, body_argument: body }
+            success_text: 石積みの目印の余白を拭い、新しい言葉を書き残した。
+            perceived_as:
+              witness: { clear: "{actor}が石積みの目印に何かを刻んだ。" }
+              sound: null
 
   cliff_lookout:
     name: 崖の見張り台
@@ -183,11 +868,57 @@ spots:
     name: 洞窟の入口
     description: 山麓の岩肌にぽっかり空いた穴。岩の裂け目の下から、潮の匂いが上がってくる。奥は光が届かず、暗い。
     atmosphere: { lighting: dusky, outdoor: false, temperature: normal, ambient_sound: 風の通る低いうなり }
+    discoverables:
+      wall_flint:
+        found_text: 入口の岩肌を探ると、火花を散らしそうな硬い石を見つけた。
+        condition: { search_count_at_least: { who: actor, count: 2 } }
+        when_found: { give_item: { who: actor, item_spec: flint, count: 1 } }
+        finding: once_in_world
 
   cave_inner:
     name: 洞窟の内部
     description: 湿った石灰岩の洞窟。
     atmosphere: { lighting: dark, outdoor: false, temperature: cold, ambient_sound: 水滴の落ちる音 }
+    objects:
+      old_chest:
+        name: 古い宝箱
+        description: 金具の錆びついた木箱。何十年も前のもののようだ。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: old_chest.emptied, value: true } }, text: 蓋が開いていて、中は空だ }
+          - { when: { all_of: [] }, text: 蓋は閉じている }
+        interactions:
+          open_chest:
+            display_label: 宝箱を開ける
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: old_chest.emptied, value: true } }
+                  failure_text: 宝箱はもう空だった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: old_chest.emptied, value: true }
+                  - give_item: { who: actor, item_spec: fishing_rod, count: 1 }
+                  - give_item: { who: actor, item_spec: treasure_compass, count: 1 }
+            success_text: 宝箱から、古びた釣竿と、文字盤に「S.E.」と刻まれた羅針盤を取り出した。
+            perceived_as:
+              witness: { clear: "{actor}が古い宝箱を開けた。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
+      signal_mural:
+        name: 古い壁画
+        description: 壁に炭で描かれた古い絵。台のようなものと、その脇に立つ人影が見える。
+        interactions:
+          examine_mural:
+            display_label: 壁画を調べる
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            success_text: 狼煙の焚き方が描かれていた。太い流木を三本、乾いた枯れ葉を二掴み積み、火打ち石で火花を落としている。台の脇の人影は二人で、一人が火を熾し、もう一人が体で風を防いでいる。
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が洞窟の壁画を調べている。" }
+              sound: null
+              salience: background
 
   summit:
     name: 山頂
@@ -196,31 +927,177 @@ spots:
     distant_views:
       - { when: *clear_view, text: 四方に海が広がっている。 }
       - { when: *clear_view, text: 南西のふもとに、森と、川の流れと、湿地と、白い砂浜が見える。 }
+    objects:
+      signal_platform:
+        name: 古い石組みの台
+        description: 風よけの石を積んだ古い台。真ん中のくぼみが黒く煤けている。
 
   swamp:
     name: 沼地
     description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。
     atmosphere: { lighting: dusky, outdoor: true, temperature: warm, ambient_sound: 泥の泡のはじける音 }
+    objects:
+      vine_thicket:
+        name: 蔓の茂み
+        description: 太く強い蔓が枝に絡みついている。刃物で切り取れば、ロープになりそうだ。
+        state_keys:
+          left: { kind: { stock: { capacity: 1, refills_every: 48 } }, initial: 1 }
+        looks:
+          - { when: { object_stock_at_least: { key: vine_thicket.left, amount: 1 } }, text: 切り取れそうな蔓が垂れている }
+          - { when: { all_of: [] }, text: 切り取れそうな蔓は残っていない }
+        interactions:
+          cut_vines:
+            display_label: 蔓を切り取る
+            precondition:
+              all_of:
+                - any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }]
+                  failure_text: 蔓は太く、素手ではびくともしなかった。
+                - object_stock_at_least: { key: vine_thicket.left, amount: 1 }
+                  failure_text: 使えそうな蔓は切り取ったあとだった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_from_object_stock: { key: vine_thicket.left, amount: 1 }
+                  - give_item: { who: actor, item_spec: vine_rope, count: 2 }
+            success_text: 蔓を二本切り取り、縄にして巻き取った。
+            perceived_as:
+              witness: { clear: "{actor}が沼の蔓を切り取った。" }
+              sound: null
+    discoverables:
+      muddy_vines:
+        found_text: 泥に絡んだ太い蔓を見つけ、刃物で切り出して縄にした。
+        condition: { any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }] }
+        when_found: { give_item: { who: actor, item_spec: vine_rope, count: 1 } }
+        finding: once_in_world
 
   plane_wreck:
     name: 墜落機の残骸
     description: 木々に半分埋もれた、古い小型機の残骸。錆びた金属が苔に覆われている。
     atmosphere: { lighting: dusky, outdoor: false, temperature: normal, ambient_sound: 金属のきしむ音 }
+    objects:
+      cockpit:
+        name: コックピット
+        description: 斜めに傾いだコックピット。座席の下に、古い救急箱が押し込まれている。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: cockpit.emptied, value: true } }, text: 漁られたあとだ }
+          - { when: { all_of: [] }, text: まだ漁られていない }
+        interactions:
+          search_cockpit:
+            display_label: コックピットを漁る
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: cockpit.emptied, value: true } }
+                  failure_text: コックピットにはもう何も残っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: cockpit.emptied, value: true }
+                  - give_item: { who: actor, item_spec: first_aid, count: 1 }
+                  - give_item: { who: actor, item_spec: flint, count: 1 }
+            success_text: 救急箱から包帯と薬を、その脇から非常用の火打ち石を見つけた。
+            perceived_as:
+              witness: { clear: "{actor}がコックピットを漁った。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
 
   outpost_overgrown_path:
     name: 蔓に覆われた小道
     description: 沼地の奥の、人の手が入った跡のある古い小道。両側から蔓と倒木が迫り、足元に石組みが残っている。
     atmosphere: { lighting: dusky, outdoor: true, temperature: cold, ambient_sound: 朽ちた木の間を抜ける風の音 }
+    objects:
+      rusted_signpost:
+        name: 錆びた標識
+        description: 倒れた標識。塗装は剥げ、字はほとんど読めない。
+        interactions:
+          examine_signpost:
+            display_label: 標識を調べる
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            success_text: 錆の下に「観測……所」と読めた。三十年は経っていそうだった。
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が錆びた標識を調べている。" }
+              sound: null
+              salience: background
 
   observation_outpost_ruins:
     name: 観測拠点跡
     description: 蔓に覆われた一階建ての廃屋。窓は割れ、屋根は半分崩れている。長いあいだ、誰も住んでいないようだ。
     atmosphere: { lighting: dusky, outdoor: false, temperature: cold, ambient_sound: 梁の軋む音と、遠くで揺れる金属の音 }
+    objects:
+      old_desk:
+        name: 朽ちた机
+        description: 観測機材が並んでいたらしい作業机。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: old_desk.emptied, value: true } }, text: 引き出しが抜かれていて、中は空だ }
+          - { when: { all_of: [] }, text: 引き出しは固く閉じている }
+        interactions:
+          search_desk:
+            display_label: 机を漁る
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: old_desk.emptied, value: true } }
+                  failure_text: 机の中にはもう何も残っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: old_desk.emptied, value: true }
+                  - give_item: { who: actor, item_spec: journal_first_half, count: 1 }
+            success_text: 固い引き出しを引き抜くと、湿気で膨らんだ業務日誌の前半が出てきた。
+            perceived_as:
+              witness: { clear: "{actor}が朽ちた机を漁った。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
+      wall_photo:
+        name: 壁の写真
+        description: 壁に画鋲で留められた、色あせた集合写真。
+        interactions:
+          examine_photo:
+            display_label: 写真を見つめる
+            precondition: { all_of: [], failure_text: うまくいかなかった。 }
+            success_text: 若い男たちと、年配の人物がひとり並んでいた。三十年以上前に撮られたもののようで、表情までは分からなかった。
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が壁の写真を見つめている。" }
+              sound: null
+              salience: background
 
   lone_hut:
     name: 湿地奥の小屋
     description: 沼地のさらに奥に隠れるように建つ、ひとり用の小屋。天井に雨漏りの跡が残る。
     atmosphere: { lighting: dusky, outdoor: false, temperature: cold, ambient_sound: 床板の鳴る音 }
+    objects:
+      loose_floorboard:
+        name: 緩んだ床板
+        description: 他より一枚だけ浮いた床板。
+        state_keys:
+          emptied: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: loose_floorboard.emptied, value: true } }, text: 床板が剥がされていて、下は空だ }
+          - { when: { all_of: [] }, text: 固く釘付けされている }
+        interactions:
+          pry_floorboard:
+            display_label: 床板をこじ開ける
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: loose_floorboard.emptied, value: true } }
+                  failure_text: 床板の下にはもう何も無かった。
+                - any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }]
+                  failure_text: 床板は固く釘付けされていて、素手では剥がせなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: loose_floorboard.emptied, value: true }
+                  - give_item: { who: actor, item_spec: journal_second_half, count: 1 }
+            success_text: 床板の下から、手記の後半が出てきた。
+            perceived_as:
+              witness: { clear: "{actor}が床板をこじ開けた。" }
+              sound: { loudness: normal, clear: 板を剥がす音がした。, muffled: かすかに木の軋む音がした。 }
 
 passages:
   beach_to_campsite: { name: 浜と拠点の砂道, ends: [shipwreck_beach, campsite], travel_ticks: 1 }
@@ -315,11 +1192,201 @@ passages:
   river_upper_to_deep_forest: { name: 川辺の茂みの道, ends: [river_upper, deep_forest], travel_ticks: 1 }
   berry_to_oak: { name: 木立の間道, ends: [berry_grove, tall_oak], travel_ticks: 1 }
 
+item_specs:
+  wild_berry:
+    name: 野いちご
+    description: 酸味のある赤い実。生のまま食べられるが、日持ちはしない。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: wild_berry, count: 1 }
+          - satisfy_hunger: { who: actor, amount: 25 }
+          - heal: { who: actor, amount: 3 }
+          - rest: { who: actor, amount: 5 }
+    lasts:
+      ticks: 192
+      ended_text: 野いちごは腐って崩れた。
+      left: &freshness
+        - { at_least: 0.5, text: まだ新しい }
+        - { at_least: 0.2, text: 少し傷んできた }
+        - { at_least: 0, text: 腐りかけている }
+  coconut:
+    name: 椰子の実
+    description: 腹持ちがよく、水気も摂れる実。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: coconut, count: 1 }
+          - satisfy_hunger: { who: actor, amount: 45 }
+          - heal: { who: actor, amount: 5 }
+          - rest: { who: actor, amount: 10 }
+    lasts: { ticks: 240, ended_text: 椰子の実は腐って崩れた。, left: *freshness }
+  shellfish:
+    name: 貝
+    description: 干潟で採れる貝。そのまま食べられる。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: shellfish, count: 1 }
+          - satisfy_hunger: { who: actor, amount: 35 }
+          - heal: { who: actor, amount: 4 }
+          - rest: { who: actor, amount: 5 }
+    lasts: { ticks: 144, ended_text: 貝は腐って崩れた。, left: *freshness }
+  raw_fish:
+    name: 生の魚
+    description: 釣り上げたままの魚。そのままでも食べられるが、焼けばもっと腹の足しになり、長くもつ。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: raw_fish, count: 1 }
+          - satisfy_hunger: { who: actor, amount: 50 }
+          - heal: { who: actor, amount: 5 }
+          - rest: { who: actor, amount: 8 }
+    lasts: { ticks: 144, ended_text: 生の魚は腐って崩れた。, left: *freshness }
+  cooked_fish:
+    name: 焼き魚
+    description: 焚き火で焼いた魚。腹持ちがよい。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: cooked_fish, count: 1 }
+          - satisfy_hunger: { who: actor, amount: 70 }
+          - heal: { who: actor, amount: 10 }
+          - rest: { who: actor, amount: 15 }
+    lasts: { ticks: 240, ended_text: 焼き魚は腐って崩れた。, left: *freshness }
+  white_stemmed_mushroom:
+    name: 軸の白いキノコ
+    description: 白い傘のキノコ。軸は根元まで真っ白だ。
+    interactions:
+      eat_mushroom:
+        display_label: 食べる
+        precondition: { all_of: [], failure_text: うまくいかなかった。 }
+        effect:
+          sequence:
+            steps:
+              - take_item: { who: actor, item_spec: white_stemmed_mushroom, count: 1 }
+              - satisfy_hunger: { who: actor, amount: 40 }
+              - heal: { who: actor, amount: 5 }
+              - rest: { who: actor, amount: 8 }
+        success_text: キノコを食べた。癖のない味で、腹の足しになった。
+        perceived_as:
+          witness: { clear: "{actor}がキノコを食べた。" }
+          sound: null
+    lasts: { ticks: 216, ended_text: 軸の白いキノコは腐って崩れた。, left: *freshness }
+  reddish_stemmed_mushroom:
+    name: 軸の赤みがかったキノコ
+    description: 白い傘のキノコ。軸の根元がうっすら赤い。
+    interactions:
+      eat_mushroom:
+        display_label: 食べる
+        precondition: { all_of: [], failure_text: うまくいかなかった。 }
+        effect:
+          sequence:
+            steps:
+              - take_item: { who: actor, item_spec: reddish_stemmed_mushroom, count: 1 }
+              - satisfy_hunger: { who: actor, amount: 5 }
+              - damage: { who: actor, amount: 15 }
+        success_text: キノコを食べてしばらくすると、激しい吐き気に襲われ、胃の中のものを戻した。
+        perceived_as:
+          witness: { clear: "{actor}がキノコを食べた。" }
+          sound: null
+    lasts: { ticks: 216, ended_text: 軸の赤みがかったキノコは腐って崩れた。, left: *freshness }
+  fresh_water:
+    name: 真水
+    description: 竹筒に汲んだ飲み水。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: fresh_water, count: 1 }
+          - heal: { who: actor, amount: 3 }
+          - rest: { who: actor, amount: 5 }
+  driftwood:
+    name: 流木
+    description: 浜に流れ着いた乾いた木。よく燃える。枯れ葉の束を巻いて火を付ければ、たいまつになる。
+    interactions:
+      make_torch:
+        display_label: 枯れ葉の束を巻いて火を付け、たいまつにする
+        precondition:
+          all_of:
+            - has_item: { who: actor, item_spec: dry_leaves, count: 1 }
+              failure_text: 巻きつける枯れ葉の束を持っていなかった。
+            - has_item: { who: actor, item_spec: flint, count: 1 }
+              failure_text: 火打ち石を持っていなかった。
+          failure_text: たいまつは作れなかった。
+        effect:
+          sequence:
+            steps:
+              - take_item: { who: actor, item_spec: driftwood, count: 1 }
+              - take_item: { who: actor, item_spec: dry_leaves, count: 1 }
+              - give_item: { who: actor, item_spec: torch, count: 1 }
+        success_text: 流木の先に枯れ葉の束をきつく巻き、火打ち石で火を付けた。手に持てば辺りを照らせそうだった。
+        perceived_as:
+          witness: { clear: "{actor}が流木に枯れ葉を巻いて火を付けた。" }
+          sound: { loudness: whisper, clear: 火打ち石を打つ音がした。, muffled: かすかな物音がした。 }
+          seen_in_dark: true
+  torch:
+    name: たいまつ
+    description: 枯れ葉を巻いて火を付けた流木。手に持って燃えているあいだは、辺りが見える。
+    state_keys:
+      burning: { kind: flag, initial: true }
+    lights_up: { key: burning, value: true }
+    lasts: { ticks: 24, ended_text: たいまつが燃え尽きて崩れた。 }
+  dry_leaves:
+    name: 枯れ葉の束
+    description: よく乾いた枯れ葉。火が付きやすい。
+  vine_rope:
+    name: 蔓のロープ
+    description: 強い蔓を縄にしたもの。ほぐせば糸の代わりにもなる。
+  flint:
+    name: 火打ち石
+    description: 打ち合わせると火花が出る石。枯れ葉に火を移せる。何度でも使える。
+  bone_knife:
+    name: 骨のナイフ
+    description: 骨を研いだナイフ。蔓を切ったり、木を削ったりできる。
+  sharp_stone:
+    name: 鋭い石
+    description: 刃のように使える石片。蔓を切ったり、木を削ったりできる。
+  fishing_rod:
+    name: 釣竿
+    description: 木製の釣竿。川や海で魚を釣れる。
+  treasure_compass:
+    name: 古い羅針盤
+    description: 曇った文字盤の縁に、小さく「S.E.-7」と刻まれている。1996 年の日付らしい数字も残る。
+  first_aid:
+    name: 救急用品
+    description: 古い包帯と薬。一人ぶんしか無い。倒れている人を起こすことも、自分の傷の手当てに使うこともできる。
+    use:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: first_aid, count: 1 }
+          - heal: { who: actor, amount: 30 }
+  journal_first_half:
+    name: 古い手記 (前半)
+    description: 表紙に「観測点 S.E.-7 業務日誌 1996年4月-」と記され、気象と潮汐の記録が几帳面な字で書かれている。最後の頁の署名は擦れて「藤……」までしか読めない。
+  journal_second_half:
+    name: 古い手記 (後半)
+    description: 前半と同じ筆跡だが、気象の記録ではなく私的な独白に変わっている。「連絡手段は途絶。1996年8月10日」「藤宮、息子に会いたい」で途切れる。
+  wedding_invitation:
+    name: 結婚式の招待状
+    description: 上等な紙に印刷された招待状。日付は 2026年6月16日で、ふたりの名前の片方は手書きで書き加えられている。
+  military_emblem:
+    name: 古い徽章
+    description: 金属製の小さな徽章。彫られていた名前と番号が、やすりで削り取られている。削り跡は新しく、まだ光っている。
+  medicine_photo:
+    name: 薬瓶の写真
+    description: 薬瓶を写した写真。ラベルに「治験番号 ADX-419」「未承認」の朱印、欄外に手書きで「単回投与・反復禁」と読める。
+  chart_fragment:
+    name: 海図の切れ端
+    description: ちぎれた海図の一部。島が描かれているはずの一角は欠けている。裏に鉛筆で「S.E.-7 / 観測点跡」と走り書きがある。
+
 characters:
   ada:
     appearance: 肩掛け鞄を提げた、落ち着いた物腰の四十代の人
     spawn_spot: shipwreck_beach
-    known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    initial_items: [medicine_photo]
+    known_facts: |-
+      観光ツアーに一人で参加していて、船の難破に遭った。
+      キノコの見分けがつく。白い傘のキノコは、軸が真っ白なら食べられ、軸の根元に赤みがあれば毒だ。
     being:
       name: エイダ
       first_person: 私
@@ -329,6 +1396,7 @@ characters:
   noah:
     appearance: 背筋の伸びた、体格のいい二十代の人
     spawn_spot: shipwreck_beach
+    initial_items: [military_emblem]
     known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
     being:
       name: ノア
@@ -339,6 +1407,7 @@ characters:
   rio:
     appearance: 日に焼けた手をした、寡黙そうな三十代の人
     spawn_spot: shipwreck_beach
+    initial_items: [wedding_invitation, flint]
     known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
     being:
       name: リオ
@@ -349,6 +1418,7 @@ characters:
   kai:
     appearance: 派手な上着を着た、十代の人
     spawn_spot: shipwreck_beach
+    initial_items: [vine_rope]
     known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
     being:
       name: カイ
@@ -356,6 +1426,28 @@ characters:
       speech: 軽い口調。年上には適度に敬語を混ぜる
       traits: [陽気で動きが速い, よく気がつく, 沈黙が苦手]
       background: 留学生。
+
+person_interactions:
+  treat_with_first_aid:
+    display_label: 救急用品で手当てして起こす
+    precondition:
+      all_of:
+        - is_down: target
+          failure_text: 相手は倒れていなかった。
+        - has_item: { who: actor, item_spec: first_aid, count: 1 }
+          failure_text: 救急用品を持っていなかった。
+      failure_text: 手当てはできなかった。
+    effect:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: first_aid, count: 1 }
+          - revive: { who: target, hp_rate: 0.4 }
+          - heal: { who: target, amount: 30 }
+    success_text: 包帯と薬を使い切って手当てすると、相手が目を覚ました。
+    perceived_as:
+      witness: { clear: "{actor}が{target}を包帯と薬で手当てした。" }
+      target: { clear: "{actor}が包帯と薬で手当てしてくれた。" }
+      sound: null
 
 reactions:
   storm_closes_exposed_paths:
@@ -405,7 +1497,11 @@ happenings:
   storm_passes:
     condition: { weather_is: heavy_rain }
     once: true
-    effect: { raise_flag: downpour_told }
+    effect:
+      sequence:
+        steps:
+          - raise_flag: downpour_told
+          - reveal_object: storm_driftwood
     notice:
       announcement_to:
         audience: *outdoors
