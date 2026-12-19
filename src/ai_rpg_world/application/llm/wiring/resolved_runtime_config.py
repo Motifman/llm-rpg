@@ -57,6 +57,10 @@ from ai_rpg_world.application.llm.services.world_llm_turn.llm_failure_streak_mon
 from ai_rpg_world.application.world_graph.world_tick_failure_isolation import (
     WorldTickFailurePolicy,
 )
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client_settings import (
+    VALID_REASONING_EFFORTS,
+    LiteLlmClientSettings,
+)
 
 _DEFAULT_BEING_EPISODE_INDEX_LIMIT = 10
 _DEFAULT_BEING_EPISODE_RECALL_MAX_HANDLES = 3
@@ -227,10 +231,10 @@ class ResolvedLlmRuntimeConfig:
         enum 的フィールドは、どの構築経路でも未知値が silent に通らないよう
         本メソッドで一括検証する (codex PR #557 レビュー反映)。
         """
-        if self.llm_reasoning_effort not in _VALID_REASONING_EFFORTS:
+        if self.llm_reasoning_effort not in VALID_REASONING_EFFORTS:
             raise ValueError(
                 f"llm_reasoning_effort={self.llm_reasoning_effort!r} is not recognized. "
-                f"valid: {sorted(_VALID_REASONING_EFFORTS)}"
+                f"valid: {sorted(VALID_REASONING_EFFORTS)}"
             )
         if self.llm_tool_choice not in _VALID_TOOL_CHOICES:
             raise ValueError(
@@ -281,17 +285,7 @@ class ResolvedLlmRuntimeConfig:
         # profile/config → 本 DTO の 1 本に固定するため。
         # LLM client kind (factory と同じロジックで解決)
         llm_client_kind = _resolve_llm_client_kind(source)
-        llm_model = _strip_or_none(source.get("LLM_MODEL"))
-        llm_api_key = None
-        llm_api_base = _strip_or_none(source.get("OPENAI_API_BASE"))
-        llm_request_timeout_seconds = _resolve_timeout_seconds(source)
-        llm_reasoning_effort = _resolve_reasoning_effort(source)
-        llm_max_output_tokens = _resolve_optional_positive_int(source, "LLM_MAX_OUTPUT_TOKENS")
-        llm_wall_time_cap_seconds = _resolve_optional_positive_float(source, "LLM_WALL_TIME_CAP_SECONDS")
-        llm_rate_limit_retry_attempts = _resolve_non_negative_int(source, "LLM_RATE_LIMIT_RETRY_ATTEMPTS", default=3)
-        llm_rate_limit_retry_base_sleep = _resolve_non_negative_float(
-            source, "LLM_RATE_LIMIT_RETRY_BASE_SLEEP", default=2.0
-        )
+        litellm_client = LiteLlmClientSettings.from_runtime_config(source)
         llm_turn_parallel_workers = _resolve_non_negative_int(source, "LLM_TURN_PARALLEL_WORKERS", default=0)
         llm_idle_timeout_ticks = _resolve_positive_int(source, "LLM_IDLE_TIMEOUT_TICKS", default=6)
         # 連続失敗で run を止める閾値。0 で無効。既定 8 の根拠は
@@ -360,10 +354,6 @@ class ResolvedLlmRuntimeConfig:
         )
         if typed_judgment_semantic_repeat_window < 2:
             raise ValueError("TYPED_JUDGMENT_SEMANTIC_REPEAT_WINDOW must be 2 or greater")
-        # OpenRouter routing
-        openrouter_provider = _strip_or_none(source.get("OPENROUTER_PROVIDER"))
-        openrouter_quantization = _strip_or_none(source.get("OPENROUTER_QUANTIZATION"))
-
         # Prediction (#526 / U3): エピソード再解釈 on/off
 
         being_episode_index_limit = _resolve_positive_int(
@@ -388,22 +378,22 @@ class ResolvedLlmRuntimeConfig:
 
         return cls(
             llm_client_kind=llm_client_kind,
-            llm_model=llm_model,
-            llm_api_key=llm_api_key,
-            llm_api_base=llm_api_base,
-            llm_request_timeout_seconds=llm_request_timeout_seconds,
-            llm_reasoning_effort=llm_reasoning_effort,
-            llm_max_output_tokens=llm_max_output_tokens,
-            llm_wall_time_cap_seconds=llm_wall_time_cap_seconds,
-            llm_rate_limit_retry_attempts=llm_rate_limit_retry_attempts,
-            llm_rate_limit_retry_base_sleep=llm_rate_limit_retry_base_sleep,
+            llm_model=litellm_client.model,
+            llm_api_key=None,
+            llm_api_base=litellm_client.api_base,
+            llm_request_timeout_seconds=litellm_client.request_timeout_seconds,
+            llm_reasoning_effort=litellm_client.reasoning_effort,
+            llm_max_output_tokens=litellm_client.max_output_tokens,
+            llm_wall_time_cap_seconds=litellm_client.wall_time_cap_seconds,
+            llm_rate_limit_retry_attempts=litellm_client.rate_limit_retry_attempts,
+            llm_rate_limit_retry_base_sleep=litellm_client.rate_limit_retry_base_sleep,
             llm_turn_parallel_workers=llm_turn_parallel_workers,
             llm_idle_timeout_ticks=llm_idle_timeout_ticks,
             llm_failure_streak_abort=llm_failure_streak_abort,
             llm_tool_choice=llm_tool_choice,
             llm_session_id_enabled=llm_session_id_enabled,
-            openrouter_provider=openrouter_provider,
-            openrouter_quantization=openrouter_quantization,
+            openrouter_provider=litellm_client.openrouter_provider,
+            openrouter_quantization=litellm_client.openrouter_quantization,
             typed_judgment_provider=typed_judgment_provider,
             typed_judgment_endpoint=typed_judgment_endpoint,
             typed_judgment_model=typed_judgment_model,
@@ -611,17 +601,6 @@ def _parse_truthy(value: str | None, *, default: bool) -> bool:
 
 
 _VALID_TOOL_CHOICES = frozenset({"required", "auto"})
-_VALID_REASONING_EFFORTS = frozenset(
-    {
-        "",
-        "none",
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-    }
-)
 
 
 def _resolve_ratio_with_default(source: Mapping[str, str], key: str, *, default: float) -> float:
@@ -676,22 +655,6 @@ def _resolve_tool_choice(source: Mapping[str, str]) -> str:
     if raw not in _VALID_TOOL_CHOICES:
         raise ValueError(f"LLM_TOOL_CHOICE={raw!r} is not recognized. valid: {sorted(_VALID_TOOL_CHOICES)}")
     return raw
-
-
-def _resolve_reasoning_effort(source: Mapping[str, str]) -> str:
-    """``LLM_REASONING_EFFORT`` を解決する。
-
-    既定は ``"minimal"``。実 LLM の run の多くが minimal で動いており、書き忘れた
-    run だけが熟考なしで走るのを避ける (#1631)。廃坑の山村の本命の profile は、
-    モデルが受け付ける ``"low"`` を明示している (D1924-2)。
-    ``"none"`` を使う profile は値を明示している。
-    空文字は「reasoning 関連フィールドを一切注入しない」を表す明示値として許す。
-    """
-    raw = source.get("LLM_REASONING_EFFORT")
-    value = "minimal" if raw is None else raw.strip().lower()
-    if value not in _VALID_REASONING_EFFORTS:
-        raise ValueError(f"LLM_REASONING_EFFORT={raw!r} is not recognized. valid: {sorted(_VALID_REASONING_EFFORTS)}")
-    return value
 
 
 def _resolve_optional_int(
@@ -750,26 +713,6 @@ def _resolve_non_negative_float(source: Mapping[str, str], key: str, *, default:
     return value
 
 
-def _resolve_optional_positive_int(source: Mapping[str, str], key: str) -> int | None:
-    raw = (source.get(key) or "").strip()
-    if not raw:
-        return None
-    return _resolve_positive_int(source, key, default=0)
-
-
-def _resolve_optional_positive_float(source: Mapping[str, str], key: str) -> float | None:
-    raw = (source.get(key) or "").strip()
-    if not raw:
-        return None
-    try:
-        value = float(raw)
-    except ValueError as e:
-        raise ValueError(f"{key}={raw!r} is not a number") from e
-    if value <= 0:
-        raise ValueError(f"{key}={value} must be greater than 0")
-    return value
-
-
 _VALID_LLM_CLIENT_KINDS = frozenset({"stub", "litellm"})
 
 
@@ -779,20 +722,6 @@ def _resolve_llm_client_kind(source: Mapping[str, str]) -> str:
     if raw not in _VALID_LLM_CLIENT_KINDS:
         raise ValueError(f"LLM_CLIENT={raw!r} is not recognized. valid: {sorted(_VALID_LLM_CLIENT_KINDS)}")
     return raw
-
-
-_DEFAULT_TIMEOUT_SECONDS = 90.0
-
-
-def _resolve_timeout_seconds(source: Mapping[str, str]) -> float:
-    """``LLM_REQUEST_TIMEOUT_SECONDS`` を解決 (LiteLLMClient と同じ default / fail-fast)。"""
-    raw = (source.get("LLM_REQUEST_TIMEOUT_SECONDS") or "").strip()
-    if not raw:
-        return _DEFAULT_TIMEOUT_SECONDS
-    try:
-        return float(raw)
-    except ValueError:
-        raise ValueError(f"LLM_REQUEST_TIMEOUT_SECONDS={raw!r} must be a number (seconds)")
 
 
 __all__ = ["ResolvedLlmRuntimeConfig", "SUPPORTED_RUNTIME_CONFIG_KEYS"]

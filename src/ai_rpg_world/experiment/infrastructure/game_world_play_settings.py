@@ -5,27 +5,14 @@ from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from typing import Any, final
 
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client_settings import LITELLM_CLIENT_SETTING_KEYS
+
 _STUB = "stub"
 LITELLM = "litellm"
 _CLIENTS = (_STUB, LITELLM)
 STOP_AT_ROUND_LIMIT_BY_ENDING = "end"
 STOP_AT_ROUND_LIMIT_BY_INTERRUPTING = "interrupt"
 _STOPS_AT_ROUND_LIMIT = (STOP_AT_ROUND_LIMIT_BY_ENDING, STOP_AT_ROUND_LIMIT_BY_INTERRUPTING)
-# 古い世界と同じ作り方で LiteLLM のクライアントを組むので、値の確かめ方と既定値は古い世界の読み手に任せる
-_LLM_KEYS = frozenset(
-    {
-        "LLM_MODEL",
-        "OPENAI_API_BASE",
-        "OPENROUTER_PROVIDER",
-        "OPENROUTER_QUANTIZATION",
-        "LLM_REASONING_EFFORT",
-        "LLM_MAX_OUTPUT_TOKENS",
-        "LLM_REQUEST_TIMEOUT_SECONDS",
-        "LLM_WALL_TIME_CAP_SECONDS",
-        "LLM_RATE_LIMIT_RETRY_ATTEMPTS",
-        "LLM_RATE_LIMIT_RETRY_BASE_SLEEP",
-    }
-)
 
 
 @final
@@ -48,11 +35,11 @@ class GameWorldPlaySettings:
     @classmethod
     def from_runtime_config(cls, values: Mapping[str, str]) -> GameWorldPlaySettings:
         # 古い世界の鍵を黙って読み捨てると、効いていない設定で run を回してしまう
-        unknown = sorted(set(values) - set(_READERS) - _LLM_KEYS)
+        unknown = sorted(set(values) - set(_READERS) - LITELLM_CLIENT_SETTING_KEYS)
         if unknown:
             raise ValueError(f"runtime_config keys not used by the game world: {unknown}")
         read = {name: reader(values[key]) for key, (name, reader) in _READERS.items() if key in values}
-        llm_values = {key: values[key] for key in sorted(_LLM_KEYS & set(values))}
+        llm_values = {key: values[key] for key in sorted(LITELLM_CLIENT_SETTING_KEYS & set(values))}
         settings = cls(**read, llm_values=llm_values)
         settings._validate()
         return settings

@@ -20,15 +20,15 @@ from ai_rpg_world.application.llm.wiring._llm_client_factory import (
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
     reconstruct_request,
 )
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
-_COMPLETION = "ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion"
+_COMPLETION = "ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion"
 _MODEL = "openrouter/deepseek/deepseek-v4.1-flash"
 
 
@@ -37,7 +37,7 @@ def isolate_litellm_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENAI_API_BASE", raising=False)
     monkeypatch.delenv("LLM_REASONING_EFFORT", raising=False)
     monkeypatch.setattr(
-        "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
         lambda: None,
     )
 

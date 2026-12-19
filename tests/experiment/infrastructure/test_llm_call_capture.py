@@ -39,6 +39,7 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import game_world_writers
+from ai_rpg_world.experiment.infrastructure.llm import litellm_client
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCaptureSink,
@@ -59,7 +60,6 @@ from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
-from ai_rpg_world.infrastructure.llm import litellm_client
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _NAMED = re.compile(r"あなたは(.+?)、")

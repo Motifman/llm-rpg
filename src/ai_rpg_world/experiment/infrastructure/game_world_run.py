@@ -8,8 +8,6 @@ from typing import Any
 
 from typing_extensions import assert_never
 
-from ai_rpg_world.application.llm.wiring._llm_client_factory import create_llm_client_from_config
-from ai_rpg_world.application.llm.wiring.resolved_runtime_config import ResolvedLlmRuntimeConfig
 from ai_rpg_world.being.infrastructure.llm_backstory_writer import LlmBackstoryWriter
 from ai_rpg_world.being.infrastructure.llm_episode_writer import LlmEpisodeWriter
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
@@ -22,6 +20,8 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import (
 )
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import LITELLM, GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client_settings import LiteLlmClientSettings
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     BackstoryWriterTellingNoUsableReply,
     CapturedEpisodeWriting,
@@ -31,7 +31,6 @@ from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
 )
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.play_session.application.play_rounds import WorldEnded
 from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, RoundLimitReached
 
@@ -150,11 +149,10 @@ def game_world_writers(settings: GameWorldPlaySettings, capture: LlmCallCapture)
             episode_writer=ScriptedEpisodeWriter(),
             backstory_writer=ScriptedBackstoryWriter(),
         )
-    config = ResolvedLlmRuntimeConfig.from_mapping(values={"LLM_CLIENT": LITELLM, **settings.llm_values})
     aux_calls = AuxCallsForwarded()
-    client = create_llm_client_from_config(config, aux_call_sink=aux_calls)
-    if not isinstance(client, LiteLLMClient):
-        raise RuntimeError(f"LLM_CLIENT=litellm built {type(client).__name__}")
+    client = LiteLLMClient.from_settings(
+        LiteLlmClientSettings.from_runtime_config(settings.llm_values), aux_call_sink=aux_calls
+    )
     # キーが無いと、run を始めてから全員の選択と書き起こしが落ち続ける
     if not client.can_call():
         raise ValueError("OPENAI_API_KEY is not set. The game world needs it to call the LLM")

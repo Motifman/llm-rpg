@@ -4,14 +4,14 @@ import pytest
 
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import aux_call_payload, game_world_writers
+from ai_rpg_world.experiment.infrastructure.llm import litellm_client
 from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall, AuxLlmComponent
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     BackstoryWriterTellingNoUsableReply,
     EpisodeWriterTellingNoUsableReply,
     LlmCallCapture,
 )
-from ai_rpg_world.infrastructure.llm import litellm_client
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 
 class TestGameWorldPlaySettings:

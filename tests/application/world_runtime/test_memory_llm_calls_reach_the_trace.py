@@ -15,13 +15,20 @@ from ai_rpg_world.application.trace import TraceEventKind
 
 _REPO = Path(__file__).resolve().parents[3]
 _SCENARIO = _REPO / "data" / "scenarios" / "forbidden_library_demo.json"
-_FACTORIES = frozenset({"create_llm_client_from_config", "create_typed_judgment_port_from_config"})
+_FACTORIES = frozenset(
+    {
+        "create_llm_client_from_config",
+        "create_typed_judgment_port_from_config",
+        "LiteLLMClient",
+        "from_settings",
+    }
+)
 
 
 @pytest.fixture(autouse=True)
 def _no_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
         lambda: None,
     )
 
@@ -84,7 +91,7 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
         runtime, recorder = _runtime_with_recorder()
         complete_json = _backstory_completion(runtime)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
             complete_json([{"role": "user", "content": "x"}])
 
@@ -95,7 +102,7 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
         runtime, recorder = _runtime_with_recorder()
         complete_json = _episode_completion(runtime)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
             complete_json([{"role": "user", "content": "x"}])
 
@@ -105,7 +112,7 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
         """llm_max_output_tokens=4096 で組んだ runtime は、いきさつとエピソードの書き起こしのどちらにも max_tokens=4096 を送る (#2562)。"""
         runtime, _ = _runtime_with_recorder(llm_max_output_tokens=4096)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
             _backstory_completion(runtime)([{"role": "user", "content": "x"}])
             _episode_completion(runtime)([{"role": "user", "content": "x"}])
@@ -117,7 +124,7 @@ class TestEveryProductionClientIsGivenTheSink:
     """src の中で LLM クライアントと Jev を組む箇所が、記録先を渡し忘れていないことを保証する。"""
 
     def test_every_factory_call_in_src_passes_aux_call_sink(self) -> None:
-        """src 配下の create_llm_client_from_config / create_typed_judgment_port_from_config の呼び出しはすべて aux_call_sink= を渡す。"""
+        """src 配下で LiteLLMClient を直接か from_settings で組む所と、create_llm_client_from_config / create_typed_judgment_port_from_config の呼び出しは、すべて aux_call_sink= を渡す。"""
         calls: list[str] = []
         missing: list[str] = []
         for path in sorted((_REPO / "src").rglob("*.py")):
@@ -133,5 +140,5 @@ class TestEveryProductionClientIsGivenTheSink:
                 if not any(k.arg == "aux_call_sink" for k in node.keywords):
                     missing.append(where)
 
-        assert len(calls) >= 4
+        assert len(calls) >= 5
         assert missing == []
