@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.exception.action_exception import UndeclaredNounException
 from ai_rpg_world.game_world.domain.exception.game_world_exception import RepeatedMementoKeyException
 from ai_rpg_world.game_world.domain.exception.monster_exception import (
     MonsterKillAlreadyNotedException,
@@ -122,6 +123,14 @@ class TestMonsterSpawnRecords:
 
         with pytest.raises(RepeatedMementoKeyException):
             MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(), kills=(), in_light=(noted, noted))
+
+    def test_light_noted_at_an_undeclared_spot_is_not_restored(self) -> None:
+        """宣言に無い場所 ruins の明るさを持つ memento から帳簿を戻そうとすると、UndeclaredNounException を投げる。"""
+        noted = MonsterInLight(MonsterId("north_beast_1"), SpotId("ruins"), Lighting.DARK)
+        memento = MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(), kills=(), in_light=(noted,))
+
+        with pytest.raises(UndeclaredNounException):
+            MonsterSpawnRecords.from_memento(memento, _declared())
 
 
 _DOGS = monster_spawn("night_dogs", "forest", spec="wild_dog", count=2)

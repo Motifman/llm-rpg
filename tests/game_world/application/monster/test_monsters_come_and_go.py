@@ -536,6 +536,13 @@ class TestBeingTold:
 
         assert "大蛇の姿が見えなくなった。" in swamp.told(_HARU)
 
+    def test_light_a_happening_turned_on_is_the_light_it_is_seen_in_from_that_tick(self, tmp_path: Path) -> None:
+        """tick 4 の出来事で明るくなった沼から tick 5 に獣が消えると、tick 4 の終わりの場面で見えていたので「大蛇の姿が見えなくなった。」と名前で届く。"""
+        swamp = _Swamp(tmp_path, _LIGHTENS_WITH_A_LAMP.replace("tick_at_least: 5", "tick_at_least: 4"))
+        swamp.pass_time(5)
+
+        assert "大蛇の姿が見えなくなった。" in swamp.told(_HARU)
+
     def test_one_arriving_in_the_light_as_it_goes_is_named_though_it_came_from_the_dark(self, tmp_path: Path) -> None:
         """暗い沼から明るい岸辺へ着いた tick に消えた大蛇は、着いたときの明るさで、現れた文も消えた文も名前で届く。"""
         swamp = _Swamp(tmp_path, _lit(SWAMP_AT_NIGHT, "dark"))
