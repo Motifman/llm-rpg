@@ -918,9 +918,9 @@ class TestExperimentProfileManifest:
 
     def test_manifest_secret_mask_recursively_secret_values(self) -> None:
         """source に秘密値が混じっても manifest には生値を残さない。"""
-        import scripts.run_scenario_experiment as runner
+        from scripts.experiment_run_records import mask_secret_values
 
-        masked = runner._mask_secret_values(
+        masked = mask_secret_values(
             {
                 "runtime_config": {"OPENAI_API_KEY": "sk-secret"},
                 "nested": [{"token": "tok-secret"}, {"plain": "visible"}],

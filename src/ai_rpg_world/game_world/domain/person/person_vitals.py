@@ -223,6 +223,12 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._life_state = Dead(died_at=now)
         self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
 
+    def die_where_fallen(self, now: WorldTick) -> None:
+        if not isinstance(self._life_state, Down):
+            raise PersonNotDownException(f"{self._person.value} is not down: {self._life_state}")
+        self._life_state = Dead(died_at=now)
+        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
+
     def add_status_effect(self, effect: StatusEffect) -> None:
         # 倒れた人にも付ける。断ると、相手を倒した痛手に続けて付ける行為が丸ごと巻き戻る (#2601)
         if self.is_dead():
