@@ -150,7 +150,7 @@ FastAPI サーバ + ブラウザで tick loop を回す手順は `docs/demos/two
 ## テスト
 
 ```bash
-pytest tests/infrastructure/llm/test_litellm_client.py -q
+pytest tests/experiment/infrastructure/llm/test_litellm_client.py -q
 ```
 
 実 LLM を呼ばない。`OPENAI_API_BASE` 経路のみ検証。

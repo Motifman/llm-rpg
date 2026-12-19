@@ -21,7 +21,7 @@ _FACTORIES = frozenset({"create_llm_client_from_config", "create_typed_judgment_
 @pytest.fixture(autouse=True)
 def _no_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
         lambda: None,
     )
 
@@ -84,7 +84,7 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
         runtime, recorder = _runtime_with_recorder()
         complete_json = _backstory_completion(runtime)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
             complete_json([{"role": "user", "content": "x"}])
 
@@ -95,7 +95,7 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
         runtime, recorder = _runtime_with_recorder()
         complete_json = _episode_completion(runtime)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
             complete_json([{"role": "user", "content": "x"}])
 
@@ -105,7 +105,7 @@ class TestNewMemoryComponentsReachTheRuntimeTrace:
         """llm_max_output_tokens=4096 で組んだ runtime は、いきさつとエピソードの書き起こしのどちらにも max_tokens=4096 を送る (#2562)。"""
         runtime, _ = _runtime_with_recorder(llm_max_output_tokens=4096)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _json_response()
             _backstory_completion(runtime)([{"role": "user", "content": "x"}])
             _episode_completion(runtime)([{"role": "user", "content": "x"}])

@@ -22,6 +22,7 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import (
 )
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import LITELLM, GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     BackstoryWriterTellingNoUsableReply,
     CapturedEpisodeWriting,
@@ -31,7 +32,6 @@ from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
 )
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.play_session.application.play_rounds import WorldEnded
 from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, RoundLimitReached
 

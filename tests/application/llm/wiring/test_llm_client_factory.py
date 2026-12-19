@@ -27,7 +27,7 @@ class TestCreateLlmClientFromConfig:
 
     def test_litellm_falls_back_to_default_when_model_unset(self) -> None:
         """``llm_model`` 未設定ならインフラ側の既定モデルになる。"""
-        from ai_rpg_world.infrastructure.llm.litellm_client import DEFAULT_LLM_MODEL
+        from ai_rpg_world.experiment.infrastructure.llm.litellm_client import DEFAULT_LLM_MODEL
 
         cfg = ResolvedLlmRuntimeConfig.for_tests(llm_client_kind="litellm")
 
