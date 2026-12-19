@@ -213,6 +213,11 @@ class TestPeopleDownFromBefore:
         with pytest.raises(PersonNotAliveException):
             _apply(_world(bob=_already_down(BOB)), effect)
 
+    def test_fall_of_another_person_midway_does_not_count(self) -> None:
+        """同じ効果の途中で Alice が倒れても、前から倒れていた Bob への回復は断られる。"""
+        with pytest.raises(PersonNotAliveException):
+            _apply(_world(bob=_already_down(BOB)), _fells(Actor()), _heals(Target()))
+
     def test_person_felled_by_an_earlier_effect_counts_as_down_from_before(self) -> None:
         """前の 1 つの効果で倒れた Bob への、次の 1 つの効果の回復は、同じ確定の中でも断られる。"""
         world = _world()
@@ -265,18 +270,23 @@ class TestForEveryone:
             assert _apples_of(world, person) == 1
         assert _hp_of(world, CAROL) == 10
 
-    def test_falling_is_forgotten_when_that_persons_share_is_rolled_back(self) -> None:
-        """前から倒れている Bob の分 (起こす → 倒れる → 持たない縄を取る) が巻き戻ると、途中で倒れたことも戻り、前から倒れていた人として、後ろの回復は断られる。"""
-        world = _world(bob=_already_down(BOB))
+    @pytest.mark.parametrize(
+        "between",
+        [NoEffect(), ForEveryoneEffect(PeopleSelection(EachPersonIsOneOf(frozenset({CAROL}))), _fells(EachPerson()))],
+        ids=["flat", "with_inner_for_everyone"],
+    )
+    def test_falling_is_forgotten_when_that_persons_share_is_rolled_back(self, between: Effect) -> None:
+        """前から倒れている Bob の分 (起こす → 倒れる → 持たない縄を取る) が巻き戻ると、途中で倒れたことも戻り、前から倒れていた人として、後ろの回復は断られる。倒れたあとに内側の for_everyone が確定していても同じ。"""
         each = EachPerson()
-        only_bob = PeopleSelection(EachPersonIsOneOf(frozenset({BOB})))
         rolled_back = ForEveryoneEffect(
-            only_bob,
-            SequenceEffect((ReviveEffect(each, Rate(0.5)), _fells(each), TakeItemEffect(each, _ROPE, Count(1)))),
+            PeopleSelection(EachPersonIsOneOf(frozenset({BOB}))),
+            SequenceEffect(
+                (ReviveEffect(each, Rate(0.5)), _fells(each), between, TakeItemEffect(each, _ROPE, Count(1)))
+            ),
         )
 
         with pytest.raises(PersonNotAliveException):
-            _apply(world, rolled_back, _heals(Target()))
+            _apply(_world(bob=_already_down(BOB)), rolled_back, _heals(Target()))
 
     def test_one_persons_rollback_does_not_touch_the_fall_of_another(self) -> None:
         """Alice の分が確定し Bob の分だけが巻き戻ると、Alice は途中で倒れた人のまま回復を飛ばされ、Bob は起きたまま痛手 3 を受ける。"""
