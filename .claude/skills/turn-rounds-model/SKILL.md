@@ -8,11 +8,11 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 ## 何を守っているか
 
 - **観測は 2 回渡されない** (`NoObservationPassedTwice`)。同じ出来事が、本人の記憶に 2 回入らない。
-- **起きた観測は、渡されているか、預かられているかのどちらか** (`EveryObservationIsPassedOrHeld`)。途中で捨てられない。
+- **起きた観測は、渡されているか、預かられているかのどちらか** (`EveryObservationIsPassedOrHeld`)。途中で捨てられない。預かったまま run が止まる場合 (F1) は、この性質では破れない。`NothingHeldWhenStopped` で見る。
 - **巡りの切れ目では、預かっている観測が無い** (`NothingHeldBetweenRounds`)。`TurnRounds.open_round` は預かりを空にしてから巡りを始め、「ここで捨てるものは無い」と注記している。それが本当に成り立つかを見る。
 - **待っている人は、`wake_waiting_after` の巡り数を超えて飛ばされない** (`WaitingIsBounded`)。手が空いている人が、いつまでも待たされない。
 - **行為の途中の人への呼びかけは、次の巡りの手番になる** (`CallGivesTheNextTurn`)。呼びかけが本人の場面を組んだあとに届いた場合 (預かられた場合も含む) と、手番の無い巡りに届いた場合が対象。次の巡りで行為の途中なら、手番が回る。
-- **目立つ出来事に気づいた人は、手が空いていれば、次の巡りの手番になる** (`WakingGivesTheNextTurn`)。待つと決めた人も起きる。対象になる観測の届き方は、呼びかけと同じ。
+- **目立つ出来事に気づいた人は、手が空いていれば、次の巡りの手番になる** (`WakingGivesTheNextTurn`)。待つと決めた人も起きる。対象になる観測の届き方は、呼びかけと同じ。自分の行為で自分に届いたものは除く。
 - **行為の途中の人に手番が回るのは、呼ばれたときだけ** (`MiddleTurnOnlyWhenCalled`)。手番の無い巡り (気を失っていた、移動していた) に届いた呼びかけは、その次の巡りまでで消える。いつまでも持ち越されない。
 - **失敗の連続で止まるときは、預かっている観測が無い** (`OnlyTheWorldEndingLeavesObservationsHeld`)。預かりが残ったまま止まるのは、世界が終わったときだけ。F1 が起きる範囲を決めている。
 - **止まらなくなる状態が無い。** TLC の deadlock 検査で見る。巡りが閉じられない、誰も手を打てない、といった状態のこと。
@@ -116,7 +116,7 @@ provider の障害で失敗が続いて止まった run を、別の provider �
 | `choosing' = IF AtOnce THEN d ELSE {}`、`promptBuilt` | `_TurnsAtOnce.__iter__` は、巡りの頭で全員の場面を組み、`begin_choosing` で全員を考えている人にする。`_TurnsOneByOne` は 1 人ずつ組む |
 | `BeginChoosingAlone` | `_TurnsOneByOne._take_turn` の `command_for` と `begin_choosing((person,))`。順は `due` の並び |
 | `TakeTurn` の `p \in choosing` | `as_completed` で考え終わった人。並べて考えるときは、考えている人の誰からでも |
-| `TakeTurn` の `emit`、`q`、`wk`、`cl`、`ended` | `carry_out` で世界が出す観測を、1 人に 1 つまで。`wants_wake` と `addressed_to_self` を持つ。手を打った本人に届くこともある (自分の行為で別の場所へ移され、着いた場面を見る、など)。本人はもう考えていないので、すぐに渡る。自分の行為で自分に届いた呼びかけは、次の手番にしない。観測と世界の終わりは、手を打った (`Acted` / `Waited`) ときだけ。`ChoseNoAction` と `ChoiceFailed` では世界に触れない。`ChoiceFailed` になるのは LLM の呼び出しの失敗 (`ActionChoosingCallFailed`) だけで、ほかの例外は run を止める |
+| `TakeTurn` の `emit`、`q`、`wk`、`cl`、`ended` | `carry_out` で世界が出す観測を、1 人に 1 つまで。`wants_wake` と `addressed_to_self` を持つ。手を打った本人に届くこともある (自分の行為で別の場所へ移され、着いた場面を見る、など)。本人はもう考えていないので、すぐに渡る。自分の行為で自分に届いた呼びかけと目立つ出来事は、次の手番を約束しない。観測と世界の終わりは、手を打った (`Acted` / `Waited`) ときだけ。`ChoseNoAction` と `ChoiceFailed` では世界に触れない。`ChoiceFailed` になるのは LLM の呼び出しの失敗 (`ActionChoosingCallFailed`) だけで、ほかの例外は run を止める |
 | `isHeld` / `passedNow` | `TurnRounds.notice_observation`。考えている人宛てなら預け、そうでなければ `_pass_on` |
 | `TakeTurn` の後半 | `TurnRounds.finish_turn`。`finish_choosing`、`addressed` から本人を外す、結果ごとの待ちと失敗の数え、預かった観測を渡す (`_pass_on`) の順 |
 | `outcome = "waited"` | `Waited`。`WaitingPeople.started(person, current, WAITING)` |
