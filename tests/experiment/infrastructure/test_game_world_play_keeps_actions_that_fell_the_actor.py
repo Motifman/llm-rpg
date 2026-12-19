@@ -129,12 +129,14 @@ class TestGameWorldPlayKeepsActionsThatFellTheActor:
         assert len(choosing.prompts[_HARU]) == 1
 
     def test_the_actor_wakes_remembering_what_the_action_did(self, tmp_path: Path) -> None:
-        """岩を登って気を失ったハルをミオが介抱すると、起きたハルのプロンプトに、登った行動の結果、目が覚めたことの順で残り、断りの文は無い。岩を登る行為は 5 tick かかるが、行為の途中の人としては扱われず、起きた次の巡りに手番が来る。"""
+        """岩を登って気を失ったハルをミオが介抱すると、起きたハルのプロンプトに、登った行動の結果、目が覚めたことの順で残り、断りの文は無い。岩を登る行為は 5 tick かかるが、起きたハルはもう登っている途中ではなく、「いましていること」は出ず、次の行為も断られない。"""
         choosing = _ByPerson({_HARU: [_CLIMBS], _MIO: [_TENDS]})
 
-        _play(tmp_path, _FALLS, choosing, rounds=2)
+        result = _play(tmp_path, _FALLS, choosing, rounds=2)
 
         assert len(choosing.prompts[_HARU]) == 2
         woken = choosing.prompts[_HARU][-1]
         assert 0 < woken.find(_RESULT) < woken.find("目が覚めた。")
         assert _REFUSED not in woken
+        assert "いましていること" not in woken
+        assert result.refused_actions == {}
