@@ -92,7 +92,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration, Finding
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect
 from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
-from ai_rpg_world.game_world.domain.lighting import Lighting
+from ai_rpg_world.game_world.domain.lighting import Lighting, SpotAsLit
 from ai_rpg_world.game_world.domain.monster import Monster
 from ai_rpg_world.game_world.domain.objects_and_items import (
     CarriedBy,
@@ -569,7 +569,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Monster.remember_attack_on": lambda: _with(
         _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
     ),
-    "Monster.leave_world": lambda: _with(_monster(), lambda m: m.leave_world(_PLAZA.spot_id, WorldTick(1))),
+    "Monster.leave_world": lambda: _with(
+        _monster(), lambda m: m.leave_world(SpotAsLit(_PLAZA.spot_id, Lighting.BRIGHT), WorldTick(1))
+    ),
     "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW)),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),

@@ -26,6 +26,7 @@ from ai_rpg_world.game_world.application.monster.note_monster_kill import NoteMo
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.lighting import Lighting, LightingConditions
 from ai_rpg_world.game_world.domain.monster import Chasing, MonsterDiedEvent, Resting
 from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
@@ -52,6 +53,24 @@ _WORLD = WorldId("swamp")
 _HARU, _MIO = PersonId("haru"), PersonId("mio")
 _SWAMP, _SHORE = SpotId("swamp"), SpotId("shore")
 _NIGHT_SNAKE = MonsterSpawnId("night_snake")
+_DUSKY_OUTDOORS = SWAMP_AT_NIGHT.replace(
+    "葦の茂る浅い沼。\n    atmosphere: { lighting: bright }",
+    "葦の茂る浅い沼。\n    atmosphere: { lighting: dusky, outdoor: true }",
+)
+_LIGHTENS_WITH_THE_DAY = _DUSKY_OUTDOORS.replace("begins_at: 2, dark: false", "begins_at: 2, dark: true")
+_LIGHTENS_WITH_THE_WEATHER = _DUSKY_OUTDOORS.replace(
+    "weather: null",
+    "weather: { initial: fog, changes: { ticks: 5, transitions: { fog: { clear: 1 } } }, obscuring: [fog] }",
+)
+_LIGHTENS_WITH_A_LAMP = (
+    _DUSKY_OUTDOORS.replace("lighting: dusky", "lighting: dark")
+    + """happenings:
+  lamp_is_lit:
+    condition: { tick_at_least: 5 }
+    once: true
+    effect: { change_atmosphere: { spot: swamp, lighting: dusky } }
+"""
+)
 _FIRST, _SECOND = MonsterId("night_snake_1"), MonsterId("night_snake_2")
 
 
@@ -153,6 +172,9 @@ class _Swamp:
 
     def hp_of(self, person: PersonId) -> int:
         return self.read(lambda s: s.facts().vitals(person).hp().current)
+
+    def lighting_of(self, spot: SpotId) -> Lighting:
+        return self.read(lambda s: LightingConditions.at(self.design.nouns.spot_of(spot), s.facts()).lighting())
 
     def forget(self) -> None:
         self.observations.by_person.clear()
@@ -421,6 +443,33 @@ class TestBeingTold:
         assert "暗がりに、何か大きなものが姿を現した。" in told
         assert "暗がりから、何か大きなものの気配が消えた。" in told
         assert not [text for text in told if "大蛇" in text]
+
+    @pytest.mark.parametrize("scenario", [_LIGHTENS_WITH_THE_DAY, _LIGHTENS_WITH_THE_WEATHER, _LIGHTENS_WITH_A_LAMP])
+    def test_one_never_made_out_in_the_dark_is_not_named_when_it_goes_as_it_lightens(
+        self, tmp_path: Path, scenario: str
+    ) -> None:
+        """暗くて正体の分からなかった獣が、沼の明るくなる tick に消えると、明るくなった理由が時間帯・天候・同じ tick の出来事のどれでも、届くのは「暗がりから、何か大きなものの気配が消えた。」で、名前は一度も出ない。"""
+        swamp = _Swamp(tmp_path, scenario)
+        swamp.pass_time(4)
+        before = swamp.lighting_of(_SWAMP)
+        swamp.pass_time(1)
+
+        told = swamp.told(_HARU)
+        assert (before, swamp.lighting_of(_SWAMP)) == (Lighting.DARK, Lighting.DUSKY)
+        assert "暗闇から何かに襲われた。" in told
+        assert [text for text in told if "消えた" in text] == ["暗がりから、何か大きなものの気配が消えた。"]
+        assert not [text for text in told if "大蛇" in text]
+
+    def test_one_seen_in_the_light_is_named_when_it_goes_as_it_darkens(self, tmp_path: Path) -> None:
+        """明るいあいだ見えていた獣が、場所の暗くなる tick に消えると、「大蛇の姿が見えなくなった。」と名前で届く。"""
+        darkens = _DUSKY_OUTDOORS.replace("begins_at: 5, dark: false", "begins_at: 5, dark: true")
+        swamp = _Swamp(tmp_path, darkens)
+        swamp.pass_time(4)
+        before = swamp.lighting_of(_SWAMP)
+        swamp.pass_time(1)
+
+        assert (before, swamp.lighting_of(_SWAMP)) == (Lighting.DUSKY, Lighting.DARK)
+        assert "大蛇の姿が見えなくなった。" in swamp.told(_HARU)
 
     def test_kind_can_write_its_own_texts(self, tmp_path: Path) -> None:
         """大蛇の種類に emerged だけを書くと、湧いた文はその文に変わり、消えた文は共通の部品のままになる。"""

@@ -104,7 +104,7 @@ class Monster:                                    # 個体ごと。MonsterId は
         # 攻撃した人を覚える。Hostile と Retaliating は追う、HP が flees_below を下回れば逃げる
     def sense(self, senses: SensedThisTick, now: WorldTick) -> None: ...
         # 見たもの・聞いたものから、覚えていることと状態を書き換える (MonsterStateChangedEvent)
-    def leave_world(self, here: SpotId | NotAtSpot, now: WorldTick) -> None: ...   # MonsterLeftWorldEvent(monster, spec, spawn, left_from, was_dead, at)
+    def leave_world(self, here: SpotAsLit | NotAtSpot, now: WorldTick) -> None: ...   # MonsterLeftWorldEvent(monster, spec, spawn, left_from, was_dead, at)
 
     def next_move(self, facts: WorldFacts, here: SpotId) -> MonsterMove: ...   # 問い合わせ。状態と覚えていることから、この tick にすることを返す
     def health(self) -> HitPoints: ...                                       # 人の傷の具合と同じ形 (D2419-2)
@@ -211,7 +211,7 @@ MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が、一
 
 - モンスターがしたこと (現れた、去った、襲った、逃げた、死んだ) は、それぞれのドメインイベントから、刺激に変える役が刺激を作る。現れた・去ったは `Whereabouts` の `OccupantEnteredSpotEvent` / `OccupantLeftSpotEvent` (居場所は `MonsterBody`) から作る
 - 第 1 段でいま書けるのは、現れた (`appeared`)・去った (`left`)・死んだ (`died`)。死んだは `{actor}` に倒した人を書け、とどめの一撃と重なっても届く (D2420-3)。現れたは `OccupantEnteredSpotEvent`、去ったは行き先が要るので `TravelStartedEvent` から作る (D2421-2)。襲った・逃げたは #2421 の 3/3
-- その場に湧いた (`emerged`) は `MonsterSpawnedEvent`、その場から消えた (`vanished`) は `MonsterLeftWorldEvent` から作る。同じ場所の人にだけ届き、音は立てない。死骸が消えたときと、通路の途中で消えたときは何も届けない (D2602)
+- その場に湧いた (`emerged`) は `MonsterSpawnedEvent`、その場から消えた (`vanished`) は `MonsterLeftWorldEvent` から作る。同じ場所の人にだけ届き、音は立てない。消えたときの文は、消える前の明るさで選ぶ。死骸が消えたときと、通路の途中で消えたときは何も届けない (D2602)
 - 種類ごとの書き換えは、書いた行だけを差し替え、書かなかった行は世界の既定から補う (D2421-2)
 - 文は世界の既定の `MonsterPerceptions` (共通の部品の `monster_perceptions`) に置き、種類ごとに `MonsterPerceptionsDeclaration` で書き換えられる。文には `{monster}` (呼び名) と、行ごとの呼び名 (`{origin}`、`{destination}`、`{target}` (襲われた人)) を書ける。刺激に変える役が `{monster}` を先に呼び名で埋める
 - 襲われた人には本人の体の刺激が届く (「坑道の獣に襲われた」)。暗くて見えなければ、見える刺激の `dim` の文 (「暗闇から何かに襲われた」)

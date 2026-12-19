@@ -6,6 +6,7 @@ from typing import final
 from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldStore
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.lighting import LightingOfSpots
 from ai_rpg_world.game_world.domain.monster import MonsterSpawnRecords
 from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 from ai_rpg_world.game_world.domain.objects_and_items import (
@@ -43,7 +44,8 @@ class OpenWorld:
         # 反応の真偽は世界の状態を読んで決まるので、置き終えた世界で書き留める。書き留める前の一手で真になると反応が起きない (#2514)
         session = self._store.session()
         try:
-            MonstersComeAndGo.settle(command.design, session.facts(), session.aggregates())
+            facts = session.facts()
+            MonstersComeAndGo.settle(command.design, facts, session.aggregates(), LightingOfSpots.at_this_moment(facts))
             session.scenario_progress().note_reaction_truths_at_world_start(command.design.reactions(), session.facts())
         except BaseException:
             session.roll_back()

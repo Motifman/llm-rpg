@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.domain.perception import (
     SoundSource,
     Stimulus,
 )
+from ai_rpg_world.game_world.domain.perception.light_seen_by import LightSeenBy, LightWhenTold
 from ai_rpg_world.game_world.domain.perception.people_present import PeoplePresent
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, SpotId, WorldTick
@@ -110,6 +111,7 @@ class PerceptionDeclaration:
         made_by: MonsterId,
         kind: StimulusKindInDeliveryOrder,
         target: PersonId | NoTarget = NoTarget(),
+        light: LightSeenBy = LightWhenTold(),
     ) -> tuple[Stimulus, ...]:
         people = {"target": target} if isinstance(target, PersonId) else {}
         sights: tuple[Stimulus, ...] = (
@@ -127,6 +129,7 @@ class PerceptionDeclaration:
                     salience=self.salience,
                     kind=kind,
                     at=at,
+                    light=light,
                     addressee=target,
                 ),
             )

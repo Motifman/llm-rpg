@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.lighting import LightingOfSpots
 from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 from ai_rpg_world.game_world.domain.monster.what_monsters_sense_in_world import WhatMonstersSenseInWorld
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
@@ -13,6 +14,8 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     facts = session.facts()
     world = session.aggregates()
     clock = session.clock()
+    # 獣が消えるときの見え方は、消える前の明るさで決める (D2602)
+    lit_before = LightingOfSpots.at_this_moment(facts)
     clock.advance(facts.day_night())
     now = clock.now()
     # 獣が見るのは移動を進めたあとの居場所。1 tick の通路を行った人は進めると向こうに着いているので、出ていく姿は進める前に控える
@@ -32,7 +35,7 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     for spot in facts.nouns().all_spots():
         items.run_out_lying_at(spot.spot_id, now)
     facts.weather_declaration().pass_time_in(world, now, facts.random())
-    MonstersComeAndGo.settle(design, facts, world)
+    MonstersComeAndGo.settle(design, facts, world, lit_before)
     sounds = world.sounds_heard_by_monsters()
     sensed = WhatMonstersSenseInWorld(facts, sounds, leaving, design.ways_for_monsters(facts))
     for monster_id in world.monster_spawn_records().in_world():
