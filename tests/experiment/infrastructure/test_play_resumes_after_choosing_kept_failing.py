@@ -22,6 +22,7 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee
 from ai_rpg_world.experiment.infrastructure.game_world_play import (
     GameWorldPlay,
+    GameWorldPlayResult,
     GameWorldWriters,
     ResumeRefusedError,
 )
@@ -219,6 +220,20 @@ def _played_station(folder: Path, choosing: _OnePersonFailsFirstInTheSecondRound
     return play.play()
 
 
+def _station_ended_by_the_passing_of_time(tmp_path: Path) -> GameWorldPlayResult:
+    play = station_drill_one_step_before_the_end(tmp_path, _ProviderGoesDown(after_calls=0), ScriptedEpisodeWriter())
+
+    def last_task_is_done(event: TurnFinishedEvent) -> None:
+        if (event.round, event.order) == (2, PEOPLE):
+            play._scope.run(
+                lambda session: raise_task_flags(play._start_command.open_world.design, session, ("weather",))
+            )
+
+    _on_finished_turns(play, last_task_is_done)
+
+    return play.play()
+
+
 class TestTheRoundWhereChoosingKeptFailing:
     """失敗の連続で止めると決まった巡りでも、残りの人は最後まで選び、そのあいだの世界の終わりが優先されることを、観測所の点検で保証する。"""
 
@@ -242,19 +257,7 @@ class TestTheRoundWhereChoosingKeptFailing:
 
     def test_world_ended_by_the_passing_of_time_stops_as_the_world_ending(self, tmp_path: Path) -> None:
         """2 巡りとも全員が選べずに止めると決まっても、そのあと時間を進めて世界が終わると、世界の終わりとして止まり、全員が環境を離れる。"""
-        play = station_drill_one_step_before_the_end(
-            tmp_path, _ProviderGoesDown(after_calls=0), ScriptedEpisodeWriter()
-        )
-
-        def last_task_is_done(event: TurnFinishedEvent) -> None:
-            if (event.round, event.order) == (2, PEOPLE):
-                play._scope.run(
-                    lambda session: raise_task_flags(play._start_command.open_world.design, session, ("weather",))
-                )
-
-        _on_finished_turns(play, last_task_is_done)
-
-        result = play.play()
+        result = _station_ended_by_the_passing_of_time(tmp_path)
 
         assert result.stopped == PlayStopped(WorldEnded())
         assert (result.stopped_as, result.last_tick.value) == (RoundsStoppedAs.ENDED, 2)
@@ -267,6 +270,19 @@ class TestRunsThatCannotBeResumed:
     def test_run_whose_world_ended_is_refused_before_anyone_enters_again(self, tmp_path: Path) -> None:
         """モリが最後の点検を終えて世界が終わった run を続きから回そうとすると、世界が終わっていると断り、2 つのファイルの中身は変わらない。"""
         _played_station(tmp_path, _OnePersonFailsFirstInTheSecondRound(mori_finishes_the_last_task=True))
+        before = _contents(tmp_path)
+
+        with pytest.raises(ResumeRefusedError, match="the world has ended"):
+            station_drill_one_step_before_the_end(
+                tmp_path, MurmuringActionChoosing(), ScriptedEpisodeWriter(), resuming=True
+            )
+
+        assert _contents(tmp_path) == before
+
+    def test_run_whose_world_ended_after_its_last_round_closed_is_refused(self, tmp_path: Path) -> None:
+        """巡りを閉じたあと、時間を進めて世界が終わった run も、続きから回そうとすると、世界が終わっていると断り、2 つのファイルの中身は変わらない。"""
+        _station_ended_by_the_passing_of_time(tmp_path)
+        assert _rounds(tmp_path)["open_round"] is None
         before = _contents(tmp_path)
 
         with pytest.raises(ResumeRefusedError, match="the world has ended"):
