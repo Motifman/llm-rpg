@@ -24,7 +24,7 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 
 並べて考える (`BeingsTakingTurnsAtOnce`) と、手は考え終わった順に確定する。その順によって、誰の観測を預かるか、誰が待つか、いつ止まるかが変わる。順の組み合わせをすべてたどるため、TLC (TLA+ のモデル検査器) を使う。
 
-モデルは [formal/turn_rounds/TurnRounds.tla](../../../formal/turn_rounds/TurnRounds.tla) にある。呼びかけの 2 つの性質と、起こすことの性質は、コードの `addressed` と `waiting` の更新を写さずに書いた。「場面を組んだか」(`promptBuilt`)、「呼ばれたか」(`calledPending`)、「目立つ出来事があったか」(`wokenPending`) という、モデルだけの記録から決めている。休みの性質も、`waiting` が覚えている巡りの番号を見ずに、残りの休みの数 (`restLeft`) を数え下ろして決めている。この 3 つの記録は観測が起きたときに付け、預かりや受け渡しの結果は見ない。
+モデルは [formal/turn_rounds/TurnRounds.tla](../../../formal/turn_rounds/TurnRounds.tla) にある。呼びかけの 2 つの性質と、起こすことの性質は、コードの `addressed` と `waiting` の更新を写さずに書いた。「場面を組んだか」(`promptBuilt`)、「呼ばれたか」(`calledPending`)、「目立つ出来事があったか」(`wokenPending`) という、モデルだけの記録から決めている。休みの性質も、`waiting` が覚えている巡りの番号を見ずに、残りの休みの数 (`restLeft`) を数え下ろして決めている。`calledPending` と `wokenPending` は観測が起きたときに付け、預かりや受け渡しの結果は見ない。
 
 ## いつ使うか
 
