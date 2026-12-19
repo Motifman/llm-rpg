@@ -245,8 +245,8 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._add(PersonBecameBusyEvent, until=busy.until, previous_until=previous)
 
     def start_acting(self, exertion: Exertion, busy: Busy, rule: FatigueRule) -> None:
-        # 去った人は疲れず、行っているあいだも持たない
-        if self.is_dead():
+        # 去った人と、この行為の効果で気を失った人は、疲れず、行っているあいだも持たない。断ると、起きた行為が無かったことになる
+        if not self.can_act():
             return
         exertion.tire(self, rule)
         # 行っている最中に始めた行為は、いまの行為の終わりを早めず、していることも変えない
