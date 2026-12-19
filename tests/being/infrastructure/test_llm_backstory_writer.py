@@ -109,8 +109,17 @@ class TestLlmBackstoryWriter:
         """指示の文面は、流れ (FLOW_MAX_CHARS 字) と気分 (MOOD_MAX_CHARS 字) の文字数の上限を、定数の数字で伝える。超えると切れることも伝える。"""
         assert f"- ここまでのいきさつは {FLOW_MAX_CHARS} 字まで、いまの気分は {MOOD_MAX_CHARS} 字まで" in SYSTEM_PROMPT
         assert "- 超えた分は途中で切れるので、字数の中で文を終える" in SYSTEM_PROMPT
-        assert f"ここまでのいきさつ (2-3 文、{FLOW_MAX_CHARS} 字まで、固有名詞使用)" in SYSTEM_PROMPT
+        assert f"ここまでのいきさつ (2-3 文、{FLOW_MAX_CHARS} 字まで、" in SYSTEM_PROMPT
         assert f"今の感情の中核 (1 文、{MOOD_MAX_CHARS} 字まで)" in SYSTEM_PROMPT
+
+    def test_every_line_asking_for_proper_nouns_keeps_the_writer_in_first_person(self) -> None:
+        """固有名詞で書くよう求める行 (【絶対のルール】と出力形式の流れの説明) は、どれも同じ行で、自分のことは一人称、固有名詞は自分以外の人・場所・物だけと伝える。本人も人の 1 人なので、分けて伝えないと自分を名前で書く (design_decisions D2591)。"""
+        lines = [line for line in SYSTEM_PROMPT.splitlines() if "固有名詞" in line]
+
+        assert [line.split()[0] for line in lines] == ["-", '"compressed_activity":']
+        for line in lines:
+            assert "自分のことは一人称" in line
+            assert "自分以外の人・場所・物は固有名詞" in line
 
     def test_long_flow_and_mood_are_cut_and_reported(self) -> None:
         """流れは FLOW_MAX_CHARS 字、気分は MOOD_MAX_CHARS 字までに切り、切った項目と切る前の長さを truncated に残す。"""
