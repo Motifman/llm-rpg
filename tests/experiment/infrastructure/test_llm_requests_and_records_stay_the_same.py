@@ -43,6 +43,16 @@ from ai_rpg_world.game_world.domain.value_object import PersonId
 
 _EXPECTED = json.loads((Path(__file__).parent / "llm_requests_and_records.json").read_text(encoding="utf-8"))
 _PROFILES = Path(__file__).parents[3] / "data" / "experiment_profiles"
+_CHANGED = "settings_the_profiles_leave_out"
+_CHANGED_CASES = ["choosing", "choosing_rate_limited"]
+_CHANGED_CONFIG = {
+    "LLM_CLIENT": "litellm",
+    "LLM_REQUEST_TIMEOUT_SECONDS": "45",
+    "LLM_WALL_TIME_CAP_SECONDS": "30",
+    "LLM_RATE_LIMIT_RETRY_ATTEMPTS": "2",
+    "LLM_RATE_LIMIT_RETRY_BASE_SLEEP": "0.5",
+    "OPENROUTER_QUANTIZATION": "fp8",
+}
 _MESSAGES = [
     {"role": "system", "content": "あなたはゲン、坑夫です。"},
     {"role": "user", "content": "【現在の状況】坑口にいる。"},
@@ -184,6 +194,8 @@ def _outside_replaced(seen: _Seen, answer: Callable[..., Any]) -> Iterator[None]
 def _runtime_config(profile: str | None) -> dict[str, str]:
     if profile is None:
         return {"LLM_CLIENT": "litellm"}
+    if profile == _CHANGED:
+        return _CHANGED_CONFIG
     values = json.loads((_PROFILES / f"{profile}.json").read_text(encoding="utf-8"))["runtime_config"]
     return {key: ("1" if value else "0") if isinstance(value, bool) else str(value) for key, value in values.items()}
 
@@ -296,3 +308,13 @@ class TestLlmRequestsAndRecordsStayTheSame:
     def test_old_world_sends_and_records_the_same(self, profile: str | None, case: str, tmp_path: Path) -> None:
         """古い世界の本命の profile と、LLM の鍵を 1 つも書かない設定のどちらでも、送る引数と記録が、移す前と同じ。"""
         assert _in_the_old_world(profile, case, tmp_path) == _EXPECTED["old_world"][str(profile)][case]
+
+    @pytest.mark.parametrize("case", _CHANGED_CASES)
+    def test_new_world_passes_the_settings_the_profiles_leave_out(self, case: str, tmp_path: Path) -> None:
+        """時間切れ、打ち切りの上限、呼び直しの回数と間隔、量子化の指定を既定と違う値にすると、新しい世界の呼び出しがその値で送り、待ち、呼び直す。"""
+        assert _in_the_new_world(_CHANGED, case, tmp_path) == _EXPECTED["new_world"][_CHANGED][case]
+
+    @pytest.mark.parametrize("case", _CHANGED_CASES)
+    def test_old_world_passes_the_settings_the_profiles_leave_out(self, case: str, tmp_path: Path) -> None:
+        """時間切れ、打ち切りの上限、呼び直しの回数と間隔、量子化の指定を既定と違う値にすると、古い世界の呼び出しがその値で送り、待ち、呼び直す。"""
+        assert _in_the_old_world(_CHANGED, case, tmp_path) == _EXPECTED["old_world"][_CHANGED][case]
