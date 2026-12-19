@@ -130,12 +130,12 @@ spots:
               sound: null
       tide_debris:
         name: 波が運んだ漂着物
-        description: 浜の砂に半分埋もれた漂着物。海藻と砂利が絡みついている。
+        description: 浜の砂に半分埋もれた漂着物。
         state_keys:
           emptied: { kind: flag, initial: false }
         looks:
-          - { when: { object_value_is: { key: tide_debris.emptied, value: true } }, text: 漁られたあとだ }
-          - { when: { all_of: [] }, text: まだ漁られていない }
+          - { when: { object_value_is: { key: tide_debris.emptied, value: true } }, text: 海藻が払われていて、めぼしい物は残っていない }
+          - { when: { all_of: [] }, text: 海藻と砂利が絡みついている }
         interactions:
           search_debris:
             display_label: 漂着物を漁る
@@ -155,12 +155,12 @@ spots:
               sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
       wreck_hold:
         name: 難破船の船倉
-        description: 斜めに横たわった船倉。中に濡れた工具箱が見える。
+        description: 斜めに横たわった船倉。
         state_keys:
           emptied: { kind: flag, initial: false }
         looks:
-          - { when: { object_value_is: { key: wreck_hold.emptied, value: true } }, text: 漁られたあとだ }
-          - { when: { all_of: [] }, text: まだ漁られていない }
+          - { when: { object_value_is: { key: wreck_hold.emptied, value: true } }, text: 工具箱の蓋が開いていて、中は空だ }
+          - { when: { all_of: [] }, text: 濡れた工具箱が見える }
         interactions:
           search_wreck_hold:
             display_label: 船倉を漁る
@@ -708,7 +708,10 @@ spots:
     discoverables:
       rock_pool:
         found_text: 岩のくぼみに澄んだ水が溜まっているのを見つけ、竹筒に汲んだ。
-        condition: { search_count_at_least: { who: actor, count: 1 } }
+        condition:
+          all_of:
+            - search_count_at_least: { who: actor, count: 1 }
+            - spot_is_lit: forest_stream
         when_found: { give_item: { who: actor, item_spec: fresh_water, count: 1 } }
         finding: once_in_world
 
@@ -739,7 +742,10 @@ spots:
     discoverables:
       root_vines:
         found_text: 根元に絡んだ丈夫な蔓を見つけ、縄にして巻き取った。
-        condition: { search_count_at_least: { who: actor, count: 2 } }
+        condition:
+          all_of:
+            - search_count_at_least: { who: actor, count: 2 }
+            - spot_is_lit: tall_oak
         when_found: { give_item: { who: actor, item_spec: vine_rope, count: 1 } }
         finding: once_in_world
 
@@ -791,19 +797,19 @@ spots:
     objects:
       spring_source:
         name: 湧水の口
-        description: 岩の隙間から冷たい水が湧き出ている。
+        description: 岩の隙間から湧いた冷たい水が、岩のくぼみに溜まる。
         state_keys:
           left: { kind: { stock: { capacity: 1, refills_every: 12 } }, initial: 1 }
         looks:
-          - { when: { object_stock_at_least: { key: spring_source.left, amount: 1 } }, text: 澄んだ水が汲めそうだ }
-          - { when: { all_of: [] }, text: 水が濁っている }
+          - { when: { object_stock_at_least: { key: spring_source.left, amount: 1 } }, text: くぼみに澄んだ水が溜まっている }
+          - { when: { all_of: [] }, text: くぼみの水が減っていて、まだ溜まりきっていない }
         interactions:
           draw_water:
             display_label: 湧水を汲む
             precondition:
               all_of:
                 - object_stock_at_least: { key: spring_source.left, amount: 1 }
-                  failure_text: 水は濁っていて、まだ汲めなかった。
+                  failure_text: くぼみの水がまだ溜まりきっておらず、汲めなかった。
               failure_text: うまくいかなかった。
             effect:
               sequence:
@@ -846,7 +852,7 @@ spots:
             precondition: { all_of: [], failure_text: うまくいかなかった。 }
             effect:
               write_text: { key: trail_cairn.note, body_argument: body }
-            success_text: 石積みの目印の余白を拭い、新しい言葉を書き残した。
+            success_text: 薄い石の表を削り、新しい言葉を刻んだ。
             perceived_as:
               witness: { clear: "{actor}が石積みの目印に何かを刻んだ。" }
               sound: null
@@ -967,7 +973,10 @@ spots:
     discoverables:
       muddy_vines:
         found_text: 泥に絡んだ太い蔓を見つけ、刃物で切り出して縄にした。
-        condition: { any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }] }
+        condition:
+          all_of:
+            - any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }]
+            - spot_is_lit: swamp
         when_found: { give_item: { who: actor, item_spec: vine_rope, count: 1 } }
         finding: once_in_world
 
@@ -978,12 +987,12 @@ spots:
     objects:
       cockpit:
         name: コックピット
-        description: 斜めに傾いだコックピット。座席の下に、古い救急箱が押し込まれている。
+        description: 斜めに傾いだコックピット。
         state_keys:
           emptied: { kind: flag, initial: false }
         looks:
-          - { when: { object_value_is: { key: cockpit.emptied, value: true } }, text: 漁られたあとだ }
-          - { when: { all_of: [] }, text: まだ漁られていない }
+          - { when: { object_value_is: { key: cockpit.emptied, value: true } }, text: 救急箱の蓋が開いていて、中は空だ }
+          - { when: { all_of: [] }, text: 座席の下に、古い救急箱が押し込まれている }
         interactions:
           search_cockpit:
             display_label: コックピットを漁る
@@ -1321,7 +1330,7 @@ item_specs:
               - give_item: { who: actor, item_spec: torch, count: 1 }
         success_text: 流木の先に枯れ葉の束をきつく巻き、火打ち石で火を付けた。手に持てば辺りを照らせそうだった。
         perceived_as:
-          witness: { clear: "{actor}が流木に枯れ葉を巻いて火を付けた。" }
+          witness: { clear: "{actor}が流木に枯れ葉を巻いて火を付けた。", dim: 暗がりに、ぽっと火が灯った。 }
           sound: { loudness: whisper, clear: 火打ち石を打つ音がした。, muffled: かすかな物音がした。 }
           seen_in_dark: true
   torch:
@@ -1429,13 +1438,13 @@ characters:
 
 person_interactions:
   treat_with_first_aid:
-    display_label: 救急用品で手当てして起こす
+    display_label: 薬と包帯で手当てして起こす
     precondition:
       all_of:
         - is_down: target
           failure_text: 相手は倒れていなかった。
         - has_item: { who: actor, item_spec: first_aid, count: 1 }
-          failure_text: 救急用品を持っていなかった。
+          failure_text: 手当てに使える物を持っていなかった。
       failure_text: 手当てはできなかった。
     effect:
       sequence:

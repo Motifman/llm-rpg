@@ -69,24 +69,50 @@ _PLANS: Mapping[str, list[_Step]] = {
 }
 
 
+_PLANS_IN_THE_DARK: Mapping[str, list[_Step]] = {
+    "カイ": [
+        *_do("波が運んだ漂着物", "漂着物を漁る"),
+        *_do("流木の山", "流木を拾う"),
+        *_go("拠点", "森の入口", "森の広場"),
+        *_do("積もった枯れ葉", "枯れ葉を集める"),
+        *_go("ベリーの茂み", "森の小川"),
+        *[("wait", {})] * 5,
+        ("explore", {}),
+        *_do("流木", _MAKE_TORCH),
+        ("hold_item", {"item": "たいまつ"}),
+        ("explore", {}),
+    ],
+    "リオ": [
+        *_do("流木の山", "流木を拾う"),
+        *_go("拠点", "森の入口", "森の広場"),
+        *_do("積もった枯れ葉", "枯れ葉を集める"),
+        *_go("深い森", "川の上流", "高地の泉", "山麓", "洞窟の入口", "洞窟の内部"),
+        *_do("流木", _MAKE_TORCH),
+    ],
+    "ノア": _PLANS["ノア"],
+    "エイダ": [],
+}
+
+
 @final
 class _FollowingPlans(ActionChoosingCompletion):
     """1 人ずつ決めた行動を順に 1 度だけ選び、終わったら待つ。"""
 
-    def __init__(self) -> None:
+    def __init__(self, plans: Mapping[str, list[_Step]]) -> None:
         self._lock = threading.Lock()
-        self._steps_taken = dict.fromkeys(_PLANS, 0)
-        self.prompts: dict[str, list[str]] = {name: [] for name in _PLANS}
+        self._plans = plans
+        self._steps_taken = dict.fromkeys(plans, 0)
+        self.prompts: dict[str, list[str]] = {name: [] for name in plans}
 
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
-        (name,) = [name for name in _PLANS if f"あなたは{name}" in messages[0]["content"]]
+        (name,) = [name for name in self._plans if f"あなたは{name}" in messages[0]["content"]]
         with self._lock:
             self.prompts[name].append(messages[-1]["content"])
             taken = self._steps_taken[name]
             self._steps_taken[name] += 1
-        tool, arguments = _PLANS[name][taken] if taken < len(_PLANS[name]) else ("wait", {})
+        tool, arguments = self._plans[name][taken] if taken < len(self._plans[name]) else ("wait", {})
         return ActionChoosingReply(tool_call=ToolCallReply(tool_name=tool, arguments=arguments, call_id="call"))
 
 
@@ -94,9 +120,8 @@ def _at(prompts: list[str], spot: str) -> list[str]:
     return [prompt for prompt in prompts if re.search(rf"^現在地: {spot}", prompt, re.MULTILINE)]
 
 
-@pytest.fixture(scope="module")
-def prompts() -> dict[str, list[str]]:
-    choosing = _FollowingPlans()
+def _play(plans: Mapping[str, list[_Step]], rounds: int) -> dict[str, list[str]]:
+    choosing = _FollowingPlans(plans)
     GameWorldPlay(
         scenario_path=_ISLAND,
         scenario=load_scenario(_ISLAND),
@@ -107,9 +132,14 @@ def prompts() -> dict[str, list[str]]:
             episode_writer=ScriptedEpisodeWriter(),
             backstory_writer=ScriptedBackstoryWriter(),
         ),
-        round_limit=78,
+        round_limit=rounds,
     ).play()
     return choosing.prompts
+
+
+@pytest.fixture(scope="module")
+def prompts() -> dict[str, list[str]]:
+    return _play(_PLANS, rounds=78)
 
 
 class TestFishing:
@@ -172,3 +202,26 @@ class TestTracesLeftForOthers:
 
         assert not any("嵐が打ち上げた流木" in prompt for prompt in on_the_beach[:passed])
         assert "嵐が打ち上げた流木" in on_the_beach[passed]
+
+
+class TestInTheDark:
+    """灯りの無い暗がりで、見えないはずの物が見つからず、火が灯ったことは伝わることを、本物の run の配線で保証する。"""
+
+    @pytest.fixture(scope="class")
+    def in_the_dark(self) -> dict[str, list[str]]:
+        return _play(_PLANS_IN_THE_DARK, rounds=48)
+
+    def test_rock_pool_is_found_at_night_only_with_a_light(self, in_the_dark: dict[str, list[str]]) -> None:
+        """夜の小川を灯り無しで探しても水溜まりは見つからず、同じ夜にたいまつを持って探すと見つかる。"""
+        found = "岩のくぼみに澄んだ水が溜まっているのを見つけ"
+        searching = [prompt for prompt in in_the_dark["カイ"] if "explore(" in prompt]
+        torch_lit = next(i for i, prompt in enumerate(searching) if "たいまつを手に入れた。" in prompt)
+
+        assert "時刻帯: 夜 (暗い)" in searching[0]
+        assert torch_lit > 0
+        assert not any(found in prompt for prompt in searching[:torch_lit])
+        assert any(found in prompt for prompt in searching[torch_lit:])
+
+    def test_lighting_a_torch_is_noticed_in_a_pitch_dark_cave(self, in_the_dark: dict[str, list[str]]) -> None:
+        """真っ暗な洞窟の内部で 1 人がたいまつに火を付けると、そばの人に、火が灯ったことが誰かは分からない文で届く。"""
+        assert any("暗がりに、ぽっと火が灯った。" in prompt for prompt in in_the_dark["ノア"])
