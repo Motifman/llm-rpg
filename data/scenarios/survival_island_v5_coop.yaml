@@ -67,7 +67,7 @@ spots:
   shipwreck_beach:
     name: 難破船の浜
     description: 嵐で打ち上げられた木造船の残骸が転がる、白い砂の浜辺。島の奥から流れてきた川が、浜の近くで海に注いでいる。
-    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 穏やかな波の音と海鳥の鳴き声 }
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 寄せては返す波の音 }
     distant_views:
       - when: &clear_view
           all_of:
@@ -86,8 +86,8 @@ spots:
 
   tidal_pools:
     name: 干潟
-    description: 潮が引くと現れる、岩と海水溜まりの広がり。
-    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 波の引く音と、水たまりに水の落ちる音 }
+    description: 岩と海水溜まりの広がり。潮が満ちると、低い岩から水に隠れていく。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩の間に海水の寄せる音 }
     distant_views:
       - { when: *clear_view, text: 北の空に、切り立った山の影が見える。 }
 
@@ -101,12 +101,12 @@ spots:
   hidden_cove:
     name: 隠し入江
     description: 干潟の奥、岩陰に隠れた小さな入江。
-    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩肌に当たる小波の音 }
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩肌に当たる波の音 }
 
   forest_edge:
     name: 森の入口
     description: 浜辺と森の境目。背の高い椰子の木が並び、下生えに見慣れない植物が茂る。
-    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 葉ずれの音と鳥の声 }
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 葉ずれの音 }
     distant_views:
       - { when: *clear_view, text: 北東に、切り立った山がそびえている。 }
 
@@ -115,24 +115,24 @@ spots:
     description: 木々が円く開けた広場。獣道がいくつかの方向に伸びている。
     atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 風に揺れる葉のざわめき }
     distant_views:
-      - { when: *clear_view, text: 木々の切れ間から、東の空に切り立った山が見える。 }
+      - { when: *clear_view, text: 木々の切れ間から、北東の空に切り立った山が見える。 }
 
   berry_grove:
     name: ベリーの茂み
     description: 野いちごの茂みが斜面一面に広がっている。
-    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 蜂の羽音 }
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 茂みの葉が擦れ合う音 }
     distant_views:
-      - { when: *clear_view, text: 東の空に、切り立った山が見える。 }
+      - { when: *clear_view, text: 北東の空に、切り立った山が見える。 }
 
   deep_forest:
     name: 深い森
     description: 木々が密集した、昼でも薄暗い森の奥。倒木がいくつも横たわっている。
-    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 湿った落ち葉の崩れる音と、遠い何かの鳴き声 }
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 湿った落ち葉の崩れる音と、枝のきしむ音 }
 
   forest_stream:
     name: 森の小川
     description: 苔むした岩の間を細い小川が流れている。岸辺に腰を下ろせる場所がある。
-    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: せせらぎと小鳥の声 }
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩の間を流れる水の音 }
 
   tall_oak:
     name: 大樫の樹
@@ -171,8 +171,8 @@ spots:
     description: 切り立った崖の上の、海を見渡せる場所。嵐のあいだは、山道へも山頂へも戻れないほどの突風が吹く。
     atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 強い海風 }
     distant_views:
-      - { when: *clear_view, text: 北西のすぐ上に、石を積んだ台のある山頂が見える。 }
-      - { when: *clear_view, text: 南の海沿いに、湿地と、白い砂浜が見える。 }
+      - { when: *clear_view, text: 北のすぐ上に、石を積んだ台のある山頂が見える。 }
+      - { when: *clear_view, text: 南西の低いところに、湿地と、白い砂浜が見える。 }
 
   mountain_path:
     name: 山道
@@ -195,18 +195,17 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: cold, ambient_sound: 強い山風 }
     distant_views:
       - { when: *clear_view, text: 四方に海が広がっている。 }
-      - { when: *clear_view, text: 南西のふもとに、森と、川の流れと、白い砂浜が見える。 }
-      - { when: *clear_view, text: 南の低いところに、湿地が広がっている。 }
+      - { when: *clear_view, text: 南西のふもとに、森と、川の流れと、湿地と、白い砂浜が見える。 }
 
   swamp:
     name: 沼地
-    description: 湿った泥と倒木が広がる沼。蔓が垂れ下がり、虫の羽音がやかましい。
-    atmosphere: { lighting: dusky, outdoor: true, temperature: warm, ambient_sound: 虫の羽音と、泥の泡のはじける音 }
+    description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: warm, ambient_sound: 泥の泡のはじける音 }
 
   plane_wreck:
     name: 墜落機の残骸
     description: 木々に半分埋もれた、古い小型機の残骸。錆びた金属が苔に覆われている。
-    atmosphere: { lighting: dusky, outdoor: false, temperature: normal, ambient_sound: 金属のきしむ音と虫の羽音 }
+    atmosphere: { lighting: dusky, outdoor: false, temperature: normal, ambient_sound: 金属のきしむ音 }
 
   outpost_overgrown_path:
     name: 蔓に覆われた小道
@@ -394,7 +393,7 @@ happenings:
     notice:
       announcement_to:
         audience: *outdoors
-        text: 海の上に黒い雲が広がり、風が強くなってきた。嵐が近い。
+        text: 雨に混じる風が、急に強くなってきた。嵐が近い。
   storm_breaks:
     condition: { weather_is: storm }
     once: true
@@ -402,7 +401,7 @@ happenings:
     notice:
       announcement_to:
         audience: *outdoors
-        text: 嵐になった。叩きつける風と雨で、昼でもあたりが暗い。海は大きく荒れている。
+        text: 嵐になった。叩きつける風と雨で、昼でもあたりが暗い。
   storm_passes:
     condition: { weather_is: heavy_rain }
     once: true
@@ -422,7 +421,7 @@ happenings:
     notice:
       announcement_to:
         audience: *outdoors
-        text: 空が急に暗くなり、激しい雨が降りはじめた。
+        text: 激しい雨が降りはじめた。
   sky_clears:
     condition:
       all_of:

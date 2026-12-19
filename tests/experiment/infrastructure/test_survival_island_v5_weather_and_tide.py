@@ -142,7 +142,7 @@ class TestStorm:
         """屋外にいる人の【直近の出来事】に、嵐が近い知らせが Day 2 の 4:00、嵐になった知らせが 6:00 に届く。"""
         during = next(prompt for prompt in prompts["リオ"] if _closed(prompt, "難破船の浜"))
 
-        assert "[Day 2 深夜 4:00] 海の上に黒い雲が広がり、風が強くなってきた。嵐が近い。" in during
+        assert "[Day 2 深夜 4:00] 雨に混じる風が、急に強くなってきた。嵐が近い。" in during
         assert "[Day 2 6:00] 嵐になった。" in during
 
     def test_mountain_is_hidden_from_the_coast_during_the_storm(self, prompts: dict[str, list[str]]) -> None:
@@ -181,13 +181,13 @@ class TestHighTideAndLaterRain:
 
     def test_each_downpour_and_each_clearing_is_told_once(self, prompts: dict[str, list[str]]) -> None:
         """嵐のあとにもう一度大雨が降るシードで、浜にいる人に、嵐が過ぎた・晴れた・大雨になった・晴れた、の知らせが天候の変わり目に 1 つずつ届く。"""
-        news = re.compile(r"^- (\[.+?\]) (風が弱まり|雨がやみ|空が急に暗く)", re.MULTILINE)
+        news = re.compile(r"^- (\[.+?\]) (風が弱まり|雨がやみ|激しい雨が)", re.MULTILINE)
         told = [news.findall(prompt) for prompt in prompts["リオ"]]
 
         assert all(len(set(seen)) == len(seen) for seen in told)
         assert list(dict.fromkeys(line for seen in told for line in seen)) == [
             ("[Day 2 18:00]", "風が弱まり"),
             ("[Day 3 6:00]", "雨がやみ"),
-            ("[Day 3 18:00]", "空が急に暗く"),
+            ("[Day 3 18:00]", "激しい雨が"),
             ("[Day 4 6:00]", "雨がやみ"),
         ]

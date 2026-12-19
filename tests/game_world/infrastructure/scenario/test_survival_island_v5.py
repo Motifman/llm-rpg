@@ -6,12 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.game_world.domain.declaration.spot import PassageDeclaration
-from ai_rpg_world.game_world.domain.declaration.time_and_weather import WeatherDeclaration
+from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
+from ai_rpg_world.game_world.domain.declaration.spot import PassageDeclaration, SpotDeclaration
+from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, WeatherDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
-from ai_rpg_world.game_world.domain.value_object import SpotId, WorldTick
+from ai_rpg_world.game_world.domain.person import PersonVitals
+from ai_rpg_world.game_world.domain.value_object import HitPoints, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
+from tests.game_world.support.world_in_memory import world_in_memory
 
 _ISLAND = Path(__file__).parents[4] / "data" / "scenarios" / "survival_island_v5_coop.yaml"
 _CAMP = SpotId("campsite")
@@ -89,3 +94,42 @@ class TestSurvivalIslandWeather:
         assert {weather for run in later for weather in run} == {_CLEAR, _DOWNPOUR}
         assert all(after is _CLEAR for run in later for now, after in pairwise(run) if now is _DOWNPOUR)
         assert 0 < sum(_DOWNPOUR in run for run in later) < len(runs)
+
+
+def _one_person_at_each_spot(island: LoadedScenario) -> tuple[WorldSession, dict[PersonId, SpotDeclaration]]:
+    spots = island.design.nouns.all_spots()
+    standing_at = {PersonId(f"at_{spot.spot_id.value}"): spot for spot in spots}
+    world = world_in_memory(
+        world=WorldId("survival_island"),
+        people=tuple(standing_at),
+        spots=spots,
+        vitals=tuple(PersonVitals.start(person, HitPoints(current=10, maximum=10)) for person in standing_at),
+    )
+    for person, spot in standing_at.items():
+        world.aggregates().whereabouts().place(PersonBody(person), spot)
+    return world, standing_at
+
+
+class TestSkyNewsReachesPeopleOutdoors:
+    """無人島の時間帯と天候の知らせが、屋外の場所に立つ人にちょうど届き、屋外の場所の書き忘れも、屋内への誤配も無いことを保証する。"""
+
+    @pytest.mark.parametrize("phase", ["predawn", "morning", "noon", "night"])
+    def test_day_phases_reach_exactly_the_people_at_outdoor_spots(self, island: LoadedScenario, phase: str) -> None:
+        """場所ごとに 1 人ずつ立たせると、どの時間帯の知らせも、outdoor: true の場所に立つ人だけに届く。"""
+        world, standing_at = _one_person_at_each_spot(island)
+
+        addressees = island.design.day_night.phase_named(DayPhaseName(phase)).addressees(world.facts(), WorldTick(0))
+
+        assert addressees == {person for person, spot in standing_at.items() if spot.atmosphere.outdoor}
+
+    @pytest.mark.parametrize(
+        "name", ["rain_begins", "storm_nears", "storm_breaks", "storm_passes", "downpour_begins", "sky_clears"]
+    )
+    def test_weather_news_reaches_exactly_the_people_at_outdoor_spots(self, island: LoadedScenario, name: str) -> None:
+        """場所ごとに 1 人ずつ立たせると、雨・嵐・晴れのどの知らせも、outdoor: true の場所に立つ人だけに届く。"""
+        world, standing_at = _one_person_at_each_spot(island)
+        (news,) = (happening for happening in island.design.happenings() if happening.happening_id.value == name)
+
+        audience = news.notice.reach_before_the_effect(world.facts(), HappeningFired(news)).audience
+
+        assert audience == {person for person, spot in standing_at.items() if spot.atmosphere.outdoor}
