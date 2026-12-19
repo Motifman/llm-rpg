@@ -25,11 +25,9 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import logging
 import os
-import subprocess
 import sys
 import time
 from collections import Counter
@@ -43,6 +41,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
         ResolvedLlmRuntimeConfig,
     )
+    from ai_rpg_world.domain.world_graph.value_object.game_end_result import GameEndResult
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 for p in (_REPO_ROOT, _REPO_ROOT / "src"):
@@ -50,17 +49,12 @@ for p in (_REPO_ROOT, _REPO_ROOT / "src"):
     if s not in sys.path:
         sys.path.insert(0, s)
 
-from ai_rpg_world.application.trace import (  # noqa: E402
-    JsonlTraceRecorder,
-    TraceEventKind,
-)
-from ai_rpg_world.application.trace.recorder import load_trace_events  # noqa: E402
-from ai_rpg_world.domain.world_graph.value_object.game_end_result import (  # noqa: E402
-    GameEndResult,
-)
+from scripts.experiment_run_records import format_duration, sha256_file, write_experiment_manifest  # noqa: E402
+
 from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (  # noqa: E402
     AuxLlmComponent,
 )
+from ai_rpg_world.experiment.infrastructure.trace_recorder import JsonlTraceRecorder, load_trace_events  # noqa: E402
 
 logger = logging.getLogger("run_scenario_experiment")
 
@@ -111,6 +105,8 @@ def _classify_llm_run_health(
     ``TIMEOUT`` 等へ縮退させず ``LLM_FAILURE`` にする。認証失敗だけでなく、
     ``NO_TOOL_CALL`` を含む全失敗が同じ入口を通る。
     """
+    from ai_rpg_world.application.trace import TraceEventKind
+
     trace_path = getattr(recorder, "path", None)
     if not isinstance(trace_path, Path):
         return outcome, end_reason, 0, 0
@@ -130,14 +126,6 @@ def _classify_llm_run_health(
     breakdown = ", ".join(f"{code}: {count}" for code, count in sorted(error_counts.items()))
     reason = f"LLM 呼び出し {total} 件がすべて失敗したため実験結果を無効とする ({breakdown})"
     return "LLM_FAILURE", reason, total, succeeded
-
-
-def _format_duration(seconds: float) -> str:
-    """秒を MM:SS / HH:MM:SS 表記に整形する。"""
-    seconds = max(0, int(seconds))
-    if seconds < 3600:
-        return f"{seconds // 60:02d}:{seconds % 60:02d}"
-    return f"{seconds // 3600}:{(seconds % 3600) // 60:02d}:{seconds % 60:02d}"
 
 
 class _ExperimentProgressReporter:
@@ -214,8 +202,8 @@ class _ExperimentProgressReporter:
         # stdout: 1 行 print (旧来互換)。
         self._stdout.write(
             f"  駆動 {i + 1}/{self._max_world_ticks} world_tick={world_tick} "
-            f"last_tick={last_tick_duration:.1f}s elapsed={_format_duration(elapsed)} "
-            f"eta={_format_duration(eta)}\n"
+            f"last_tick={last_tick_duration:.1f}s elapsed={format_duration(elapsed)} "
+            f"eta={format_duration(eta)}\n"
         )
         self._stdout.flush()
 
@@ -225,8 +213,8 @@ class _ExperimentProgressReporter:
             line = (
                 f"[{i + 1:>3}/{self._max_world_ticks}] ({pct:5.1f}%) "
                 f"tick={world_tick} last={last_tick_duration:5.1f}s "
-                f"avg={avg:4.1f}s elapsed={_format_duration(elapsed)} "
-                f"eta={_format_duration(eta)}"
+                f"avg={avg:4.1f}s elapsed={format_duration(elapsed)} "
+                f"eta={format_duration(eta)}"
             )
             # tty なら行末をクリアするため空白で padding (前行の残り)。
             if self._stderr_is_tty:
@@ -355,21 +343,6 @@ def _reject_removed_config_fields(config_source: Mapping[str, Any]) -> None:
             raise ValueError(f"experiment config field {field!r} is no longer supported: {reason}")
 
 
-_SECRET_KEY_FRAGMENTS = ("API_KEY", "TOKEN", "SECRET", "PASSWORD")
-
-
-def _mask_secret_values(value: Any, *, key_name: str = "") -> Any:
-    """manifest に秘密値が残らないよう再帰的に伏せる。"""
-    normalized_key = key_name.upper()
-    if any(fragment in normalized_key for fragment in _SECRET_KEY_FRAGMENTS):
-        return "***"
-    if isinstance(value, dict):
-        return {k: _mask_secret_values(v, key_name=str(k)) for k, v in value.items()}
-    if isinstance(value, list):
-        return [_mask_secret_values(v) for v in value]
-    return value
-
-
 def _prompt_dataset_runtime_config_payload(
     resolved_config: ResolvedLlmRuntimeConfig,
 ) -> dict[str, Any]:
@@ -382,99 +355,6 @@ def _prompt_dataset_runtime_config_payload(
     payload = resolved_config.to_trace_dict()
     payload["llm_api_key"] = None
     return payload
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _run_git(args: list[str]) -> str | None:
-    try:
-        out = subprocess.check_output(
-            ["git", *args],
-            cwd=_REPO_ROOT,
-            stderr=subprocess.DEVNULL,
-            text=True,
-        )
-    except Exception:
-        return None
-    return out.strip()
-
-
-def _git_metadata() -> dict[str, Any]:
-    status = _run_git(["status", "--porcelain"])
-    dirty_files: list[str] = []
-    if status:
-        dirty_files = [line[3:] for line in status.splitlines() if len(line) > 3]
-    diff = _run_git(["diff", "--binary"])
-    staged_diff = _run_git(["diff", "--cached", "--binary"])
-    combined_diff = (diff or "") + (staged_diff or "")
-    return {
-        "commit": _run_git(["rev-parse", "HEAD"]),
-        "branch": _run_git(["branch", "--show-current"]),
-        "dirty": bool(status),
-        "dirty_files": dirty_files,
-        "dirty_diff_sha256": (hashlib.sha256(combined_diff.encode("utf-8")).hexdigest() if combined_diff else None),
-    }
-
-
-def _write_experiment_manifest(
-    *,
-    out_dir: Path,
-    argv: list[str],
-    scenario_path: Path,
-    trace_path: Path,
-    report_path: Path,
-    html_path: Path,
-    config_source: Mapping[str, Any],
-    config_source_path: Path | None,
-    runtime_config_source: Mapping[str, str],
-    resolved_config: Any,
-    max_world_ticks: int,
-    snapshot_save_dir: Path | None,
-    snapshot_load_dir: Path | None,
-    no_html: bool,
-    no_progress_jsonl: bool,
-    world: str = "world_graph",
-) -> tuple[Path, str]:
-    source_payload = _mask_secret_values(dict(config_source))
-    source_path = out_dir / "experiment.config.source.json"
-    source_path.write_text(
-        json.dumps(source_payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    resolved_payload = {
-        "schema_version": 1,
-        "world": world,
-        "profile": config_source.get("profile"),
-        "config_source_path": str(config_source_path) if config_source_path else None,
-        "argv": list(argv),
-        "cwd": str(Path.cwd()),
-        "out_dir": str(out_dir),
-        "scenario_path": str(scenario_path),
-        "scenario_sha256": _sha256_file(scenario_path),
-        "trace_path": str(trace_path),
-        "report_path": str(report_path),
-        "html_path": None if no_html else str(html_path),
-        "progress_jsonl_path": None if no_progress_jsonl else str(out_dir / "progress.jsonl"),
-        "max_world_ticks": int(max_world_ticks),
-        "snapshot_save_dir": str(snapshot_save_dir) if snapshot_save_dir else None,
-        "snapshot_load_dir": str(snapshot_load_dir) if snapshot_load_dir else None,
-        "runtime_config_source": _mask_secret_values(dict(sorted(runtime_config_source.items()))),
-        "runtime_config": resolved_config.to_trace_dict(),
-        "git": _git_metadata(),
-    }
-    resolved_path = out_dir / "experiment.config.resolved.json"
-    resolved_path.write_text(
-        json.dumps(resolved_payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
-    digest = _sha256_file(resolved_path)
-    return resolved_path, digest
 
 
 def _wiring_stub_from_world_runtime(runtime: Any) -> Any:
@@ -536,6 +416,7 @@ def _drive_scenario(
     from contextlib import ExitStack
     from tempfile import TemporaryDirectory
 
+    from ai_rpg_world.application.trace import TraceEventKind
     from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
         GameRuntimeManager,
     )
@@ -1146,6 +1027,8 @@ def _build_report(
     summary: dict[str, Any],
 ) -> str:
     """trace.jsonl を読み戻して汎用集計レポートを Markdown で返す。"""
+    from ai_rpg_world.application.trace import TraceEventKind
+
     events = list(load_trace_events(trace_path))
     actions: list[Any] = []
     action_results: list[Any] = []
@@ -1543,8 +1426,10 @@ def main(argv: list[str] | None = None) -> int:
         ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         out_dir = _REPO_ROOT / "var" / "runs" / f"{args.scenario.stem}-{ts}"
 
-    if config_source.get("world") == _GAME_WORLD:
-        return _run_game_world(
+    if config_source.get("world") == "game_world":
+        from scripts.run_game_world_experiment import run_game_world
+
+        return run_game_world(
             parser=parser,
             args=args,
             argv=list(sys.argv if argv is None else [sys.argv[0], *argv]),
@@ -1568,6 +1453,7 @@ def main(argv: list[str] | None = None) -> int:
     from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
         ResolvedLlmRuntimeConfig,
     )
+    from ai_rpg_world.application.trace import TraceEventKind
 
     cfg = ResolvedLlmRuntimeConfig.from_mapping(values=runtime_config_source)
 
@@ -1588,7 +1474,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.snapshot_save_dir is None and bool(config_source.get("snapshot_save")):
         args.snapshot_save_dir = out_dir / "snapshots"
 
-    manifest_path, manifest_sha256 = _write_experiment_manifest(
+    manifest_path, manifest_sha256 = write_experiment_manifest(
         out_dir=out_dir,
         argv=list(sys.argv if argv is None else [sys.argv[0], *argv]),
         scenario_path=args.scenario,
@@ -1618,7 +1504,7 @@ def main(argv: list[str] | None = None) -> int:
             "experiment_manifest_sha256": manifest_sha256,
             "profile": config_source.get("profile"),
             "scenario_path": str(args.scenario),
-            "scenario_sha256": _sha256_file(args.scenario),
+            "scenario_sha256": sha256_file(args.scenario),
             "runtime_config": _prompt_dataset_runtime_config_payload(cfg),
         },
         failure_policy=cfg.prompt_dataset_capture_failure_policy,
@@ -1746,225 +1632,6 @@ def main(argv: list[str] | None = None) -> int:
         if result.get("html_preview_url"):
             print(f"[html-preview] {result['html_preview_url']}", flush=True)
     return 1 if summary["outcome"] in _UNUSABLE_OUTCOMES else 0
-
-
-_GAME_WORLD = "game_world"
-
-
-def _run_game_world(
-    *,
-    parser: argparse.ArgumentParser,
-    args: argparse.Namespace,
-    argv: list[str],
-    out_dir: Path,
-    config_source: Mapping[str, Any],
-    config_source_path: Path | None,
-    runtime_config_source: Mapping[str, str],
-) -> int:
-    from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import StoredBeingsMismatchException
-    from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
-    from ai_rpg_world.experiment.infrastructure.game_world_run import (
-        BEINGS_SQLITE,
-        WORLD_SQLITE,
-        aux_call_payload,
-        prepare_game_world_play,
-        run_summary,
-    )
-    from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCaptureSink
-    from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
-    from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
-    from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import StoredWorldMismatchException
-    from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import (
-        StoredPlayStateMismatchException,
-    )
-
-    if args.snapshot_load_dir is not None or config_source.get("snapshot_save"):
-        parser.error("the game world cannot save or load snapshots yet")
-    # make experiment は OUT を渡すといつも保存先を付けるので、それだけでは断らない。保存しないことは表示と run_start に残す
-    snapshot_save_skipped = args.snapshot_save_dir is not None
-    if snapshot_save_skipped:
-        print(
-            f"[warn] the game world does not save snapshots yet; {args.snapshot_save_dir} is left unwritten", flush=True
-        )
-        args.snapshot_save_dir = None
-    if args.publish_gist:
-        parser.error("the game world cannot publish a gist yet")
-    if args.max_world_ticks < 1:
-        parser.error(f"max_world_ticks must be >= 1 for the game world, got {args.max_world_ticks}")
-    # 終わりの世界と記憶は OUT のファイルに残す。前の run のものが残っていると、どちらの終わりか分からなくなる
-    for left in (WORLD_SQLITE, BEINGS_SQLITE):
-        if (out_dir / left).exists():
-            parser.error(f"{out_dir / left} already exists. Use a new OUT for each game world run")
-    resume_from: Path | None = args.resume_from
-    if resume_from is not None:
-        for kept in (WORLD_SQLITE, BEINGS_SQLITE):
-            if not (resume_from / kept).is_file():
-                parser.error(f"{resume_from / kept} does not exist. Pass the OUT of a stopped game world run")
-    try:
-        settings = GameWorldPlaySettings.from_runtime_config(runtime_config_source)
-    except ValueError as error:
-        parser.error(str(error))
-    scenario_hash = _sha256_file(args.scenario)
-    try:
-        play = _prepared_without_leaving_a_world(
-            out_dir,
-            lambda: prepare_game_world_play(
-                scenario_path=args.scenario,
-                scenario_hash=scenario_hash,
-                settings=settings,
-                round_limit=args.max_world_ticks,
-                out_dir=out_dir,
-                resume_from=resume_from,
-            ),
-        )
-    except WorldDesignFlawsException as flaws:
-        parser.error(f"{args.scenario} has design flaws: {flaws}")
-    except (
-        ValueError,
-        StoredWorldMismatchException,
-        StoredBeingsMismatchException,
-        StoredPlayStateMismatchException,
-    ) as error:
-        parser.error(f"cannot prepare the game world: {error}")
-    if resume_from is not None:
-        # 乱数は前の run が止めたときの状態から続けるので、この run の SCENARIO_RANDOM_SEED は使わない
-        print(
-            f"[resume] from {resume_from}; random draws continue from it, so SCENARIO_RANDOM_SEED is not used",
-            flush=True,
-        )
-
-    out_dir.mkdir(parents=True, exist_ok=True)
-    trace_path = out_dir / "trace.jsonl"
-    report_path = out_dir / "report.md"
-    manifest_path, manifest_sha256 = _write_experiment_manifest(
-        out_dir=out_dir,
-        argv=argv,
-        scenario_path=args.scenario,
-        trace_path=trace_path,
-        report_path=report_path,
-        html_path=out_dir / "trace.html",
-        config_source=config_source,
-        config_source_path=config_source_path,
-        runtime_config_source=runtime_config_source,
-        resolved_config=settings,
-        max_world_ticks=args.max_world_ticks,
-        snapshot_save_dir=None,
-        snapshot_load_dir=None,
-        no_html=True,
-        no_progress_jsonl=True,
-        world=_GAME_WORLD,
-    )
-    print(f"[run] world=game_world scenario={args.scenario.name} max_world_ticks={args.max_world_ticks}", flush=True)
-    print(f"[out] {out_dir}", flush=True)
-    # LLM に渡した入力と返ってきた出力は、古い世界と同じく prompt_dataset/ に全文で残す (#2321)
-    prompts = CountedPromptSink(
-        PromptDatasetCaptureSink(
-            run_dir=out_dir,
-            run_id=out_dir.name,
-            run_metadata={
-                "world": _GAME_WORLD,
-                "experiment_manifest_path": str(manifest_path),
-                "experiment_manifest_sha256": manifest_sha256,
-                "profile": config_source.get("profile"),
-                "scenario_path": str(args.scenario),
-                "scenario_sha256": scenario_hash,
-            },
-            failure_policy="fail",
-        )
-    )
-    started = time.monotonic()
-    with JsonlTraceRecorder(trace_path) as rec:
-        rec.record(
-            TraceEventKind.RUN_START,
-            world=_GAME_WORLD,
-            snapshot_save_skipped=snapshot_save_skipped,
-            scenario=args.scenario.name,
-            scenario_sha256=scenario_hash,
-            max_world_ticks=args.max_world_ticks,
-            experiment_profile=config_source.get("profile"),
-            experiment_manifest_path=str(manifest_path),
-            experiment_manifest_sha256=manifest_sha256,
-            **settings.to_trace_dict(),
-        )
-        try:
-            # 書き起こしは裏のスレッドで呼ぶので、tick は入れない (世界の保存先に触れない)
-            play.forward_aux_calls(lambda call: rec.record("game_world.aux_llm_call", call=aux_call_payload(call)))
-            summary = run_summary(play.play(prompts=prompts, run_id=out_dir.name))
-        except BaseException as error:
-            # 途中で落ちた run も、run_end が無いと終わったのか書きかけなのか見分けられない
-            rec.record(TraceEventKind.RUN_END, world=_GAME_WORLD, outcome="ERROR", error=repr(error))
-            raise
-        summary["elapsed_sec"] = time.monotonic() - started
-        summary["resumed_from"] = None if resume_from is None else str(resume_from)
-        summary["world_sqlite"] = str(out_dir / WORLD_SQLITE)
-        summary["beings_sqlite"] = str(out_dir / BEINGS_SQLITE)
-        rec.record(TraceEventKind.RUN_END, **summary)
-    report_path.write_text(_game_world_report(args.scenario, summary), encoding="utf-8")
-    (out_dir / args.scenario.name).write_bytes(args.scenario.read_bytes())
-    print(f"[report] {report_path}", flush=True)
-    print(f"[trace] {trace_path}", flush=True)
-    print(f"[done] outcome={summary['outcome']} last_tick={summary['last_tick']}", flush=True)
-    # 選び続けて失敗して止まった run は、成果物は残すが比べる材料にならない
-    return 1 if summary["outcome"] == "CHOOSING_KEPT_FAILING" else 0
-
-
-def _prepared_without_leaving_a_world(out_dir: Path, prepare: Callable[[], Any]) -> Any:
-    from ai_rpg_world.experiment.infrastructure.game_world_run import BEINGS_SQLITE, WORLD_SQLITE
-
-    # 組み立ての途中で断ると、作りかけの保存先が残り、シナリオを直して同じ OUT でやり直すと断られる
-    try:
-        return prepare()
-    except BaseException:
-        (out_dir / WORLD_SQLITE).unlink(missing_ok=True)
-        (out_dir / BEINGS_SQLITE).unlink(missing_ok=True)
-        raise
-
-
-def _refused_handlers_line(refused: Mapping[str, Any]) -> str:
-    line = f"- handlers refused by the world: {refused['total']}"
-    if not refused["counts"]:
-        return line
-    counts = ", ".join(f"{c['handler']} {c['error_code']}: {c['count']}" for c in refused["counts"])
-    return f"{line} ({counts})"
-
-
-def _refused_actions_line(refused: Mapping[str, Any]) -> str:
-    line = f"- actions refused by the world: {refused['total']}"
-    if not refused["counts"]:
-        return line
-    counts = ", ".join(f"{c['action']} {c['reason']}: {c['count']}" for c in refused["counts"])
-    return f"{line} ({counts})"
-
-
-def _misfit_choices_line(misfits: Mapping[str, Any]) -> str:
-    line = f"- choices that fit no offered action: {misfits['total']}"
-    if not misfits["counts"]:
-        return line
-    counts = ", ".join(f"{c['tool']}: {c['count']}" for c in misfits["counts"])
-    return f"{line} ({counts})"
-
-
-def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
-    failures = summary["memory_writing_failures"]
-    lines = [
-        f"# {scenario_path.stem} run (game_world)",
-        "",
-        f"- outcome: {summary['outcome']}",
-        f"- last_tick: {summary['last_tick']}",
-        f"- finished turns: {summary['finished_turns']}",
-        f"- LLM calls written to prompt_dataset: {summary['llm_calls_recorded']} (not written: {summary['llm_calls_not_recorded']})",
-        f"- choices resent without thinking after being cut off while thinking: {summary['choices_resent_without_thinking']} (still without a move: {summary['resent_choices_still_without_a_move']})",
-        "- end state: world.sqlite, beings.sqlite (how to read them: docs/environment_model/design/persistence.md)",
-        f"- elapsed: {_format_duration(summary['elapsed_sec'])}",
-        f"- discarded choices: {summary['discarded_choices']}",
-        f"- memory writing failures: {failures if failures else 'none'}",
-        _refused_handlers_line(summary["refused_handlers"]),
-        _refused_actions_line(summary["refused_actions"]),
-        _misfit_choices_line(summary["misfit_choices"]),
-    ]
-    if summary["stop_reasons"]:
-        lines += ["", "## stop reasons", "", *(f"- {reason}" for reason in summary["stop_reasons"])]
-    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":

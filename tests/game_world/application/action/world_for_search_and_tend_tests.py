@@ -120,8 +120,9 @@ class WorldForSearchAndTend:
         *,
         tending: TendRule | NoTending = TendRule(revive_hp_rate=Rate(0.5)),
         random: RandomSource | None = None,
+        more_in_cave: tuple[DiscoverableDeclaration, ...] = (),
     ) -> None:
-        self.design = _design(tending)
+        self.design = _design(tending, more_in_cave)
         self.store = SqliteWorldStore.create(
             ":memory:",
             world_id=WORLD,
@@ -171,7 +172,7 @@ class WorldForSearchAndTend:
         return self.store.session()
 
 
-def _design(tending: TendRule | NoTending) -> WorldDesign:
+def _design(tending: TendRule | NoTending, more_in_cave: tuple[DiscoverableDeclaration, ...]) -> WorldDesign:
     return compose_world(
         nouns(
             spots=[spot("cave"), spot("shore"), spot("grove"), spot("hut")],
@@ -189,7 +190,7 @@ def _design(tending: TendRule | NoTending) -> WorldDesign:
                 character("erin", "hut"),
             ],
         ),
-        discoverables=[OLD_KEY, SHINY_PEBBLE, SUNKEN_KEYHOLE, LUCKY_ACORN, TORN_NOTE, RUSTY_COIN],
+        discoverables=[OLD_KEY, SHINY_PEBBLE, SUNKEN_KEYHOLE, LUCKY_ACORN, TORN_NOTE, RUSTY_COIN, *more_in_cave],
         world_rules=replace(world_rules_for_tests(), tend=tending),
         built_in_action_perceptions_=built_in_action_perceptions(),
     )

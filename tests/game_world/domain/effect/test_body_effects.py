@@ -76,7 +76,9 @@ def _world_where_the_departed_act(ticks: int = 0) -> WorldSession:
 
 
 def _bob_kills_alice(world: WorldSession) -> None:
-    KillEffect(Target()).apply(world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=BOB, target=ALICE))
+    KillEffect(Target()).apply(
+        world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=BOB, target=ALICE)
+    )
 
 
 class TestKillEffect:
@@ -130,7 +132,7 @@ class TestDamageEffect:
         world = _world(vitals(ALICE, hp=10), ticks=3)
         bob_hits_alice = ActionAttemptForTests(actor_id=BOB, target=ALICE)
 
-        DamageEffect(Target(), Damage(10)).apply(world.facts(), world.aggregates(), bob_hits_alice)
+        DamageEffect(Target(), Damage(10)).apply(world.facts(), world.aggregates().for_one_effect(), bob_hits_alice)
 
         assert world.aggregates().vitals(ALICE).memento().life_state == Down(
             fell_at=WorldTick(3), cause=StruckByPerson(BOB)
@@ -141,7 +143,7 @@ class TestDamageEffect:
         world = _world(vitals(ALICE, hp=4))
         alice_touches_trap = ActionAttemptForTests(actor_id=ALICE)
 
-        DamageEffect(Actor(), Damage(4)).apply(world.facts(), world.aggregates(), alice_touches_trap)
+        DamageEffect(Actor(), Damage(4)).apply(world.facts(), world.aggregates().for_one_effect(), alice_touches_trap)
 
         assert world.aggregates().vitals(ALICE).memento().life_state == Down(
             fell_at=WorldTick(0), cause=WorldHappening()
@@ -152,7 +154,9 @@ class TestDamageEffect:
         world = _world(vitals(ALICE, hp=4))
         rockfall = HappeningFired(HappeningForTests(HappeningId("rockfall")))
 
-        DamageEffect(NamedPerson(character(ALICE)), Damage(4)).apply(world.facts(), world.aggregates(), rockfall)
+        DamageEffect(NamedPerson(character(ALICE)), Damage(4)).apply(
+            world.facts(), world.aggregates().for_one_effect(), rockfall
+        )
 
         assert world.aggregates().vitals(ALICE).memento().life_state == Down(
             fell_at=WorldTick(0), cause=WorldHappening()
@@ -163,7 +167,7 @@ class TestDamageEffect:
         world = _world(vitals(ALICE, hp=10))
 
         DamageEffect(Target(), Damage(3)).apply(
-            world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=BOB, target=ALICE)
+            world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=BOB, target=ALICE)
         )
 
         assert world.aggregates().vitals(ALICE).hp() == HitPoints(current=7, maximum=10)
@@ -194,7 +198,7 @@ class TestHealAndReviveEffect:
         world = _world(vitals(ALICE, hp=4))
 
         HealEffect(Actor(), HealAmount(3)).apply(
-            world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=ALICE)
+            world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=ALICE)
         )
 
         assert world.aggregates().vitals(ALICE).hp() == HitPoints(current=7, maximum=10)
@@ -205,7 +209,7 @@ class TestHealAndReviveEffect:
         world.aggregates().vitals(ALICE).take_damage(Damage(1), WorldTick(0), WorldHappening())
 
         ReviveEffect(Target(), Rate(0.5)).apply(
-            world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=BOB, target=ALICE)
+            world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=BOB, target=ALICE)
         )
 
         assert world.aggregates().vitals(ALICE).memento().life_state == Alive()
@@ -223,7 +227,7 @@ class TestSatisfyHungerAndRestEffect:
             world.aggregates().vitals(ALICE).pass_time(WorldTick(tick), rules.death, rules.hunger)
 
         SatisfyHungerEffect(Actor(), HungerAmount(2)).apply(
-            world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=ALICE)
+            world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=ALICE)
         )
 
         assert world.aggregates().vitals(ALICE).hunger() == HungerAmount(1)
@@ -236,7 +240,7 @@ class TestSatisfyHungerAndRestEffect:
         world.aggregates().vitals(ALICE).exert(rules.fatigue)
 
         RestEffect(Actor(), FatigueAmount(3)).apply(
-            world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=ALICE)
+            world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=ALICE)
         )
 
         assert world.aggregates().vitals(ALICE).fatigue() == FatigueAmount(1)

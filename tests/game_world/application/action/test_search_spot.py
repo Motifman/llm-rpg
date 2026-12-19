@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from ai_rpg_world.game_world.application.action.action_reply import ActionDone, ActionRefused, ActionReply
@@ -8,6 +10,8 @@ from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import Nothi
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
+from ai_rpg_world.game_world.domain.condition.subject import Actor
+from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect, HealEffect
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import NotEnoughItemsOfSpecException
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import OccupantNotAtRouteStartException
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search_progress import (
@@ -15,7 +19,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.spot_search_progress impor
     SpotSearchedEvent,
     SpotSearchFoundNothingEvent,
 )
-from ai_rpg_world.game_world.domain.value_object import Count
+from ai_rpg_world.game_world.domain.value_object import Count, Damage, HealAmount
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from tests.game_world.application.action.world_for_search_and_tend_tests import (
     ACORN,
@@ -27,6 +31,7 @@ from tests.game_world.application.action.world_for_search_and_tend_tests import 
     ERIN,
     KEY,
     PEBBLE,
+    SHINY_PEBBLE,
     SHORE,
     WorldForSearchAndTend,
 )
@@ -134,6 +139,22 @@ class TestSearchSpot:
         assert session.facts().search_progress(SHORE).search_count(CAROL) == Count(0)
         session.roll_back()
         assert _found(world) == []
+
+    def test_healing_from_a_find_after_falling_from_another_find_is_skipped(self) -> None:
+        """1 回の探索で、罠に掛かって倒れ、続けて薬の壺 (回復) も見つけると、回復は飛ばされ、探索は断られず、罠も壺も見つけたことになり、Alice は倒れている (#2604)。"""
+        trap = replace(
+            SHINY_PEBBLE, discoverable_id=DiscoverableId("trap"), when_found=DamageEffect(Actor(), Damage(1000))
+        )
+        balm = replace(
+            SHINY_PEBBLE, discoverable_id=DiscoverableId("balm"), when_found=HealEffect(Actor(), HealAmount(5))
+        )
+        world = WorldForSearchAndTend(more_in_cave=(trap, balm))
+
+        reply = world.search(ALICE)
+
+        assert isinstance(reply, ActionDone)
+        assert {found for found, _ in _found(world)} >= {DiscoverableId("trap"), DiscoverableId("balm")}
+        assert world.read().aggregates().vitals(ALICE).can_act() is False
 
     def test_person_on_the_way_is_refused_and_search_is_not_counted(self) -> None:
         """浜へ向かう道の途中にいる alice が調べると、行っている最中 (BUSY) の断りで断られ、洞窟で調べた回数は増えない。"""

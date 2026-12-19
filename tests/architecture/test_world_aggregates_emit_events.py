@@ -573,6 +573,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _monster(), lambda m: m.leave_world(SpotAsLit(_PLAZA.spot_id, Lighting.BRIGHT), WorldTick(1))
     ),
     "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW)),
+    "PersonVitals.die_where_fallen": lambda: _with(_fallen(), lambda v: v.die_where_fallen(WorldTick(1))),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。

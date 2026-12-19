@@ -15,9 +15,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from scripts.experiment_run_records import format_duration
 from scripts.run_scenario_experiment import (
     _ExperimentProgressReporter,
-    _format_duration,
 )
 
 
@@ -26,19 +26,19 @@ class TestFormatDuration:
 
     def test_zero_00(self) -> None:
         """0秒は 00 00。"""
-        assert _format_duration(0) == "00:00"
+        assert format_duration(0) == "00:00"
 
     def test_negative_value_00(self) -> None:
         """負値も 00 00。"""
-        assert _format_duration(-100) == "00:00"
+        assert format_duration(-100) == "00:00"
 
     def test_one_30_01_30(self) -> None:
         """1分 30秒は 01 30。"""
-        assert _format_duration(90) == "01:30"
+        assert format_duration(90) == "01:30"
 
     def test_one_more_hh_mm_ss(self) -> None:
         """1時間以上は HH MM SS。"""
-        assert _format_duration(3661) == "1:01:01"
+        assert format_duration(3661) == "1:01:01"
 
 
 class TestProgressReporterStdout:

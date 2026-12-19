@@ -13,5 +13,9 @@ class TextHasNoAuthorException(GameWorldDomainException):
     error_code = "GAME_WORLD.TEXT_HAS_NO_AUTHOR"
 
 
+class EffectBeginningNotMarkedException(GameWorldDomainException):
+    error_code = "GAME_WORLD.EFFECT_BEGINNING_NOT_MARKED"
+
+
 class NoBranchesException(GameWorldDomainException):
     error_code = "GAME_WORLD.NO_BRANCHES"

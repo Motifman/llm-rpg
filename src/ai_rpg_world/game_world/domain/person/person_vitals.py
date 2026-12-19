@@ -214,6 +214,12 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._life_state = Dead(died_at=now)
         self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
 
+    def die_where_fallen(self, now: WorldTick) -> None:
+        if not isinstance(self._life_state, Down):
+            raise PersonNotDownException(f"{self._person.value} is not down: {self._life_state}")
+        self._life_state = Dead(died_at=now)
+        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
+
     def add_status_effect(self, effect: StatusEffect) -> None:
         self._require_alive("receive a status effect")
         replaced = self._status_effects.get(effect.kind, NoPreviousStatusEffect())
