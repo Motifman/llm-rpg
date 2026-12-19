@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
 
+from typing_extensions import assert_never
+
 from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ChooseAction
@@ -85,7 +87,7 @@ from ai_rpg_world.game_world.application.person.handlers.tell_name_learned_handl
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
-from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
+from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded, WorldHasEndedCommand
 from ai_rpg_world.game_world.application.world_progress.handlers.withdraw_from_group_decision_handler import (
     WithdrawFromGroupDecisionHandler,
 )
@@ -122,7 +124,7 @@ from ai_rpg_world.play_session.application.hand_observation_to_being import Hand
 from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_handler import (
     PassObservationToBeingHandler,
 )
-from ai_rpg_world.play_session.application.play_rounds import PlayRounds, PlayRoundsCommand, PlayStopped
+from ai_rpg_world.play_session.application.play_rounds import PlayRounds, PlayRoundsCommand, PlayStopped, WorldEnded
 from ai_rpg_world.play_session.application.play_state_store import PlayScope, PlayStateSession
 from ai_rpg_world.play_session.application.resume_play_session import ResumePlaySession, ResumePlaySessionCommand
 from ai_rpg_world.play_session.application.start_play_session import StartPlaySession, StartPlaySessionCommand
@@ -130,6 +132,7 @@ from ai_rpg_world.play_session.domain.cast import CastMember
 from ai_rpg_world.play_session.domain.play_session_exception import CastNotFoundException, TurnRoundsNotFoundException
 from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
+    ChoosingKeptFailing,
     ObservationPassedOnEvent,
     RoundClosedEvent,
     RoundCount,
@@ -137,6 +140,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     RoundOpenedEvent,
     RoundsStoppedAs,
     TurnFinishedEvent,
+    TurnRoundsMemento,
 )
 from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import SqlitePlayStateStore
 from ai_rpg_world.play_session.infrastructure.roles_from_scenario import casting_by_person_name, roles_from_scenario
@@ -419,6 +423,7 @@ class GameWorldPlay:
             receive_taken=ReceiveActionTaken(being_scope),
             end_being_turn=EndBeingTurn(being_scope),
         )
+        self._world_has_ended = WorldHasEnded(scope)
         self._play_rounds = PlayRounds(
             scope=play_scope,
             # 同じシードで同じ並びを再現したいとき (fuzz) は、返事の順にスレッドの都合が入らないよう 1 人ずつ頼む
@@ -426,7 +431,7 @@ class GameWorldPlay:
             if turns_at_once
             else BeingsTakingTurnsOneByOne(steps),
             check_readiness=CheckReadinessToAct(scope),
-            world_has_ended=WorldHasEnded(scope),
+            world_has_ended=self._world_has_ended,
             accept_time_passage=AcceptWorldTimePassage(scope, design),
         )
         self._end_play = EndPlaySession(
@@ -515,13 +520,21 @@ class GameWorldPlay:
                 f"world.sqlite holds {self._store.world_id.value}, but this scenario plays {self.world.value}"
             )
         try:
-            members, closed, stopped_as = self._play_scope.run(self._cast_and_rounds_to_resume)
+            members, rounds = self._play_scope.run(self._cast_and_rounds_to_resume)
         except (CastNotFoundException, TurnRoundsNotFoundException) as missing:
             raise ResumeRefusedError(f"world.sqlite has no play state for {self.world.value}: {missing}") from missing
-        if stopped_as is None:
+        if rounds.stopped_as is None:
             raise ResumeRefusedError(
                 "world.sqlite was not stopped; a run that broke off in the middle of a round is not resumed"
             )
+        if self._world_has_ended(WorldHasEndedCommand()):
+            raise ResumeRefusedError(f"the world has ended in {self.world.value}; there is nothing left to resume")
+        if rounds.open_round is not None:
+            raise ResumeRefusedError(
+                f"world.sqlite was stopped in the middle of round {rounds.open_round.number}; "
+                "only a run stopped between rounds can be resumed"
+            )
+        closed = rounds.closed_rounds
         cast_names = {member.being_id: member.being_name for member in members}
         stored_ids = self._beings_store.being_ids()
         if stored_ids != cast_names.keys():
@@ -543,17 +556,20 @@ class GameWorldPlay:
             )
         return closed
 
-    def _cast_and_rounds_to_resume(
-        self, session: PlayStateSession
-    ) -> tuple[tuple[CastMember, ...], int, RoundsStoppedAs | None]:
-        rounds = session.turn_rounds().get(self.world)
-        return session.casts().get(self.world).members(), rounds.memento().closed_rounds, rounds.stopped_as
+    def _cast_and_rounds_to_resume(self, session: PlayStateSession) -> tuple[tuple[CastMember, ...], TurnRoundsMemento]:
+        return session.casts().get(self.world).members(), session.turn_rounds().get(self.world).memento()
 
     def _stopped_as(self, stopped: PlayStopped) -> RoundsStoppedAs:
-        # 中断は巡りの切れ目にだけ置く。世界が終わったときと、巡りの途中で止まったときは終わりにする
-        if isinstance(stopped.reason, RoundLimitReached) and self._interrupts_at_round_limit:
-            return RoundsStoppedAs.INTERRUPTED
-        return RoundsStoppedAs.ENDED
+        match stopped.reason:
+            case WorldEnded():
+                return RoundsStoppedAs.ENDED
+            case ChoosingKeptFailing():
+                # 世界は続いているので、環境を離れさせない。離れさせると、落ちている LLM に書き起こしまで頼むことになる
+                return RoundsStoppedAs.INTERRUPTED
+            case RoundLimitReached():
+                return RoundsStoppedAs.INTERRUPTED if self._interrupts_at_round_limit else RoundsStoppedAs.ENDED
+            case _:
+                assert_never(stopped.reason)
 
     def watch_committed_events(self, receiver: CommittedEventsReceiver) -> None:
         self._distributor.register_receiver(receiver)

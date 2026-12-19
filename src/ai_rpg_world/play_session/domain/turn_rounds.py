@@ -227,6 +227,8 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             raise RoundLeftOpenException(f"round {self._current_round} of {self._world.value} was left open")
         self._stopped_as = None
         self._round_limit = RoundCount(self._closed_rounds + more_rounds.value)
+        if self._failure_streak.given_up_on:
+            self._forget_choice_failures()
 
     def open_round(self, readiness: Mapping[PersonId, ReadinessToAct]) -> None:
         if self._stopped_as is not None:
@@ -356,6 +358,11 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             )
             self._failures_by_person = self._failures_by_person.cleared(person)
         self._failure_streak = self._failure_streak.failed(reason, self._current_round)
+
+    def _forget_choice_failures(self) -> None:
+        self._failure_streak = ChoiceFailureStreak()
+        self._failures_by_person = FailuresByPerson()
+        self._waiting = self._waiting.without_waits_for(TurnSkipReason.WAITING_AFTER_CHOICES_KEPT_FAILING)
 
     def _skip_reason(self, person: PersonId, readiness: ReadinessToAct) -> TurnSkipReason | None:
         match readiness:

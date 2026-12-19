@@ -105,9 +105,10 @@ class PlayRounds:
         turns = self._turn_takers.take_turns(due)
         try:
             for finished in turns:
-                reason = self._scope.run(lambda session: _finished_turn(session, world, finished))
-                if reason is not None:
-                    return PlayStopped(reason, turns.let_go())
+                # 選べない失敗が続いても、続きから回せるよう、ここでは止めずに巡りを閉じる。止めるかは次の巡りの前に問う (#2433)
+                self._scope.run(
+                    lambda session: session.turn_rounds().get(world).finish_turn(finished.person, finished.outcome)
+                )
                 if self._world_has_ended(WorldHasEndedCommand()):
                     return PlayStopped(WorldEnded(), turns.let_go())
         except BaseException:
@@ -133,9 +134,3 @@ def _opened_round(
     rounds = session.turn_rounds().get(world)
     rounds.open_round(readiness)
     return rounds.due_turns()
-
-
-def _finished_turn(session: PlayStateSession, world: WorldId, finished: FinishedTurn) -> ReasonToStop | None:
-    rounds = session.turn_rounds().get(world)
-    rounds.finish_turn(finished.person, finished.outcome)
-    return rounds.reason_to_stop()

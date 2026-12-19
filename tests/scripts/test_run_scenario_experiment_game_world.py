@@ -308,11 +308,8 @@ class TestGameWorldRunResult:
             ),
             (PlayStopped(RoundLimitReached()), ("ROUND_LIMIT_REACHED", None, 0)),
             (
-                PlayStopped(
-                    ChoosingKeptFailing(reasons=("TimeoutError: a",) * 8),
-                    (DiscardedChoice(person=PersonId("gen"), exchange=None, failure=None),) * 2,
-                ),
-                ("CHOOSING_KEPT_FAILING", ["TimeoutError: a"] * 8, 2),
+                PlayStopped(ChoosingKeptFailing(reasons=("TimeoutError: a",) * 8)),
+                ("CHOOSING_KEPT_FAILING", ["TimeoutError: a"] * 8, 0),
             ),
         ],
     )
@@ -740,6 +737,28 @@ class TestResumingAGameWorldRun:
 
         assert stopped.value.code == 2
         assert "was not stopped" in capsys.readouterr().err
+
+    def test_run_stopped_with_a_round_left_open_is_refused(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """巡りを開いたまま止まった古い OUT からは、例外の跡ではなく理由を出して断り、写しを残さない。"""
+        first = tmp_path / "first"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+        opened = json.dumps({"number": 4, "due": ["gen"], "finished": ["gen"]})
+        with sqlite3.connect(first / "world.sqlite") as world:
+            world.execute(
+                "UPDATE play_state SET state = json_set(state, '$.open_round', json(?)) WHERE kind = 'turn_rounds'",
+                (opened,),
+            )
+
+        with pytest.raises(SystemExit) as stopped:
+            main(
+                ["--profile", "smoke_stub_game_world", "--out", str(tmp_path / "resumed"), "--resume-from", str(first)]
+            )
+
+        assert stopped.value.code == 2
+        assert "stopped in the middle of round 4" in capsys.readouterr().err
+        assert not (tmp_path / "resumed" / "world.sqlite").exists()
 
     @pytest.mark.parametrize(
         ("file", "change", "message"),
