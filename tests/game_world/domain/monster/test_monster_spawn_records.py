@@ -9,7 +9,9 @@ from ai_rpg_world.game_world.domain.exception.monster_exception import (
     MonsterNeverSpawnedException,
     MonsterSpawnAlreadyInWorldException,
 )
+from ai_rpg_world.game_world.domain.lighting import Lighting, NoLightNoted
 from ai_rpg_world.game_world.domain.monster import (
+    MonsterInLight,
     MonsterKill,
     MonsterSpawnRecords,
     MonsterSpawnRecordsMemento,
@@ -20,6 +22,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterNumber,
     MonsterSpawnId,
     PersonId,
+    SpotId,
     WorldId,
     WorldTick,
 )
@@ -80,7 +83,7 @@ class TestMonsterSpawnRecords:
         kill = MonsterKill(MonsterId("north_beast_1"), _NORTH, PersonId("haru"), WorldTick(5))
 
         with pytest.raises(RepeatedMementoKeyException):
-            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(), kills=(kill, kill))
+            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(), kills=(kill, kill), in_light=())
 
     def test_monster_that_never_spawned_cannot_be_noted_killed(self) -> None:
         """一度も湧いていない個体の倒された記録を書こうとすると MonsterNeverSpawnedException を投げ、記録は増えない。"""
@@ -100,7 +103,25 @@ class TestMonsterSpawnRecords:
         kill = MonsterKill(MonsterId(monster), spawn, PersonId("haru"), WorldTick(5))
 
         with pytest.raises(MonsterNeverSpawnedException):
-            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=spawned, kills=(kill,))
+            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=spawned, kills=(kill,), in_light=())
+
+    def test_light_is_answered_only_for_the_spot_it_was_noted_at(self) -> None:
+        """北の獣が暗い den にいると控えると、den での明るさには DARK と答え、控えたあとに着いた forest と、控えの無い個体には NoLightNoted と答える。"""
+        records = _with_the_north_beast()
+        beast, den = MonsterId("north_beast_1"), SpotId("den")
+
+        records.note_light((MonsterInLight(beast, den, Lighting.DARK),))
+
+        assert records.light_noted(beast, den) is Lighting.DARK
+        assert records.light_noted(beast, SpotId("forest")) == NoLightNoted()
+        assert records.light_noted(MonsterId("south_beast_1"), den) == NoLightNoted()
+
+    def test_memento_noting_the_light_of_one_monster_twice_is_refused(self) -> None:
+        """同じ個体の明るさを 2 つ持つ memento は作れず、RepeatedMementoKeyException を投げる。"""
+        noted = MonsterInLight(MonsterId("north_beast_1"), SpotId("den"), Lighting.DARK)
+
+        with pytest.raises(RepeatedMementoKeyException):
+            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(), kills=(), in_light=(noted, noted))
 
 
 _DOGS = monster_spawn("night_dogs", "forest", spec="wild_dog", count=2)
@@ -172,4 +193,4 @@ class TestSpawnedMonsters:
         dog = SpawnedMonster(MonsterId("night_dogs_1"), _DOGS.spawn_id, in_world=True)
 
         with pytest.raises(RepeatedMementoKeyException):
-            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(dog, dog), kills=())
+            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(dog, dog), kills=(), in_light=())

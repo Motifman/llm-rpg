@@ -8,9 +8,9 @@ from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration impo
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterPerceptionNotFittingException,
 )
-from ai_rpg_world.game_world.domain.lighting import SpotAsLit
+from ai_rpg_world.game_world.domain.lighting import Lighting, NoLightNoted
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
-from ai_rpg_world.game_world.domain.perception.light_seen_by import LightBeforeItHappened
+from ai_rpg_world.game_world.domain.perception.light_seen_by import LightBeforeItHappened, LightWhenTold
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import (
@@ -87,15 +87,15 @@ class MonsterPerceptions:
         )
 
     def vanished_from(
-        self, seen_at: SpotAsLit, monster: MonsterId, called: DisplayName, at: WorldTick
+        self, where: SpotId, light: Lighting | NoLightNoted, monster: MonsterId, called: DisplayName, at: WorldTick
     ) -> tuple[Stimulus, ...]:
         return self.vanished.seen_without_person_at(
-            seen_at.spot,
+            where,
             {"monster": called},
             at,
             monster,
             StimulusKindInDeliveryOrder.MONSTER_VANISHED,
-            light=LightBeforeItHappened(seen_at.lighting),
+            light=LightWhenTold() if isinstance(light, NoLightNoted) else LightBeforeItHappened(light),
         )
 
     def attacked_at(

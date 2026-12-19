@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.settling_occasion import SettlingOccasion
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.world_progress_exception import WorldAlreadyEndedException
+from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 
 
 @final
@@ -58,4 +59,6 @@ class AcceptWorldTimePassage:
         # 世界を終わらせるのは落ち着かせだけなので、時間を進められたなら、ここで終わった世界に断られることは無い
         session.end_part()
         settle_in(session, self._design, SettlingOccasion.AFTER_WORLD_TIME_PASSED)
+        # 人が次に場面を見るのはこの時点の世界。次の tick の始まりに控えると、間の行為が変えた明るさになる (D2602)
+        MonstersComeAndGo.note_light_they_are_in(session.facts(), session.aggregates())
         return WorldTimePassed()

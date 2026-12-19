@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.exception.monster_exception import (
     MonsterNeverSpawnedException,
     MonsterSpawnAlreadyInWorldException,
 )
+from ai_rpg_world.game_world.domain.lighting import Lighting, NoLightNoted
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     MonsterId,
@@ -16,6 +17,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterSpawnId,
     MonsterSpecId,
     PersonId,
+    SpotId,
     WorldId,
     WorldTick,
 )
@@ -23,6 +25,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
     from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration
+    from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 
 
 @final
@@ -31,6 +34,14 @@ class SpawnedMonster:
     monster: MonsterId
     spawn: MonsterSpawnId
     in_world: bool
+
+
+@final
+@dataclass(frozen=True)
+class MonsterInLight:
+    monster: MonsterId
+    spot: SpotId
+    lighting: Lighting
 
 
 @final
@@ -48,6 +59,7 @@ class MonsterSpawnRecordsMemento:
     world_id: WorldId
     spawned: tuple[SpawnedMonster, ...]
     kills: tuple[MonsterKill, ...]
+    in_light: tuple[MonsterInLight, ...]
 
     def __post_init__(self) -> None:
         require_distinct_memento_keys(
@@ -55,6 +67,9 @@ class MonsterSpawnRecordsMemento:
         )
         require_distinct_memento_keys(
             [kill.monster for kill in self.kills], f"world {self.world_id.value} notes a monster killed twice"
+        )
+        require_distinct_memento_keys(
+            [seen.monster for seen in self.in_light], f"world {self.world_id.value} notes the light of a monster twice"
         )
         came = {(spawned.monster, spawned.spawn) for spawned in self.spawned}
         for kill in self.kills:
@@ -66,20 +81,29 @@ class MonsterSpawnRecordsMemento:
 
 @final
 class MonsterSpawnRecords:
-    def __init__(self, world_id: WorldId, spawned: tuple[SpawnedMonster, ...], kills: tuple[MonsterKill, ...]) -> None:
+    def __init__(
+        self,
+        world_id: WorldId,
+        spawned: tuple[SpawnedMonster, ...],
+        kills: tuple[MonsterKill, ...],
+        in_light: tuple[MonsterInLight, ...],
+    ) -> None:
         self._world_id = world_id
         self._spawned = list(spawned)
         self._kills = list(kills)
+        self._in_light = in_light
 
     @classmethod
     def start(cls, world_id: WorldId) -> MonsterSpawnRecords:
-        return cls(world_id, (), ())
+        return cls(world_id, (), (), ())
 
     @classmethod
     def from_memento(cls, memento: MonsterSpawnRecordsMemento, nouns: DeclaredNouns) -> MonsterSpawnRecords:
         for spawn in [spawned.spawn for spawned in memento.spawned] + [kill.spawn for kill in memento.kills]:
             nouns.monster_spawn_of(spawn)
-        return cls(memento.world_id, memento.spawned, memento.kills)
+        for seen in memento.in_light:
+            nouns.spot_of(seen.spot)
+        return cls(memento.world_id, memento.spawned, memento.kills, memento.in_light)
 
     @property
     def world_id(self) -> WorldId:
@@ -87,7 +111,7 @@ class MonsterSpawnRecords:
 
     def memento(self) -> MonsterSpawnRecordsMemento:
         return MonsterSpawnRecordsMemento(
-            world_id=self._world_id, spawned=tuple(self._spawned), kills=tuple(self._kills)
+            world_id=self._world_id, spawned=tuple(self._spawned), kills=tuple(self._kills), in_light=self._in_light
         )
 
     def note_spawned(self, spawn: MonsterSpawnDeclaration) -> None:
@@ -104,6 +128,16 @@ class MonsterSpawnRecords:
         self._spawned = [
             replace(spawned, in_world=False) if spawned.spawn == spawn else spawned for spawned in self._spawned
         ]
+
+    def note_light(self, in_light: tuple[MonsterInLight, ...]) -> None:
+        self._in_light = in_light
+
+    def light_noted(self, monster: MonsterId, here: SpotId | NotAtSpot) -> Lighting | NoLightNoted:
+        # 控えたあとに着いた場所の明るさは控えに無い。前にいた場所の明るさで代えない
+        for noted in self._in_light:
+            if noted.monster == monster and noted.spot == here:
+                return noted.lighting
+        return NoLightNoted()
 
     def is_in_world(self, spawn: MonsterSpawnId) -> bool:
         return any(spawned.in_world for spawned in self._spawned if spawned.spawn == spawn)

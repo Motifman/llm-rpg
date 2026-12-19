@@ -5,6 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 from typing import TypeVar
 
@@ -26,12 +27,15 @@ from ai_rpg_world.game_world.application.monster.note_monster_kill import NoteMo
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
+from ai_rpg_world.game_world.domain.declaration.progress.flag_declaration import FlagDeclaration
 from ai_rpg_world.game_world.domain.lighting import Lighting, LightingConditions
 from ai_rpg_world.game_world.domain.monster import Chasing, MonsterDiedEvent, Resting
 from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     DisplayName,
+    FlagId,
     HitPoints,
     MonsterId,
     MonsterSpawnId,
@@ -71,7 +75,18 @@ _LIGHTENS_WITH_A_LAMP = (
     effect: { change_atmosphere: { spot: swamp, lighting: dusky } }
 """
 )
+_IN_THE_BLACKOUT = (
+    SWAMP_AT_NIGHT.replace("time_of_day_is: night", "flag_is_raised: blackout")
+    + """flags:
+  blackout: { initially_raised: true }
+"""
+)
 _FIRST, _SECOND = MonsterId("night_snake_1"), MonsterId("night_snake_2")
+
+
+def _lit(scenario: str, lighting: str) -> str:
+    swamp = "葦の茂る浅い沼。\n    atmosphere: { lighting: "
+    return scenario.replace(f"{swamp}bright }}", f"{swamp}{lighting} }}")
 
 
 class _Observations:
@@ -169,6 +184,17 @@ class _Swamp:
             session.aggregates().whereabouts().start_travel(PersonBody(person), route)  # type: ignore[arg-type]
 
         self._scope.run(set_off)
+
+    def act_on_light(self, lighting: Lighting, *, ending_blackout: bool) -> None:
+        def act(session: WorldSession) -> None:
+            swamp = self.design.nouns.spot_of(_SWAMP)
+            atmospheres = session.aggregates().atmospheres()
+            atmospheres.change(swamp, replace(atmospheres.atmosphere_of(swamp), lighting=lighting))
+            if ending_blackout:
+                blackout = FlagDeclaration(FlagId("blackout"), initially_raised=True)
+                session.aggregates().flags().lower_flag(blackout, WorldTimePassing(session.facts().now()))
+
+        self._scope.run(act)
 
     def hp_of(self, person: PersonId) -> int:
         return self.read(lambda s: s.facts().vitals(person).hp().current)
@@ -474,6 +500,53 @@ class TestBeingTold:
 
         assert (before, swamp.lighting_of(_SWAMP)) == (Lighting.DUSKY, Lighting.DARK)
         assert "大蛇の姿が見えなくなった。" in swamp.told(_HARU)
+
+    @pytest.mark.parametrize("passed", [0, 2], ids=["just_after_the_world_opens", "after_two_ticks"])
+    @pytest.mark.parametrize("reopened", [False, True], ids=["going_on", "reopened"])
+    @pytest.mark.parametrize(
+        ("lit", "becomes", "told"),
+        [
+            ("dark", Lighting.BRIGHT, "暗がりから、何か大きなものの気配が消えた。"),
+            ("bright", Lighting.DARK, "大蛇の姿が見えなくなった。"),
+        ],
+        ids=["lightened", "darkened"],
+    )
+    def test_light_changed_by_the_act_that_ends_the_condition_does_not_choose_the_text(
+        self, tmp_path: Path, passed: int, reopened: bool, lit: str, becomes: Lighting, told: str
+    ) -> None:
+        """1 つの行為が沼の明るさを変え、獣のいる条件も外すと、次の tick に届く消えた文は、行為の前の明るさで決まる。世界の始まりの直後でも、2 tick たったあとでも、行為の前に止めて開き直していても変わらない。"""
+        swamp = _Swamp(tmp_path, _lit(_IN_THE_BLACKOUT, lit))
+        swamp.pass_time(passed)
+        if reopened:
+            swamp.reopen()
+        swamp.act_on_light(becomes, ending_blackout=True)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        assert [text for text in swamp.told(_HARU) if "消えた" in text or "見えなくなった" in text] == [told]
+
+    def test_light_changed_in_the_tick_before_going_is_the_light_it_was_seen_in(self, tmp_path: Path) -> None:
+        """行為で明るくなった沼に 1 tick いてから獣が消えると、明るい所で見えていたので「大蛇の姿が見えなくなった。」と名前で届く。"""
+        swamp = _Swamp(tmp_path, _lit(_IN_THE_BLACKOUT, "dark"))
+        swamp.pass_time(1)
+        swamp.act_on_light(Lighting.BRIGHT, ending_blackout=False)
+        swamp.pass_time(1)
+        swamp.act_on_light(Lighting.BRIGHT, ending_blackout=True)
+        swamp.pass_time(1)
+
+        assert "大蛇の姿が見えなくなった。" in swamp.told(_HARU)
+
+    def test_one_arriving_in_the_light_as_it_goes_is_named_though_it_came_from_the_dark(self, tmp_path: Path) -> None:
+        """暗い沼から明るい岸辺へ着いた tick に消えた大蛇は、着いたときの明るさで、現れた文も消えた文も名前で届く。"""
+        swamp = _Swamp(tmp_path, _lit(SWAMP_AT_NIGHT, "dark"))
+        swamp.pass_time(3)
+        swamp.walk(_HARU, _SWAMP, _SHORE)
+        swamp.pass_time(2)
+
+        assert [text for text in swamp.told(_MIO) if "大蛇" in text] == [
+            "大蛇が「沼」の方から現れた。",
+            "大蛇の姿が見えなくなった。",
+        ]
 
     def test_kind_can_write_its_own_texts(self, tmp_path: Path) -> None:
         """大蛇の種類に emerged だけを書くと、湧いた文はその文に変わり、消えた文は共通の部品のままになる。"""

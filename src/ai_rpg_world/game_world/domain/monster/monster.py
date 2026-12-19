@@ -10,7 +10,7 @@ from ai_rpg_world.game_world.domain.exception.monster_exception import (
     MonsterAlreadyDeadException,
     MonsterNotChasingException,
 )
-from ai_rpg_world.game_world.domain.lighting import SpotAsLit
+from ai_rpg_world.game_world.domain.lighting import Lighting, NoLightNoted
 from ai_rpg_world.game_world.domain.monster.monster_state import (
     Chasing,
     Fleeing,
@@ -79,7 +79,8 @@ class MonsterLeftWorldEvent(DomainEvent):
     monster: MonsterId
     spec: MonsterSpecId
     spawn: MonsterSpawnId
-    left_from: SpotAsLit | NotAtSpot
+    left_from: SpotId | NotAtSpot
+    light_before: Lighting | NoLightNoted
     was_dead: bool
     at: WorldTick
 
@@ -253,7 +254,7 @@ class Monster(AggregateRoot[MonsterEvent]):
             )
         )
 
-    def leave_world(self, here: SpotAsLit | NotAtSpot, now: WorldTick) -> None:
+    def leave_world(self, here: SpotId | NotAtSpot, light_before: Lighting | NoLightNoted, now: WorldTick) -> None:
         if not self._in_world:
             return
         self._in_world = False
@@ -264,6 +265,7 @@ class Monster(AggregateRoot[MonsterEvent]):
                 spec=self._spec.monster_spec_id,
                 spawn=self._spawn.spawn_id,
                 left_from=here,
+                light_before=light_before,
                 was_dead=self.is_dead(),
                 at=now,
             )

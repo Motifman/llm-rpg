@@ -6,7 +6,6 @@ from typing import final
 from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldStore
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.lighting import LightingOfSpots
 from ai_rpg_world.game_world.domain.monster import MonsterSpawnRecords
 from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 from ai_rpg_world.game_world.domain.objects_and_items import (
@@ -45,7 +44,8 @@ class OpenWorld:
         session = self._store.session()
         try:
             facts = session.facts()
-            MonstersComeAndGo.settle(command.design, facts, session.aggregates(), LightingOfSpots.at_this_moment(facts))
+            MonstersComeAndGo.settle(command.design, facts, session.aggregates())
+            MonstersComeAndGo.note_light_they_are_in(facts, session.aggregates())
             session.scenario_progress().note_reaction_truths_at_world_start(command.design.reactions(), session.facts())
         except BaseException:
             session.roll_back()

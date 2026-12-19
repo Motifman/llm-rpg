@@ -693,7 +693,9 @@ class WorldDesign:
         if left.was_dead or isinstance(left.left_from, NotAtSpot):
             return ()
         called = facts.monster_spawn_records().called(left.monster, self._nouns)
-        return self.monster_perceptions_of(left.spec).vanished_from(left.left_from, left.monster, called, left.at)
+        return self.monster_perceptions_of(left.spec).vanished_from(
+            left.left_from, left.light_before, left.monster, called, left.at
+        )
 
     def monster_died_stimuli(self, died: MonsterDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))
