@@ -17,6 +17,8 @@
 | [g_actions_trade_market.md](g_actions_trade_market.md) | 行為: 商人との売買、人どうしの取引、掲示板の市場 (`f231eb62a`) |
 | [h_perception.md](h_perception.md) | 知覚: 誰に、何が、どう見えるか (聞こえるか)。観測の経路、受け手と見え方を決める要素、場面との食い違い (`5b1fd8573`) |
 
+古い側のコードを消すときの一覧と、消す順番の案は [i_old_side_removal.md](i_old_side_removal.md) にある。上の 8 つと違い、モデルを描く材料ではなく、消す作業のために調べたもの (2026-12-20、`fe4546ee3`)。
+
 ## 確かめ直した主張
 
 | 主張 | 確かめた場所 |
