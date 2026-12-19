@@ -218,7 +218,7 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def take_effect(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
         self.arguments.require_chosen(self.interaction)
         declared = self._declared_now(design, facts)
-        declared.effect.apply(facts, world, self)
+        declared.effect.apply(facts, world.for_one_effect(), self)
         return facts.rules().duration_of(self.kind(), declared.duration)
 
     def _declared_now(self, design: WorldDesign, facts: WorldFacts) -> InteractionDeclaration:

@@ -213,6 +213,28 @@ class TestTakeDamage:
             _dead().take_damage(Damage(1), WorldTick(9), _STRUCK)
 
 
+class TestDieWhereFallen:
+    """die_where_fallen が、倒れている人だけをその場で死なせることを保証する (#2604)。"""
+
+    def test_fallen_person_dies_on_the_spot(self) -> None:
+        """tick 5 に倒れた人は、tick 6 に Dead(died_at=6) になり、死に方が DiedOnTheSpot の PersonDiedEvent を 1 件ためる。"""
+        vitals = _fallen(at=5)
+
+        vitals.die_where_fallen(WorldTick(6))
+
+        assert vitals.memento().life_state == Dead(died_at=WorldTick(6))
+        [event] = vitals.get_events()
+        assert isinstance(event, PersonDiedEvent)
+        assert (event.died_at, event.how) == (WorldTick(6), DiedOnTheSpot())
+
+    @pytest.mark.parametrize("body", [_vitals(), _dead()], ids=["alive", "dead"])
+    def test_person_who_is_not_down_raises_domain_exception(self, body: PersonVitals) -> None:
+        """起きている人と死んだ人には PersonNotDownException を投げ、イベントをためない。"""
+        with pytest.raises(PersonNotDownException):
+            body.die_where_fallen(WorldTick(9))
+        assert body.get_events() == []
+
+
 class TestHeal:
     """heal が起きている人の HP を最大値まで戻すことを保証する。"""
 

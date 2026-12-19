@@ -79,7 +79,7 @@ class TestSequenceEffect:
         world = _world()
 
         SequenceEffect((GiveItemEffect(Actor(), _APPLE, Count(1)), TakeItemEffect(Actor(), _APPLE, Count(1)))).apply(
-            world.facts(), world.aggregates(), _ALICE_ACTS
+            world.facts(), world.aggregates().for_one_effect(), _ALICE_ACTS
         )
 
         assert world.aggregates().inventory(ALICE).items() == ()
@@ -96,7 +96,7 @@ class TestSequenceEffect:
         )
 
         with pytest.raises(NotEnoughItemsOfSpecException):
-            sequence.apply(world.facts(), world.aggregates(), _ALICE_ACTS)
+            sequence.apply(world.facts(), world.aggregates().for_one_effect(), _ALICE_ACTS)
 
         assert world.aggregates().inventory(ALICE).count_of(_KNIFE.item_spec_id) == Count(0)
 
@@ -120,7 +120,7 @@ class TestConditionalEffect:
             otherwise=DamageEffect(NamedPerson(character(BOB)), Damage(3)),
         )
 
-        effect.apply(world.facts(), world.aggregates(), _QUAKE)
+        effect.apply(world.facts(), world.aggregates().for_one_effect(), _QUAKE)
 
         assert (_hp(world, ALICE), _hp(world, BOB)) == (alice_hp, bob_hp)
 
@@ -129,7 +129,7 @@ class TestConditionalEffect:
         world = _world()
 
         ConditionalEffect(FixedTruth(False), DamageEffect(Actor(), Damage(3)), NoEffect()).apply(
-            world.facts(), world.aggregates(), _ALICE_ACTS
+            world.facts(), world.aggregates().for_one_effect(), _ALICE_ACTS
         )
 
         assert _hp(world, ALICE) == 10
@@ -159,7 +159,7 @@ class TestRandomBranchEffect:
             )
         )
 
-        effect.apply(world.facts(), world.aggregates(), _QUAKE)
+        effect.apply(world.facts(), world.aggregates().for_one_effect(), _QUAKE)
 
         assert {person for person in (ALICE, BOB) if _hp(world, person) == 7} == {hurt}
 
@@ -190,7 +190,7 @@ class TestForEveryoneEffect:
         world = _world()
 
         ForEveryoneEffect(_some_of(ALICE, BOB), DamageEffect(EachPerson(), Damage(3))).apply(
-            world.facts(), world.aggregates(), _QUAKE
+            world.facts(), world.aggregates().for_one_effect(), _QUAKE
         )
 
         assert (_hp(world, ALICE), _hp(world, BOB), _hp(world, CAROL)) == (7, 7, 10)
@@ -200,7 +200,9 @@ class TestForEveryoneEffect:
         world = _world(fractions=(0.0, 0.9), people=(CAROL, ALICE, BOB))
         maybe_hurt = RandomBranchEffect(((Weight(1), DamageEffect(EachPerson(), Damage(3))), (Weight(1), NoEffect())))
 
-        ForEveryoneEffect(_some_of(ALICE, CAROL), maybe_hurt).apply(world.facts(), world.aggregates(), _QUAKE)
+        ForEveryoneEffect(_some_of(ALICE, CAROL), maybe_hurt).apply(
+            world.facts(), world.aggregates().for_one_effect(), _QUAKE
+        )
 
         assert (_hp(world, CAROL), _hp(world, ALICE)) == (7, 10)
 
@@ -221,7 +223,7 @@ class TestForEveryoneEffect:
         )
 
         ForEveryoneEffect(_some_of(ALICE, BOB, CAROL), hurt_and_lose_rope).apply(
-            world.facts(), world.aggregates(), _QUAKE
+            world.facts(), world.aggregates().for_one_effect(), _QUAKE
         )
 
         assert (_hp(world, ALICE), _hp(world, BOB), _hp(world, CAROL)) == (7, 10, 7)
@@ -233,7 +235,7 @@ class TestForEveryoneEffect:
         world = _world()
 
         ForEveryoneEffect(_some_of(ALICE, BOB), DamageEffect(EachPerson(), Damage(10))).apply(
-            world.facts(), world.aggregates(), ActionAttemptForTests(actor_id=BOB)
+            world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=BOB)
         )
 
         assert world.aggregates().vitals(ALICE).memento().life_state == Down(
@@ -260,7 +262,7 @@ class TestForSomeoneEffect:
         world = _world(fractions=(fraction,))
 
         ForSomeoneEffect(_some_of(ALICE, BOB, CAROL), DamageEffect(EachPerson(), Damage(3))).apply(
-            world.facts(), world.aggregates(), _QUAKE
+            world.facts(), world.aggregates().for_one_effect(), _QUAKE
         )
 
         assert {person for person in (ALICE, BOB, CAROL) if _hp(world, person) == 7} == {hurt}
@@ -270,7 +272,7 @@ class TestForSomeoneEffect:
         world = _world(fractions=(0.0,), people=(CAROL, ALICE, BOB))
 
         ForSomeoneEffect(_some_of(ALICE, BOB, CAROL), DamageEffect(EachPerson(), Damage(3))).apply(
-            world.facts(), world.aggregates(), _QUAKE
+            world.facts(), world.aggregates().for_one_effect(), _QUAKE
         )
 
         assert {person for person in (ALICE, BOB, CAROL) if _hp(world, person) == 7} == {CAROL}
@@ -280,7 +282,7 @@ class TestForSomeoneEffect:
         world = _world(fractions=(0.5,))
 
         ForSomeoneEffect(_some_of(), DamageEffect(EachPerson(), Damage(3))).apply(
-            world.facts(), world.aggregates(), _QUAKE
+            world.facts(), world.aggregates().for_one_effect(), _QUAKE
         )
 
         assert (_hp(world, ALICE), _hp(world, BOB), _hp(world, CAROL)) == (10, 10, 10)

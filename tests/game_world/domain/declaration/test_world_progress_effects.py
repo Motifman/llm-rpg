@@ -14,9 +14,11 @@ from ai_rpg_world.game_world.domain.action.trigger import (
     WorldStageChanged,
 )
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
+from ai_rpg_world.game_world.domain.condition.subject import NamedPerson
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration, WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb import GroupDecisionRulesDeclaration, WorldStageEffectsDeclaration
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect, HealEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
@@ -25,7 +27,7 @@ from ai_rpg_world.game_world.domain.exception.world_progress_exception import (
     WorldProgressEffectRefusedException,
     WorldProgressEffectsDidNotSettleException,
 )
-from ai_rpg_world.game_world.domain.value_object import FlagId, PersonId, WorldStageId
+from ai_rpg_world.game_world.domain.value_object import Damage, FlagId, HealAmount, PersonId, WorldStageId
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor, WorldClock, WorldStage
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import NOW, WORLD, WiredWorld, healthy
@@ -141,6 +143,15 @@ def _stages_enter(*stages: WorldStageDeclaration) -> Callable[[WorldSession], No
     return work
 
 
+def _fell_then_heal_then(person: PersonId, last: Effect) -> Effect:
+    who = NamedPerson(character(person.value, "square"))
+    return SequenceEffect((DamageEffect(who, Damage(1000)), HealEffect(who, HealAmount(5)), last))
+
+
+def _can_act(person: PersonId) -> Callable[[WorldSession], bool]:
+    return lambda session: session.aggregates().vitals(person).can_act()
+
+
 def _raised(flag: FlagDeclaration) -> Callable[[WorldSession], bool]:
     return lambda session: session.facts().flags().is_raised(flag)
 
@@ -203,6 +214,14 @@ class TestResultsOfGroupDecisionsTakeEffect:
             True,
         )
 
+    def test_body_effects_after_the_chosen_person_falls_midway_are_skipped(self) -> None:
+        """when_decided が選ばれたナツを痛手で倒し、続けてナツを回復してから追放の旗を立てると、回復は飛ばされ、止まらずに旗が立つ (#2604)。"""
+        world, design, _ = _world(when_decided=_fell_then_heal_then(NATSU, RaiseFlagEffect(EXILED)))
+
+        world.scope.run(_then_take_effect(design, _haru_votes_for(NATSU)))
+
+        assert (world.read(_can_act(NATSU)), world.read(_raised(EXILED))) == (False, True)
+
 
 class TestWorldStageChangesTakeEffect:
     """WorldDesign.take_effect_of_world_progress が、段階が変わったとき、出る段階と入る段階の効果を変わった順に当てることを保証する。"""
@@ -232,6 +251,14 @@ class TestWorldStageChangesTakeEffect:
         assert raised_by.triggers == [
             WorldStageChanged(before=WorldStageId("night"), after=WorldStageId("dawn"), at=NOW)
         ]
+
+    def test_body_effects_after_a_person_falls_midway_are_skipped(self) -> None:
+        """夜明けに入る効果がアキを痛手で倒し、続けて回復してから鶏の旗を立てると、回復は飛ばされ、止まらずに旗が立つ (#2604)。"""
+        world, design, _ = _world(dawn_entered=_fell_then_heal_then(AKI, RaiseFlagEffect(ROOSTER)))
+
+        world.scope.run(_then_take_effect(design, _stages_enter(DAWN)))
+
+        assert (world.read(_can_act(AKI)), world.read(_raised(ROOSTER))) == (False, True)
 
     def test_two_changes_before_taking_effect_apply_in_the_order_they_happened(self) -> None:
         """夜から夜明け、夜明けから昼へと続けて変わってから当てると、夜を出る・夜明けに入る・夜明けを出る・昼に入るの順に効果のきっかけが並ぶ。"""
