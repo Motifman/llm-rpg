@@ -43,7 +43,7 @@ built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (�
 surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、down_here、dead_here、joiner、scene) と、waking の知らせの文
 briefing_headings: { ... }            # BriefingHeadings。入るときの案内の見出し (introduction、premises、known_facts)。ふつうは includes から取り込む
 shop_texts: { ... }                   # ShopTexts。店の呼び名と、持ち主への知らせの文。ふつうは includes から取り込む (D2224)
-monster_perceptions: { ... }          # モンスターのしたことの知覚の既定。現れた (appeared、{origin})・去った (left、{destination})・襲った (attacked、{target} は襲われた人。target に本人への文が要る)・逃げた (fled)・死んだ (died、{actor} は倒した人)。どれも {monster} に呼び名。ふつうは includes から取り込む (D2420-3、D2421-2、D2421-3)
+monster_perceptions: { ... }          # モンスターのしたことの知覚の既定。現れた (appeared、{origin})・去った (left、{destination})・襲った (attacked、{target} は襲われた人。target に本人への文が要る)・逃げた (fled)・死んだ (died、{actor} は倒した人)・その場に湧いた (emerged)・その場から消えた (vanished)。どれも {monster} に呼び名。ふつうは includes から取り込む (D2420-3、D2421-2、D2421-3、D2602)
 monster_health: [ ... ]               # 獣の傷の具合の境と文 ({ at_least, text } を高い順に。最後は at_least: 0)。ふつうは includes から取り込む (D2420)
 monster_doing: { ... }                # 獣の状態ごとの、いましていることの文 (resting・investigating・chasing・searching・returning・fleeing)。ふつうは includes から取り込む (D2420)
 defaults: { ... }                     # 書かなかった欄の既定。下の「書かなかった欄」
@@ -84,8 +84,8 @@ precondition:
 | `passages.<名前>` | `name`, `description` (書かなくてよい。書けば場面の接続先の行の後ろに「 — 説明」で出る。共通の部品の既定は `null` で、説明なし。名前と行き先の言い換え (「AからBへ続く道。」) は書かない。見た目・状態・通りにくさなど、名前から分からないことだけを書く。D2504), `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss, see_through }`。`see_through` はその状態で向こうの場所を見通せるか (#2040)。状態を書いた通路は `see_through` も書き、書かなければ `DesignFlaw`。共通の部品は `passage_state` の既定を持たない), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
 | `groupings.<名前>` | `visibility`, `changes`, `groups` (`<集まり>: { members_know_each_other }`) |
-| `monster_kinds.<名前>` | `name`, `description` (場面の獣の行の後ろに「 — 説明」で出る。D2504), `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
-| `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない。ねぐらと縄張りの中の通路で行き来できる場所だけ)。獣は世界の始まりからねぐらにいて、縄張りの外へは出ない |
+| `monster_kinds.<名前>` | `name`, `description` (場面の獣の行の後ろに「 — 説明」で出る。D2504), `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died, emerged, vanished }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
+| `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない。ねぐらと縄張りの中の通路で行き来できる場所だけ), `present_while` (条件。成り立つあいだだけ世界にいる。世界の状態だけで決まる条件に限り、`chance` や行為をした人は読めない。書かなければ世界の始まりからずっといる。D2602)。獣は縄張りの外へは出ない |
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
 | `world_stages.<名前>` | `allowed_actions` (`all` か一覧。一覧には組み込みの行為の名前と `{ interaction: <名前> }` を並べる。作者の操作は、種類 `interact_with_object` (物への操作)・`interact_with_carried_item` (持ち物への操作)・`interact_with_person` (人への操作) を書くとその種類の操作を全部許し、`{ interaction: <名前> }` で書くとその操作だけを許す。両方書けば、どちらかに当たる操作を許す。操作を足しても書き忘れないよう、全部許す段階は種類で書き、絞る段階だけ名前で並べる、#2509), `told_when_not_allowed` (`allowed_actions` を一覧で書いたときは必須、`all` のときは書かない。許さない行為を選んだとき、`refusal_texts.common_rules.not_allowed_in_this_stage` に続けて言う、今できること。許さない行為は【選べる操作】に並ばない。空は書けない。人の穴 `{actor}` は書けず、文字のまま出る、#2511), `when_entered`, `when_left` |
@@ -375,7 +375,7 @@ monster_spawns:
 ```
 
 - ねぐらが縄張りに無い、縄張りが空、縄張りの場所・湧きの種類・落とす物の品物の種類が宣言に無い、縄張りの場所がねぐらと縄張りの中の通路で行き来できない、は `DesignFlaw`。例では北の坑道と中層の分岐をつなぐ通路が要る
-- 湧く・消える条件 (`present_while`) と、種類ごとの知覚の文 (`perceptions`) はまだ書けない (D2418)
+- 湧きに `present_while: { time_of_day_is: night }` と書けば夜のあいだだけ、`present_while: { not: { flag_is_raised: high_tide } }` と書けば満潮でないあいだだけ、その獣が世界にいる。確かめるのは時間が進むときだけなので、出来事や行為で旗が変われば、次の tick に湧く・消える (D2602)
 
 ## 例: 登場人物
 

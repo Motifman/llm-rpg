@@ -379,7 +379,7 @@ class Monster: ...                                # 個体ごと。操作と振�
 
 class SoundsThisTick: ...                         # 世界に 1 つの帳簿。monster.md
 
-class MonsterSpawnRecords: ...                    # 世界に 1 つの帳簿。湧きの真偽の変わり目と、倒された記録。monster.md
+class MonsterSpawnRecords: ...                    # 世界に 1 つの帳簿。湧いた個体 (湧いた順、いま世界にいるか) と、倒された記録。monster.md
 
 
 class WorldStage:                                 # 世界に 1 つ (WorldStage を宣言した世界だけ)
