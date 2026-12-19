@@ -25,6 +25,7 @@ from litellm import AuthenticationError as LitellmAuthenticationError
 from litellm import InternalServerError as LitellmInternalServerError
 from litellm import RateLimitError as LitellmRateLimitError
 from litellm import ServiceUnavailableError as LitellmServiceUnavailableError
+from typing_extensions import Self
 
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
@@ -39,6 +40,10 @@ from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
     AuxLlmComponent,
 )
 from ai_rpg_world.experiment.infrastructure.llm.call_outcome_watch import RETRY_REASONING_EFFORT, CallOutcomeWatch
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client_settings import (
+    VALID_REASONING_EFFORTS,
+    LiteLlmClientSettings,
+)
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
     LlmCallMetrics,
@@ -108,17 +113,6 @@ _DEFAULT_REASONING_EFFORT = "none"  # reasoning OFF が agent turn 用途の安�
 # (= 構築時の既定を使う)」と「override として None (= reasoning を inject しない)」
 # を区別するために object() を使う。
 _NO_REASONING_OVERRIDE = object()
-_VALID_REASONING_EFFORTS = frozenset(
-    {
-        "",  # 何も inject しない (旧 model 互換)
-        "none",  # 明示 OFF
-        "minimal",
-        "low",
-        "medium",
-        "high",
-        "xhigh",
-    }
-)
 
 # 選択的リトライ (PR #X): max_retries=0 (litellm/openai SDK の透過リトライ無効化) を
 # 維持しつつ、本クラスのアプリ層で「特定の一時失敗」だけを手動 backoff で retry する。
@@ -207,8 +201,8 @@ def _validate_reasoning_effort(effort: str, *, source_label: str = "reasoning_ef
     invoke の per-call override では ``reasoning_effort``) を切り替えるためのもの。
     """
     normalized = effort.strip().lower()
-    if normalized not in _VALID_REASONING_EFFORTS:
-        raise ValueError(f"{source_label}={effort!r} is not recognized. valid: {sorted(_VALID_REASONING_EFFORTS)}")
+    if normalized not in VALID_REASONING_EFFORTS:
+        raise ValueError(f"{source_label}={effort!r} is not recognized. valid: {sorted(VALID_REASONING_EFFORTS)}")
     return normalized
 
 
@@ -389,6 +383,22 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
 
         self._aux_call_sink = aux_call_sink
         self._logger = logging.getLogger(self.__class__.__name__)
+
+    @classmethod
+    def from_settings(cls, settings: LiteLlmClientSettings, *, aux_call_sink: AuxLlmCallSink) -> Self:
+        return cls(
+            model=settings.model or DEFAULT_LLM_MODEL,
+            api_base=settings.api_base,
+            timeout_seconds=settings.request_timeout_seconds,
+            openrouter_provider=settings.openrouter_provider,
+            openrouter_quantization=settings.openrouter_quantization,
+            reasoning_effort=settings.reasoning_effort,
+            max_output_tokens=settings.max_output_tokens,
+            wall_cap_seconds=settings.wall_time_cap_seconds,
+            rate_limit_retry_attempts=settings.rate_limit_retry_attempts,
+            rate_limit_retry_base_sleep=settings.rate_limit_retry_base_sleep,
+            aux_call_sink=aux_call_sink,
+        )
 
     def _call_with_wall_cap(self, call_fn: Callable[[], _Result]) -> _Result:
         """``self._wall_cap_seconds`` を per-attempt wall-time hard cap として強制する。
