@@ -444,7 +444,11 @@ class TestBeingTold:
         assert "暗がりから、何か大きなものの気配が消えた。" in told
         assert not [text for text in told if "大蛇" in text]
 
-    @pytest.mark.parametrize("scenario", [_LIGHTENS_WITH_THE_DAY, _LIGHTENS_WITH_THE_WEATHER, _LIGHTENS_WITH_A_LAMP])
+    @pytest.mark.parametrize(
+        "scenario",
+        [_LIGHTENS_WITH_THE_DAY, _LIGHTENS_WITH_THE_WEATHER, _LIGHTENS_WITH_A_LAMP],
+        ids=["time_of_day", "weather", "happening"],
+    )
     def test_one_never_made_out_in_the_dark_is_not_named_when_it_goes_as_it_lightens(
         self, tmp_path: Path, scenario: str
     ) -> None:
