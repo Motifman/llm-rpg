@@ -60,6 +60,7 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
     SpotSectionDeclaration,
     Temperature,
 )
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
 from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SceneTexts, SurroundingsTexts
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     ClockWording,
@@ -278,6 +279,7 @@ def nouns(
     outcomes: Iterable[OutcomeDeclaration] = (),
     monster_specs: Iterable[MonsterSpecDeclaration] = (),
     monster_spawns: Iterable[MonsterSpawnDeclaration] = (),
+    status_effects: Iterable[StatusEffectDeclaration] = (),
 ) -> DeclaredNouns:
     return DeclaredNouns(
         flags=flags,
@@ -294,6 +296,7 @@ def nouns(
         outcomes=outcomes,
         monster_specs=monster_specs,
         monster_spawns=monster_spawns,
+        status_effects=status_effects,
     )
 
 
@@ -502,6 +505,7 @@ def scene_texts() -> SceneTexts:
         fatigue="  疲労: {tier}（{amount}/{limit}）{change}",
         body_change="、前回 {change}",
         fatigue_felt="  → {feel}",
+        status_effect="  {name}: {feels}",
         doing="  いましていること: {doing}{until}",
         doing_until=" ({time} ごろまで)",
         need_tiers=NeedTiers(

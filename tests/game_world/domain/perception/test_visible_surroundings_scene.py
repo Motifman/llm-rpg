@@ -75,6 +75,7 @@ _ONESELF = Oneself(
     fatigue_limit=FatigueAmount(100),
     fatigue_felt=None,
     change=BodyChange(hp=0, hunger=0, fatigue=0),
+    status_effects=(),
     doing=NotDoingAnything(),
 )
 

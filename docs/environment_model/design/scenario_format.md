@@ -25,6 +25,7 @@ groupings: { ... }                    # 分け方と、その中の集まり
 spots: { ... }                        # 場所。中に区画・物・見つかる物を書く
 passages: { ... }
 item_specs: { ... }
+status_effects: { ... }               # かかっているあいだ毎 tick 痛手を受ける状態 (毒、煙など。D2014)
 monster_kinds: { ... }                # モンスターの種類 (monster.md)
 monster_spawns: { ... }               # どこに何匹いるか
 characters: { ... }
@@ -83,6 +84,7 @@ precondition:
 | 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
 | `passages.<名前>` | `name`, `description` (書かなくてよい。書けば場面の接続先の行の後ろに「 — 説明」で出る。共通の部品の既定は `null` で、説明なし。名前と行き先の言い換え (「AからBへ続く道。」) は書かない。見た目・状態・通りにくさなど、名前から分からないことだけを書く。D2504), `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss, see_through }`。`see_through` はその状態で向こうの場所を見通せるか (#2040)。状態を書いた通路は `see_through` も書き、書かなければ `DesignFlaw`。共通の部品は `passage_state` の既定を持たない), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
+| `status_effects.<名前>` | `name`, `damage_per_tick` (1 以上), `feels` (かかっているあいだ本人の身体の状態に出る文), `began_text`・`ended_text` (かかった本人、終わった本人に届く文)。3 つとも空にできず、人の穴も書けない。付けるのは効果 `add_status_effect: { who, status_effect, ticks }` (`ticks` は 2 以上。書いた数だけ痛手を受ける)。出来事で付け直すなら、`ticks` は付け直す間隔より長く書く (同じか短いと、付け直すたびに終わりの文と始まりの文が並ぶ)。書かなければ状態の無い世界 (D2014) |
 | `groupings.<名前>` | `visibility`, `changes`, `groups` (`<集まり>: { members_know_each_other }`) |
 | `monster_kinds.<名前>` | `name`, `description` (場面の獣の行の後ろに「 — 説明」で出る。D2504), `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died, emerged, vanished }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
 | `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない。ねぐらと縄張りの中の通路で行き来できる場所だけ), `present_while` (条件。成り立つあいだだけ世界にいる。世界の状態だけで決まる条件に限り、`chance` や行為をした人は読めない。書かなければ世界の始まりからずっといる。D2602)。獣は縄張りの外へは出ない |

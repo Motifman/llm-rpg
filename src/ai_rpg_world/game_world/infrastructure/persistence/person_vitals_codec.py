@@ -12,12 +12,20 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     Starvation,
     StruckByMonster,
     StruckByPerson,
+    SufferedStatusEffect,
     WorldHappening,
 )
 from ai_rpg_world.game_world.domain.person.person_vitals import Busy, NotBusy, PersonVitalsMemento
 from ai_rpg_world.game_world.domain.person.shown_body import LastShownBody, NothingShownYet, ShownBody
-from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect, StatusEffectType
-from ai_rpg_world.game_world.domain.value_object import FatigueAmount, HitPoints, HungerAmount, MonsterId, WorldTick
+from ai_rpg_world.game_world.domain.person.status_effect import StatusEffectMemento
+from ai_rpg_world.game_world.domain.value_object import (
+    FatigueAmount,
+    HitPoints,
+    HungerAmount,
+    MonsterId,
+    StatusEffectType,
+    WorldTick,
+)
 from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     hit_points_from_json,
     hit_points_to_json,
@@ -50,6 +58,12 @@ _FALL_CAUSE: JsonUnion[FallCause] = JsonUnion(
         lambda raw: StruckByMonster(MonsterId(json_str(exact_fields(raw, ("monster",))["monster"]))),
     ),
     JsonUnionMember.fieldless("starvation", Starvation()),
+    JsonUnionMember(
+        "suffered_status_effect",
+        SufferedStatusEffect,
+        lambda cause: {"kind": cause.kind.value},
+        lambda raw: SufferedStatusEffect(StatusEffectType(json_str(exact_fields(raw, ("kind",))["kind"]))),
+    ),
     JsonUnionMember.fieldless("world_happening", WorldHappening()),
 )
 
@@ -127,9 +141,9 @@ _LAST_SHOWN: JsonUnion[LastShownBody] = JsonUnion(
 )
 
 
-def _status_effect_from_json(raw: object) -> StatusEffect:
+def _status_effect_from_json(raw: object) -> StatusEffectMemento:
     fields = exact_fields(raw, ("kind", "expires_at"))
-    return StatusEffect(StatusEffectType(json_str(fields["kind"])), world_tick_from_json(fields["expires_at"]))
+    return StatusEffectMemento(StatusEffectType(json_str(fields["kind"])), world_tick_from_json(fields["expires_at"]))
 
 
 @final

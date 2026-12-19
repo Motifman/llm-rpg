@@ -48,7 +48,7 @@ class BodilyStimulus:
 
     @property
     def always_delivered(self) -> bool:
-        return False
+        return self.kind.is_perceived_even_with_others()
 
     def leave_sound_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
         pass

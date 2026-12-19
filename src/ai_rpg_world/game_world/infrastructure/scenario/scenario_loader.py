@@ -43,6 +43,7 @@ _TOP_FIELDS = (
     "outcomes",
     "monster_kinds",
     "monster_spawns",
+    "status_effects",
     "monster_health",
     "monster_doing",
     "monster_perceptions",

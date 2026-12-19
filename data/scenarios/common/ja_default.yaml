@@ -419,6 +419,7 @@ surroundings_texts:
     fatigue: "  疲労: {tier}（{amount}/{limit}）{change}"
     body_change: "、前回 {change}"
     fatigue_felt: "  → {feel}"
+    status_effect: "  {name}: {feels}"
     doing: "  いましていること: {doing}{until}"
     doing_until: " ({time} ごろまで)"
     need_tiers:

@@ -68,6 +68,7 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
     SpotSectionDeclaration,
     Temperature,
 )
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -97,6 +98,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     SpotId,
     SpotSectionId,
     StateKeyId,
+    StatusEffectType,
     Ticks,
     WorldStageId,
 )
@@ -172,6 +174,7 @@ MONSTER_KIND_FIELDS = (
     "perceptions",
 )
 MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory", "present_while")
+STATUS_EFFECT_FIELDS = ("name", "damage_per_tick", "feels", "began_text", "ended_text")
 _TEMPERAMENTS: dict[str, Temperament] = {
     "hostile": Hostile(),
     "territorial": Territorial(),
@@ -203,6 +206,7 @@ class ReadNouns:
     outcomes: list[OutcomeDeclaration] = field(default_factory=list)
     monster_specs: list[MonsterSpecDeclaration] = field(default_factory=list)
     monster_spawns: list[MonsterSpawnDeclaration] = field(default_factory=list)
+    status_effects: list[StatusEffectDeclaration] = field(default_factory=list)
     beings: dict[PersonId, dict[str, object]] = field(default_factory=dict)
     briefings: dict[PersonId, CharacterBriefing] = field(default_factory=dict)
     unreadable: set[tuple[str, str]] = field(default_factory=set)
@@ -224,6 +228,7 @@ class ReadNouns:
             outcomes=self.outcomes,
             monster_specs=self.monster_specs,
             monster_spawns=self.monster_spawns,
+            status_effects=self.status_effects,
         )
 
     def leave_out(self, names: set[tuple[str, str]]) -> int:
@@ -242,6 +247,7 @@ class ReadNouns:
             ("outcome", self.outcomes, "outcome_id"),
             ("monster_kind", self.monster_specs, "monster_spec_id"),
             ("monster_spawn", self.monster_spawns, "spawn_id"),
+            ("status_effect", self.status_effects, "status_effect_type"),
         )
         left_out = 0
         for kind, declarations, id_field in lists:
@@ -359,6 +365,7 @@ class NounReader:
         self._each(scenario.nested("outcomes"), "outcome", self._read.outcomes, self._outcome)
         self._each(scenario.nested("monster_kinds"), "monster_kind", self._read.monster_specs, self._monster_kind)
         self._each(scenario.nested("monster_spawns"), "monster_spawn", self._read.monster_spawns, self._monster_spawn)
+        self._each(scenario.nested("status_effects"), "status_effect", self._read.status_effects, self._status_effect)
         return self._read
 
     def _entries(self, node: YamlNode) -> list[tuple[str, YamlNode]]:
@@ -731,6 +738,20 @@ class NounReader:
                 count=count(fields.required("count")),
                 home=SpotId(fields.required("home").text()),
                 territory=tuple(SpotId(spot.text()) for spot in fields.required("territory").items()),
+            )
+        )
+
+    def _status_effect(self, name: str, node: YamlNode) -> StatusEffectDeclaration:
+        fields = node.fields(*STATUS_EFFECT_FIELDS)
+        damage = fields.required("damage_per_tick")
+        return node.build(
+            lambda: StatusEffectDeclaration(
+                status_effect_type=StatusEffectType(name),
+                name=display_name(fields.required("name")),
+                damage_per_tick=damage.build(lambda: Damage(damage.integer())),
+                feels=people_text(fields.required("feels")),
+                began_text=people_text(fields.required("began_text")),
+                ended_text=people_text(fields.required("ended_text")),
             )
         )
 

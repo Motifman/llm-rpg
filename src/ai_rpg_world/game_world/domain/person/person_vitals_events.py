@@ -58,11 +58,13 @@ class PersonRevivedEvent(PersonVitalsEvent):
 class StatusEffectAddedEvent(PersonVitalsEvent):
     effect: StatusEffect
     replaced: StatusEffect | NoPreviousStatusEffect
+    felt: bool
 
 
 @dataclass(frozen=True, kw_only=True)
 class StatusEffectExpiredEvent(PersonVitalsEvent):
     effect: StatusEffect
+    felt: bool
 
 
 @dataclass(frozen=True, kw_only=True)
