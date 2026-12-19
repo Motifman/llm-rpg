@@ -356,6 +356,14 @@ monster_perceptions:
     witness: { clear: "{monster}が地に崩れ落ち、動かなくなった。", dim: 暗がりで、何か大きなものが倒れた。 }
     sound: null
     salience: notable
+  emerged:
+    witness: { clear: "{monster}が姿を現した。", dim: 暗がりに、何か大きなものが姿を現した。 }
+    sound: null
+    salience: notable
+  vanished:
+    witness: { clear: "{monster}の姿が見えなくなった。", dim: 暗がりから、何か大きなものの気配が消えた。 }
+    sound: null
+    salience: notable
 person_perceptions:
   fell:
     witness: { clear: "{actor}が倒れ、動かなくなった。", dim: 暗がりで、誰かが倒れた。 }

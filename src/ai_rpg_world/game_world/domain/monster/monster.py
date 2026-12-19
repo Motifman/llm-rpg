@@ -76,7 +76,9 @@ class MonsterDiedEvent(DomainEvent):
 @dataclass(frozen=True, kw_only=True)
 class MonsterLeftWorldEvent(DomainEvent):
     monster: MonsterId
+    spec: MonsterSpecId
     spawn: MonsterSpawnId
+    left_from: SpotId | NotAtSpot
     at: WorldTick
 
 
@@ -249,12 +251,19 @@ class Monster(AggregateRoot[MonsterEvent]):
             )
         )
 
-    def leave_world(self, now: WorldTick) -> None:
+    def leave_world(self, here: SpotId | NotAtSpot, now: WorldTick) -> None:
         if not self._in_world:
             return
         self._in_world = False
         self.add_event(
-            MonsterLeftWorldEvent(**new_event_stamp(), monster=self._monster_id, spawn=self._spawn.spawn_id, at=now)
+            MonsterLeftWorldEvent(
+                **new_event_stamp(),
+                monster=self._monster_id,
+                spec=self._spec.monster_spec_id,
+                spawn=self._spawn.spawn_id,
+                left_from=here,
+                at=now,
+            )
         )
 
     def _after_struck(self, by: PersonId, now: WorldTick) -> MonsterState:

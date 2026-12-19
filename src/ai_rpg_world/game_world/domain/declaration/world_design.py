@@ -100,6 +100,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
+from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody, PersonBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import CameThrough, Teleported
@@ -111,6 +112,8 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.monster.monster import (
         MonsterAttackedPersonEvent,
         MonsterDiedEvent,
+        MonsterLeftWorldEvent,
+        MonsterSpawnedEvent,
         MonsterStateChangedEvent,
     )
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
@@ -673,6 +676,17 @@ class WorldDesign:
 
     def monster_present_while(self, spawn: MonsterSpawnId) -> Condition | AlwaysPresent:
         return self._monster_presences.get(spawn, AlwaysPresent())
+
+    def monster_spawned_stimuli(self, spawned: MonsterSpawnedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        home = self._nouns.monster_spawn_of(spawned.spawn).home
+        called = facts.monster_spawn_records().called(spawned.monster, self._nouns)
+        return self.monster_perceptions_of(spawned.spec).emerged_at(home, spawned.monster, called, spawned.at)
+
+    def monster_left_world_stimuli(self, left: MonsterLeftWorldEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        if isinstance(left.left_from, NotAtSpot):
+            return ()
+        called = facts.monster_spawn_records().called(left.monster, self._nouns)
+        return self.monster_perceptions_of(left.spec).vanished_from(left.left_from, left.monster, called, left.at)
 
     def monster_died_stimuli(self, died: MonsterDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))

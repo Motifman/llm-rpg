@@ -37,7 +37,7 @@ _SOUND = "sound"
 _SEEN_BY_NO_ONE = "unseen"
 _ANNOUNCEMENT = "announcement"
 _PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "on_failure", "salience")
-_MONSTER_PERCEPTION_ROWS = ("appeared", "left", "attacked", "fled", "died")
+_MONSTER_PERCEPTION_ROWS = ("appeared", "left", "attacked", "fled", "died", "emerged", "vanished")
 _NOTICE_KINDS = ("sight_at", "sound_from", "announcement_to")
 
 

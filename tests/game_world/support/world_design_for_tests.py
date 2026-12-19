@@ -655,6 +655,8 @@ def monster_perceptions() -> MonsterPerceptions:
         ),
         fled=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が逃げた。")),
         died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")),
+        emerged=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が湧いた。")),
+        vanished=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が消えた。")),
     )
 
 

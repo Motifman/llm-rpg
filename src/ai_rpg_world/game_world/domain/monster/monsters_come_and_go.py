@@ -41,7 +41,7 @@ class MonstersComeAndGo:
         records = world.monster_spawn_records()
         for monster_id in records.in_world_from(spawn.spawn_id):
             monster = world.monster(monster_id)
-            monster.leave_world(facts.now())
+            monster.leave_world(world.whereabouts().spot_of(monster.body()), facts.now())
             world.whereabouts().remove(monster.body())
             world.take_monster_out_of_world(monster_id)
         records.note_left(spawn.spawn_id)

@@ -337,3 +337,103 @@ class TestReopening:
             [],
             ["night_snake_2"],
         )
+
+
+class TestBeingTold:
+    """獣が湧いたこと・消えたことが、同じ場所の人に、方角を言わない文で届くことを保証する。"""
+
+    def test_one_in_the_swamp_is_told_it_came_and_then_that_it_attacked(self, swamp: _Swamp) -> None:
+        """夜になった tick に、沼のハルには「大蛇が姿を現した。」のあとに「大蛇に襲われた。」が届き、来た方角を言う文は届かない。"""
+        swamp.pass_time(1)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        told = swamp.told(_HARU)
+        assert [text for text in told if "大蛇" in text] == ["大蛇が姿を現した。", "大蛇に襲われた。"]
+
+    def test_one_in_the_swamp_is_told_it_is_gone(self, swamp: _Swamp) -> None:
+        """朝になった tick に、沼のハルには「大蛇の姿が見えなくなった。」だけが大蛇のこととして届く。"""
+        swamp.pass_time(4)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        assert [text for text in swamp.told(_HARU) if "大蛇" in text] == ["大蛇の姿が見えなくなった。"]
+
+    def test_one_on_the_shore_is_told_neither(self, swamp: _Swamp) -> None:
+        """隣の岸辺にいるミオには、大蛇が湧いたことも消えたことも届かない。夜のあいだに人が沼にいなければ音も無い。"""
+        swamp.move(_HARU, _SHORE)
+        swamp.forget()
+        swamp.pass_time(6)
+
+        assert swamp.told(_MIO) == ["夜になった。", "朝になった。"]
+
+    def test_it_is_told_gone_where_it_was_not_at_its_den(self, swamp: _Swamp) -> None:
+        """岸辺まで人を追った大蛇が朝に消えると、岸辺のミオに「大蛇の姿が見えなくなった。」が届き、沼に戻ったハルには届かない。"""
+        swamp.pass_time(2)
+        swamp.walk(_HARU, _SWAMP, _SHORE)
+        swamp.pass_time(2)
+        swamp.move(_HARU, _SWAMP)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        gone = "大蛇の姿が見えなくなった。"
+        assert (gone in swamp.told(_MIO), gone in swamp.told(_HARU)) == (True, False)
+
+    def test_one_arriving_as_it_goes_is_told_arriving_then_gone(self, swamp: _Swamp) -> None:
+        """朝になった tick に岸辺へ着いた大蛇は、岸辺のミオに、沼の方から現れた文と、姿が見えなくなった文の順に届く。"""
+        swamp.pass_time(3)
+        swamp.walk(_HARU, _SWAMP, _SHORE)
+        swamp.pass_time(1)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        assert [text for text in swamp.told(_MIO) if "大蛇" in text] == [
+            "大蛇が「沼」の方から現れた。",
+            "大蛇の姿が見えなくなった。",
+        ]
+
+    def test_one_vanishing_on_the_way_is_told_to_no_one(self, tmp_path: Path) -> None:
+        """ハルを追って 2 tick かかる小道を歩く途中で朝を迎えた大蛇が消えても、岸辺のミオと、沼に戻されたハルに、姿が見えなくなった文は届かない。"""
+        swamp = _Swamp(tmp_path, SWAMP_AT_NIGHT.replace("travel_ticks: 1", "travel_ticks: 2"))
+        swamp.pass_time(3)
+        swamp.walk(_HARU, _SWAMP, _SHORE)
+        swamp.pass_time(1)
+        on_the_way = swamp.read(lambda s: s.facts().whereabouts().spot_of(MonsterBody(_FIRST)))
+        swamp.move(_HARU, _SWAMP)
+        swamp.forget()
+        swamp.pass_time(1)
+
+        assert (on_the_way, swamp.in_world()) == (NotAtSpot(), [])
+        assert not [text for text in (*swamp.told(_HARU), *swamp.told(_MIO)) if "見えなくなった" in text]
+
+    def test_dark_swamp_tells_only_that_something_big_came_and_went(self, tmp_path: Path) -> None:
+        """夜が暗い沼では、湧いたとき「暗がりに、何か大きなものが姿を現した。」、消えたとき「暗がりから、何か大きなものの気配が消えた。」が届き、大蛇とは分からない。"""
+        swamp = _Swamp(
+            tmp_path,
+            SWAMP_AT_NIGHT.replace(
+                "葦の茂る浅い沼。\n    atmosphere: { lighting: bright }",
+                "葦の茂る浅い沼。\n    atmosphere: { lighting: dark }",
+            ),
+        )
+        swamp.pass_time(5)
+
+        told = swamp.told(_HARU)
+        assert "暗がりに、何か大きなものが姿を現した。" in told
+        assert "暗がりから、何か大きなものの気配が消えた。" in told
+        assert not [text for text in told if "大蛇" in text]
+
+    def test_kind_can_write_its_own_texts(self, tmp_path: Path) -> None:
+        """大蛇の種類に emerged だけを書くと、湧いた文はその文に変わり、消えた文は共通の部品のままになる。"""
+        swamp = _Swamp(
+            tmp_path,
+            SWAMP_AT_NIGHT.replace(
+                "    gives_up_after: 4\n",
+                "    gives_up_after: 4\n    perceptions:\n"
+                '      emerged: { witness: { clear: "{monster}が水面を割って鎌首をもたげた。" }, sound: null }\n',
+            ),
+        )
+        swamp.pass_time(5)
+
+        told = swamp.told(_HARU)
+        assert "大蛇が水面を割って鎌首をもたげた。" in told
+        assert "大蛇の姿が見えなくなった。" in told
