@@ -728,7 +728,12 @@ class TestAddingStatusEffects:
 
         [event] = vitals.get_events()
         assert isinstance(event, StatusEffectAddedEvent)
-        assert (event.person, event.effect, event.replaced) == (_ALICE, bleeding, NoPreviousStatusEffect())
+        assert (event.person, event.effect, event.replaced, event.felt) == (
+            _ALICE,
+            bleeding,
+            NoPreviousStatusEffect(),
+            True,
+        )
 
     def test_later_expiry_replaces_the_earlier(self) -> None:
         """tick 5 までの出血に tick 10 までの出血を付けると tick 10 までになり、イベントは前の状態を持つ。"""
@@ -758,12 +763,14 @@ class TestAddingStatusEffects:
         assert vitals.get_events() == []
 
     def test_fallen_person_receives_it_without_feeling_it(self) -> None:
-        """倒れた人にも状態は付くが、本人が感じている状態には並ばない。起こされると並ぶ。"""
+        """倒れた人にも状態は付くが、感じなかった始まりになり、本人が感じている状態には並ばない。起こされると並ぶ。"""
         vitals = _fallen()
+        vitals.clear_events()
         bleeding = status_effect("bleeding", expires_at=30)
 
         vitals.add_status_effect(bleeding)
 
+        assert [event.felt for event in vitals.get_events()] == [False]
         assert vitals.felt_status_effects() == ()
         vitals.revive(Rate(0.5), WorldTick(6))
         assert vitals.felt_status_effects() == (bleeding,)
@@ -798,6 +805,7 @@ class TestTimePassingWithStatusEffects:
         assert hp == [8, 6, 4, 4]
         assert [type(event) for event in at_the_end] == [PersonDamagedEvent, StatusEffectExpiredEvent]
         assert at_the_end[0].cause == SufferedStatusEffect(StatusEffectType("venom"))
+        assert at_the_end[1].felt is True
         assert vitals.felt_status_effects() == ()
         assert vitals.get_events() == []
 
@@ -869,6 +877,20 @@ class TestTimePassingWithStatusEffects:
 
         assert vitals.hp().current == 4
         assert vitals.felt_status_effects() == ()
+
+    def test_end_while_down_stays_unfelt_even_when_woken_at_the_same_tick(self) -> None:
+        """倒れているあいだに期限が来た状態の終わりは、同じ tick にそのあと起こされても、感じなかった終わりのまま。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=4))
+        vitals.take_damage(Damage(10), WorldTick(1), _STRUCK)
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger())
+        vitals.revive(Rate(0.5), WorldTick(4))
+
+        ended, _ = vitals.get_events()
+        assert isinstance(ended, StatusEffectExpiredEvent)
+        assert ended.felt is False
 
     def test_it_ends_on_time_on_a_dead_person(self) -> None:
         """死んだ人の状態も、期限の tick に痛手を与えずに終わる。"""

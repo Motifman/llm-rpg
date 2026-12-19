@@ -51,6 +51,22 @@ happenings:
         effect: { add_status_effect: { who: each_person, status_effect: venom, ticks: 2 } }
 
 """
+_FAINTS_AND_WAKES = """\
+happenings:
+  faints_and_is_stung:
+    condition: { tick_at_least: 1 }
+    once: true
+    effect:
+      sequence:
+        steps:
+          - damage: { who: { named: haru }, amount: 100 }
+          - add_status_effect: { who: { named: haru }, status_effect: venom, ticks: 2 }
+  wakes_as_it_ends:
+    condition: { tick_at_least: 3 }
+    once: true
+    effect: { revive: { who: { named: haru }, hp_rate: 0.5 } }
+
+"""
 _EATS = ("use_item", {"item": "赤いきのこ"})
 _WAITS = ("wait", {})
 _BEGAN = "体の奥から熱と吐き気がこみ上げてきた。"
@@ -163,3 +179,14 @@ class TestGameWorldPlayWithStatusEffects:
         seen = choosing.prompts[_MIO][-1]
         assert 0 < seen.find("赤いきのこを使った。") < seen.find("ハルが倒れ、動かなくなった。")
         assert len(choosing.prompts[_HARU]) == 1
+
+    def test_woken_at_the_tick_it_ended_the_person_hears_neither_text(self, tmp_path: Path) -> None:
+        """気を失っているあいだに毒が付いて終わり、終わった tick に起こされたハルには、目が覚めたことだけが届き、毒の始まりも終わりも届かない。"""
+        choosing = _ByPerson({})
+
+        _play(tmp_path, choosing, rounds=5, happening=_FAINTS_AND_WAKES)
+
+        last = choosing.prompts[_HARU][-1]
+        assert "目が覚めた。" in last
+        for text in (_BEGAN, _ENDED, _FEELS):
+            assert text not in last

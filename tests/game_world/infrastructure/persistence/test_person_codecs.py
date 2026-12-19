@@ -30,6 +30,7 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     Starvation,
     StruckByMonster,
     StruckByPerson,
+    SufferedStatusEffect,
     WorldHappening,
 )
 from ai_rpg_world.game_world.domain.person.person_outcomes import (
@@ -167,6 +168,7 @@ class TestRoundTrip:
             Down(fell_at=WorldTick(3), cause=StruckByPerson(_BOB)),
             Down(fell_at=WorldTick(3), cause=StruckByMonster(MonsterId("north_beast_1"))),
             Down(fell_at=WorldTick(3), cause=Starvation()),
+            Down(fell_at=WorldTick(3), cause=SufferedStatusEffect(StatusEffectType("venom"))),
             Down(fell_at=WorldTick(3), cause=WorldHappening()),
             Dead(died_at=WorldTick(8)),
         ],

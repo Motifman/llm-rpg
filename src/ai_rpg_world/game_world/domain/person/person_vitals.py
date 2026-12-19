@@ -147,10 +147,8 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     @classmethod
     def from_memento(cls, memento: PersonVitalsMemento, nouns: DeclaredNouns) -> PersonVitals:
         nouns.require_declared_character(memento.person)
-        if isinstance(memento.life_state, Down) and isinstance(memento.life_state.cause, StruckByPerson):
-            nouns.require_declared_character(memento.life_state.cause.person)
-        if isinstance(memento.life_state, Down) and isinstance(memento.life_state.cause, SufferedStatusEffect):
-            nouns.require_declared_status_effect(memento.life_state.cause.kind)
+        if isinstance(memento.life_state, Down):
+            memento.life_state.cause.require_declared_in(nouns)
         return cls(
             memento.person,
             memento.hp,
@@ -233,7 +231,7 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         if isinstance(replaced, StatusEffect) and not effect.outlasts(replaced):
             return
         self._status_effects[effect.kind] = effect
-        self._add(StatusEffectAddedEvent, effect=effect, replaced=replaced)
+        self._add(StatusEffectAddedEvent, effect=effect, replaced=replaced, felt=self.can_act())
 
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None:
         self._require_alive("eat")
@@ -357,7 +355,7 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         for effect in self._status_effects_in_order():
             if effect.has_expired(now):
                 del self._status_effects[effect.kind]
-                self._add(StatusEffectExpiredEvent, effect=effect)
+                self._add(StatusEffectExpiredEvent, effect=effect, felt=self.can_act())
 
     def _status_effects_in_order(self) -> tuple[StatusEffect, ...]:
         # 保存から読むと集合の順になるので、run をまたいで同じ順になるよう名前で並べる

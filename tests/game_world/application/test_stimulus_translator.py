@@ -287,17 +287,22 @@ class TestStimulusTranslatorTeleportedArrival:
         assert _translated(event, _design(), _facts_with_hal("dead")) == ()
 
 
-def _bitten(replaced: StatusEffect | NoPreviousStatusEffect = NoPreviousStatusEffect()) -> StatusEffectAddedEvent:
+def _bitten(
+    replaced: StatusEffect | NoPreviousStatusEffect = NoPreviousStatusEffect(), felt: bool = True
+) -> StatusEffectAddedEvent:
     return StatusEffectAddedEvent(
         **new_event_stamp(),
         person=_HAL,
         effect=status_effect("venom", expires_at=9),
         replaced=replaced,
+        felt=felt,
     )
 
 
-def _healed_by_time() -> StatusEffectExpiredEvent:
-    return StatusEffectExpiredEvent(**new_event_stamp(), person=_HAL, effect=status_effect("venom", expires_at=9))
+def _healed_by_time(felt: bool = True) -> StatusEffectExpiredEvent:
+    return StatusEffectExpiredEvent(
+        **new_event_stamp(), person=_HAL, effect=status_effect("venom", expires_at=9), felt=felt
+    )
 
 
 class TestStimulusTranslatorStatusEffects:
@@ -331,15 +336,12 @@ class TestStimulusTranslatorStatusEffects:
         """もうかかっている毒の期限が延びただけなら、始まりの文を繰り返さない。"""
         extended = _bitten(replaced=status_effect("venom", expires_at=5))
 
-        assert _translated(extended, _design(), _facts_with_hal("alive")) == ()
+        assert _translated(extended, _design()) == ()
 
-    @pytest.mark.parametrize("life", ["fallen", "dead"])
-    def test_person_who_cannot_act_feels_neither(self, life: str) -> None:
-        """倒れているか死んでいるハルには、毒の始まりも終わりも刺激にならない。"""
-        facts = _facts_with_hal(life)
-
-        assert _translated(_bitten(), _design(), facts) == ()
-        assert _translated(_healed_by_time(), _design(), facts) == ()
+    def test_what_was_not_felt_when_it_happened_makes_no_stimulus(self) -> None:
+        """起きたときにハルが感じられなかった始まりと終わりは、刺激にならない。"""
+        assert _translated(_bitten(felt=False), _design()) == ()
+        assert _translated(_healed_by_time(felt=False), _design()) == ()
 
 
 class TestStimulusTranslatorItemRanOut:

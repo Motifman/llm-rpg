@@ -62,11 +62,14 @@ class TestReadingStatusEffects:
             ("damage_per_tick: 2", "damage_per_tick: 0", "damage_per_tick"),
             ("    feels: 体が熱く、吐き気がする。\n", "", "feels"),
             ("熱が引いた。", '"{actor}の熱が引いた。"', ""),
+            ("体が熱く、吐き気がする。", '""', ""),
+            ("体の奥から熱がこみ上げてきた。", '""', ""),
+            ("熱が引いた。", '" "', ""),
         ],
-        ids=["no_damage", "no_feels", "names_a_person"],
+        ids=["no_damage", "no_feels", "names_a_person", "blank_feels", "blank_began_text", "ended_text_of_spaces"],
     )
     def test_unusable_declaration_is_refused(self, tmp_path: Path, old: str, new: str, field: str) -> None:
-        """毎 tick の痛手が 0、感じている文が無い、終わりの文に人の穴がある宣言は、venom の場所で断られる。"""
+        """毎 tick の痛手が 0、感じている文が無い、終わりの文に人の穴がある、3 つの文のどれかが空か空白だけの宣言は、venom の場所で断られる。"""
         assert old in _VENOM
         (flaw,) = _flaws(tmp_path, _LIFT_LANDING + _VENOM.replace(old, new, 1))
 

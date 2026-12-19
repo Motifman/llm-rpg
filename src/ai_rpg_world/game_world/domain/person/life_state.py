@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, StatusEffectType, WorldTick
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 
 
 @final
@@ -11,17 +14,24 @@ from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, Sta
 class StruckByPerson:
     person: PersonId
 
+    def require_declared_in(self, nouns: DeclaredNouns) -> None:
+        nouns.require_declared_character(self.person)
+
 
 @final
 @dataclass(frozen=True)
 class StruckByMonster:
     monster: MonsterId
 
+    def require_declared_in(self, nouns: DeclaredNouns) -> None:
+        pass
+
 
 @final
 @dataclass(frozen=True)
 class Starvation:
-    pass
+    def require_declared_in(self, nouns: DeclaredNouns) -> None:
+        pass
 
 
 @final
@@ -29,11 +39,15 @@ class Starvation:
 class SufferedStatusEffect:
     kind: StatusEffectType
 
+    def require_declared_in(self, nouns: DeclaredNouns) -> None:
+        nouns.require_declared_status_effect(self.kind)
+
 
 @final
 @dataclass(frozen=True)
 class WorldHappening:
-    pass
+    def require_declared_in(self, nouns: DeclaredNouns) -> None:
+        pass
 
 
 FallCause = StruckByPerson | StruckByMonster | Starvation | SufferedStatusEffect | WorldHappening

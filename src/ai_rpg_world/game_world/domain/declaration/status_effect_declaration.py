@@ -3,7 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.game_world.domain.exception.status_effect_exception import PersonNamedInStatusEffectTextException
+from ai_rpg_world.game_world.domain.exception.status_effect_exception import (
+    BlankStatusEffectTextException,
+    PersonNamedInStatusEffectTextException,
+)
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, StatusEffectType, WorldTick
 
@@ -27,6 +30,8 @@ class StatusEffectDeclaration:
             ("began_text", self.began_text),
             ("ended_text", self.ended_text),
         ):
+            if not text.template.strip():
+                raise BlankStatusEffectTextException(f"{field_name} must say something, got {text.template!r}")
             if text.placeholders():
                 raise PersonNamedInStatusEffectTextException(
                     f"{field_name} tells one person about their own body and cannot name people,"

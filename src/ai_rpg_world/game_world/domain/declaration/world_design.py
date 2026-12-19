@@ -677,12 +677,12 @@ class WorldDesign:
         return self._person_perceptions.died_at(where, died.person, died.died_at, died.how)
 
     def status_effect_began_stimuli(self, added: StatusEffectAddedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        if isinstance(added.replaced, StatusEffect) or not facts.vitals(added.person).can_act():
+        if isinstance(added.replaced, StatusEffect) or not added.felt:
             return ()
         return (added.effect.declaration.began_in(added.person, facts.now()),)
 
     def status_effect_ended_stimuli(self, ended: StatusEffectExpiredEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        if not facts.vitals(ended.person).can_act():
+        if not ended.felt:
             return ()
         return (ended.effect.declaration.ended_in(ended.person, facts.now()),)
 
