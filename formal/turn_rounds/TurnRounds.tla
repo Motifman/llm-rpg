@@ -148,7 +148,8 @@ TakeTurn ==
               /\ addressed' = IF mineCalls THEN (addressed1 \ {p}) \cup {p} ELSE addressed1 \ {p}
               /\ calledPending' = IF tooLateForThisTurn /\ cl THEN calledPending \cup {q} ELSE calledPending
               /\ wokenPending' = IF tooLateForThisTurn /\ wk THEN wokenPending \cup {q} ELSE wokenPending
-              /\ passedWhileChoosing' = (passedWhileChoosing \/ (emit /\ q \in choosing \ {p} /\ passedOn'[o] > 0))
+              /\ passedWhileChoosing' = (passedWhileChoosing \/ (emit /\ q \in choosing \ {p} /\ passedOn'[o] > 0)
+                                        \/ \E x \in choosing \ {p} : ~(held[x] \subseteq held'[x]))
               /\ restReason' = IF outcome \in {"waited", "failed"} THEN restReason \cup {p} ELSE restReason
               /\ restLeft' = [x \in People |->
                     IF x = p THEN (IF outcome = "waited" /\ p \notin wokenPending THEN WakeAfter ELSE 0)
