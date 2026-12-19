@@ -32,7 +32,7 @@ def create_llm_client_from_config(
     if value not in _VALID_LLM_CLIENT_VALUES:
         raise ValueError(f"llm_client_kind must be one of {sorted(_VALID_LLM_CLIENT_VALUES)}, got: {value!r}")
     if value == "litellm":
-        from ai_rpg_world.infrastructure.llm.litellm_client import (
+        from ai_rpg_world.experiment.infrastructure.llm.litellm_client import (
             DEFAULT_LLM_MODEL,
             LiteLLMClient,
         )

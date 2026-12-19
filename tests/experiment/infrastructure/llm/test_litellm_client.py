@@ -20,14 +20,14 @@ def isolate_litellm_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     # 既定 "none" 前提のアサーションが揺れるので隔離する。
     monkeypatch.delenv("LLM_REASONING_EFFORT", raising=False)
     monkeypatch.setattr(
-        "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
         lambda: None,
     )
 
 
 from ai_rpg_world.application.llm.ports.llm_client_port import ILLMClient
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 
 def _make_tool_call_response(name: str, arguments: dict):
@@ -67,7 +67,7 @@ class TestLiteLLMClientInvoke:
 
     def test_invoke_returns_tool_call_when_litellm_returns_one(self, client):
         """litellm が 1 件の tool_call を返すとき、その name と arguments が返る"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             result = client.invoke(
                 messages=[{"role": "user", "content": "test"}],
@@ -86,7 +86,7 @@ class TestLiteLLMClientInvoke:
             def record(self, metrics):
                 captured.append(metrics)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             func1 = MagicMock()
             func1.name = "first_tool"
             func1.arguments = '{"a": 1}'
@@ -126,7 +126,7 @@ class TestLiteLLMClientInvoke:
             def record(self, metrics):
                 captured.append(metrics)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -140,7 +140,7 @@ class TestLiteLLMClientInvoke:
 
     def test_invoke_returns_none_when_tool_calls(self, client):
         """tool_calls が空のとき None を返す"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             msg = MagicMock()
             msg.tool_calls = []
             choice = MagicMock()
@@ -158,7 +158,7 @@ class TestLiteLLMClientInvoke:
 
     def test_invoke_returns_none_when_choices_empty(self, client):
         """choices が空のとき None を返す"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             resp = MagicMock()
             resp.choices = []
             m_litellm.completion.return_value = resp
@@ -172,7 +172,7 @@ class TestLiteLLMClientInvoke:
 
     def test_invoke_passes_messages_tools_tool_choice_litellm(self, client):
         """messages, tools, tool_choice がそのまま litellm.completion に渡る"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("tool_a", {"k": "v"})
             msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "u"}]
             tools = [{"type": "function", "function": {"name": "tool_a", "parameters": {}}}]
@@ -194,7 +194,7 @@ class TestLiteLLMClientInvoke:
             "type": "function",
             "function": {"name": "assess_situation"},
         }
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("assess_situation", {"inner_thought": "見る"})
 
             client.invoke(messages=[], tools=[], tool_choice=named_choice)
@@ -212,7 +212,7 @@ class TestLiteLLMClientInvoke:
             {"role": "system", "content": "不変の指示"},
             {"role": "user", "content": "現在の局面"},
         ]
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
 
             client.invoke(
@@ -232,7 +232,7 @@ class TestLiteLLMClientInvoke:
             api_key="sk-dummy",
             api_base="https://api.openai.com/v1",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
 
             client.invoke(messages=[], tools=[], session_id="run034:w1:p3")
@@ -267,7 +267,7 @@ class TestLiteLLMClientInvoke:
             api_key="sk-dummy",
             api_base="https://openrouter.ai/api/v1",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
             invoke_kwargs = {"prompt_capture_context": capture}
             if session_id is not None:
@@ -282,7 +282,7 @@ class TestLiteLLMClientInvoke:
 
     def test_invoke_parses_invalid_json_arguments_as_empty_dict(self, client):
         """arguments が不正 JSON のときは arguments を {} として返す"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             func = MagicMock()
             func.name = "t"
             func.arguments = "not json"
@@ -325,7 +325,7 @@ class TestLiteLLMClientInvokeApiKey:
         """api_key が None のとき環境変数 OPENAI_API_KEY を使う"""
         with patch.dict("os.environ", {"OPENAI_API_KEY": "sk-from-env"}, clear=False):
             client = LiteLLMClient(model="openai/gpt-5-mini", api_key=None)
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("x", {})
             client.invoke(messages=[], tools=[], tool_choice="required")
             call_kw = m_litellm.completion.call_args[1]
@@ -338,7 +338,7 @@ class TestLiteLLMClientOpenAiCompatibleApiBase:
     def test_invoke_uses_explicit_api_base(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """api_base は環境変数ではなく解決済み引数から受け取る。"""
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
             lambda: None,
         )
         client = LiteLLMClient(
@@ -355,7 +355,7 @@ class TestLiteLLMClientOpenAiCompatibleApiBase:
             api_key="",
             api_base="http://127.0.0.1:9876/v1",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("x", {})
             client.invoke(messages=[{"role": "user", "content": "h"}], tools=[], tool_choice="required")
             kw = m_litellm.completion.call_args[1]
@@ -369,7 +369,7 @@ class TestLiteLLMClientOpenAiCompatibleApiBase:
             api_key="sk-local-secret",
             api_base="http://127.0.0.1:9876/v1",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("x", {})
             client.invoke(messages=[], tools=[], tool_choice="required")
             assert m_litellm.completion.call_args[1]["api_key"] == "sk-local-secret"
@@ -407,7 +407,7 @@ class TestLiteLLMClientMaxRetriesZero:
     def test_invoke_passes_max_retries_zero_litellm(self) -> None:
         """invoke が litellm.completion を呼ぶとき max_retries=0 を渡す。"""
         client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("t", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -432,13 +432,13 @@ class TestLiteLLMClientSelectiveRetry:
     def test_rate_limit_error_is_retried_then_succeeds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """RateLimitError 1 回 → 2 回目で成功する場合、結果が返る。"""
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda _s: None,
         )
         client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -459,7 +459,7 @@ class TestLiteLLMClientSelectiveRetry:
         """基準 0.05 秒を注入すると、2 回の待ちは 0.05 秒と 0.10 秒になる。"""
         slept: list[float] = []
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda seconds: slept.append(seconds),
         )
         client = LiteLLMClient(
@@ -470,7 +470,7 @@ class TestLiteLLMClientSelectiveRetry:
         )
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -489,13 +489,13 @@ class TestLiteLLMClientSelectiveRetry:
     def test_rate_limit_exhausted_raises_llm_api_call_exception(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """全 retry 失敗 (default 3 回) で LlmApiCallException(error_code=LLM_RATE_LIMIT) を投げる。"""
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda _s: None,
         )
         client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -519,13 +519,13 @@ class TestLiteLLMClientSelectiveRetry:
         """
         slept: list[float] = []
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda s: slept.append(s),
         )
         client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -544,13 +544,13 @@ class TestLiteLLMClientSelectiveRetry:
         """認証エラーは retry しても直らないので即失敗。"""
         slept: list[float] = []
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda s: slept.append(s),
         )
         client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -568,7 +568,7 @@ class TestLiteLLMClientSelectiveRetry:
     def test_retry_attempts_constructor_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """retry 回数は解決済み引数で上書きできる。"""
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda _s: None,
         )
         client = LiteLLMClient(
@@ -578,7 +578,7 @@ class TestLiteLLMClientSelectiveRetry:
         )
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -595,13 +595,13 @@ class TestLiteLLMClientSelectiveRetry:
     def test_internal_server_error_is_retried(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """500 系の一時的サーバエラーも retry 対象。"""
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda _s: None,
         )
         client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
         import litellm as _ll
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -633,7 +633,7 @@ class TestLiteLLMClientInvokeExceptions:
         """litellm.AuthenticationError のとき error_code が LLM_AUTHENTICATION_ERROR"""
         import litellm
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.side_effect = litellm.AuthenticationError("invalid key", "openai", "gpt-5-mini")
             with pytest.raises(LlmApiCallException) as exc_info:
                 client.invoke(messages=[], tools=[], tool_choice="required")
@@ -644,7 +644,7 @@ class TestLiteLLMClientInvokeExceptions:
         """litellm.RateLimitError のとき error_code が LLM_RATE_LIMIT"""
         import litellm
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.side_effect = litellm.RateLimitError("rate limited", "openai", "gpt-5-mini")
             with pytest.raises(LlmApiCallException) as exc_info:
                 client.invoke(messages=[], tools=[], tool_choice="required")
@@ -653,7 +653,7 @@ class TestLiteLLMClientInvokeExceptions:
 
     def test_generic_exception_raises_with_api_call_failed_code(self, client):
         """その他の例外のとき error_code が LLM_API_CALL_FAILED"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.side_effect = RuntimeError("network error")
             with pytest.raises(LlmApiCallException) as exc_info:
                 client.invoke(messages=[], tools=[], tool_choice="required")
@@ -669,7 +669,7 @@ class TestLiteLLMClientInvokeExceptions:
         という provider 400 本文がログにしか残らず trace から診断できなかった穴を塞ぐ。
         """
         sink = _RecordingSink()
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.side_effect = RuntimeError("Thinking mode does not support this tool_choice")
             with pytest.raises(LlmApiCallException):
                 client.invoke(
@@ -692,7 +692,7 @@ class TestLiteLLMClientInvokeExceptions:
         """成功時も、その呼び出しの reasoning_effort / tool_choice を metrics に残す
         (熟考ターンか通常ターンかを trace で区別できるようにする)。error_detail は空。"""
         sink = _RecordingSink()
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("wait", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -711,7 +711,7 @@ class TestLiteLLMClientInvokeExceptions:
     def test_success_metrics_includes_call_phase(self, client):
         """LLM 呼び出し区分を metrics に載せ、2段階ターンの各呼び出しを trace で区別する。"""
         sink = _RecordingSink()
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("wait", {})
             client.invoke(
                 messages=[],
@@ -734,7 +734,7 @@ class TestLiteLLMClientJsonCompletion:
     def test_json_completion_extracts_fenced_json(self, client):
         """vLLM がコードフェンス付き JSON を返しても object を抽出する。"""
         content = '```json\n{"interpreted": "意味", "recall_text": "回想"}\n```'
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_json_content_response(content)
             result = client.complete_short_term_summary_json(
                 [{"role": "user", "content": "json"}],
@@ -750,7 +750,7 @@ class TestLiteLLMClientJsonCompletion:
             api_key="sk-dummy",
             reasoning_effort="minimal",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_json_content_response('{"ok": true}')
             client.complete_short_term_summary_json([{"role": "user", "content": "要約してください"}])
 
@@ -770,7 +770,7 @@ class TestLiteLLMClientJsonCompletion:
             reasoning_effort="minimal",
         )
         messages = [{"role": "user", "content": "書き残してください"}]
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_json_content_response('{"episodes": []}')
             result = client.complete_episode_writing_json(messages)
 
@@ -976,7 +976,7 @@ class TestLiteLLMClientOpenRouterProviderRouting:
             openrouter_provider="DeepInfra",
             openrouter_quantization="fp8",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("noop", {})
             client.invoke(messages=[{"role": "user", "content": "hi"}], tools=[{"x": 1}])
             assert mock_completion.called
@@ -1092,7 +1092,7 @@ class TestLiteLLMClientOpenRouterCostTracking:
             api_base="https://openrouter.ai/api/v1",
         )
         sink = _RecordingSink()
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response_with_cost("noop", {}, cost=0.0000089)
             client.invoke(
                 messages=[{"role": "user", "content": "hi"}],
@@ -1168,7 +1168,7 @@ class TestLiteLLMClientTimeout:
     def test_invoke_litellm_completion_timeout(self) -> None:
         """invoke が litellmcompletion に timeout を渡す。"""
         client = LiteLLMClient(model="m", api_key="sk-x", timeout_seconds=45.0)
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("noop", {})
             client.invoke(messages=[{"role": "user", "content": "hi"}], tools=[{}])
             _, call_kw = mock_completion.call_args
@@ -1201,7 +1201,7 @@ class TestLiteLLMClientReasoningEffort:
             api_key="sk-x",
             reasoning_effort="none",
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
             client.invoke(messages=messages, tools=[], tool_choice="required")
 
@@ -1223,7 +1223,7 @@ class TestLiteLLMClientReasoningEffort:
             api_key="sk-x",
             reasoning_effort=effort,
         )
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -1254,7 +1254,7 @@ class TestLiteLLMClientReasoningEffort:
         model = "openrouter/deepseek/deepseek-v4.1-flash"
         client = LiteLLMClient(model=model, api_key="sk-x", reasoning_effort="medium")
         tools = [{"type": "function", "function": {"name": "wait", "parameters": {}}}]
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -1278,7 +1278,7 @@ class TestLiteLLMClientReasoningEffort:
         """reasoning_effort="" のとき、invoke は top-level にも extra_body にも
         reasoning / thinking の欄を何も送らない。"""
         client = LiteLLMClient(model="m", api_key="sk-x", reasoning_effort="")
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("wait", {})
             client.invoke(messages=[{"role": "user", "content": "x"}], tools=[])
 
@@ -1303,7 +1303,7 @@ class TestLiteLLMClientReasoningEffort:
     def test_invoke_extra_body_reasoning_block(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """invoke の litellm.completion 呼び出し時、extra_body に reasoning が乗る。"""
         client = LiteLLMClient(model="m", api_key="sk-x")
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             mock_completion.return_value = _make_tool_call_response("noop", {})
             client.invoke(messages=[{"role": "user", "content": "hi"}], tools=[{}])
             _, call_kw = mock_completion.call_args
@@ -1384,7 +1384,7 @@ class TestLiteLLMClientWallTimeHardCap:
             return _make_tool_call_response("noop", {})
 
         with patch(
-            "ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion",
             side_effect=slow_completion,
         ):
             with pytest.raises(LlmApiCallException) as exc_info:
@@ -1420,7 +1420,7 @@ class TestLiteLLMClientWallTimeHardCap:
 
         started = time.monotonic()
         with patch(
-            "ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion",
             side_effect=slow_completion,
         ):
             with pytest.raises(LlmApiCallException):
@@ -1442,7 +1442,7 @@ class TestLiteLLMClientWallTimeHardCap:
         """wall cap 内に完走する call は普通に結果を返す。"""
         client = LiteLLMClient(model="m", api_key="sk-x", wall_cap_seconds=5.0)
         with patch(
-            "ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion",
             return_value=_make_tool_call_response("ok", {}),
         ):
             result = client.invoke(
@@ -1460,14 +1460,14 @@ class TestLiteLLMClientWallTimeHardCap:
         正常 call が cap に引きずられて切られることはない。
         """
         monkeypatch.setattr(
-            "ai_rpg_world.infrastructure.llm.litellm_client.time.sleep",
+            "ai_rpg_world.experiment.infrastructure.llm.litellm_client.time.sleep",
             lambda _s: None,
         )
         client = LiteLLMClient(model="m", api_key="sk-x", wall_cap_seconds=1.0)
         import litellm as _ll
 
         # 1 回目 RateLimit → 2 回目で成功 (それぞれ 0.1s 程度の short call)
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.RateLimitError = _ll.RateLimitError
             m_litellm.InternalServerError = _ll.InternalServerError
             m_litellm.ServiceUnavailableError = _ll.ServiceUnavailableError
@@ -1504,7 +1504,7 @@ class TestLiteLLMClientReasoningEffortOverride:
     def test_invoke_override_with_enabled_effort_uses_extra_body(self, client, effort: str) -> None:
         """構築時が none でも、invoke の per-call override に有効な effort を渡すと、
         extra_body の reasoning.effort だけで送り、無効化の欄と top-level 引数を送らない。"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -1527,7 +1527,7 @@ class TestLiteLLMClientReasoningEffortOverride:
     def test_invoke_override_with_empty_string_sends_no_reasoning_field(self, client) -> None:
         """構築時が none でも、invoke の per-call override に空文字を渡すと、
         その呼び出しは reasoning の欄を何も送らない。"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -1542,7 +1542,7 @@ class TestLiteLLMClientReasoningEffortOverride:
         """構築時が medium でも、invoke の per-call override に none を渡すと、
         従来の無効化ブロックだけを送る。"""
         client = LiteLLMClient(model="m", api_key="sk-x", reasoning_effort="medium")
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -1559,7 +1559,7 @@ class TestLiteLLMClientReasoningEffortOverride:
     def test_invoke_without_override_keeps_construction_default_none(self, client):
         """reasoning_effort を渡さなければ、構築時の既定 (none) のまま送られる
         (= 既存挙動を壊さない・プレフィックスキャッシュ不変)。"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             client.invoke(
                 messages=[{"role": "user", "content": "x"}],
@@ -1590,7 +1590,7 @@ class TestLiteLLMClientReasoningEffortOverride:
             reasoning_effort="minimal",
         )
         messages = [{"role": "user", "content": "行動してください"}]
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm.completion") as mock_completion:
             response = _make_tool_call_response("wait", {})
             response.usage = MagicMock(spec=["prompt_tokens", "completion_tokens"])
             response.usage.prompt_tokens = 12
@@ -1616,7 +1616,7 @@ class TestLiteLLMClientReasoningEffortOverride:
     def test_invoke_rejects_unknown_reasoning_effort(self, client):
         """未知の reasoning_effort は silent fallback せず ValueError で弾く
         (PR #433 と同じ「不正値は落とす」方針)。"""
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             m_litellm.completion.return_value = _make_tool_call_response("world_no_op", {})
             with pytest.raises(ValueError):
                 client.invoke(
@@ -1658,7 +1658,7 @@ class TestLiteLLMClientReasoningEffortOverride:
             def record_call(self, **kwargs):
                 recorded.append(kwargs["metrics"])
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             resp = _make_tool_call_response("world_no_op", {})
             resp.choices[0].finish_reason = finish_reason
             m_litellm.completion.return_value = resp
@@ -1680,7 +1680,7 @@ class TestLiteLLMClientReasoningEffortOverride:
             def record(self, m):
                 captured.append(m)
 
-        with patch("ai_rpg_world.infrastructure.llm.litellm_client.litellm") as m_litellm:
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
             resp = _make_tool_call_response("world_no_op", {})
             usage = MagicMock()
             details = MagicMock()

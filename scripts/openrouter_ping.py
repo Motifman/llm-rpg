@@ -47,8 +47,8 @@ from typing import Any
 
 import litellm
 
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 # OpenRouter で gemma 系を使う場合の既定値。実際の id は OpenRouter dashboard の
 # Models ページで確認すること。litellm は "openrouter/<provider>/<model>" 形式
