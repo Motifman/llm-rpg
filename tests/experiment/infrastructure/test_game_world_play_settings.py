@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall, AuxLlmComponent
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import aux_call_payload, game_world_writers
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall, AuxLlmComponent
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     BackstoryWriterTellingNoUsableReply,
     EpisodeWriterTellingNoUsableReply,

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCallSink
 from ai_rpg_world.application.llm.ports.llm_client_port import ILLMClient
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCallSink
 
 if TYPE_CHECKING:
     from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (

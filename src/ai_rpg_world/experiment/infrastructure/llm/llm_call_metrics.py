@@ -14,9 +14,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
-from ai_rpg_world.application.llm.ports.llm_client_port import ToolChoice
+ToolChoice = str | dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -105,4 +105,4 @@ class LlmCallMetricsSink(Protocol):
     def record(self, metrics: LlmCallMetrics) -> None: ...
 
 
-__all__ = ["LlmCallMetrics", "LlmCallMetricsSink"]
+__all__ = ["LlmCallMetrics", "LlmCallMetricsSink", "ToolChoice"]

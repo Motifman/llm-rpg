@@ -9,7 +9,6 @@ from typing import final
 
 from typing_extensions import assert_never
 
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCall
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession
 from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ChooseAction
 from ai_rpg_world.being.application.current_working_memory import CurrentWorkingMemory
@@ -38,6 +37,7 @@ from ai_rpg_world.experiment.infrastructure.game_world_play_settings import (
     STOP_AT_ROUND_LIMIT_BY_INTERRUPTING,
     GameWorldPlaySettings,
 )
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     CapturedActionChoosing,
     CountedPromptSink,

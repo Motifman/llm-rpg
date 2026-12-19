@@ -90,7 +90,6 @@ from ai_rpg_world.application.llm.contracts.action_argument_classification impor
     ActionArgumentClassificationError,
     unclassified_action_argument_names,
 )
-from ai_rpg_world.application.llm.contracts.aux_llm_call import AuxLlmCallSink
 from ai_rpg_world.application.llm.contracts.dtos import (
     LlmCommandResultDto,
     LlmUiContextDto,
@@ -381,6 +380,7 @@ from ai_rpg_world.domain.world_graph.value_object.spot_object_id import SpotObje
 from ai_rpg_world.domain.world_graph.value_object.world_flag_registry import WorldFlagRegistry
 from ai_rpg_world.eventing import AsyncEventExecutor, AsyncFailure
 from ai_rpg_world.eventing.dispatcher import EventDispatcher
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCallSink
 from ai_rpg_world.infrastructure.repository.in_memory_data_store import InMemoryDataStore
 from ai_rpg_world.infrastructure.repository.in_memory_item_repository import InMemoryItemRepository
 from ai_rpg_world.infrastructure.repository.in_memory_item_spec_repository import InMemoryItemSpecRepository

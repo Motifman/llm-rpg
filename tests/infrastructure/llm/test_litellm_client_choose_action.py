@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply, ToolCallReply
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 

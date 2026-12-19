@@ -19,7 +19,7 @@ if str(REPO_ROOT / "src") not in sys.path:
 from ai_rpg_world.application.llm.services.dynamic_argument_candidates import (  # noqa: E402
     evaluate_dynamic_argument_choice,
 )
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (  # noqa: E402
     reconstruct_request,
 )
 

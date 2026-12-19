@@ -27,9 +27,6 @@ from ai_rpg_world.application.llm.services.action_result_store import (
     DefaultActionResultStore,
 )
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
-from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
-    PromptDatasetCaptureSink,
-)
 from ai_rpg_world.application.llm.services.unified_recent_event_store import (
     UnifiedRecentEventStore,
 )
@@ -51,6 +48,9 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.world_id import WorldId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
+    PromptDatasetCaptureSink,
+)
 from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
     _LlmPhaseAResult,
     _WorldLlmWiring,
