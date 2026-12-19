@@ -159,9 +159,24 @@ TakeTurn ==
               /\ streakRounds' = rounds1
               /\ givenUp' = givenUp1
               /\ worldEnded' = (worldEnded \/ ended)
-              /\ phase' = IF StopsMidRound /\ (givenUp1 \/ worldEnded \/ ended) THEN "stopped" ELSE "open"
+              /\ phase' = IF StopsMidRound /\ (givenUp1 \/ worldEnded \/ ended) THEN "stopping" ELSE "open"
     /\ UNCHANGED <<closed, due, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
                    restCutShort, unableTurn, skippedWithoutReason>>
+
+LetEveryoneStopChoosing ==
+    /\ phase = "stopping"
+    /\ LET heldByAnyone == UNION {held[p] : p \in People}
+       IN /\ passedOn' = [o \in Observations |-> IF o \in heldByAnyone THEN passedOn[o] + 1 ELSE passedOn[o]]
+          /\ waiting' = [p \in People |-> IF \E o \in held[p] : wakes[o] THEN NotWaiting ELSE waiting[p]]
+          /\ addressed' = addressed \cup {p \in People : \E o \in held[p] : calls[o]}
+    /\ choosing' = {}
+    /\ held' = [p \in People |-> {}]
+    /\ passedWhileChoosing' = (passedWhileChoosing \/ \E p \in choosing' : held[p] # held'[p])
+    /\ phase' = "stopped"
+    /\ UNCHANGED <<closed, due, finished, failures, streak, streakRounds,
+                   givenUp, worldEnded, nextObservation, wakes, calls,
+                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+                   restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason>>
 
 CloseRound ==
     /\ phase = "open"
@@ -190,12 +205,12 @@ Done ==
     /\ phase = "stopped"
     /\ UNCHANGED vars
 
-Next == StopBetweenRounds \/ OpenRound \/ BeginChoosingAlone \/ TakeTurn \/ CloseRound \/ Done
+Next == StopBetweenRounds \/ OpenRound \/ BeginChoosingAlone \/ TakeTurn \/ LetEveryoneStopChoosing \/ CloseRound \/ Done
 
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-    /\ phase \in {"between", "open", "stopped"}
+    /\ phase \in {"between", "open", "stopping", "stopped"}
     /\ finished \subseteq due
     /\ choosing \subseteq due \ finished
     /\ closed <= MaxRounds
@@ -226,7 +241,7 @@ UnablePeopleGetNoTurn == ~unableTurn
 MiddleTurnOnlyWhenCalled == ~uncalledTurn
 
 OnlyTheWorldEndingLeavesObservationsHeld ==
-    phase = "stopped" /\ ~worldEnded => \A p \in People : held[p] = {}
+    phase = "stopping" /\ ~worldEnded => \A p \in People : held[p] = {}
 
 NothingHeldWhenStopped == phase = "stopped" => \A p \in People : held[p] = {}
 ====

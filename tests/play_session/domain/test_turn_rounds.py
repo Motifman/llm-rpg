@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
     UnableToAct,
 )
 from ai_rpg_world.play_session.domain.failures_by_person import FailuresByPerson
+from ai_rpg_world.play_session.domain.observations_held_while_choosing import ObservationsHeldWhileChoosing
 from ai_rpg_world.play_session.domain.open_round import OpenRound
 from ai_rpg_world.play_session.domain.play_session_exception import (
     RoundAlreadyOpenException,
@@ -216,9 +217,11 @@ class TestWaiting:
         assert rounds.due_turns() == (_GEN,)
 
 
-def _observation(wants_wake: bool | None, addressed_to_self: bool | UnknownValue = UNKNOWN) -> Observation:
+def _observation(
+    wants_wake: bool | None, addressed_to_self: bool | UnknownValue = UNKNOWN, *, body: str = "扉が壊れた"
+) -> Observation:
     return Observation(
-        body="扉が壊れた",
+        body=body,
         route=SeenOrHeard(),
         time=ObservedTime(display="tick 1"),
         subject_is_self=False,
@@ -322,6 +325,52 @@ class TestObservationsWhileChoosing:
         rounds.finish_choosing(_GEN)
 
         rounds.notice_observation(_GEN, _observation(False))
+
+        assert _passed_on(rounds) == [(_GEN, "扉が壊れた")]
+
+    def test_people_still_choosing_receive_what_was_held_when_they_are_stopped(self) -> None:
+        """3 人が選んでいるうちにゲンだけが手を打ち、残りの人に考えるのをやめさせると、ミオとサヨに預かった観測が、届いた順に 1 回ずつ回る。"""
+        rounds = _rounds()
+        rounds.open_round({_MIO: FreeToAct(), _GEN: FreeToAct(), _SAYO: FreeToAct()})
+        rounds.begin_choosing((_MIO, _GEN, _SAYO))
+        rounds.finish_choosing(_GEN)
+        rounds.notice_observation(_MIO, _observation(False, body="籠が上がった"))
+        rounds.notice_observation(_SAYO, _observation(False, body="籠が上がった"))
+        rounds.notice_observation(_MIO, _observation(False, body="籠は戻らなかった"))
+        rounds.finish_turn(_GEN, Acted())
+        before = _passed_on(rounds)
+
+        rounds.let_everyone_stop_choosing()
+        rounds.let_everyone_stop_choosing()
+
+        assert before == []
+        assert [text for person, text in _passed_on(rounds) if person == _MIO] == ["籠が上がった", "籠は戻らなかった"]
+        assert [text for person, text in _passed_on(rounds) if person == _SAYO] == ["籠が上がった"]
+        assert rounds.memento().held == ObservationsHeldWhileChoosing()
+
+    def test_people_who_stopped_choosing_have_not_taken_their_turns(self) -> None:
+        """考えるのをやめさせても、その人のターンを終えたことにはならず、あとから届いた観測は預からずに回る。"""
+        rounds = _rounds()
+        rounds.open_round({_MIO: FreeToAct()})
+        rounds.begin_choosing((_MIO,))
+
+        rounds.let_everyone_stop_choosing()
+        rounds.notice_observation(_MIO, _observation(False))
+
+        assert rounds.due_turns() == (_MIO,)
+        assert not [e for e in rounds.get_events() if isinstance(e, TurnFinishedEvent)]
+        assert _passed_on(rounds) == [(_MIO, "扉が壊れた")]
+
+    def test_nobody_receives_anything_when_stopped_after_the_round_is_closed(self) -> None:
+        """全員がターンを終えて巡りを閉じたあとに考えるのをやめさせても、渡し終えた観測はもう一度回らない。"""
+        rounds = _rounds()
+        rounds.open_round({_GEN: FreeToAct()})
+        rounds.begin_choosing((_GEN,))
+        rounds.notice_observation(_GEN, _observation(False))
+        rounds.finish_turn(_GEN, Acted())
+        rounds.close_round()
+
+        rounds.let_everyone_stop_choosing()
 
         assert _passed_on(rounds) == [(_GEN, "扉が壊れた")]
 

@@ -28,6 +28,8 @@ class EndPlaySession:
         self._leave_environment = leave_environment
 
     def __call__(self, command: EndPlaySessionCommand) -> tuple[PersonLeftEnvironment, ...]:
+        # 離れるときに短期記憶から書き起こすので、預かった観測はその前に渡す (#2432)
+        self._scope.run(lambda session: session.turn_rounds().get(command.world).let_everyone_stop_choosing())
         cast_members = self._scope.run(lambda session: session.casts().get(command.world).members())
         # 離れるときは LLM で書き起こすので、遊びの進行の範囲の外で呼ぶ
         return tuple(

@@ -301,6 +301,12 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
         for observation in held:
             self._pass_on(person, observation)
 
+    def let_everyone_stop_choosing(self) -> None:
+        held, self._held = self._held.held, ObservationsHeldWhileChoosing()
+        for person, observations in held.items():
+            for observation in observations:
+                self._pass_on(person, observation)
+
     def close_round(self) -> None:
         remaining = self.due_turns()
         if remaining:
