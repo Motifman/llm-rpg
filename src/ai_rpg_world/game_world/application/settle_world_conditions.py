@@ -120,14 +120,16 @@ class _Settling:
         trigger = HappeningFired(happening)
         reach = happening.notice.reach_before_the_effect(self._session.facts(), trigger)
         refusal = self._session.attempt_apart(
-            lambda: happening.effect.apply(self._session.facts(), self._session.aggregates(), trigger)
+            lambda: happening.effect.apply(self._session.facts(), self._session.aggregates().for_one_effect(), trigger)
         )
         self._session.scenario_progress().note_happening_fired(happening, now, reach.audience, reach.present, refusal)
 
     def _fire_reaction(self, reaction: ReactionDeclaration, truth: bool, now: WorldTick) -> None:
         trigger = ReactionFired(reaction)
         refusal = self._session.attempt_apart(
-            lambda: reaction.effect_when(truth).apply(self._session.facts(), self._session.aggregates(), trigger)
+            lambda: reaction.effect_when(truth).apply(
+                self._session.facts(), self._session.aggregates().for_one_effect(), trigger
+            )
         )
         self._session.scenario_progress().note_reaction_fired(reaction, truth, now, refusal)
         self._fired_reactions.add(reaction.reaction_id)
@@ -138,7 +140,9 @@ class _Settling:
         trigger = self._session.scenario_progress().joint_action_trigger(joint, now)
         reach = settlement.notice_in(joint).reach_before_the_effect(self._session.facts(), trigger)
         refusal = self._session.attempt_apart(
-            lambda: settlement.effect_in(joint).apply(self._session.facts(), self._session.aggregates(), trigger)
+            lambda: settlement.effect_in(joint).apply(
+                self._session.facts(), self._session.aggregates().for_one_effect(), trigger
+            )
         )
         self._session.scenario_progress().note_joint_action_settled(joint, now, reach.audience, reach.present, refusal)
 

@@ -7,7 +7,7 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Any, TypeVar, cast, final
 
-from ai_rpg_world.eventing import AggregateRoot, DomainEvent
+from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 from ai_rpg_world.game_world.application.world_store import (
     AggregateWithMemento,
     WorldSession,
@@ -458,6 +458,15 @@ class SqliteWorldSession(WorldSession):
         self._connection.execute("RELEASE apart")
         return NoRefusal()
 
+    def events_so_far(self) -> tuple[DomainEvent, ...]:
+        waiting = (
+            event
+            for held in self._held.values()
+            if isinstance(held.aggregate, AggregateRoot)
+            for event in held.aggregate.get_events()
+        )
+        return (*self._written_events, *waiting)
+
     def end_part(self) -> None:
         self._require_in_scope()
         self._write_held()
@@ -658,9 +667,10 @@ class _SqliteWorldFacts(WorldFacts):
 
 @final
 class _SqliteWorldAggregates(WorldAggregates):
-    def __init__(self, session: SqliteWorldSession, world: _OpenedWorld) -> None:
+    def __init__(self, session: SqliteWorldSession, world: _OpenedWorld, effect_began_after: int | None = None) -> None:
         self._session = session
         self._world = world
+        self._effect_began_after = effect_began_after
 
     def flags(self) -> WorldFlags:
         return self._session.held_aggregate(WorldFlagsMemento, self._world.key, WorldFlags.from_memento)
@@ -770,3 +780,12 @@ class _SqliteWorldAggregates(WorldAggregates):
 
     def attempt_apart(self, work: Callable[[], None]) -> None:
         self._session.attempt_apart(work)
+
+    def for_one_effect(self) -> WorldAggregates:
+        return _SqliteWorldAggregates(self._session, self._world, effect_began_after=new_event_stamp()["sequence"])
+
+    def events_in_this_effect(self) -> tuple[DomainEvent, ...]:
+        began_after = self._effect_began_after
+        if began_after is None:
+            return ()
+        return tuple(event for event in self._session.events_so_far() if event.sequence > began_after)

@@ -104,6 +104,6 @@ class WorldProgressEffects:
 def _apply(effect: Effect, which: str, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
     # 断りを行為の断りとして受け取られると、票を入れた人の行為ごと巻き戻る。作者の書き誤りなので run を止める
     try:
-        effect.apply(facts, world, trigger)
+        effect.apply(facts, world.for_one_effect(), trigger)
     except WorldRefusal as refusal:
         raise WorldProgressEffectRefusedException(f"{which} was refused: {refusal.error_code}: {refusal}") from refusal

@@ -49,14 +49,16 @@ from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration import JointActionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
+from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect, HealEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import ForEveryoneEffect, NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
 from ai_rpg_world.game_world.domain.effect.item_effects import GiveItemEffect
+from ai_rpg_world.game_world.domain.exception.person_exception import PersonNotAliveException
 from ai_rpg_world.game_world.domain.objects_and_items import ItemCameIntoWorldEvent
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Notable
-from ai_rpg_world.game_world.domain.value_object import Capacity, Count, FlagId, PersonId, WorldId
+from ai_rpg_world.game_world.domain.value_object import Capacity, Count, Damage, FlagId, HealAmount, PersonId, WorldId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.probability import Probability
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
@@ -694,3 +696,68 @@ class TestSettleWorldConditionsJointActions:
         world.settle(_AFTER_COMMAND)
 
         assert world.read(_DOOR) is True
+
+
+_ALICE_FALLS_THEN_HEALS_THEN_BELL = SequenceEffect(
+    (
+        DamageEffect(NamedPerson(character("alice", "cave")), Damage(1000)),
+        HealEffect(NamedPerson(character("alice", "cave")), HealAmount(5)),
+        RaiseFlagEffect(_BELL),
+    )
+)
+
+
+class TestSettleWorldConditionsWhenPeopleFallMidway:
+    """SettleWorldConditions が当てる出来事・反応・合わせる操作の効果の途中で人が倒れたとき、その人への続く回復を飛ばし、効果を断らずに当て終えることを保証する (#2604)。"""
+
+    def _assert_alice_is_down_and_bell_rang(self, world: _SettledWorld) -> None:
+        assert world.scope.run(lambda session: session.aggregates().vitals(_ALICE).can_act()) is False
+        assert world.read(_BELL) is True
+
+    def test_happening_is_applied_to_the_end(self) -> None:
+        """alice を倒し、回復し、鐘を鳴らす出来事は断られず、alice は倒れ、鐘が鳴る。"""
+        world = _SettledWorld(
+            happenings=(_happening("rockfall", AlwaysHolds(), _ALICE_FALLS_THEN_HEALS_THEN_BELL, once=True),)
+        )
+
+        world.settle(_AFTER_TIME)
+
+        assert [event.refusal for event in world.fired_happenings()] == [NoRefusal()]
+        self._assert_alice_is_down_and_bell_rang(world)
+
+    def test_reaction_is_applied_to_the_end(self) -> None:
+        """扉が開いたことへの反応が alice を倒し、回復し、鐘を鳴らすとき、断られず、alice は倒れ、鐘が鳴る。"""
+        world = _SettledWorld(reactions=(_reaction("trap", _raised(_DOOR), _ALICE_FALLS_THEN_HEALS_THEN_BELL),))
+        world.raise_flag(_DOOR)
+
+        world.settle(_AFTER_COMMAND)
+
+        assert [event.refusal for event in world.fired_reactions()][-1] == NoRefusal()
+        self._assert_alice_is_down_and_bell_rang(world)
+
+    def test_joint_action_is_applied_to_the_end(self) -> None:
+        """二人で梃子を押してそろった効果が alice を倒し、回復し、鐘を鳴らすとき、断られず、alice は倒れ、鐘が鳴る。"""
+        world = _SettledWorld(joint_actions=(both_levers(_LEVERS, on_complete=_ALICE_FALLS_THEN_HEALS_THEN_BELL),))
+        world.push(_ALICE, _LEFT)
+        world.push(_BOB, _RIGHT)
+
+        world.settle(_AFTER_COMMAND)
+
+        self._assert_alice_is_down_and_bell_rang(world)
+
+    def test_person_felled_by_one_happening_is_down_from_before_for_the_next(self) -> None:
+        """1 つ目の出来事で倒れた alice を、同じ落ち着かせの 2 つ目の出来事が回復しようとすると、2 つ目は前から倒れていた人への効果として断られる。"""
+        alice = NamedPerson(character("alice", "cave"))
+        world = _SettledWorld(
+            happenings=(
+                _happening("rockfall", AlwaysHolds(), DamageEffect(alice, Damage(1000)), once=True),
+                _happening("spring", AlwaysHolds(), HealEffect(alice, HealAmount(5)), once=True),
+            )
+        )
+
+        world.settle(_AFTER_TIME)
+
+        assert [event.refusal for event in world.fired_happenings()] == [
+            NoRefusal(),
+            RefusalCode(PersonNotAliveException.error_code),
+        ]

@@ -692,7 +692,7 @@ class SpotSearchAttempt(_BuiltInAttempt):
         if not isinstance(self.findings, SearchFindings):
             raise SpotSearchNotSettledException(f"{self.actor.value} searches before what is found is settled")
         search = SpotSearch(self.findings.spot, design.discoverables_at(self.findings.spot))
-        search.carry_out(self.findings, facts, world, self)
+        search.carry_out(self.findings, facts, world.for_one_effect(), self)
         return facts.rules().duration_of(self._KIND, DefaultDuration())
 
 
@@ -715,7 +715,7 @@ class ItemUseAttempt(_OnOneItem):
         return (WithCarriedItem(self.item),)
 
     def take_effect(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
-        design.use_of_item(facts.item(self.item).spec_id).apply(facts, world, self)
+        design.use_of_item(facts.item(self.item).spec_id).apply(facts, world.for_one_effect(), self)
         return facts.rules().duration_of(self._KIND, DefaultDuration())
 
 

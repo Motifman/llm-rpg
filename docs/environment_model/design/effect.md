@@ -33,6 +33,10 @@ class WorldAggregates(Protocol):
         # Item.leave_world を呼び、登録から外す
     def attempt_apart(self, work: Callable[[], None]) -> None: ...
         # work の中で集約が断ったら、work の書き換えだけを巻き戻して続ける (persistence.md の小さな範囲)
+    def for_one_effect(self) -> WorldAggregates: ...
+        # 1 つの効果を当て始めるときに呼ぶ。返した入口は、そこから後に出たイベントを覚えている
+    def events_in_this_effect(self) -> tuple[DomainEvent, ...]: ...
+        # for_one_effect から後に出て、巻き戻されていないイベント。for_one_effect を通していなければ空
 ```
 
 - `bring_item_into_world` は集約の操作ではなく「作って入れる」リポジトリの操作なので、値を返す
@@ -129,6 +133,12 @@ class RandomItemOf:                         # 見えない荷の中から世界�
 誰の持ち物から選ぶかは `MoveItemEffect.from_who` だけが持つ。選び方にも持たせると、手放す人を 2 か所に書けて食い違うため (D2024)。
 
 盗みは作者が書く操作。起きている相手の荷からは `RandomItemOf`、手の物は見えているので `ItemByArgument(..., InHands)`、倒れた人と死んだ人は全部見えるので `ItemByArgument(..., Anywhere)`。荷が空なら集約が断り、盗もうとした人に「荷は空だった」が届く。
+
+## 途中で倒れた人
+
+1 つの効果を当て始めてから終わるまで (1 つの行為、1 つの出来事・反応・二人で合わせる操作、1 つの投票の結果、段階を出る・入る効果の 1 つ) の途中で倒れたか死んだ人への、続く `DamageEffect`・`HealEffect`・`SatisfyHungerEffect`・`RestEffect` は、何もせずに飛ばす。`KillEffect` は当て、倒れている人を `PersonVitals.die_where_fallen` で死なせる。始まる前から倒れていた人への効果は、今までどおり集約が断る (D2604)。
+
+見分けるのは `body_effects.py` の `_fell_midway`。いま動けず、`events_in_this_effect` にその人の `PersonFellEvent` か `PersonDiedEvent` があれば、途中で倒れた人。効果を当て始めるところは `for_one_effect` を通す。
 
 ## 倒れた理由
 
