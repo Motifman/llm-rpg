@@ -785,11 +785,6 @@ class TestLiteLLMClientJsonCompletion:
 class TestLiteLLMClientInit:
     """コンストラクタのバリデーション"""
 
-    def test_implements_illm_client(self):
-        """LiteLLMClient は ILLMClient を実装している"""
-        client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-x")
-        assert isinstance(client, ILLMClient)
-
     def test_model_empty_raises_value_error(self):
         """model が空文字のとき ValueError"""
         with pytest.raises(ValueError, match="model must be a non-empty string"):

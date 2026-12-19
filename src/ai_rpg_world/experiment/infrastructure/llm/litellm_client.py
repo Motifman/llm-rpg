@@ -1,5 +1,5 @@
 """
-LiteLLM を用いた ILLMClient 実装。
+LiteLLM を用いた LLM の呼び出し。
 
 API Key: コンストラクタで api_key を渡さない場合は環境変数 OPENAI_API_KEY を参照する。
 api_key 未指定時は .env を自動で読み込み、その後に環境変数を参照する。
@@ -26,10 +26,6 @@ from litellm import InternalServerError as LitellmInternalServerError
 from litellm import RateLimitError as LitellmRateLimitError
 from litellm import ServiceUnavailableError as LitellmServiceUnavailableError
 
-from ai_rpg_world.application.llm.ports.llm_client_port import ILLMClient, ToolChoice
-from ai_rpg_world.application.llm.ports.short_term_memory_completion_ports import (
-    IShortTermMemorySummaryCompletionPort,
-)
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
     ActionChoosingCompletion,
@@ -47,6 +43,7 @@ from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import Ll
 from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
     LlmCallMetrics,
     LlmCallMetricsSink,
+    ToolChoice,
 )
 
 _DEFAULT_MODEL = "openai/gpt-5-mini"
@@ -298,12 +295,7 @@ def _load_dotenv_if_available() -> None:
 _Result = TypeVar("_Result")
 
 
-class LiteLLMClient(
-    ILLMClient,
-    IShortTermMemorySummaryCompletionPort,
-    EpisodeWritingCompletion,
-    ActionChoosingCompletion,
-):
+class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
     """
     LiteLLM の completion API で messages + tools を送り、1 つの tool_call を返す実装。
     tool_choice="required" で 1 ツール必須とする。
