@@ -12,10 +12,10 @@ from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
     AuxLlmCall,
     AuxLlmComponent,
 )
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
-_LITELLM = "ai_rpg_world.infrastructure.llm.litellm_client.litellm"
+_LITELLM = "ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm"
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,7 @@ def isolate_litellm_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENROUTER_QUANTIZATION", raising=False)
     monkeypatch.delenv("LLM_REASONING_EFFORT", raising=False)
     monkeypatch.setattr(
-        "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
         lambda: None,
     )
 

@@ -7,8 +7,8 @@ import os
 import pytest
 from dotenv import load_dotenv
 
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 _PROBE_TOOL = {
     "type": "function",

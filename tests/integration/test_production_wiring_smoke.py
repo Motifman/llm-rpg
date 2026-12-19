@@ -68,7 +68,7 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(key, raising=False)
     # litellm の dotenv 自動読込を抑える (.env 内の OPENAI_API_KEY 等が混入する)
     monkeypatch.setattr(
-        "ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available",
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available",
         lambda: None,
     )
 
@@ -109,7 +109,7 @@ class TestBeingShortTermMemoryWiring:
 
     def test_litellm_client_writes_backstories_through_the_client(self) -> None:
         """LLM_CLIENT=litellm なら、いきさつは LiteLLMClient の complete_short_term_summary_json で書く。スタブに落ちていない。"""
-        from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
+        from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 
         runtime = _build_runtime(
             ResolvedLlmRuntimeConfig.for_tests(
@@ -151,7 +151,7 @@ class TestLiteLLMClientTimeout:
         from ai_rpg_world.application.llm.wiring._llm_client_factory import (
             create_llm_client_from_config,
         )
-        from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
+        from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 
         client = create_llm_client_from_config(
             ResolvedLlmRuntimeConfig.for_tests(
@@ -171,7 +171,7 @@ class TestLiteLLMClientTimeout:
         from ai_rpg_world.application.llm.wiring._llm_client_factory import (
             create_llm_client_from_config,
         )
-        from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
+        from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 
         client = create_llm_client_from_config(
             ResolvedLlmRuntimeConfig.for_tests(
