@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import pytest
+
 from ai_rpg_world.game_world.domain.condition.subject import Target
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoDayNight
-from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect
+from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect, KillEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import SequenceEffect
 from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect
+from ai_rpg_world.game_world.domain.exception.person_exception import PersonNotAliveException
 from ai_rpg_world.game_world.domain.person import StatusEffect, StatusEffectMemento
 from ai_rpg_world.game_world.domain.value_object import Damage, StatusEffectType, Ticks, WorldTick
 from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, vitals
@@ -25,7 +28,9 @@ class TestAddStatusEffectEffect:
         for _ in range(3):
             world.clock().advance(NoDayNight())
 
-        AddStatusEffectEffect(Target(), _BLEEDING, Ticks(12)).apply(world.facts(), world.aggregates(), _BOB_TO_ALICE)
+        AddStatusEffectEffect(Target(), _BLEEDING, Ticks(12)).apply(
+            world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE
+        )
 
         assert world.facts().vitals(ALICE).felt_status_effects() == (StatusEffect(_BLEEDING, WorldTick(15)),)
         assert world.facts().vitals(BOB).felt_status_effects() == ()
@@ -37,8 +42,35 @@ class TestAddStatusEffectEffect:
             (DamageEffect(Target(), Damage(999)), AddStatusEffectEffect(Target(), _BLEEDING, Ticks(12)))
         )
 
-        blow.apply(world.facts(), world.aggregates(), _BOB_TO_ALICE)
+        blow.apply(world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE)
 
         alice = world.aggregates().vitals(ALICE)
         assert alice.is_down()
         assert alice.memento().status_effects == {StatusEffectMemento(StatusEffectType("bleeding"), WorldTick(12))}
+
+    @pytest.mark.parametrize(
+        "deadly",
+        [(KillEffect(Target()),), (DamageEffect(Target(), Damage(999)), KillEffect(Target()))],
+        ids=["killed", "felled_then_killed"],
+    )
+    def test_skipped_for_the_one_who_died_midway(self, deadly: tuple[DamageEffect | KillEffect, ...]) -> None:
+        """同じ効果の途中で死んだ相手に続けて出血を付けても断られず、相手は死んだまま、出血は付かない。"""
+        world = world_in_memory(world=WORLD, people=(ALICE, BOB), vitals=(vitals(ALICE), vitals(BOB)))
+
+        SequenceEffect((*deadly, AddStatusEffectEffect(Target(), _BLEEDING, Ticks(12)))).apply(
+            world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE
+        )
+
+        alice = world.aggregates().vitals(ALICE)
+        assert alice.is_dead()
+        assert alice.memento().status_effects == frozenset()
+
+    def test_refused_for_the_one_dead_before_the_effect(self) -> None:
+        """前の効果で死んでいた相手に出血を付けると PersonNotAliveException で断られる。"""
+        world = world_in_memory(world=WORLD, people=(ALICE, BOB), vitals=(vitals(ALICE), vitals(BOB)))
+        KillEffect(Target()).apply(world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE)
+
+        with pytest.raises(PersonNotAliveException):
+            AddStatusEffectEffect(Target(), _BLEEDING, Ticks(12)).apply(
+                world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE
+            )

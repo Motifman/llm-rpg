@@ -190,3 +190,12 @@ class TestGameWorldPlayWithStatusEffects:
         assert "目が覚めた。" in last
         for text in (_BEGAN, _ENDED, _FEELS):
             assert text not in last
+
+    def test_eater_killed_by_the_same_act_is_not_refused(self, tmp_path: Path) -> None:
+        """食べるとその場で死に、続けて毒が付く行為は断られず、ミオには使ったことと息絶えたことが届く。"""
+        choosing = _ByPerson({_HARU: [_EATS]})
+
+        _play(tmp_path, choosing, rounds=3, before="kill: { who: actor }")
+
+        seen = choosing.prompts[_MIO][-1]
+        assert 0 < seen.find("赤いきのこを使った。") < seen.find("ハルが倒れ、そのまま息絶えた。")

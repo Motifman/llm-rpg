@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
+from ai_rpg_world.game_world.domain.effect.fell_midway import fell_midway
 from ai_rpg_world.game_world.domain.exception.status_effect_exception import StatusEffectTicksBelowTwoException
 from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect
 from ai_rpg_world.game_world.domain.value_object import Ticks
@@ -31,9 +32,11 @@ class AddStatusEffectEffect:
             )
 
     def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
-        world.vitals(self.who.person_in(trigger)).add_status_effect(
-            StatusEffect(self.status_effect, expires_at=facts.now() + self.ticks)
-        )
+        person = self.who.person_in(trigger)
+        vitals = world.vitals(person)
+        if fell_midway(person, world) and vitals.is_dead():
+            return
+        vitals.add_status_effect(StatusEffect(self.status_effect, expires_at=facts.now() + self.ticks))
 
     def requirements(self) -> Requirements:
         return self.who.requirements()
