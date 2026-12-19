@@ -59,6 +59,7 @@ check at_once.cfg           holds    five-safety-properties
 check one_by_one.cfg        holds    five-safety-properties
 check held_when_stopped.cfg violated NothingHeldWhenStopped
 check held_when_stopped_at_round_end.cfg holds NothingHeldWhenStopped
+check held_when_giving_up.cfg holds OnlyTheWorldEndingLeavesObservationsHeld
 
 if [ "${1:-}" = "--mutants" ]; then
   python3 "$HERE/mutants.py" || status=1

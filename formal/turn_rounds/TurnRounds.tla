@@ -93,7 +93,7 @@ TakeTurn ==
     /\ phase = "open"
     /\ \E p \in choosing, outcome \in Outcomes, ended \in BOOLEAN,
           emit \in BOOLEAN, q \in People, wk \in BOOLEAN, cl \in BOOLEAN :
-        /\ emit => (outcome \in {"acted", "waited"} /\ nextObservation <= MaxObservations /\ q # p)
+        /\ emit => (outcome \in {"acted", "waited"} /\ nextObservation <= MaxObservations)
         /\ ended => outcome \in {"acted", "waited"}
         /\ ~emit => (q = p /\ ~wk /\ ~cl)
         /\ LET o == nextObservation
@@ -106,7 +106,7 @@ TakeTurn ==
                passed1 == IF passedNow THEN [passedOn EXCEPT ![o] = 1] ELSE passedOn
                waiting1 == IF passedNow /\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting
                addressed1 == IF passedNow /\ cl THEN addressed \cup {q} ELSE addressed
-               pending1 == IF passedNow /\ cl /\ (q \in promptBuilt \/ q \notin due)
+               pending1 == IF passedNow /\ cl /\ q # p /\ (q \in promptBuilt \/ q \notin due)
                            THEN calledPending \cup {q} ELSE calledPending
                failedCount == IF outcome = "failed" THEN failures[p] + 1 ELSE 0
                waitsAfterFailing == outcome = "failed" /\ failedCount >= FailuresBeforeWaiting
@@ -180,6 +180,9 @@ WaitingIsBounded == \A p \in People : skippedFree[p] <= WakeAfter
 CallGivesTheNextTurn == ~callMissed
 
 MiddleTurnOnlyWhenCalled == ~uncalledTurn
+
+OnlyTheWorldEndingLeavesObservationsHeld ==
+    phase = "stopped" /\ ~worldEnded => \A p \in People : held[p] = {}
 
 NothingHeldWhenStopped == phase = "stopped" => \A p \in People : held[p] = {}
 ====

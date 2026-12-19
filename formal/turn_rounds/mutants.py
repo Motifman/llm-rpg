@@ -57,6 +57,21 @@ MUTANTS = [
         "one_by_one.cfg",
         "MiddleTurnOnlyWhenCalled",
     ),
+    (
+        "TurnRounds.finish_turn が、自分の行為で自分に届いた呼びかけを消さずに残す",
+        "              /\\ addressed' = IF mineCalls THEN (addressed1 \\ {p}) \\cup {p} ELSE addressed1 \\ {p}\n",
+        "              /\\ addressed' = IF mineCalls \\/ (passedNow /\\ cl /\\ q = p)\n"
+        "                             THEN addressed1 \\cup {p} ELSE addressed1 \\ {p}\n",
+        "one_by_one.cfg",
+        "MiddleTurnOnlyWhenCalled",
+    ),
+    (
+        "ChoiceFailureStreak.broken が、選べた手番のあとも、失敗がまたがった巡りを覚えている",
+        "               rounds1 == IF outcome = \"failed\" THEN streakRounds \\cup {Current} ELSE {}\n",
+        "               rounds1 == IF outcome = \"failed\" THEN streakRounds \\cup {Current} ELSE streakRounds\n",
+        "held_when_giving_up.cfg",
+        "OnlyTheWorldEndingLeavesObservationsHeld",
+    ),
 ]
 
 
