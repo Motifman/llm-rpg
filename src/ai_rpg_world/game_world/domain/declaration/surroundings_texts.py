@@ -12,7 +12,12 @@ from ai_rpg_world.game_world.domain.exception.surroundings_texts_exception impor
     PersonInSurroundingsNoticeException,
     UnfillableSceneTextException,
 )
-from ai_rpg_world.game_world.domain.people import PersonRef, TextWithUnassignedPeople, Unidentified
+from ai_rpg_world.game_world.domain.people import (
+    PersonAssignedInText,
+    PersonRef,
+    TextWithUnassignedPeople,
+    Unidentified,
+)
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName
 
@@ -33,14 +38,29 @@ SCENE_LINE_NAMES = {
     "dark_day_phase": ("phase",),
     "destinations": (),
     "destination": ("passage", "spot", "status"),
+    "destination_description": ("description",),
     "passable": (),
     "impassable": ("state",),
+    "distant_views": (),
+    "distant_view": ("view",),
+    "seen_beyond": ("spot", "people"),
+    "seen_beyond_with_fallen": ("spot", "people", "fallen"),
+    "fallen_seen_beyond": ("spot", "fallen"),
+    "names_joiner_for_two": (),
+    "names_joiner": (),
+    "shapes_beyond": ("spot", "count"),
+    "shapes_beyond_with_fallen": ("spot", "count", "fallen"),
+    "fallen_shapes_beyond": ("spot", "fallen"),
     "objects": (),
     "object": ("object", "look", "description"),
     "object_without_look": ("object", "description"),
     "no_objects": (),
     "no_objects_in_dark": (),
     "objects_in_dark": (),
+    "monsters": (),
+    "monster": ("monster", "health", "doing", "description"),
+    "monster_dead": ("monster", "description"),
+    "monster_in_the_dark": (),
     "people": (),
     "no_people": (),
     "person": ("person", "condition", "carried"),
@@ -51,9 +71,11 @@ SCENE_LINE_NAMES = {
     "carrying_nothing": (),
     "carried_joiner": (),
     "belongings": (),
-    "belonging": ("item", "count", "description", "held"),
+    "belonging": ("item", "count", "description", "notes"),
     "belonging_count": ("count",),
     "belonging_description": ("description",),
+    "belonging_notes": ("notes",),
+    "belonging_notes_joiner": (),
     "belonging_held": (),
     "body": (),
     "hit_points": ("tier", "current", "maximum", "change"),
@@ -83,14 +105,29 @@ class SceneTexts:
     dark_day_phase: str
     destinations: str
     destination: str
+    destination_description: str
     passable: str
     impassable: str
+    distant_views: str
+    distant_view: str
+    seen_beyond: str
+    seen_beyond_with_fallen: str
+    fallen_seen_beyond: str
+    names_joiner_for_two: str
+    names_joiner: str
+    shapes_beyond: str
+    shapes_beyond_with_fallen: str
+    fallen_shapes_beyond: str
     objects: str
     object: str
     object_without_look: str
     no_objects: str
     no_objects_in_dark: str
     objects_in_dark: str
+    monsters: str
+    monster: str
+    monster_dead: str
+    monster_in_the_dark: str
     people: str
     no_people: str
     person: str
@@ -104,6 +141,8 @@ class SceneTexts:
     belonging: str
     belonging_count: str
     belonging_description: str
+    belonging_notes: str
+    belonging_notes_joiner: str
     belonging_held: str
     body: str
     hit_points: str
@@ -138,38 +177,45 @@ class SceneTexts:
 @dataclass(frozen=True)
 class SurroundingsTexts:
     people_here: TextWithUnassignedPeople
-    bodies_here: TextWithUnassignedPeople
+    down_here: TextWithUnassignedPeople
+    dead_here: TextWithUnassignedPeople
     joiner: str
     waking: TextWithUnassignedPeople
-    darkening: TextWithUnassignedPeople
     scene: SceneTexts
 
     def __post_init__(self) -> None:
-        for name, text in (("people_here", self.people_here), ("bodies_here", self.bodies_here)):
+        for name, text in (
+            ("people_here", self.people_here),
+            ("down_here", self.down_here),
+            ("dead_here", self.dead_here),
+        ):
             if _holes_in(text) != [_PEOPLE]:
                 raise PeopleNotWrittenOnceException(
                     f"SurroundingsTexts.{name} must write {{{_PEOPLE}}} exactly once and nothing else,"
                     f" got {text.template!r}"
                 )
-        for name, text in (("waking", self.waking), ("darkening", self.darkening)):
-            if text.placeholders():
-                raise PersonInSurroundingsNoticeException(
-                    f"SurroundingsTexts.{name} cannot name people, got {text.template!r}"
-                )
+        if self.waking.placeholders():
+            raise PersonInSurroundingsNoticeException(
+                f"SurroundingsTexts.waking cannot name people, got {self.waking.template!r}"
+            )
         if not isinstance(self.joiner, str) or not self.joiner.strip() or self.joiner.splitlines() != [self.joiner]:
             raise BlankPeopleJoinerException(
                 f"SurroundingsTexts.joiner must be a non-blank single line, got {self.joiner!r}"
             )
 
     def scene_as_seen(
-        self, *, people: tuple[PersonRef | Unidentified, ...], bodies: tuple[PersonRef | Unidentified, ...]
+        self,
+        *,
+        people: tuple[PersonRef | Unidentified, ...],
+        down: tuple[PersonRef | Unidentified, ...],
+        dead: tuple[PersonRef | Unidentified, ...],
     ) -> TextWithAssignedPeople:
-        if not people and not bodies:
+        if not people and not down and not dead:
             raise NoPeopleToListException("there is no one to list in the surroundings")
-        holes: dict[str, PersonRef | Unidentified] = {}
+        holes: dict[str, PersonAssignedInText] = {}
         parts = [
             self._listing(text, group, holes)
-            for text, group in ((self.people_here, people), (self.bodies_here, bodies))
+            for text, group in ((self.people_here, people), (self.down_here, down), (self.dead_here, dead))
             if group
         ]
         return TextWithUnassignedPeople("".join(parts)).assign(holes)
@@ -178,7 +224,7 @@ class SurroundingsTexts:
         self,
         text: TextWithUnassignedPeople,
         group: tuple[PersonRef | Unidentified, ...],
-        holes: dict[str, PersonRef | Unidentified],
+        holes: dict[str, PersonAssignedInText],
     ) -> str:
         # 1 つの穴には 1 人しか入らず、名前は見る人の側で埋まる。つなぐのは名前ではなく穴どうしになる。
         keys = []

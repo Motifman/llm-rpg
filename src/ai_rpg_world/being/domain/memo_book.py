@@ -11,8 +11,7 @@ from enum import Enum
 from types import MappingProxyType
 from typing import final
 
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     MemoEpisodeSourceFromMissingException,
     MemoHeardSourceFromMissingException,
     MemoLimitReachedException,
@@ -25,6 +24,7 @@ from ai_rpg_world.domain.being.exception.being_exceptions import (
     MemoTextTooLongException,
     MemoValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 
 MEMO_TEXT_MAX_LENGTH = 60

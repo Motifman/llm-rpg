@@ -25,16 +25,20 @@ import pkgutil
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
+from typing import Any, final
 
 import pytest
 from tests.game_world.domain.whereabouts._builders import CLOSED, OPEN, atmosphere, door, path, section, spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests, situation_for_tests
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
+from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
+from tests.game_world.support.world_design_for_tests import lasting
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.action_attempt import UsesBody
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import TooTired
@@ -46,7 +50,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -121,6 +124,7 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerRule,
     NoStarvationDamage,
 )
+from ai_rpg_world.game_world.domain.sound import MadeByNoMonster, SoundLevel, SoundReach, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Count,
@@ -143,6 +147,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     PersonId,
     Rate,
+    SpotId,
     StateKeyId,
     Ticks,
     WorldId,
@@ -157,6 +162,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     SpotAtmospheres,
     Whereabouts,
 )
+from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute
 from ai_rpg_world.game_world.domain.world_progress import (
     GroupDecision,
     VoteFor,
@@ -243,7 +249,6 @@ _NOW = WorldTick(0)
 _CHANGES_EVERY_TICK = WeatherDeclaration(
     initial=WeatherType.CLEAR,
     changes=ChangesEvery(Ticks(1), WeatherTransitions.default()),
-    announce_changes=True,
     obscuring=frozenset(),
 )
 
@@ -354,16 +359,13 @@ def _bleeding_until(tick: int) -> PersonVitals:
 
 _TEAMS = GroupingDeclaration(
     grouping_id=GroupingId("teams"),
-    name=DisplayName("teams"),
     visibility=MembershipVisibility.EVERYONE,
     changes=True,
 )
 _RED = GroupDeclaration(
     group_id=GroupId("red"),
     grouping=_TEAMS,
-    name=DisplayName("red"),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 
 _LANTERN_SPEC = ItemSpecId("lantern")
@@ -381,6 +383,28 @@ def _monster() -> Monster:
     )
     monster.clear_events()
     return monster
+
+
+@final
+class _StreetToWell:
+    def route(self, start: SpotId, destination: SpotId, within: frozenset[SpotId]) -> Route | NoRoute:
+        return Route(start=start, passages=(_STREET,))
+
+    def neighbours(self, spot: SpotId, within: frozenset[SpotId]) -> tuple[SpotId, ...]:
+        return (_WELL.spot_id,)
+
+
+def _chasing_monster() -> Monster:
+    monster = _monster()
+    monster.take_damage(Damage(1), _ALICE, _NOW)
+    monster.clear_events()
+    return monster
+
+
+def _shout_from_the_well() -> SoundsThisTick:
+    sounds = SoundsThisTick.start(_WORLD)
+    sounds.note(_WELL.spot_id, SoundReach(levels={_PLAZA.spot_id: SoundLevel(90)}), _NOW, MadeByNoMonster())
+    return sounds
 
 
 def _item(lasts: Lasts | LastsIndefinitely = LastsIndefinitely()) -> Item:
@@ -467,16 +491,28 @@ def _decision() -> GroupDecision:
 
 def _open_decision() -> GroupDecision:
     decision = _decision()
-    decision.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}))
+    decision.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
     _cleared(decision)
     return decision
+
+
+def _closed_decision() -> GroupDecision:
+    decision = _open_decision()
+    decision.close()
+    _cleared(decision)
+    return decision
+
+
+def _entered_stage() -> WorldStage:
+    stage = WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), _NOW)
+    stage.enter(_stage("dawn"), WorldTick(1))
+    _cleared(stage)
+    return stage
 
 
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -489,10 +525,8 @@ _FOUNTAIN_COIN = DiscoverableDeclaration(
     when_found=NoEffect(),
     finding=Finding.ONCE_IN_WORLD,
 )
-_BELL_RUNG = FlagDeclaration(flag_id=FlagId("bell_rung"), meaning=DescriptionText("鐘が鳴った"), initially_raised=False)
-_GATE_SHUT = FlagDeclaration(
-    flag_id=FlagId("gate_shut"), meaning=DescriptionText("門が閉じている"), initially_raised=True
-)
+_BELL_RUNG = FlagDeclaration(flag_id=FlagId("bell_rung"), initially_raised=False)
+_GATE_SHUT = FlagDeclaration(flag_id=FlagId("gate_shut"), initially_raised=True)
 _TICK_PASSING = WorldTimePassing(WorldTick(1))
 
 
@@ -502,8 +536,9 @@ def _with(aggregate: AggregateRoot[Any], call: Callable[[Any], None]) -> _Prepar
 
 _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Whereabouts.place": lambda: _with(Whereabouts.start(_WORLD), lambda w: w.place(_ALICE_BODY, _PLAZA)),
-    "Whereabouts.place_departed": lambda: _with(
-        _whereabouts(), lambda w: w.place_departed(_ALICE, departed_persons_act=True)
+    "Whereabouts.place_departed_if_dead": lambda: _with(
+        _whereabouts(),
+        lambda w: w.place_departed_if_dead(_ALICE, Dead(died_at=WorldTick(1)), departed_persons_act=True),
     ),
     "Whereabouts.remove": lambda: _with(_whereabouts(), lambda w: w.remove(_ALICE_BODY)),
     "Whereabouts.start_travel": lambda: _with(
@@ -527,6 +562,14 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _vitals(), lambda v: v.take_damage(Damage(3), _NOW, StruckByPerson(_BOB))
     ),
     "Monster.take_damage": lambda: _with(_monster(), lambda m: m.take_damage(Damage(15), _ALICE, _NOW)),
+    "Monster.sense": lambda: _with(
+        _monster(),
+        lambda m: m.sense(_PLAZA.spot_id, MonsterSensesForTests(_StreetToWell(), _shout_from_the_well()), WorldTick(1)),
+    ),
+    "Monster.remember_attack_on": lambda: _with(
+        _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
+    ),
+    "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW)),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。
@@ -554,6 +597,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonOutcomes.decide": lambda: _with(
         PersonOutcomes.start(_WORLD, (_ALICE,)), lambda o: o.decide(_ALICE, Died(), WorldTick(0))
     ),
+    "PersonOutcomes.decide_if_dead": lambda: _with(
+        PersonOutcomes.start(_WORLD, (_ALICE,)), lambda o: o.decide_if_dead(_ALICE, Dead(died_at=WorldTick(0)))
+    ),
     "GroupMembership.join": lambda: _with(GroupMembership.start(_WORLD, {}), lambda g: g.join(_ALICE, _RED)),
     "GroupMembership.leave": lambda: _with(
         GroupMembership.start(_WORLD, {_ALICE: (_RED,)}), lambda g: g.leave(_ALICE, _RED)
@@ -561,7 +607,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "Item.set": lambda: _with(_item(), lambda i: i.set(_WICK, ChoiceValue(ChoiceName("lit")))),
     "Item.leave_world": lambda: _with(_item(), lambda i: i.leave_world()),
     "Item.run_out": lambda: _with(
-        _item(Lasts(ticks=Ticks(1), ended_text=DescriptionText("灯が燃え尽きた。"))),
+        _item(lasting(1, "灯が燃え尽きた。")),
         lambda i: i.run_out(_NOW + Ticks(1), CarriedBy(_ALICE)),
     ),
     "GroundItems.place": lambda: _with(_ground(), lambda g: g.place(_LANTERN)),
@@ -598,7 +644,10 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     ),
     "ObjectState.reveal": lambda: _with(_object_state(hidden=True), lambda o: o.reveal()),
     "GroupDecision.start": lambda: _with(
-        _decision(), lambda d: d.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}))
+        _decision(),
+        lambda d: d.start(
+            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START
+        ),
     ),
     "GroupDecision.cast": lambda: _with(_open_decision(), lambda d: d.cast(_ALICE, VoteFor(_BOB))),
     "GroupDecision.withdraw_voter": lambda: _with(_open_decision(), lambda d: d.withdraw_voter(_BOB)),
@@ -606,13 +655,15 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "GroupDecision.withdraw_person": lambda: _with(
         _open_decision(), lambda d: d.withdraw_person(_BOB, Dead(died_at=_NOW))
     ),
+    "GroupDecision.withdraw_people": lambda: _with(
+        _open_decision(), lambda d: d.withdraw_people({_BOB: Dead(died_at=_NOW)})
+    ),
     "GroupDecision.close": lambda: _with(_open_decision(), lambda d: d.close()),
+    "GroupDecision.note_result_took_effect": lambda: _with(_closed_decision(), lambda d: d.note_result_took_effect()),
     "Weather.change": lambda: _with(
         Weather.from_declaration(
             _WORLD,
-            WeatherDeclaration(
-                initial=WeatherType.CLEAR, changes=NoChange(), announce_changes=True, obscuring=frozenset()
-            ),
+            WeatherDeclaration(initial=WeatherType.CLEAR, changes=NoChange(), obscuring=frozenset()),
         ),
         lambda w: w.change(WeatherState(WeatherType.RAIN)),
     ),
@@ -624,6 +675,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "WorldStage.enter": lambda: _with(
         WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), _NOW),
         lambda s: s.enter(_stage("dawn"), WorldTick(1)),
+    ),
+    "WorldStage.note_changes_took_effect": lambda: _with(
+        _entered_stage(), lambda s: s.note_changes_took_effect(s.changes_awaiting_effect())
     ),
     "WorldFlags.raise_flag": lambda: _with(WorldFlags.start(_WORLD), lambda f: f.raise_flag(_BELL_RUNG, _TICK_PASSING)),
     "WorldFlags.lower_flag": lambda: _with(WorldFlags.start(_WORLD), lambda f: f.lower_flag(_GATE_SHUT, _TICK_PASSING)),

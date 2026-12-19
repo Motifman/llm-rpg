@@ -29,6 +29,8 @@ class TextArgumentValue:
     def __post_init__(self) -> None:
         if not isinstance(self.text, str) or not self.text.strip():
             raise BlankTextArgumentException(f"TextArgumentValue must be non-blank, got {self.text!r}")
+        # 書き方の揺れ (前後の空白・改行) で、決まった語と比べる条件を外させない
+        object.__setattr__(self, "text", self.text.strip())
 
 
 ActionArguments = Mapping[ArgumentName, TextArgumentValue | ItemInstanceId]

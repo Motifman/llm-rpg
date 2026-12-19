@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.domain.action.action_attempt import (
 )
 from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import ActionFixedBeforeEffect
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
 from ai_rpg_world.game_world.domain.action.manner import Manner
 from ai_rpg_world.game_world.domain.action.offered_action import (
@@ -127,8 +127,8 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def is_waiting(self) -> bool:
         return False
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool:
-        return stage.allows_interaction(self.interaction.interaction_id)
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
+        return stage.refusal_of_interaction(self.kind(), self.interaction.interaction_id)
 
     def items_handled(self) -> tuple[ItemInstanceId, ...]:
         return self.arguments.items()
@@ -150,8 +150,10 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def acting_person(self) -> PersonId | NoActingPerson:
         return self.actor
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
-        return people_in_text(self._declared(design, situation.item_specs).success_text, self)
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
+        return people_in_text(self._declared(design, situation.item_specs).success_text.read_in(facts, self), self)
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._about_this_act(design.action_texts.summary_of(self._summary_key()), design, situation)

@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.game_world.domain.exception.game_world_exception import ValueOutOfRangeException
-from ai_rpg_world.game_world.domain.value_object import Damage, HealAmount, HitPoints
+from ai_rpg_world.game_world.domain.value_object import Damage, HealAmount, HitPoints, Rate
 
 
 class TestHitPointsRange:
@@ -57,3 +57,15 @@ class TestHitPointsDamageAndHeal:
     def test_heal_beyond_maximum_stops_at_maximum(self) -> None:
         """最大値までの差より大きい HealAmount でも、今の値は最大値で止まる。"""
         assert HitPoints(current=8, maximum=10).healed_by(HealAmount(5)) == HitPoints(current=10, maximum=10)
+
+
+class TestHitPointsBelowRate:
+    """HitPoints.is_below が、最大 HP に割合を掛けた境より今の HP が小さいかを、書かれた小数のまま判定することを保証する。"""
+
+    def test_hp_exactly_at_the_rate_is_not_below(self) -> None:
+        """HP 7/100 は割合 0.07 の境ちょうどで、下回っていない (0.07 * 100 を 7.000…1 と数えない)。"""
+        assert HitPoints(7, 100).is_below(Rate(0.07)) is False
+
+    def test_hp_one_under_the_rate_is_below(self) -> None:
+        """HP 29/60 は割合 0.5 の境 30 を下回る。"""
+        assert HitPoints(29, 60).is_below(Rate(0.5)) is True

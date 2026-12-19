@@ -40,9 +40,7 @@ class DeliverNoticesOnWaking:
 
     def __call__(self, command: DeliverNoticesOnWakingCommand) -> None:
         waking = BodilyStimulus.on_waking(command.person, self._design.surroundings_texts.waking, command.at)
-        self._deliver_perception(
-            DeliverPerceptionCommand(cause=Waking(command.person), from_actions=(waking,), from_states=())
-        )
+        self._deliver_perception(DeliverPerceptionCommand(cause=Waking(command.person), stimuli=(waking,)))
         for perceived in self._scope.run(lambda session: _missed_notices_taken(session, command)):
             self._exit.hand_over(perceived)
         self._deliver_surroundings(DeliverSurroundingsCommand(person=command.person, at=command.at))

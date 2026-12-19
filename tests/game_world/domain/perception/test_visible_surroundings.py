@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SurroundingsTexts
 from ai_rpg_world.game_world.domain.declaration.verb import NoLook
 from ai_rpg_world.game_world.domain.lighting import SeesClearly, SeesNothing, SeesShapes
@@ -7,9 +9,27 @@ from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople, Unid
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.perception_outcome import Perceived
-from ai_rpg_world.game_world.domain.perception.surroundings import SeenObject, SeenPerson, Up, VisibleSurroundings
+from ai_rpg_world.game_world.domain.perception.surroundings import (
+    Dead,
+    Down,
+    MonsterInTheDark,
+    PresentMonster,
+    SeenMonster,
+    SeenObject,
+    SeenPerson,
+    Up,
+    VisibleSurroundings,
+)
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, PersonId, SpotSectionId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    DescriptionText,
+    DisplayName,
+    MonsterId,
+    MonsterNumber,
+    PersonId,
+    SpotSectionId,
+    WorldTick,
+)
 from tests.game_world.domain.perception._surroundings_builders import (
     conditions,
     contents,
@@ -266,10 +286,10 @@ class TestObjectLooksReachSurroundings:
 def _surroundings_texts() -> SurroundingsTexts:
     return SurroundingsTexts(
         people_here=TextWithUnassignedPeople("ここには{people}がいる。"),
-        bodies_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        down_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        dead_here=TextWithUnassignedPeople("{people}が倒れたまま、息をしていない。"),
         joiner="、",
         waking=TextWithUnassignedPeople("目が覚めた。"),
-        darkening=TextWithUnassignedPeople("辺りが暗くなった。"),
         scene=scene_texts(),
     )
 
@@ -316,6 +336,31 @@ class TestSurroundingsPerceivedAsOneObservation:
 
         assert [(one.text.people, one.quality) for one in perceived] == [({"person_1": Unidentified()}, SeesShapes())]
 
+    def test_the_dead_are_told_apart_from_the_fallen_in_clear_sight(self) -> None:
+        """明るいとき、倒れている人は「倒れている」、死んだ人は「倒れたまま、息をしていない」の文に分かれる。"""
+        fallen, dead = person(2, condition=Down()), person(3, condition=Dead())
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(bodies=(dead, fallen)), conditions())
+
+        (perceived,) = surroundings.perceived_by(_VIEWER, _surroundings_texts(), _NOW)
+
+        assert perceived.text == TextWithAssignedPeople(
+            "{person_1}が倒れている。{person_2}が倒れたまま、息をしていない。",
+            {"person_1": fallen.person, "person_2": dead.person},
+        )
+
+    def test_the_dead_are_told_apart_from_the_fallen_even_in_the_dark(self) -> None:
+        """暗いときも同じ場所なら生死は分かり、見分けられない「誰か」のまま、倒れている人と死んだ人の文に分かれる。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesShapes(), contents(bodies=(person(2, condition=Down()), person(3, condition=Dead()))), conditions()
+        )
+
+        (perceived,) = surroundings.perceived_by(_VIEWER, _surroundings_texts(), _NOW)
+
+        assert perceived.text == TextWithAssignedPeople(
+            "{person_1}が倒れている。{person_2}が倒れたまま、息をしていない。",
+            {"person_1": Unidentified(), "person_2": Unidentified()},
+        )
+
     def test_no_people_and_no_bodies_is_not_perceived(self) -> None:
         """明るくても、人も倒れた体もいなければ、物や地面の品物があっても知覚にならない。"""
         surroundings = VisibleSurroundings.seen_with(
@@ -333,3 +378,53 @@ class TestSurroundingsPerceivedAsOneObservation:
     def test_nothing_in_view_is_not_perceived(self) -> None:
         """場面が無い人 (移動中・倒れている人など) には知覚にならない。"""
         assert NothingInView().perceived_by(_VIEWER, _surroundings_texts(), _NOW) == ()
+
+
+class TestMonstersAreSeenLikePeople:
+    """VisibleSurroundings.seen_with が、場所にいる獣を人と同じ明るさの扱いで場面に出すことを保証する。"""
+
+    _BEAST = SeenMonster(
+        monster=MonsterId("north_beast_1"),
+        called=DisplayName("坑道の獣"),
+        description=DescriptionText("坑道の獣の様子"),
+        health=DescriptionText("健康"),
+        doing=DescriptionText("眠っている"),
+        dead=False,
+    )
+
+    def test_clear_sight_shows_the_beast_by_name(self) -> None:
+        """明るいとき、獣は呼び名・傷の具合・していることを持ったまま場面に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(monsters=(PresentMonster(self._BEAST, MonsterNumber(1)),)), conditions()
+        )
+
+        assert surroundings.monsters == (self._BEAST,)
+
+    def test_shapes_show_only_that_something_is_there(self) -> None:
+        """暗くて形しか見えないとき、獣は呼び名の無い「何か」(MonsterInTheDark) としてだけ出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesShapes(), contents(monsters=(PresentMonster(self._BEAST, MonsterNumber(1)),)), conditions()
+        )
+
+        assert surroundings.monsters == (MonsterInTheDark(),)
+
+    def test_seeing_nothing_leaves_the_beast_out(self) -> None:
+        """真っ暗で何も見えないとき、獣は場面に出ない。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(monsters=(PresentMonster(self._BEAST, MonsterNumber(1)),)), conditions()
+        )
+
+        assert surroundings.monsters == ()
+
+    def test_beasts_are_listed_by_number_whatever_order_they_stand_in(self) -> None:
+        """場所の中で (2) が (1) より先に並んでいても、場面には番号の順 (1)・(2) で出る。"""
+        first = replace(self._BEAST, called=DisplayName("坑道の獣 (1)"))
+        second = replace(self._BEAST, monster=MonsterId("north_beast_2"), called=DisplayName("坑道の獣 (2)"))
+
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(monsters=(PresentMonster(second, MonsterNumber(2)), PresentMonster(first, MonsterNumber(1)))),
+            conditions(),
+        )
+
+        assert surroundings.monsters == (first, second)

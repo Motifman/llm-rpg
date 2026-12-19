@@ -20,12 +20,14 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     TicksSinceHappeningAtLeastCondition,
 )
 from ai_rpg_world.game_world.domain.condition.item_conditions import ItemAgeAtLeastCondition, ItemValueIsCondition
+from ai_rpg_world.game_world.domain.condition.joint_action_conditions import TookPartInJointActionCondition
 from ai_rpg_world.game_world.domain.condition.latest_action_conditions import (
-    SinceStart,
+    SinceLastDone,
     SinceWorldStageEntered,
     TicksSinceLastActionAtLeastCondition,
 )
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
+from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.condition.object_state_conditions import (
     ObjectCountAtLeastCondition,
     ObjectCountGreaterThanCondition,
@@ -48,7 +50,9 @@ from ai_rpg_world.game_world.domain.condition.person_conditions import (
     PeopleCountAtLeastCondition,
     SearchCountAtLeastCondition,
 )
+from ai_rpg_world.game_world.domain.condition.spot_is_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.condition.subject import Anyone, Subject
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
     TickAtLeastCondition,
     TickModuloCondition,
@@ -56,6 +60,13 @@ from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
     TimeOfDayIsCondition,
     WeatherIsCondition,
     WorldStageIsCondition,
+)
+from ai_rpg_world.game_world.domain.condition.world_value_reads import (
+    NoTextWhenEmpty,
+    ObjectValue,
+    PeopleCount,
+    TextWhenEmpty,
+    WorldValueRead,
 )
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, WeatherType
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
@@ -75,6 +86,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import KindedNo
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     action,
     count,
+    people_text,
     state_value,
     subject,
     this_item,
@@ -85,8 +97,8 @@ from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import YamlNode
 
 _Text = TextWithUnassignedPeople | NoText
 _DIED = "died"
-_SINCE: dict[str, SinceStart | SinceWorldStageEntered] = {
-    "start": SinceStart(),
+_SINCE: dict[str, SinceLastDone | SinceWorldStageEntered] = {
+    "last_done": SinceLastDone(),
     "world_stage_entered": SinceWorldStageEntered(),
 }
 
@@ -108,6 +120,7 @@ class ConditionReader:
             "flags_raised_at_least": self._flags_raised_at_least,
             "ticks_since_last_action_at_least": self._ticks_since_last_action_at_least,
             "happening_has_fired": self._happening_has_fired,
+            "monster_killed": self._monster_killed,
             "ticks_since_happening_at_least": self._ticks_since_happening_at_least,
             "object_value_is": self._object_value_is,
             "object_count_at_least": self._object_count_at_least,
@@ -119,9 +132,11 @@ class ConditionReader:
             "gold_at_least": self._gold_at_least,
             "is_at_spot": self._is_at_spot,
             "is_in_section": self._is_in_section,
+            "spot_is_lit": self._spot_is_lit,
             "search_count_at_least": self._search_count_at_least,
             "is_down": self._is_down,
             "is_alive": self._is_alive,
+            "took_part_in_joint_action": self._took_part_in_joint_action,
             "hunger_at_least": self._hunger_at_least,
             "fatigue_at_least": self._fatigue_at_least,
             "outcome_is": self._outcome_is,
@@ -143,6 +158,36 @@ class ConditionReader:
     def people(self, node: YamlNode) -> PeopleSelection:
         where = node.fields("where").required("where")
         return PeopleSelection(where=self.read(where))
+
+    def text_with_world_values(self, node: YamlNode) -> TextWithWorldValues:
+        if not node.is_mapping():
+            return node.build(lambda: TextWithWorldValues.plain(people_text(node)))
+        fields = node.fields("text", "reads")
+        text = people_text(fields.required("text"))
+        reads = {name: self.world_value_read(read) for name, read in fields.required("reads").entries()}
+        return node.build(lambda: TextWithWorldValues(text=text, reads=reads))
+
+    def world_value_read(self, node: YamlNode) -> WorldValueRead:
+        fields = node.fields("people_count", "object_value", "when_empty")
+        if fields.has("people_count") == fields.has("object_value"):
+            raise node.unreadable("a read is either { people_count: <people> } or { object_value: <object.key> }")
+        if fields.has("people_count"):
+            if fields.has("when_empty"):
+                raise fields.required("when_empty").unreadable(
+                    "a people count always has a value, so when_empty is never shown"
+                )
+            return PeopleCount(people=self.people(fields.required("people_count")))
+        when_empty_node = fields.optional("when_empty")
+        when_empty = (
+            NoTextWhenEmpty()
+            if when_empty_node is None
+            else when_empty_node.build(lambda: TextWhenEmpty(when_empty_node.text()))
+        )
+        return node.build(
+            lambda: ObjectValue(
+                key=self._names.object_state_key(fields.required("object_value")), when_empty=when_empty
+            )
+        )
 
     def _all_of(self, node: KindedNode, text: _Text) -> Condition:
         return AllOfCondition(children=self._children(node.single("children")), failure_text=text)
@@ -224,6 +269,9 @@ class ConditionReader:
     def _happening_has_fired(self, node: KindedNode, text: _Text) -> Condition:
         return HappeningHasFiredCondition(happening=self._happening(node.single("happening")), failure_text=text)
 
+    def _monster_killed(self, node: KindedNode, text: _Text) -> Condition:
+        return MonsterKilledCondition(spawn=self._names.monster_spawn(node.single("spawn")), failure_text=text)
+
     def _ticks_since_happening_at_least(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("happening", "ticks")
         return TicksSinceHappeningAtLeastCondition(
@@ -301,6 +349,9 @@ class ConditionReader:
             failure_text=text,
         )
 
+    def _spot_is_lit(self, node: KindedNode, text: _Text) -> Condition:
+        return SpotIsLitCondition(spot=self._names.spot(node.single("spot")), failure_text=text)
+
     def _is_in_section(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("who", "section")
         return IsInSectionCondition(
@@ -320,6 +371,9 @@ class ConditionReader:
 
     def _is_alive(self, node: KindedNode, text: _Text) -> Condition:
         return IsAliveCondition(who=self._subject(node.single("who")), failure_text=text)
+
+    def _took_part_in_joint_action(self, node: KindedNode, text: _Text) -> Condition:
+        return TookPartInJointActionCondition(who=self._subject(node.single("who")), failure_text=text)
 
     def _hunger_at_least(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("who", "value")

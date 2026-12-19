@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPerceivedReason
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NoticedLater, NotPerceived, Perceived
 from ai_rpg_world.game_world.domain.perception.sight_stimulus import SightStimulus, SightTarget, SightTexts
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from tests.game_world.domain.perception._builders import (
@@ -88,7 +89,7 @@ def _opening(
         actor_departed=actor_departed,
         involved=involved,
         salience=salience,
-        always_delivered=False,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=WorldTick(5),
     )
 
@@ -285,7 +286,7 @@ class TestSightStimulusConstruction:
                 actor_departed=False,
                 involved=(ALICE,),
                 salience=Notable(),
-                always_delivered=False,
+                kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
                 at=WorldTick(5),
             )
 

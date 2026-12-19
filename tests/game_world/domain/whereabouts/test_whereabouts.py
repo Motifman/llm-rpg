@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.exception.action_exception import UndeclaredNounException
 from ai_rpg_world.game_world.domain.exception.game_world_exception import RepeatedMementoKeyException
 from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
@@ -20,6 +21,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     TravelNotDepartedFromPassageStartException,
     TravelPositionOutsideRouteException,
 )
+from ai_rpg_world.game_world.domain.person.life_state import Alive, Dead, Down, LifeState, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     MonsterId,
     PassageId,
@@ -35,6 +37,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     DepartedPerson,
     MonsterBody,
     NotAtSpot,
+    NotSeenArriving,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -45,6 +48,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     OccupantTeleportedEvent,
     OpenArea,
     PersonBody,
+    PersonLeaving,
     Route,
     Teleported,
     TravelBlockedEvent,
@@ -57,12 +61,14 @@ from ai_rpg_world.game_world.domain.whereabouts import (
 )
 from tests.game_world.domain.whereabouts._builders import WORLD, path, section, spot, thing
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
+from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly
 from tests.game_world.support.world_design_for_tests import access_to, compose_world, nouns
 
 ALICE = PersonBody(PersonId("alice"))
 BOB = PersonBody(PersonId("bob"))
 CAROL = PersonBody(PersonId("carol"))
 _NOW = WorldTick(0)
+_DEAD = Dead(died_at=_NOW)
 
 PLAZA = spot("plaza")
 WELL = spot("well")
@@ -150,8 +156,8 @@ class TestWhereaboutsPlaceAndRemove:
             Whereabouts.start(WORLD).remove(ALICE)
 
 
-class TestWhereaboutsPlaceDeparted:
-    """place_departed が、去った人の動く世界でだけ、死んだ人の体のある場所に去った人を置くことを保証する。"""
+class TestWhereaboutsPlaceDepartedIfDead:
+    """place_departed_if_dead が、去った人の動く世界でだけ、死んだ人を一度だけ、体のある場所に去った人として置くことを保証する。"""
 
     def test_departed_person_is_placed_outside_the_section_of_the_body(self) -> None:
         """alice の体が広場の籠の中にあるとき、去った人の動く世界では、去った alice を広場の区画の外に置き、体は籠に残し、OccupantPlacedEvent を 1 件ためる。"""
@@ -159,7 +165,7 @@ class TestWhereaboutsPlaceDeparted:
         whereabouts.enter_section(ALICE, LIFT, NOBODY_DOWN)
         whereabouts.clear_events()
 
-        whereabouts.place_departed(PersonId("alice"), departed_persons_act=True)
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
 
         departed = DepartedPerson(PersonId("alice"))
         assert whereabouts.location_of(departed) == AtSpot(spot=SpotId("plaza"), section=OpenArea())
@@ -175,17 +181,40 @@ class TestWhereaboutsPlaceDeparted:
         whereabouts.advance_travels(frozenset(), _NOW)
         whereabouts.advance_travels(frozenset(), _NOW)
 
-        whereabouts.place_departed(PersonId("alice"), departed_persons_act=True)
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
 
         assert whereabouts.location_of(DepartedPerson(PersonId("alice"))) == AtSpot(
             spot=SpotId("well"), section=OpenArea()
         )
 
+    def test_departed_person_already_placed_is_left_where_it_is(self) -> None:
+        """去った alice がもう広場に置かれていると、体が井戸へ移ったあとにもう一度渡しても、去った alice は広場のままで、イベントもためない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
+        whereabouts.teleport(ALICE, WELL, _NOW)
+        whereabouts.clear_events()
+
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=True)
+
+        assert whereabouts.spot_of(DepartedPerson(PersonId("alice"))) == SpotId("plaza")
+        assert whereabouts.get_events() == []
+
+    @pytest.mark.parametrize("life_state", [Alive(), Down(fell_at=_NOW, cause=WorldHappening())])
+    def test_nobody_is_placed_while_the_person_is_not_dead(self, life_state: LifeState) -> None:
+        """去った人の動く世界でも、alice が生きているか倒れているだけなら、去った alice を置かず、イベントもためない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+
+        whereabouts.place_departed_if_dead(PersonId("alice"), life_state, departed_persons_act=True)
+
+        with pytest.raises(OccupantNotPlacedException):
+            whereabouts.location_of(DepartedPerson(PersonId("alice")))
+        assert whereabouts.get_events() == []
+
     def test_nobody_is_placed_where_departed_people_do_not_act(self) -> None:
         """去った人の動かない世界では、去った alice を置かず、イベントもためない。"""
         whereabouts = _whereabouts((ALICE, "plaza"))
 
-        whereabouts.place_departed(PersonId("alice"), departed_persons_act=False)
+        whereabouts.place_departed_if_dead(PersonId("alice"), _DEAD, departed_persons_act=False)
 
         with pytest.raises(OccupantNotPlacedException):
             whereabouts.location_of(DepartedPerson(PersonId("alice")))
@@ -502,6 +531,19 @@ class TestWhereaboutsTeleport:
         assert isinstance(teleported, OccupantTeleportedEvent)
         assert isinstance(teleported.before, TravelInProgress)
 
+    def test_teleport_during_travel_arrives_as_seen_like_any_teleport(self) -> None:
+        """移動中に見え方を渡して teleport しても、着いた先に入ったイベントの着き方は、止まっていた人と同じくその見え方を持つ。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET,)))
+        whereabouts.clear_events()
+        seen = SeenArriving(lever_pulled_quietly())
+
+        whereabouts.teleport(ALICE, MINE, _NOW, seen)
+
+        entered = whereabouts.get_events()[-1]
+        assert isinstance(entered, OccupantEnteredSpotEvent)
+        assert (entered.spot, entered.origin) == (SpotId("mine_entrance"), Teleported(seen))
+
     def test_teleport_of_an_occupant_not_placed_is_rejected(self) -> None:
         """置いていない人を teleport すると OccupantNotPlacedException を投げる。"""
         with pytest.raises(OccupantNotPlacedException):
@@ -742,7 +784,7 @@ class TestWhereaboutsMemento:
             ticks_left_on_passage=Ticks(1),
             departed_from=SpotId("plaza"),
         )
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, position)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, position),))
 
         with pytest.raises(UndeclaredNounException):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -764,7 +806,7 @@ class TestWhereaboutsMemento:
     )
     def test_memento_at_an_undeclared_place_is_rejected(self, location: AtSpot | TravelPosition) -> None:
         """宣言に無い場所 attic・宣言に無い区画 trapdoor・attic を出たことになっている移動のどれかを持つ memento から作り直すと UndeclaredNounException を投げる。"""
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, location)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, location),))
 
         with pytest.raises(UndeclaredNounException):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -772,7 +814,7 @@ class TestWhereaboutsMemento:
     def test_memento_in_a_section_of_another_spot_is_rejected(self) -> None:
         """広場の区画 bench に井戸でいることになっている memento から作り直すと OccupantNotAtSectionSpotException を投げる。"""
         location = AtSpot(spot=SpotId("well"), section=SpotSectionId("bench"))
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, location)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, location),))
 
         with pytest.raises(OccupantNotAtSectionSpotException):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -805,7 +847,7 @@ class TestWhereaboutsMemento:
             ticks_left_on_passage=Ticks(ticks_left),
             departed_from=SpotId(departed_from),
         )
-        memento = WhereaboutsMemento(world_id=WORLD, locations=frozenset({OccupantLocation(ALICE, position)}))
+        memento = WhereaboutsMemento(world_id=WORLD, locations=(OccupantLocation(ALICE, position),))
 
         with pytest.raises(expected):
             Whereabouts.from_memento(memento, DESIGN.nouns)
@@ -837,13 +879,33 @@ class TestWhereaboutsMemento:
         with pytest.raises(RepeatedMementoKeyException):
             WhereaboutsMemento(
                 world_id=WORLD,
-                locations=frozenset(
-                    {
-                        OccupantLocation(ALICE, AtSpot(spot=SpotId("plaza"), section=OpenArea())),
-                        OccupantLocation(ALICE, AtSpot(spot=SpotId("well"), section=OpenArea())),
-                    }
+                locations=(
+                    OccupantLocation(ALICE, AtSpot(spot=SpotId("plaza"), section=OpenArea())),
+                    OccupantLocation(ALICE, AtSpot(spot=SpotId("well"), section=OpenArea())),
                 ),
             )
+
+
+class TestWhereaboutsOccupantOrder:
+    """同じ場所にいる人の並びが、来た順ではなく世界に置いた順で決まり、memento を通しても変わらないことを保証する。"""
+
+    def test_leaving_and_coming_back_keeps_the_place_in_the_order(self) -> None:
+        """alice・bob・carol の順に広場へ置き、alice が井戸へ行って広場へ戻っても、広場の並びは alice・bob・carol のまま。"""
+        whereabouts = _whereabouts((ALICE, "plaza"), (BOB, "plaza"), (CAROL, "plaza"))
+
+        whereabouts.teleport(ALICE, WELL, _NOW)
+        whereabouts.teleport(ALICE, PLAZA, _NOW)
+
+        assert whereabouts.occupants_at(PLAZA) == (ALICE, BOB, CAROL)
+
+    def test_memento_keeps_the_order_placed(self) -> None:
+        """p7 から p0 へ逆の順に 8 人を広場へ置いた居場所は、memento から作り直しても p7 から p0 の順に並ぶ。"""
+        placed = tuple(PersonBody(PersonId(f"p{n}")) for n in reversed(range(8)))
+        whereabouts = _whereabouts(*((person, "plaza") for person in placed))
+
+        rebuilt = Whereabouts.from_memento(whereabouts.memento(), DESIGN.nouns)
+
+        assert rebuilt.occupants_at(PLAZA) == placed
 
 
 class TestWhereaboutsArrivalOrigin:
@@ -969,12 +1031,48 @@ class TestWhereaboutsArrivalOrigin:
             WorldTick(1),
         )
 
+    def test_teleporting_keeps_how_it_is_seen_arriving(self) -> None:
+        """着いたところの見え方を渡して teleport すると、origin の Teleported にその見え方が載る。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        seen = SeenArriving(lever_pulled_quietly())
+
+        whereabouts.teleport(ALICE, MINE, WorldTick(3), seen)
+
+        entered = whereabouts.get_events()[-1]
+        assert isinstance(entered, OccupantEnteredSpotEvent) and entered.origin == Teleported(seen)
+
     def test_teleporting_arrives_from_no_spot(self) -> None:
-        """teleport で着くと、origin は Teleported、at は teleport した tick になる。"""
+        """見え方を渡さずに teleport で着くと、origin は見え方の無い Teleported、at は teleport した tick になる。"""
         whereabouts = _whereabouts((ALICE, "plaza"))
 
         whereabouts.teleport(ALICE, MINE, WorldTick(3))
 
         entered = whereabouts.get_events()[-1]
         assert isinstance(entered, OccupantEnteredSpotEvent)
-        assert (entered.spot, entered.origin, entered.at) == (SpotId("mine_entrance"), Teleported(), WorldTick(3))
+        assert (entered.spot, entered.origin, entered.at) == (
+            SpotId("mine_entrance"),
+            Teleported(NotSeenArriving()),
+            WorldTick(3),
+        )
+
+
+class TestPeopleLeaving:
+    """Whereabouts.people_leaving が、移動の途中の人について、いま歩いている区間の出発した場所と向かう先を答えることを保証する。"""
+
+    def test_person_who_set_off_is_leaving_the_start_toward_the_next_stop(self) -> None:
+        """広場から井戸を通って坑道の入口へ向かい始めた alice は、広場を出て井戸へ向かう人として答えられ、広場に立つ bob は答えられない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"), (BOB, "plaza"))
+        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET, LANE)))
+
+        assert whereabouts.people_leaving() == (PersonLeaving(PersonId("alice"), SpotId("plaza"), SpotId("well")),)
+
+    def test_person_past_the_first_stop_is_leaving_that_stop(self) -> None:
+        """2 tick の道で井戸に着いて次の区間に入った alice は、井戸を出て坑道の入口へ向かう人として答えられる。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET, LANE)))
+        whereabouts.advance_travels(frozenset(), _NOW)
+        whereabouts.advance_travels(frozenset(), _NOW)
+
+        assert whereabouts.people_leaving() == (
+            PersonLeaving(PersonId("alice"), SpotId("well"), SpotId("mine_entrance")),
+        )

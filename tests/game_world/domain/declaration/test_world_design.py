@@ -5,7 +5,6 @@ from typing import cast
 
 import pytest
 
-from ai_rpg_world.being.contract import Description
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration, TextArgument
 from ai_rpg_world.game_world.domain.action.trigger import Trigger
@@ -18,11 +17,13 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     HappeningHasFiredCondition,
     TicksSinceHappeningAtLeastCondition,
 )
+from ai_rpg_world.game_world.domain.condition.joint_action_conditions import TookPartInJointActionCondition
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsDownCondition
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Actor, ChosenByGroup, EachPerson, NamedPerson, Target
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import (
     TickAtLeastCondition,
@@ -34,7 +35,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
@@ -55,8 +55,9 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.time_of_day import TimeOfDay
 from ai_rpg_world.game_world.domain.declaration.verb import (
     AnnouncementTo,
-    BuiltInActionPerceptions,
     DiscoverableDeclaration,
+    DistantView,
+    DistantViewsDeclaration,
     EndingDeclaration,
     Finding,
     HappeningDeclaration,
@@ -162,18 +163,12 @@ _DAY_NIGHT = DayNightDeclaration(
         ),
     ),
 )
-_WEATHER = WeatherDeclaration(
-    initial=WeatherType.CLEAR, changes=NoChange(), announce_changes=False, obscuring=frozenset({WeatherType.FOG})
-)
-_ROLE = GroupingDeclaration(
-    grouping_id=GroupingId("role"), name=DisplayName("役"), visibility=MembershipVisibility.SELF_ONLY, changes=False
-)
+_WEATHER = WeatherDeclaration(initial=WeatherType.CLEAR, changes=NoChange(), obscuring=frozenset({WeatherType.FOG}))
+_ROLE = GroupingDeclaration(grouping_id=GroupingId("role"), visibility=MembershipVisibility.SELF_ONLY, changes=False)
 _WOLVES = GroupDeclaration(
     group_id=GroupId("wolves"),
     grouping=_ROLE,
-    name=DisplayName("狼"),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 _NO_FACTS = cast(WorldFacts, None)
 _NO_TRIGGER = cast(Trigger, None)
@@ -245,6 +240,26 @@ _PASSWORD = ArgumentDeclaration(name=ArgumentName("password"), kind=TextArgument
 _HURT_CHOSEN = DamageEffect(who=ChosenByGroup(), amount=Damage(1))
 
 
+_TO_WHO_TOOK_PART = AnnouncementTo(
+    audience=PeopleSelection(where=TookPartInJointActionCondition(who=EachPerson(), failure_text=NoText())),
+    text=TextWithUnassignedPeople("梃子が戻った。"),
+    salience=Notable(),
+)
+
+
+def _two_doors() -> JointActionDeclaration:
+    return JointActionDeclaration(
+        joint_id=JointActionId("two_doors"),
+        required=((ObjectId("door"), InteractionId("open")),),
+        window=Ticks(3),
+        distinct_people=True,
+        on_complete=ChangesNothing(),
+        on_timeout=ChangesNothing(),
+        complete_notice=NoNotice(),
+        timeout_notice=NoNotice(),
+    )
+
+
 class TestSubjectsOutsideActions:
     """行う人のいない場所 (出来事、集団の決定の結果) で使える主語を compose が確かめることを保証する。"""
 
@@ -265,32 +280,33 @@ class TestSubjectsOutsideActions:
 
         assert [flaw.location for flaw in flaws] == [DesignLocation("group_decision_rules", "exile", "when_undecided")]
 
-    def test_announcement_audience_is_checked_where_it_is_placed(self) -> None:
-        """操作の知覚の知らせの相手で Target を、出来事の知らせの相手で Actor を選ぶと、それぞれの欄が DesignFlaw になる。"""
-        to_target = AnnouncementTo(
-            audience=PeopleSelection(where=IsDownCondition(who=Target(), failure_text=NoText())),
+    def test_happening_announcement_audience_cannot_refer_to_an_actor(self) -> None:
+        """出来事の知らせの相手を、行った人 (Actor) が倒れているかで選ぶと、その出来事の notice の欄が DesignFlaw になる。"""
+        to_actor = AnnouncementTo(
+            audience=PeopleSelection(where=IsDownCondition(who=Actor(), failure_text=NoText())),
             text=TextWithUnassignedPeople("鐘が鳴った。"),
             salience=Notable(),
         )
-        to_actor = replace(
-            to_target, audience=PeopleSelection(where=IsDownCondition(who=Actor(), failure_text=NoText()))
-        )
-        door = _open_door()
-        ringing_door = replace(
-            door,
-            interaction=replace(
-                door.interaction, perceived_as=replace(door.interaction.perceived_as, announcement=to_target)
-            ),
-        )
 
-        flaws = flaws_of_composing(
-            object_interactions=(ringing_door,), happenings=(replace(_happening("bell"), notice=to_actor),)
-        )
+        flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=to_actor),))
 
-        assert {flaw.location for flaw in flaws} == {
-            DesignLocation("object_interaction", "door/open", "perceived_as"),
-            DesignLocation("happening", "bell", "notice"),
-        }
+        assert [flaw.location for flaw in flaws] == [DesignLocation("happening", "bell", "notice")]
+
+    def test_joint_action_notices_may_ask_who_took_part(self) -> None:
+        """揃いの行為 two_doors の揃った知らせと時間切れの知らせの相手を、部分をした人で選んでも DesignFlaw は出ない。"""
+        joint = replace(_two_doors(), complete_notice=_TO_WHO_TOOK_PART, timeout_notice=_TO_WHO_TOOK_PART)
+
+        design = compose_world(object_interactions=(_open_door(),), joint_actions=(joint,))
+
+        assert design.joint_actions() == (joint,)
+
+    def test_happening_notice_cannot_ask_who_took_part(self) -> None:
+        """出来事 bell の知らせの相手を、揃いの行為の部分をした人で選ぶと、その出来事の notice の欄が DesignFlaw になる。"""
+        flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=_TO_WHO_TOOK_PART),))
+
+        assert [(flaw.location, flaw.reason) for flaw in flaws] == [
+            (DesignLocation("happening", "bell", "notice"), "cannot ask who took part in a joint action here")
+        ]
 
     def test_day_phase_audience_cannot_refer_to_an_actor(self) -> None:
         """朝の知らせの相手を、行った人 (Actor) が倒れているかで選ぶと、行った人のいない時間帯の audience の欄が DesignFlaw になる。"""
@@ -311,7 +327,11 @@ class TestSuccessTextPeople:
         """相手のいない扉の操作 open の成功の文に {target} を書くと、success_text を場所とする DesignFlaw になる。"""
         door = _open_door()
         opened = replace(
-            door, interaction=replace(door.interaction, success_text=TextWithUnassignedPeople("{target}が扉を開けた。"))
+            door,
+            interaction=replace(
+                door.interaction,
+                success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("{target}が扉を開けた。")),
+            ),
         )
 
         flaws = flaws_of_composing(object_interactions=(opened,))
@@ -319,20 +339,19 @@ class TestSuccessTextPeople:
         assert [flaw.location for flaw in flaws] == [DesignLocation("object_interaction", "door/open", "success_text")]
 
     def test_unknown_person_in_the_success_text_is_refused(self) -> None:
-        """成功の文に、人の穴として使えない {origin} を書くと、compose が UnknownPersonPlaceholderException で断る。"""
-        door = _open_door()
-        opened = replace(
-            door, interaction=replace(door.interaction, success_text=TextWithUnassignedPeople("{origin}から開けた。"))
-        )
-
+        """成功の文に、人の穴でも読み方でもない {origin} を書くと、文を作る時点で UnknownPersonPlaceholderException で断る。"""
         with pytest.raises(UnknownPersonPlaceholderException):
-            compose_world(object_interactions=(opened,))
+            TextWithWorldValues.plain(TextWithUnassignedPeople("{origin}から開けた。"))
 
     def test_actor_in_the_success_text_is_allowed(self) -> None:
         """成功の文に {actor} を書いても、compose は断らない。"""
         door = _open_door()
         opened = replace(
-            door, interaction=replace(door.interaction, success_text=TextWithUnassignedPeople("{actor}は扉を開けた。"))
+            door,
+            interaction=replace(
+                door.interaction,
+                success_text=TextWithWorldValues.plain(TextWithUnassignedPeople("{actor}は扉を開けた。")),
+            ),
         )
 
         compose_world(object_interactions=(opened,))
@@ -754,9 +773,7 @@ class TestLookingUpVerbs:
 
 
 def _flag(name: str, initially_raised: bool = False) -> FlagDeclaration:
-    return FlagDeclaration(
-        flag_id=FlagId(name), meaning=DescriptionText(f"{name} の意味"), initially_raised=initially_raised
-    )
+    return FlagDeclaration(flag_id=FlagId(name), initially_raised=initially_raised)
 
 
 def _flag_is_raised(flag: FlagDeclaration) -> FlagIsRaisedCondition:
@@ -849,13 +866,13 @@ class TestUndeclaredWorldTime:
         design = compose_world()
 
         with pytest.raises(NotDeclaredInThisWorldException):
-            design.day_night_declaration()
+            design.day_night.declared()
 
     def test_day_night_declaration_is_what_the_world_declared(self) -> None:
         """朝と夜を宣言した世界に昼夜の宣言を求めると、宣言した昼夜がそのまま返る。"""
         design = compose_world(day_night=_DAY_NIGHT)
 
-        assert design.day_night_declaration() == _DAY_NIGHT
+        assert design.day_night.declared() == _DAY_NIGHT
 
     def test_world_stage_without_stages_is_a_flaw(self) -> None:
         """段階を宣言していない世界で、操作の前提が WorldStageIs を見ると DesignFlaw になる。"""
@@ -1149,16 +1166,13 @@ class TestInitialWorld:
         lamp = item_spec("lamp")
         role = GroupingDeclaration(
             grouping_id=GroupingId("role"),
-            name=DisplayName("役"),
             visibility=MembershipVisibility.SELF_ONLY,
             changes=False,
         )
         miners = GroupDeclaration(
             group_id=GroupId("miners"),
             grouping=role,
-            name=DisplayName("鉱夫"),
             members_know_each_other=True,
-            shared_description=NoSharedDescription(),
         )
         alice = replace(
             character("alice", "hall"),
@@ -1220,25 +1234,14 @@ class TestInitialWorld:
 
         assert (person.hp, person.pack_capacity) == (HitPoints(150, 150), Capacity(30))
 
-    def test_only_initially_raised_flags_start_raised(self) -> None:
-        """initially_raised の旗 lamp_lit だけが最初に立ち、beast_awake は立っていない。"""
-        lamp_lit, beast_awake = _flag("lamp_lit", initially_raised=True), _flag("beast_awake")
-
-        initial = compose_world(nouns_=nouns(flags=(lamp_lit, beast_awake))).initial_world()
-
-        assert initial.raised_flags == frozenset({lamp_lit})
-
-    def test_stage_and_weather_start_as_declared(self) -> None:
-        """最初の段階は compose に渡した段階、天候は宣言の initial になり、どちらも無い世界では NoWorldStages と NoWeather になる。"""
+    def test_stage_starts_as_declared(self) -> None:
+        """最初の段階は compose に渡した段階になり、段階の無い世界では NoWorldStages になる。"""
         dawn = world_stage("dawn")
 
-        declared = compose_world(
-            nouns_=nouns(world_stages=(dawn,)), initial_stage=dawn, weather=_WEATHER
-        ).initial_world()
+        declared = compose_world(nouns_=nouns(world_stages=(dawn,)), initial_stage=dawn).initial_world()
         undeclared = compose_world().initial_world()
 
-        assert (declared.stage, declared.weather) == (dawn, WeatherState(WeatherType.CLEAR))
-        assert (undeclared.stage, undeclared.weather) == (NoWorldStages(), NoWeather())
+        assert (declared.stage, undeclared.stage) == (dawn, NoWorldStages())
 
 
 class TestDeclarationsKeptForTheRunningWorld:
@@ -1267,7 +1270,20 @@ _AUDIENCE_READING_FOG = AnnouncementTo(audience=PeopleSelection(where=_READS_FOG
 def _looking(name: str, *whens: Condition) -> ObjectLooksDeclaration:
     return ObjectLooksDeclaration(
         object_id=ObjectId(name),
-        looks=tuple(ObjectLook(when=when, text=DescriptionText(f"見え方 {index}")) for index, when in enumerate(whens)),
+        looks=tuple(
+            ObjectLook(when=when, text=TextWithWorldValues.plain(TextWithUnassignedPeople(f"見え方 {index}")))
+            for index, when in enumerate(whens)
+        ),
+    )
+
+
+def _viewing(spot_name: str, *whens: Condition) -> DistantViewsDeclaration:
+    return DistantViewsDeclaration(
+        spot_id=SpotId(spot_name),
+        views=tuple(
+            DistantView(when=when, text=DescriptionText(f"遠景 {index}"), seen_in_dark=False)
+            for index, when in enumerate(whens)
+        ),
     )
 
 
@@ -1414,6 +1430,11 @@ def _every_placement() -> list[tuple[str, dict[str, object], DesignLocation]]:
             },
             DesignLocation("object_looks", "lamp", "looks[0]"),
         ),
+        (
+            "distant_view",
+            {"distant_views": (_viewing("hall", _READS_FOG),)},
+            DesignLocation("distant_views", "hall", "distant_views[0]"),
+        ),
     ]
     return [(name, {**base, **declarations}, location) for name, declarations, location in cases]
 
@@ -1435,14 +1456,50 @@ class TestEveryPlacementIsReviewed:
         assert [flaw.location for flaw in flaws] == [location]
 
 
+class TestDistantViewDeclarations:
+    """場所の遠景の宣言を compose が確かめることを保証する。条件の置き場所の規則は物の見え方と同じ。"""
+
+    def test_view_reading_the_actor_is_a_flaw(self) -> None:
+        """広間の 2 つ目の遠景が行う人 (actor) が倒れているかを読むと、見る人で景色が変わってしまうので distant_views[1] の DesignFlaw になる。"""
+        always = AllOfCondition(children=(), failure_text=NoText())
+
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("hall"),)),
+            distant_views=(_viewing("hall", always, IsDownCondition(who=Actor(), failure_text=NoText())),),
+        )
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("distant_views", "hall", "distant_views[1]")]
+
+    def test_view_using_chance_is_a_flaw(self) -> None:
+        """遠景が偶然 (chance) を読むと、見渡すたびに変わる景色になるので distant_views[0] の DesignFlaw になる。"""
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("hall"),)),
+            distant_views=(_viewing("hall", ChanceCondition(probability=Probability(0.5), failure_text=NoText())),),
+        )
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("distant_views", "hall", "distant_views[0]")]
+
+    def test_views_of_an_undeclared_spot_are_a_flaw(self) -> None:
+        """宣言に無い場所 (cellar) の遠景を渡すと、その遠景の spot_id の DesignFlaw になる。"""
+        flaws = flaws_of_composing(nouns_=nouns(spots=(spot("hall"),)), distant_views=(_viewing("cellar"),))
+
+        assert [flaw.location for flaw in flaws] == [DesignLocation("distant_views", "cellar", "spot_id")]
+
+    def test_two_view_declarations_for_one_spot_are_a_flaw(self) -> None:
+        """同じ広間の遠景の宣言を 2 つ渡すと、片方を黙って捨てずに DesignFlaw で止まる。"""
+        flaws = flaws_of_composing(
+            nouns_=nouns(spots=(spot("hall"),)), distant_views=(_viewing("hall"), _viewing("hall"))
+        )
+
+        assert [(flaw.location.declaration, flaw.location.field) for flaw in flaws] == [("distant_views", "spot_id")]
+
+
 class TestObjectLookConditions:
     """物の見え方の条件が世界の状態だけで決まるかを compose が確かめることを保証する。"""
 
     def test_look_reading_the_actor_is_a_flaw(self) -> None:
         """水門の 2 つ目の見え方が行う人 (actor) が倒れているかを読むと、looks[1] の DesignFlaw になる。"""
-        gate_open = FlagDeclaration(
-            flag_id=FlagId("gate_open"), meaning=DescriptionText("水門が開いている"), initially_raised=True
-        )
+        gate_open = FlagDeclaration(flag_id=FlagId("gate_open"), initially_raised=True)
         gate_looks = _looking(
             "gate",
             FlagIsRaisedCondition(flag=gate_open, failure_text=NoText()),

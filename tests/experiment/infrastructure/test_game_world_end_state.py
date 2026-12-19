@@ -88,8 +88,8 @@ class TestEndStateOfTheGameWorld:
         assert where is not None
 
     def test_beings_file_holds_each_persona_and_memory_and_no_copy_is_written(self, tmp_path: Path) -> None:
-        """25 巡り回したあと、beings.sqlite から 4 人の人柄と、ゲンの短期記憶、目次のあるエピソードが読め、OUT に beings/ のディレクトリはできない。"""
-        _play(tmp_path, MurmuringActionChoosing(), round_limit=25).play()
+        """2 巡り回したあと、beings.sqlite から 4 人の人柄と、ゲンの短期記憶、環境を離れるとき (ターン 2) に書いた目次のあるエピソード 1 件が読め、OUT に beings/ のディレクトリはできない。"""
+        _play(tmp_path, MurmuringActionChoosing(), round_limit=2).play()
 
         beings = _stored_beings(tmp_path, "being")
         assert {being_id: states[0]["persona"]["name"] for being_id, states in beings.items()} == {
@@ -99,7 +99,9 @@ class TestEndStateOfTheGameWorld:
             "sayo": "サヨ",
         }
         assert _stored_beings(tmp_path, "short_term_memory")["gen"][0]["experiences"]
-        assert all(episode["index"]["summary"] for episode in _stored_beings(tmp_path, "episode")["gen"])
+        episodes = _stored_beings(tmp_path, "episode").get("gen", [])
+        assert [episode["written_turn"] for episode in episodes] == [2]
+        assert all(episode["index"]["summary"] for episode in episodes)
         assert not (tmp_path / "beings").exists()
 
     def test_play_that_raised_still_leaves_both_files(self, tmp_path: Path) -> None:

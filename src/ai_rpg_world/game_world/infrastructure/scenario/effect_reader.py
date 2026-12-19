@@ -6,9 +6,11 @@ from typing import TypeVar
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.spot import NoAmbientSound, NoSmell, Temperature, Unchanged
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.effect.body_effects import (
     DamageEffect,
     HealEffect,
+    KillEffect,
     RestEffect,
     ReviveEffect,
     SatisfyHungerEffect,
@@ -23,6 +25,7 @@ from ai_rpg_world.game_world.domain.effect.combined_effects import (
 )
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 from ai_rpg_world.game_world.domain.effect.item_effects import (
     Anywhere,
     GiveItemEffect,
@@ -80,12 +83,15 @@ from ai_rpg_world.game_world.domain.value_object import (
     Rate,
 )
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
+from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import KindedNode, split_kind
+from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import PerceptionReader
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     count,
     description,
+    group_decision_start_notice,
     state_value,
     subject,
     this_item,
@@ -102,11 +108,13 @@ class EffectReader:
         self,
         names: DeclaredNames,
         conditions: ConditionReader,
-        voters_and_choices: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection]],
+        perceptions: PerceptionReader,
+        group_decision_start: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]],
     ) -> None:
         self._names = names
         self._conditions = conditions
-        self._voters_and_choices = voters_and_choices
+        self._perceptions = perceptions
+        self._group_decision_start = group_decision_start
         self._kinds: dict[str, Callable[[KindedNode], Effect]] = {
             "no_effect": self._no_effect,
             "sequence": self._sequence,
@@ -115,6 +123,7 @@ class EffectReader:
             "for_everyone": self._for_everyone,
             "for_someone": self._for_someone,
             "damage": self._damage,
+            "kill": self._kill,
             "heal": self._heal,
             "revive": self._revive,
             "satisfy_hunger": self._satisfy_hunger,
@@ -194,6 +203,9 @@ class EffectReader:
         return DamageEffect(
             who=self._subject(fields.required("who")), amount=Damage(fields.required("amount").integer())
         )
+
+    def _kill(self, node: KindedNode) -> Effect:
+        return KillEffect(who=self._subject(node.fields("who").required("who")))
 
     def _heal(self, node: KindedNode) -> Effect:
         fields = node.fields("who", "amount")
@@ -357,8 +369,18 @@ class EffectReader:
         )
 
     def _teleport(self, node: KindedNode) -> Effect:
-        fields = node.fields("who", "to")
-        return TeleportEffect(who=self._subject(fields.required("who")), to=self._names.spot(fields.required("to")))
+        fields = node.fields("who", "to", "seen_arriving")
+        return TeleportEffect(
+            who=self._subject(fields.required("who")),
+            to=self._names.spot(fields.required("to")),
+            seen_arriving=self._seen_arriving(fields.optional("seen_arriving")),
+        )
+
+    def _seen_arriving(self, node: YamlNode | None) -> SeenArriving | NotSeenArriving:
+        if node is None or node.is_null():
+            return NotSeenArriving()
+        perception = self._perceptions.perception(node, has_target=False)
+        return node.build(lambda: SeenArriving(perception))
 
     def _put_into_section(self, node: KindedNode) -> Effect:
         fields = node.fields("who", "section")
@@ -376,9 +398,22 @@ class EffectReader:
         return EnterWorldStageEffect(stage=self._names.world_stage(node.single("stage")))
 
     def _start_group_decision(self, node: KindedNode) -> Effect:
-        decision = node.single("decision")
-        voters, choices = self._voters_and_choices(decision)
-        return StartGroupDecisionEffect(decision=self._names.group_decision(decision), voters=voters, choices=choices)
+        when_started = None
+        if node.body.is_mapping():
+            fields = node.fields("decision", "when_started")
+            decision = fields.required("decision")
+            when_started = fields.optional("when_started")
+        else:
+            decision = node.body
+        voters, choices, declared_notice = self._group_decision_start(decision)
+        return StartGroupDecisionEffect(
+            decision=self._names.group_decision(decision),
+            voters=voters,
+            choices=choices,
+            notice=declared_notice
+            if when_started is None
+            else group_decision_start_notice(when_started, declared_notice.gathering),
+        )
 
     def _close_group_decision(self, node: KindedNode) -> Effect:
         return CloseGroupDecisionEffect(decision=self._names.group_decision(node.single("decision")))

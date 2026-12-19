@@ -2,15 +2,15 @@ from __future__ import annotations
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import (
+    EpisodeRecallLimitExceededException,
+    EpisodeValidationException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
 from ai_rpg_world.being.domain.episode_recall import EpisodeRecallHandles, RecallResult, recall_episodes
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import (
     InMemoryEpisodeRepository,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    EpisodeRecallLimitExceededException,
-    EpisodeValidationException,
 )
 from tests.event_handoff_helpers import discard_events
 

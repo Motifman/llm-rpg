@@ -6,6 +6,7 @@ DEFAULTED_KINDS = frozenset(
     {
         "flag",
         "spot",
+        "distant_view",
         "atmosphere",
         "section",
         "section_access",
@@ -17,6 +18,7 @@ DEFAULTED_KINDS = frozenset(
         "passage",
         "passage_state",
         "item_spec",
+        "lasts",
         "grouping",
         "group",
         "character",

@@ -35,11 +35,13 @@ from ai_rpg_world.game_world.domain.whereabouts.spot_atmospheres import (
 )
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts import (
     OccupantLocation,
+    PersonLeaving,
     Whereabouts,
     WhereaboutsMemento,
 )
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
     CameThrough,
+    NotSeenArriving,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -68,9 +70,11 @@ __all__ = [
     "OccupantLeftSectionEvent",
     "OccupantLeftSpotEvent",
     "OccupantLocation",
+    "PersonLeaving",
     "OccupantPlacedEvent",
     "OccupantRemovedEvent",
     "CameThrough",
+    "NotSeenArriving",
     "OccupantTeleportedEvent",
     "Teleported",
     "OpenArea",

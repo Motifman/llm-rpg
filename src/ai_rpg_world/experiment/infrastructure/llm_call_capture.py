@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any, final
 from uuid import uuid4
 
+from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.services.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
@@ -21,9 +22,17 @@ from ai_rpg_world.being.application.choose_action import (
     ChooseAction,
     ChooseActionCommand,
 )
-from ai_rpg_world.being.domain.backstory_writer import BackstoryWriter, WrittenBackstory
+from ai_rpg_world.being.domain.backstory_writer import (
+    BackstoryWriter,
+    BackstoryWritingGotNoUsableReply,
+    WrittenBackstory,
+)
+from ai_rpg_world.being.domain.being_exceptions import (
+    BackstoryWritingResponseException,
+    EpisodeWritingResponseException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter
+from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWriter, EpisodeWritingGotNoUsableReply
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Experience
 from ai_rpg_world.being.infrastructure.llm_episode_writer import EpisodeWritingCompletion
@@ -217,6 +226,48 @@ class CapturedEpisodeWriting(EpisodeWritingCompletion):
 
 def captured_backstory_writing(client: LiteLLMClient, capture: LlmCallCapture) -> Callable[[list[dict[str, str]]], Any]:
     return lambda messages: client.complete_short_term_summary_json(messages, prompt_capture_context=capture.capture())
+
+
+@final
+class EpisodeWriterTellingNoUsableReply(EpisodeWriter):
+    """LLM の呼び出しの失敗と返事の形の崩れだけを包み直す。ほかの例外は不具合なので、そのまま上げる。"""
+
+    def __init__(self, inner: EpisodeWriter) -> None:
+        self._inner = inner
+
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        try:
+            return self._inner.write(persona=persona, persona_text=persona_text, events_text=events_text)
+        except (LlmApiCallException, EpisodeWritingResponseException) as error:
+            raise EpisodeWritingGotNoUsableReply(f"{type(error).__name__}: {error}") from error
+
+
+@final
+class BackstoryWriterTellingNoUsableReply(BackstoryWriter):
+    def __init__(self, inner: BackstoryWriter) -> None:
+        self._inner = inner
+
+    def write(
+        self,
+        *,
+        persona: Persona,
+        persona_text: str,
+        experiences: tuple[Experience, ...],
+        previous: Backstory | None,
+        until_turn: int,
+        written_turn: int,
+    ) -> WrittenBackstory:
+        try:
+            return self._inner.write(
+                persona=persona,
+                persona_text=persona_text,
+                experiences=experiences,
+                previous=previous,
+                until_turn=until_turn,
+                written_turn=written_turn,
+            )
+        except (LlmApiCallException, BackstoryWritingResponseException) as error:
+            raise BackstoryWritingGotNoUsableReply(f"{type(error).__name__}: {error}") from error
 
 
 @final

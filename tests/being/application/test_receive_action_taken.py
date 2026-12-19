@@ -88,6 +88,37 @@ class TestReceiveActionTaken:
 
         assert recent_events_text(memories.get(GEN)) == "- [1 日目 06:00] [行動] 待った"
 
+    def test_a_warning_is_kept_between_the_action_and_what_was_noticed(self) -> None:
+        """使わなかった引数の警告を受け取ると、行動の行のすぐ後、行為について知ったことの前に、警告の行が並ぶ。"""
+        memories = InMemoryShortTermMemoryRepository()
+        clock = InMemoryMemoryTurnClock()
+        _choosing(memories, clock)
+        taken = ActionTaken(
+            call_id="call_1",
+            action_summary=TextWithPeople(template="「{target}」に対して荷から何かを抜き取る", people={"target": SAYO}),
+            accepted=True,
+            time=_TIME,
+            order=_ORDER,
+        )
+        warning = _observation("「操作する」の「荷から何かを抜き取る」では「item」を指定できないので、使わなかった。")
+
+        ReceiveActionTaken(in_memory_being_scope(short_term_memories=memories, memory_turns=clock)).execute(
+            ReceiveActionTakenCommand(GEN, taken, _observation("相手の荷から何かを抜き取った。"), (warning,))
+        )
+
+        assert recent_events_text(memories.get(GEN)) == (
+            "- [1 日目 06:00] [行動] 「サヨ」に対して荷から何かを抜き取る\n"
+            "- [1 日目 06:00] 「操作する」の「荷から何かを抜き取る」では「item」を指定できないので、使わなかった。\n"
+            "- [1 日目 06:00] 相手の荷から何かを抜き取った。"
+        )
+
+    def test_a_warning_through_another_route_is_rejected(self) -> None:
+        """警告を OwnAction 以外の経路で渡すと、コマンドを作る時点で ValueError を投げる。"""
+        taken = ActionTaken(call_id="call_1", action_summary="待った", accepted=True, time=_TIME)
+
+        with pytest.raises(ValueError, match="OwnAction"):
+            ReceiveActionTakenCommand(GEN, taken, None, (_observation("鐘が鳴った", route=SeenOrHeard()),))
+
     def test_noticed_through_another_route_is_rejected(self) -> None:
         """本人が知ったことを OwnAction 以外の経路で渡すと、コマンドを作る時点で ValueError を投げる。"""
         taken = ActionTaken(call_id="call_1", action_summary="待った", accepted=True, time=_TIME)

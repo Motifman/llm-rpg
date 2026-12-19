@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration, GroupDeclaration
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemSpecDeclaration,
     ItemStateKeyDeclaration,
@@ -84,6 +85,9 @@ class DeclaredNames:
 
     def outcome(self, node: YamlNode) -> OutcomeDeclaration:
         return self.nouns.outcome(self._name("outcome", node), self._at(node))
+
+    def monster_spawn(self, node: YamlNode) -> MonsterSpawnDeclaration:
+        return self.nouns.monster_spawn(self._name("monster_spawn", node), self._at(node))
 
     def _name(self, kind: str, node: YamlNode) -> str:
         name = node.text()

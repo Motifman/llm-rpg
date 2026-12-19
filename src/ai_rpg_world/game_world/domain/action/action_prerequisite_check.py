@@ -4,7 +4,13 @@ from typing import Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, PreconditionRefusal
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableAction, Doable, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import (
+    AvailableAction,
+    Doable,
+    HiddenAction,
+    NotInThisStage,
+    NotNow,
+)
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroupDecisionBallotAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
     ActorCannotAct,
@@ -65,11 +71,14 @@ class ActionPrerequisiteCheck:
         precondition: ActionPrecondition[_Attempt],
         facts: WorldFacts,
         refusal_texts: RefusalTexts,
-    ) -> tuple[AvailableAction, ...]:
+    ) -> tuple[AvailableAction | HiddenAction, ...]:
         failure = precondition.unmet_precondition(attempt, facts)
-        # 条件で切り替わる操作 (水門を開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても存在ごと伏せる
+        # 条件で切り替わる操作 (水門を開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても候補から伏せる
         if attempt.hidden_while_unmet() and isinstance(failure, FailureReason):
-            return ()
+            # 段階や手が離せないことで断るときは、伏せた操作の理由よりそちらが先に効く
+            if self.refusal(attempt, facts, refusal_texts) is not None:
+                return ()
+            return (HiddenAction(attempt, refusal_texts.precondition_text(failure, attempt.actor)),)
         return (self._available(attempt, failure, facts, refusal_texts),)
 
     def _available(
@@ -81,7 +90,7 @@ class ActionPrerequisiteCheck:
     ) -> AvailableAction:
         refusal = self.refusal(attempt, facts, refusal_texts)
         if refusal is not None:
-            return AvailableAction(attempt=attempt, standing=NotNow(refusal.text))
+            return AvailableAction(attempt=attempt, standing=_standing_of(refusal))
         # 伏せた理由まで「できない」に分けると、一覧の出る / 出ないの差から伏せた所属が漏れる。
         if isinstance(failure, FailureReason):
             return AvailableAction(
@@ -95,7 +104,7 @@ class ActionPrerequisiteCheck:
     ) -> AvailableAction:
         refusal = self.refusal(attempt, facts, refusal_texts)
         if refusal is not None:
-            return AvailableAction(attempt=attempt, standing=NotNow(refusal.text))
+            return AvailableAction(attempt=attempt, standing=_standing_of(refusal))
         # 前提だけで分けると投票済みの票が「できる」に出て、試すと集約に断られる。
         turned_down = attempt.refusal_by_decision(facts)
         if turned_down is not None:
@@ -113,8 +122,9 @@ class ActionPrerequisiteCheck:
         actor = _acting_occupant(attempt, facts)
         if actor is None:
             return ActorCannotAct()
-        if not _is_allowed_in_current_stage(attempt, facts):
-            return NotAllowedInThisStage()
+        not_in_this_stage = attempt.refusal_in(facts.world_stage().declaration_in(facts.nouns()))
+        if not_in_this_stage is not None:
+            return not_in_this_stage
         vitals = facts.vitals(attempt.actor)
         occupied = vitals.is_busy(facts.now()) or facts.whereabouts().is_travelling(actor)
         if occupied and not attempt.can_start_while_busy():
@@ -128,6 +138,12 @@ class ActionPrerequisiteCheck:
         return None
 
 
+def _standing_of(refusal: ActionRefusal) -> NotNow | NotInThisStage:
+    if isinstance(refusal.reason, NotAllowedInThisStage):
+        return NotInThisStage()
+    return NotNow(refusal.text)
+
+
 def _acting_occupant(attempt: ActionAttempt, facts: WorldFacts) -> PersonOccupant | None:
     vitals = facts.vitals(attempt.actor)
     if vitals.acts_in_living_body(facts.outcomes().is_undecided(attempt.actor)):
@@ -136,7 +152,3 @@ def _acting_occupant(attempt: ActionAttempt, facts: WorldFacts) -> PersonOccupan
     if occupant == DepartedPerson(attempt.actor) and attempt.actor_requirement().admits_departed():
         return occupant
     return None
-
-
-def _is_allowed_in_current_stage(attempt: ActionAttempt, facts: WorldFacts) -> bool:
-    return attempt.is_allowed_in(facts.world_stage().declaration_in(facts.nouns()))

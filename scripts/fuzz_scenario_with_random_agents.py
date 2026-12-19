@@ -22,7 +22,9 @@
 (``SCENARIO_RANDOM_SEED``) にも同じシードを渡す。
 
     uv run python scripts/fuzz_scenario_with_random_agents.py \\
-        --scenario data/scenarios/mine_village_v1.json --seeds 0-19 --ticks 30
+        --scenario data/scenarios/mine_village_v2.yaml --seeds 0-19
+
+``--ticks`` を省くと、巡りの数はシナリオごとの表 (``ROUNDS_BY_SCENARIO``) で決まる。
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SMOKE_STUB_PROFILE = REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub.json"
+GAME_WORLD_STUB_PROFILE = REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
 
 #: 内部の番号が文に出た形。「スポット 19」「到達不能: 16 → 19」「spot_id=3」「tick=20」、
 #: 世界の外の日付「2026-10-10 22:56」。
@@ -128,6 +131,139 @@ def classify(finding: FuzzFinding, known_holes: Sequence[KnownHole]) -> FuzzFind
     return finding
 
 
+DEFAULT_ROUNDS = 40
+#: 結末が既定の巡りより後に決まるシナリオ。シナリオの YAML に置くと、世界が読まない欄になる。
+#: 廃坑の山村 v2 は、倒れてから 30 巡りで死ぬので、奥で倒れた人が死ぬまで回す (#2536)。
+ROUNDS_BY_SCENARIO: Mapping[str, int] = {"forbidden_library_v2": 90, "mine_village_v2": 80}
+#: でたらめな人が、まだ訪れていない行き先へ寄るシナリオ。廃坑の山村 v2 は寄らないと坑道の奥へ行かない。
+#: 観測所 v2 は寄ると人が散らばり、話し合いと死の道筋を通る回数が半分ほどに減るので載せない (#2536)。
+EXPLORING_SCENARIOS: frozenset[str] = frozenset({"mine_village_v2"})
+#: 手順の人が待つのをやめ、連鎖をたどりはじめる巡り。廃坑の山村 v2 は、籠が早く上がると run が終わって、
+#: 奥で倒れた人が死ぬまでの道筋を通らない。40 巡り待つと、20 シードで籠が上がり、倒れた・死んだも保てた (#2543)。
+CHAIN_FROM_ROUND_BY_SCENARIO: Mapping[str, int] = {"mine_village_v2": 40}
+
+
+def chain_for(scenario: Path) -> Any:
+    """でたらめな人では届かない結末へ、1 人に連鎖をたどらせる。残りの人はでたらめなまま (#2543)。"""
+    from ai_rpg_world.experiment.infrastructure.chain_following import (
+        ActionChain,
+        ArrivedAt,
+        ChainStep,
+        Holding,
+    )
+
+    def interact(target: str, how: str, **details: str) -> dict[str, Any]:
+        return {"target": target, "how": how, **({"details": details} if details else {})}
+
+    lamp_lit = (
+        ChainStep("interact", interact("カンテラ", "油を足して灯す"), Holding("カンテラの灯")),
+        ChainStep("hold_item", {"item": "カンテラの灯"}),
+    )
+    chains = {
+        "mine_village_v2": (
+            "あなたはハル、",
+            (
+                ChainStep("travel_to", {"destination": "鉱山会社の事務所"}, ArrivedAt("鉱山会社の事務所")),
+                ChainStep(
+                    "interact", interact("金庫", "番号を合わせて金庫を開ける", code="1907"), Holding("昇降機の起動鍵")
+                ),
+                *lamp_lit,
+                ChainStep("travel_to", {"destination": "機械室"}, ArrivedAt("機械室")),
+                ChainStep("interact", interact("発電機", "燃料の缶を注ぐ")),
+                ChainStep("interact", interact("発電機", "発電機を動かす")),
+                ChainStep("travel_to", {"destination": "昇降機の乗り場"}, ArrivedAt("昇降機の乗り場")),
+                ChainStep("set_sub_location", {"move": "籠に乗り込む"}),
+                *lamp_lit,
+                ChainStep("interact", interact("籠の操作盤", "鍵を差して昇降機を動かす")),
+            ),
+        ),
+    }
+    if scenario.stem not in chains:
+        return None
+    persona, steps = chains[scenario.stem]
+    return ActionChain(persona=persona, from_round=CHAIN_FROM_ROUND_BY_SCENARIO[scenario.stem], steps=steps)
+
+
+#: 0 failed でも、通っていない道筋は何も見ていない (#2533)。数えるのは、run が確定した世界のドメインイベント。
+FELL = "倒れた"
+DIED = "死んだ"
+STAGE_CHANGED = "段階が変わった"
+DECISION_STARTED = "投票が開いた"
+DECISION_CLOSED = "投票が締まった"
+OUTCOME_DECIDED = "結末が決まった人"
+PATHS = (FELL, DIED, STAGE_CHANGED, DECISION_STARTED, DECISION_CLOSED, OUTCOME_DECIDED)
+
+
+class PathsTakenCounted:
+    def __init__(self, outcome_ids: Iterable[str] = ()) -> None:
+        from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, PersonOutcomeDecidedEvent
+        from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent, PersonFellEvent
+        from ai_rpg_world.game_world.domain.world_progress.group_decision import (
+            GroupDecisionReachedEvent,
+            GroupDecisionStartedEvent,
+            GroupDecisionUnresolvedEvent,
+        )
+        from ai_rpg_world.game_world.domain.world_progress.world_stage import WorldStageChangedEvent
+
+        self._path_of: tuple[tuple[type, str], ...] = (
+            (PersonFellEvent, FELL),
+            (PersonDiedEvent, DIED),
+            (WorldStageChangedEvent, STAGE_CHANGED),
+            (GroupDecisionStartedEvent, DECISION_STARTED),
+            (GroupDecisionReachedEvent, DECISION_CLOSED),
+            (GroupDecisionUnresolvedEvent, DECISION_CLOSED),
+            (PersonOutcomeDecidedEvent, OUTCOME_DECIDED),
+        )
+        self._counts = {path: 0 for path in PATHS}
+        self._decided = PersonOutcomeDecidedEvent
+        self._declared = DeclaredOutcome
+        self._outcomes = {outcome_id: 0 for outcome_id in outcome_ids}
+
+    def receive(self, events: Iterable[object]) -> None:
+        for event in events:
+            for event_type, path in self._path_of:
+                if isinstance(event, event_type):
+                    self._counts[path] += 1
+            # 死んだ結末は「死んだ」の道筋で数えているので、作者が宣言した結末だけを数える
+            if isinstance(event, self._decided) and isinstance(event.outcome, self._declared):
+                outcome_id = event.outcome.outcome.outcome_id.value
+                self._outcomes[outcome_id] = self._outcomes.get(outcome_id, 0) + 1
+
+    def counts(self) -> dict[str, int]:
+        return dict(self._counts)
+
+    def outcomes(self) -> dict[str, int]:
+        return dict(self._outcomes)
+
+
+def declared_outcome_ids(nouns: Any) -> tuple[str, ...]:
+    return tuple(outcome.outcome_id.value for outcome in nouns.all_outcomes())
+
+
+def paths_not_declared(nouns: Any) -> frozenset[str]:
+    missing: set[str] = set()
+    if not nouns.all_world_stages():
+        missing.add(STAGE_CHANGED)
+    if not nouns.all_group_decisions():
+        missing |= {DECISION_STARTED, DECISION_CLOSED}
+    return frozenset(missing)
+
+
+def describe_path(path: str, count: int, seeds: int, *, declared: bool) -> str:
+    if not declared:
+        return f"{path}: シナリオに無い"
+    unit = "人" if path == OUTCOME_DECIDED else "回"
+    if count == 0:
+        return f"{path}: 0 {unit} (この道筋は見ていない)"
+    return f"{path}: {count} {unit} ({seeds} シードで通った)"
+
+
+def describe_outcome(outcome_id: str, people: int, seeds: int) -> str:
+    if people == 0:
+        return f"結末 {outcome_id}: 0 人 (この結末は見ていない)"
+    return f"結末 {outcome_id}: {people} 人 ({seeds} シードで至った)"
+
+
 @dataclass
 class FuzzResult:
     scenario: str
@@ -140,6 +276,12 @@ class FuzzResult:
     strangers_seen: int = 0
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
     async_event_delivery_failures: dict[str, int] = field(default_factory=dict)
+    #: 道筋ごとに通った回数。古い世界では数えないので None。
+    paths_taken: dict[str, int] | None = None
+    #: シナリオが宣言していないので、通りようのない道筋。
+    paths_not_declared: frozenset[str] = frozenset()
+    #: シナリオが宣言した結末ごとに、その結末に至った人数。古い世界では数えないので None。
+    outcomes_reached: dict[str, int] | None = None
 
     @property
     def failed(self) -> bool:
@@ -160,6 +302,13 @@ class FuzzResult:
             known += " async_failures=" + ",".join(
                 f"{reason}:{count}" for reason, count in sorted(self.async_event_delivery_failures.items())
             )
+        if self.paths_taken is not None:
+            known += " paths=" + ",".join(
+                f"{path}:{'シナリオに無い' if path in self.paths_not_declared else self.paths_taken[path]}"
+                for path in PATHS
+            )
+        if self.outcomes_reached is not None:
+            known += " outcomes=" + ",".join(f"{outcome}:{people}" for outcome, people in self.outcomes_reached.items())
         if not self.failed:
             return f"OK   {head}{known}"
         lines = [f"FAIL {head}{known}"]
@@ -646,16 +795,23 @@ def run_random_agents_in_game_world(
     profile_path: Path,
     known_holes: Sequence[KnownHole] = KNOWN_HOLES,
 ) -> FuzzResult:
-    from ai_rpg_world.being.application.choose_action import ActionChoosingReply
+    from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ActionChoosingReply
     from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
     from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
+    from ai_rpg_world.experiment.infrastructure.chain_following import ChainFollowing
     from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
-    result = FuzzResult(scenario=scenario_path.stem, seed=seed, max_world_ticks=max_world_ticks)
+    scenario = load_scenario(scenario_path)
+    result = FuzzResult(
+        scenario=scenario_path.stem,
+        seed=seed,
+        max_world_ticks=max_world_ticks,
+        paths_not_declared=paths_not_declared(scenario.design.nouns),
+    )
     identifiers = game_world_identifiers(scenario_path)
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
@@ -669,11 +825,17 @@ def run_random_agents_in_game_world(
         {key: ("1" if v else "0") if isinstance(v, bool) else str(v) for key, v in values.items()}
     )
     holder: dict[str, GameWorldPlay] = {}
+    last_seen_tick = [0]
 
     def now() -> int:
-        return holder["play"].now().value if "play" in holder else 0
+        if "play" in holder:
+            last_seen_tick[0] = holder["play"].now().value
+        return last_seen_tick[0]
 
-    class _Watched(RandomActionChoosing):
+    class _Watched(ActionChoosingCompletion):
+        def __init__(self, inner: ActionChoosingCompletion) -> None:
+            self._inner = inner
+
         def choose_action(
             self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
         ) -> ActionChoosingReply:
@@ -687,7 +849,7 @@ def run_random_agents_in_game_world(
                 if line not in seen_unreadable:
                     seen_unreadable.add(line)
                     result.findings.append(FuzzFinding("unreadable_candidates", tick, line[:200]))
-            reply = super().choose_action(messages, tools, reasoning_off=reasoning_off)
+            reply = self._inner.choose_action(messages, tools, reasoning_off=reasoning_off)
             if reply.tool_call is not None:
                 # 誰の呼び出しかは、考える段に付いた名札から取る。プロンプトからは誰のターンかが分からない
                 label = current_label()
@@ -702,18 +864,21 @@ def run_random_agents_in_game_world(
                 )
             return reply
 
-    errors = _ErrorLogCollector(now)
+    choosing: ActionChoosingCompletion = RandomActionChoosing(seed, explores=scenario_path.stem in EXPLORING_SCENARIOS)
+    if (chain := chain_for(scenario_path)) is not None:
+        choosing = ChainFollowing(choosing, chain, now)
+    errors = _ErrorLogCollector(lambda: last_seen_tick[0])
     root = logging.getLogger()
     root.addHandler(errors)
     try:
         try:
             play = GameWorldPlay(
                 scenario_path=scenario_path,
-                scenario=load_scenario(scenario_path),
+                scenario=scenario,
                 scenario_hash=scenario_path.stem,
                 settings=settings,
                 writers=GameWorldWriters(
-                    action_choosing=_Watched(seed),
+                    action_choosing=_Watched(choosing),
                     episode_writer=ScriptedEpisodeWriter(),
                     backstory_writer=ScriptedBackstoryWriter(),
                 ),
@@ -721,10 +886,17 @@ def run_random_agents_in_game_world(
                 turns_at_once=False,
             )
             holder["play"] = play
-            played = play.play()
+            paths = PathsTakenCounted(declared_outcome_ids(scenario.design.nouns))
+            play.watch_committed_events(paths)
+            try:
+                played = play.play()
+            finally:
+                result.paths_taken = paths.counts()
+                result.outcomes_reached = paths.outcomes()
         # 1 つのシードで落ちても、残りのシードとまとめの行は出す
         except Exception as exc:
-            result.findings.append(FuzzFinding("exception", now(), _describe_exception(exc)))
+            # 落ちた play は世界のファイルを閉じているので、問い直さず最後に読めた tick を使う
+            result.findings.append(FuzzFinding("exception", last_seen_tick[0], _describe_exception(exc)))
         else:
             result.reached_tick = played.last_tick.value
             for reason in played.failed_choices:
@@ -742,6 +914,12 @@ def run_random_agents_in_game_world(
     return result
 
 
+def rounds_for(scenario: Path, explicit: int | None) -> int:
+    if explicit is not None:
+        return explicit
+    return ROUNDS_BY_SCENARIO.get(scenario.stem, DEFAULT_ROUNDS)
+
+
 def _parse_seeds(text: str) -> list[int]:
     seeds: list[int] = []
     for part in text.split(","):
@@ -757,26 +935,40 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--scenario", type=Path, action="append", required=True)
     parser.add_argument("--seeds", default="0-9", help="例: 0-19 / 3,7,11")
-    parser.add_argument("--ticks", type=int, default=30)
+    parser.add_argument(
+        "--ticks", type=int, default=None, help=f"省くとシナリオごとの既定 (表に無ければ {DEFAULT_ROUNDS})"
+    )
     parser.add_argument(
         "--profile",
         type=Path,
-        default=SMOKE_STUB_PROFILE,
-        help="runtime_config を読む実験 profile。LLM と判定はスタブに差し替える",
+        default=None,
+        help="runtime_config を読む実験 profile。省くとシナリオの形式で決める。LLM と判定はスタブに差し替える",
     )
     args = parser.parse_args(argv)
 
-    logging.getLogger().addHandler(logging.NullHandler())
-    game_world = _profile_world(args.profile) == "game_world"
-    results: list[FuzzResult] = []
+    plans: list[tuple[Path, bool, Path]] = []
     for scenario in args.scenario:
+        game_world = scenario.suffix.lower() in {".yaml", ".yml"}
+        profile = args.profile or (GAME_WORLD_STUB_PROFILE if game_world else SMOKE_STUB_PROFILE)
+        if (_profile_world(profile) == "game_world") != game_world:
+            parser.error(
+                f"{scenario} は{'新しい世界 (YAML)' if game_world else '古い世界 (JSON)'}のシナリオですが、"
+                f"{profile} は{'古い世界' if game_world else '新しい世界'}の profile です。"
+                "FUZZ_PROFILE (--profile) を外すと、シナリオに合う profile で回します"
+            )
+        plans.append((scenario, game_world, profile))
+
+    logging.getLogger().addHandler(logging.NullHandler())
+    results: list[FuzzResult] = []
+    for scenario, game_world, profile in plans:
+        ticks = rounds_for(scenario, args.ticks)
         for seed in _parse_seeds(args.seeds):
             if game_world:
                 result = run_random_agents_in_game_world(
-                    scenario, seed=seed, max_world_ticks=args.ticks, profile_path=args.profile
+                    scenario, seed=seed, max_world_ticks=ticks, profile_path=profile
                 )
             else:
-                result = run_random_agents(scenario, seed=seed, max_world_ticks=args.ticks, profile_path=args.profile)
+                result = run_random_agents(scenario, seed=seed, max_world_ticks=ticks, profile_path=profile)
             results.append(result)
             print(result.report(), flush=True)
     print(summarize(results))
@@ -799,7 +991,26 @@ def summarize(results: Sequence[FuzzResult]) -> str:
         lines.append(
             f"{scenario} [{kind}] seeds={len(seeds)} (first: seed {first_seed} tick {first_tick}) {shape[:200]}"
         )
+    lines += paths_taken_lines(results)
     return "\n".join(lines)
+
+
+def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
+    by_scenario: dict[str, list[FuzzResult]] = {}
+    for result in results:
+        if result.paths_taken is not None:
+            by_scenario.setdefault(result.scenario, []).append(result)
+    lines: list[str] = []
+    for scenario, runs in by_scenario.items():
+        lines.append(f"== {scenario}: 通った道筋 ({len(runs)} run の合計)")
+        for path in PATHS:
+            taken = [run.paths_taken[path] for run in runs if run.paths_taken is not None]
+            declared = path not in runs[0].paths_not_declared
+            lines.append(f"  {describe_path(path, sum(taken), sum(n > 0 for n in taken), declared=declared)}")
+        for outcome_id in runs[0].outcomes_reached or {}:
+            reached = [(run.outcomes_reached or {}).get(outcome_id, 0) for run in runs]
+            lines.append(f"  {describe_outcome(outcome_id, sum(reached), sum(n > 0 for n in reached))}")
+    return lines
 
 
 if __name__ == "__main__":

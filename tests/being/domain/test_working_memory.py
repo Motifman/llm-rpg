@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.being.contract import Description, Orientation, Scene
+from ai_rpg_world.being.domain.being_exceptions import WorkingMemoryOrderException
 from ai_rpg_world.being.domain.working_memory import (
     Closing,
     MemoryTexts,
@@ -12,7 +13,6 @@ from ai_rpg_world.being.domain.working_memory import (
     Steadiness,
     WorkingMemory,
 )
-from ai_rpg_world.domain.being.exception.being_exceptions import WorkingMemoryOrderException
 
 
 def _section(steadiness: Steadiness, heading: str = "見出し") -> Section:

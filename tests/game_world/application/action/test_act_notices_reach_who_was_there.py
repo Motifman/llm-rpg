@@ -36,6 +36,7 @@ from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPe
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import StimulusDeliveryResult
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, OutcomeId, PersonId, WorldId
+from ai_rpg_world.game_world.domain.whereabouts import NotSeenArriving
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
@@ -57,7 +58,6 @@ _HARU, _GEN, _SAYO = PersonId("haru"), PersonId("gen"), PersonId("sayo")
 _AKI = PersonId("aki")
 _FELL_AWAY = OutcomeDeclaration(
     outcome_id=OutcomeId("fell_away"),
-    name=DisplayName("谷底へ消えた"),
     announcement=TextWithUnassignedPeople("{each_person}は谷底へ消えた。"),
 )
 _PUSHED_SEEN = "{actor}が{target}を崖から突き落とした。"
@@ -80,9 +80,14 @@ def _push(effect: Effect) -> InteractionDeclaration:
     )
 
 
-_PUSH_DOWN = _push(TeleportEffect(who=Target(), to=_VALLEY))
+_PUSH_DOWN = _push(TeleportEffect(who=Target(), to=_VALLEY, seen_arriving=NotSeenArriving()))
 _PUSH_AWAY = _push(
-    SequenceEffect((TeleportEffect(who=Target(), to=_VALLEY), SetOutcomeEffect(who=Target(), outcome=_FELL_AWAY)))
+    SequenceEffect(
+        (
+            TeleportEffect(who=Target(), to=_VALLEY, seen_arriving=NotSeenArriving()),
+            SetOutcomeEffect(who=Target(), outcome=_FELL_AWAY),
+        )
+    )
 )
 
 

@@ -3,13 +3,13 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.character.group_declaration import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -48,7 +48,6 @@ from ai_rpg_world.game_world.domain.people.text_with_assigned_people import Text
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.person import (
     Died,
-    GroupMembership,
     PersonVitals,
     StruckByPerson,
     Undecided,
@@ -88,6 +87,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody, Route, TravelInProgress
 from ai_rpg_world.game_world.domain.world_progress import Weather, WorldStage
 from tests.game_world.domain.whereabouts._builders import path, spot
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -129,12 +129,8 @@ _WELL = ObjectDeclaration(
 )
 _VILLAGERS = GroupDeclaration(
     group_id=GroupId("villagers"),
-    grouping=GroupingDeclaration(
-        grouping_id=GroupingId("side"), name=DisplayName("陣営"), visibility=MembershipVisibility.NOBODY, changes=True
-    ),
-    name=DisplayName("村人"),
+    grouping=GroupingDeclaration(grouping_id=GroupingId("side"), visibility=MembershipVisibility.NOBODY, changes=True),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 _EXILE_VOTE = GroupDecisionDeclaration(
     decision_id=GroupDecisionId("exile_vote"),
@@ -147,8 +143,6 @@ _EXILE_VOTE = GroupDecisionDeclaration(
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -349,7 +343,9 @@ class TestFactsSeeWhatAggregatesChanged:
         """追放の投票を始めると、facts の group_decision は開いていると答える。"""
         world = _world()
 
-        world.aggregates().group_decision(_EXILE_VOTE).start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}))
+        world.aggregates().group_decision(_EXILE_VOTE).start(
+            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START
+        )
 
         assert world.facts().group_decision(_EXILE_VOTE).is_open()
 

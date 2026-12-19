@@ -1,19 +1,32 @@
 from __future__ import annotations
 
-from ai_rpg_world.being.contract import PersonInText, TextWithPeople, UnidentifiedPerson
+from ai_rpg_world.being.contract import (
+    PersonInText,
+    PersonPlaceholderValue,
+    ReaderInText,
+    TextWithPeople,
+    UnidentifiedPerson,
+)
 from ai_rpg_world.persistence.json_parts import exact_fields, json_int, json_str, keyed_items, optional_from_json
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
 
+_READER = "reader"
 
-def _person_to_json(person: PersonInText | UnidentifiedPerson) -> object:
+
+def _person_to_json(person: PersonPlaceholderValue) -> object:
     if isinstance(person, UnidentifiedPerson):
         return None
+    if isinstance(person, ReaderInText):
+        return {_READER: {}}
     return {"handle": person.handle, "appearance": person.appearance, "visible_name": person.visible_name}
 
 
-def _person_from_json(raw: object) -> PersonInText | UnidentifiedPerson:
+def _person_from_json(raw: object) -> PersonPlaceholderValue:
     if raw is None:
         return UnidentifiedPerson()
+    if isinstance(raw, dict) and _READER in raw:
+        exact_fields(exact_fields(raw, (_READER,))[_READER], ())
+        return ReaderInText()
     fields = exact_fields(raw, ("handle", "appearance", "visible_name"))
     return PersonInText(
         handle=json_int(fields["handle"]),

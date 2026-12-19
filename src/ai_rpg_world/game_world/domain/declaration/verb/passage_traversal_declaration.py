@@ -12,3 +12,9 @@ from ai_rpg_world.game_world.domain.declaration.spot import PassageDeclaration
 class PassageTraversalDeclaration:
     passage: PassageDeclaration
     condition: Condition
+
+    def keeps_monsters_out(self) -> bool:
+        requirements = self.condition.requirements()
+        # 人を読む条件 (荷・鍵・体) は獣には当てはめようがないので、通れないものとする。作者が人だけの抜け道を書けるように (monster.md)。
+        # くじの条件も通れないものとする。獣が道を探すたびにくじを引くと、獣のいる世界の乱数の並びが道の探し方に左右される
+        return bool(requirements.subjects) or requirements.uses_chance

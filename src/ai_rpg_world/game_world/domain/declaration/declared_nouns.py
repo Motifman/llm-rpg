@@ -162,6 +162,9 @@ class DeclaredNouns:
     def spot_of(self, spot_id: SpotId) -> SpotDeclaration:
         return self._spots.with_id(spot_id)
 
+    def spot_flaws_if_unknown(self, spot_id: SpotId, at: DesignLocation) -> list[DesignFlaw]:
+        return self._spots.flaws_if_unknown(spot_id.value, at)
+
     def require_declared_spot(self, spot_id: SpotId) -> None:
         self._spots.require(spot_id)
 
@@ -198,9 +201,6 @@ class DeclaredNouns:
 
     def group(self, name: str, at: DesignLocation) -> GroupDeclaration:
         return self._groups.get(name, at)
-
-    def groups_in(self, grouping: GroupingDeclaration) -> tuple[GroupDeclaration, ...]:
-        return tuple(group for group in self._groups if group.grouping.grouping_id == grouping.grouping_id)
 
     def group_of(self, group_id: GroupId) -> GroupDeclaration:
         return self._groups.with_id(group_id)
@@ -257,9 +257,6 @@ class DeclaredNouns:
     def all_objects(self) -> tuple[ObjectDeclaration, ...]:
         return tuple(self._objects)
 
-    def initially_raised_flags(self) -> frozenset[FlagDeclaration]:
-        return frozenset(flag for flag in self._flags if flag.initially_raised)
-
     def starting_people(self, default_hp: HitPoints, default_pack_capacity: Capacity) -> tuple[StartingPerson, ...]:
         return tuple(
             StartingPerson(
@@ -281,6 +278,12 @@ class DeclaredNouns:
     def all_group_decisions(self) -> tuple[GroupDecisionDeclaration, ...]:
         return tuple(self._group_decisions)
 
+    def all_world_stages(self) -> tuple[WorldStageDeclaration, ...]:
+        return tuple(self._world_stages)
+
+    def all_outcomes(self) -> tuple[OutcomeDeclaration, ...]:
+        return tuple(self._outcomes)
+
     def outcome(self, name: str, at: DesignLocation) -> OutcomeDeclaration:
         return self._outcomes.get(name, at)
 
@@ -289,6 +292,9 @@ class DeclaredNouns:
 
     def monster_spec_of(self, spec_id: MonsterSpecId) -> MonsterSpecDeclaration:
         return self._monster_specs.with_id(spec_id)
+
+    def monster_spawn(self, name: str, at: DesignLocation) -> MonsterSpawnDeclaration:
+        return self._monster_spawns.get(name, at)
 
     def monster_spawn_of(self, spawn_id: MonsterSpawnId) -> MonsterSpawnDeclaration:
         return self._monster_spawns.with_id(spawn_id)
@@ -447,13 +453,26 @@ class DeclaredNouns:
         return flaws
 
     def _monster_spec_flaws(self) -> list[DesignFlaw]:
-        return [
+        unknown_drops = [
             flaw
             for spec in self._monster_specs
             for index, drop in enumerate(spec.drops)
             for flaw in self._item_specs.flaws_if_unknown(
                 drop.item_spec.value, self._monster_specs.location(spec, f"drops[{index}].item_spec")
             )
+        ]
+        return unknown_drops + self._monster_specs_named_alike_flaws()
+
+    def _monster_specs_named_alike_flaws(self) -> list[DesignFlaw]:
+        # 番号は種類ごとに数えるので、呼び名の重なる種類が居合わせると同じ呼び名が並び、選び分けられない (D2420)
+        first_named: dict[str, MonsterSpecId] = {}
+        return [
+            DesignFlaw(
+                self._monster_specs.location(spec, "name"),
+                f"monster kind {spec.name.text!r} is named the same as {first_named[spec.name.text].value!r}",
+            )
+            for spec in self._monster_specs
+            if first_named.setdefault(spec.name.text, spec.monster_spec_id) != spec.monster_spec_id
         ]
 
     def _monster_spawn_flaws(self) -> list[DesignFlaw]:

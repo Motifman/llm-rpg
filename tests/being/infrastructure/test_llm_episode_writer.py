@@ -4,6 +4,9 @@ from typing import Any
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import (
+    EpisodeWritingResponseException,
+)
 from ai_rpg_world.being.domain.episode import EpisodeIndex
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents
 from ai_rpg_world.being.domain.persona import Persona
@@ -12,9 +15,6 @@ from ai_rpg_world.being.infrastructure.llm_episode_writer import (
     SYSTEM_PROMPT,
     EpisodeWritingCompletion,
     LlmEpisodeWriter,
-)
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    EpisodeWritingResponseException,
 )
 
 EVENTS = "- 深夜 0:01 [行動] 棚を調べた → 紙を見つけた。\n- 深夜 0:02 金庫が開いた。"
@@ -227,10 +227,12 @@ class TestLlmEpisodeWriterFailures:
             {"episodes": [_item(), {"about": "金庫", "recall_when": "鍵"}]},
             {"episodes": [_item(), _item(body="  ")]},
             {"episodes": [_item(), _item(recall_when=3)]},  # type: ignore[arg-type]
+            {"episodes": [_item(), _item(about="金庫\ud83d")]},
+            {"episodes": [_item(), _item(body="開いた\ud83d")]},
         ],
     )
     def test_malformed_response_returns_no_content(self, response: Any) -> None:
-        """応答の形が 2 回とも崩れていれば、正しい項目があっても 1 件も返さず EpisodeWritingResponseException を投げる。"""
+        """応答の形が 2 回とも崩れているか、保存できない文字 (対の片方だけのサロゲート) を含めば、正しい項目があっても 1 件も返さず EpisodeWritingResponseException を投げる。"""
         completion = _Completion(response)
 
         with pytest.raises(EpisodeWritingResponseException):

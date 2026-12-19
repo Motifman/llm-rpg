@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import final
@@ -15,6 +17,7 @@ from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
 from ai_rpg_world.being.application.learn_name_of_acquaintance import LearnNameOfAcquaintance
 from ai_rpg_world.being.application.leave_environment import LeaveEnvironment
 from ai_rpg_world.being.application.memo_argument import MEMO_FIELD_NAME
+from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingDefect
 from ai_rpg_world.being.application.perceive_observation import PerceiveObservation
 from ai_rpg_world.being.application.prepare_being import PrepareBeing
 from ai_rpg_world.being.application.receive_action_taken import ReceiveActionTaken
@@ -28,7 +31,7 @@ from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.working_memory import Closing
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
-from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher
+from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher, EventHandler
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import (
     STOP_AT_ROUND_LIMIT_BY_INTERRUPTING,
     GameWorldPlaySettings,
@@ -46,26 +49,61 @@ from ai_rpg_world.game_world.application.accept_world_time_passage import Accept
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
+from ai_rpg_world.game_world.application.committed_events_distributor import (
+    CommittedEventsDistributor,
+    CommittedEventsReceiver,
+)
+from ai_rpg_world.game_world.application.deliver_notices_on_leaving import DeliverNoticesOnLeaving
+from ai_rpg_world.game_world.application.deliver_notices_on_waking import DeliverNoticesOnWaking
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
 from ai_rpg_world.game_world.application.deliver_perception_of_committed_events import (
     DeliverPerceptionOfCommittedEvents,
 )
+from ai_rpg_world.game_world.application.deliver_surroundings import DeliverSurroundings
 from ai_rpg_world.game_world.application.describe_action_taken import DescribeActionTaken
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene
+from ai_rpg_world.game_world.application.look_around import LookAround
 from ai_rpg_world.game_world.application.mark_body_as_shown import MarkBodyAsShown
+from ai_rpg_world.game_world.application.monster.drop_monster_loot import DropMonsterLoot
+from ai_rpg_world.game_world.application.monster.handlers.drop_monster_loot_handler import DropMonsterLootHandler
+from ai_rpg_world.game_world.application.monster.handlers.note_monster_kill_handler import NoteMonsterKillHandler
+from ai_rpg_world.game_world.application.monster.note_monster_kill import NoteMonsterKill
 from ai_rpg_world.game_world.application.name_person import NamePerson
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
+from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_leaving_handler import (
+    DeliverNoticesOnLeavingHandler,
+)
+from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_waking_handler import (
+    DeliverNoticesOnWakingHandler,
+)
+from ai_rpg_world.game_world.application.perception.handlers.deliver_surroundings_on_arrival_handler import (
+    DeliverSurroundingsOnArrivalHandler,
+)
 from ai_rpg_world.game_world.application.person.handlers.tell_name_learned_handler import TellNameLearnedHandler
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
+from ai_rpg_world.game_world.application.world_progress.handlers.withdraw_from_group_decision_handler import (
+    WithdrawFromGroupDecisionHandler,
+)
+from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_decisions import (
+    WithdrawFromGroupDecisions,
+)
+from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
+from ai_rpg_world.game_world.domain.person import (
+    PersonFellEvent,
+    PersonOutcomeDecidedEvent,
+    PersonRevivedEvent,
+)
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import OccupantEnteredSpotEvent
+from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore, connect_world_file
@@ -148,6 +186,9 @@ class GameWorldPlayResult:
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
     closed_rounds_at_start: int | None = None
+    refused_handlers: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    refused_actions: Mapping[tuple[str, str], int] = field(default_factory=dict)
+    misfit_choices: Mapping[str, int] = field(default_factory=dict)
 
 
 class _PerceptionReportsCounted:
@@ -157,6 +198,22 @@ class _PerceptionReportsCounted:
 
     def receive(self, report: PerceptionDeliveryReport) -> None:
         self.count += 1
+
+
+class _RefusedActionsCounted(EventHandler[ActionAttemptFailedEvent]):
+    def __init__(self) -> None:
+        self.counts: Counter[tuple[str, str]] = Counter()
+
+    def handle(self, event: ActionAttemptFailedEvent) -> None:
+        self.counts[(event.refusal.attempt.kind().value, event.refusal.reason_code())] += 1
+
+
+class _MisfitChoicesCounted:
+    def __init__(self) -> None:
+        self.counts: Counter[str] = Counter()
+
+    def receive(self, tool_name: str) -> None:
+        self.counts[tool_name] += 1
 
 
 class ResumeRefusedError(ValueError):
@@ -173,6 +230,36 @@ def _kept_random_state(store: SqliteWorldStore) -> str:
 def _failed_handing_off(*_: object) -> None:
     # 再送必須で登録したハンドラの失敗は handoff が投げ直すので、ここでは何もしない
     pass
+
+
+def _register_perception_handlers(
+    distributor: CommittedEventsDistributor,
+    scope: CommandScope,
+    design: WorldDesign,
+    deliver_perception: DeliverPerception,
+    observation_exit: ObservationExit,
+) -> None:
+    deliver_surroundings = DeliverSurroundings(LookAround(scope, design), design, observation_exit)
+    distributor.register_handler(OccupantEnteredSpotEvent, DeliverSurroundingsOnArrivalHandler(deliver_surroundings))
+    distributor.register_handler(
+        PersonRevivedEvent,
+        DeliverNoticesOnWakingHandler(
+            DeliverNoticesOnWaking(scope, design, deliver_perception, deliver_surroundings, observation_exit)
+        ),
+    )
+    distributor.register_handler(
+        PersonOutcomeDecidedEvent, DeliverNoticesOnLeavingHandler(DeliverNoticesOnLeaving(scope, observation_exit))
+    )
+
+
+def _register_world_reactions(
+    distributor: CommittedEventsDistributor, scope: CommandScope, design: WorldDesign
+) -> None:
+    distributor.register_handler(MonsterDiedEvent, NoteMonsterKillHandler(NoteMonsterKill(scope)))
+    distributor.register_handler(MonsterDiedEvent, DropMonsterLootHandler(DropMonsterLoot(scope, design)))
+    distributor.register_handler(
+        PersonFellEvent, WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(scope, design))
+    )
 
 
 @final
@@ -199,10 +286,8 @@ class GameWorldPlay:
         # 書き起こしは裏のスレッドで LLM を呼び、世界の保存先に触れないので、本線で覚えた tick と人を使う
         self._last_tick: int | None = None
         self._people_by_name: dict[str, tuple[PersonId, BeingId, int]] = {}
-        # 時刻の札を作る部品は昼夜を前提にするので、昼夜を宣言しない世界は組み立てる前に断る (D2222)
-        day_night = design.day_night_declaration()
+        day_night = design.day_night
         self.world = world = WorldId(f"{scenario_path.stem}#1")
-        # 入口の点検 (昼夜の宣言など) を通ってから、出力の場所を作る
         for stored_at in (world_path, beings_path):
             if stored_at is not None:
                 stored_at.parent.mkdir(parents=True, exist_ok=True)
@@ -230,7 +315,7 @@ class GameWorldPlay:
         except BaseException:
             self._world_file.close()
             raise
-        distributor = CommittedEventsDistributor()
+        self._distributor = distributor = CommittedEventsDistributor()
         scope = CommandScope(self._store, distributor)
         self._scope = scope
 
@@ -267,16 +352,20 @@ class GameWorldPlay:
         )
 
         self.perception_reports = _PerceptionReportsCounted()
-        deliver_perception = DeliverPerception(
-            scope,
-            ObservationExit(world, day_night, design.clock_wording, HandObservationToBeing(world, play_scope)),
-            self.perception_reports,
+        observation_exit = ObservationExit(
+            world, day_night, design.clock_wording, HandObservationToBeing(world, play_scope)
         )
+        deliver_perception = DeliverPerception(scope, observation_exit, self.perception_reports)
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(scope, design, deliver_perception))
+        _register_perception_handlers(distributor, scope, design, deliver_perception, observation_exit)
         distributor.register_handler(
             PersonLearnedNameEvent,
             TellNameLearnedHandler(HandLearnedNameToBeing(world, play_scope, LearnNameOfAcquaintance(being_scope))),
         )
+        _register_world_reactions(distributor, scope, design)
+        self._refused_actions = _RefusedActionsCounted()
+        distributor.register_handler(ActionAttemptFailedEvent, self._refused_actions)
+        self._misfit_choices = _MisfitChoicesCounted()
 
         self._start = StartPlaySession(
             open_world=OpenWorld(self._store),
@@ -319,10 +408,13 @@ class GameWorldPlay:
                     episode_index_limit=settings.episode_index_limit,
                     recall_limit=settings.episode_recall_max_handles,
                     writing_in_background=self.memory_writing,
+                    unoffered_tools=self._misfit_choices,
                 ),
                 label_for=self._label_for_being,
             ),
-            take_chosen_action=TakeChosenAction(scope, design, SettleWorldConditions(scope, design)),
+            take_chosen_action=TakeChosenAction(
+                scope, design, SettleWorldConditions(scope, design), misfits=self._misfit_choices
+            ),
             describe_taken=DescribeActionTaken(world, scope, design, day_night),
             receive_taken=ReceiveActionTaken(being_scope),
             end_being_turn=EndBeingTurn(being_scope),
@@ -377,32 +469,32 @@ class GameWorldPlay:
             }
             stopped = self._play_rounds(PlayRoundsCommand(self.world))
             stopped_as = self._stopped_as(stopped)
-            if stopped_as is RoundsStoppedAs.INTERRUPTED:
-                # 中断では環境から離れないので、書き終わった書き起こしを記憶に入れてから止める
-                self.memory_writing.shutdown()
-                left_environment: tuple[PersonLeftEnvironment, ...] = ()
-            else:
+            left_environment: tuple[PersonLeftEnvironment, ...] = ()
+            if stopped_as is RoundsStoppedAs.ENDED:
                 left_environment = self._end_play(EndPlaySessionCommand(self.world))
+            # 書き終わった書き起こしを記憶に入れる。ここで不具合が見つかった run を続きから回させないよう、止め方より先に行う
+            self.memory_writing.shutdown()
             # 止め方は続きから回せることを示す最後の印なので、続きに要る乱数の状態を先に残す
             self._store.keep_random_state(self._random.state())
             self._play_scope.run(lambda session: session.turn_rounds().get(self.world).stop(stopped_as))
             last_tick = self._scope.run(lambda session: session.facts().now())
+        except BaseException:
+            # 書き終わった書き起こしは捨てない。不具合は見つけたときにログに残るので、止まった本当の理由を隠さない
+            with suppress(MemoryWritingDefect):
+                self.memory_writing.shutdown()
+            raise
         finally:
             try:
-                # 書き終わった書き起こしを捨てないよう、例外で抜けても止める
-                self.memory_writing.shutdown()
+                self._world_file.close()
             finally:
-                try:
-                    self._world_file.close()
-                finally:
-                    self._beings_store.close()
+                self._beings_store.close()
         resent = self._choosing.resent_choices()
         return GameWorldPlayResult(
             stopped=stopped,
             last_tick=last_tick,
             finished_turns=self._finished_turns,
             failed_choices=tuple(self._failed_choices),
-            writing_failures=self.memory_writing.failures(),
+            writing_failures=_with_leaving_failures(self.memory_writing.failures(), left_environment),
             llm_calls_recorded=0 if self._capture.sink is None else self._capture.sink.recorded,
             choices_resent_without_thinking=resent.resent,
             resent_choices_still_without_a_move=resent.still_without_a_move,
@@ -411,6 +503,9 @@ class GameWorldPlay:
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,
             closed_rounds_at_start=self._closed_rounds_at_start,
+            refused_handlers=self._distributor.refused_handlers,
+            refused_actions=dict(self._refused_actions.counts),
+            misfit_choices=dict(self._misfit_choices.counts),
         )
 
     def _resumable_from(self) -> int:
@@ -460,6 +555,9 @@ class GameWorldPlay:
             return RoundsStoppedAs.INTERRUPTED
         return RoundsStoppedAs.ENDED
 
+    def watch_committed_events(self, receiver: CommittedEventsReceiver) -> None:
+        self._distributor.register_receiver(receiver)
+
     def forward_aux_calls(self, forward: Callable[[AuxLlmCall], None]) -> None:
         if self._writers.aux_calls is not None:
             self._writers.aux_calls.forward_to(forward)
@@ -497,3 +595,10 @@ class GameWorldPlay:
             if isinstance(event.outcome, ChoiceFailed) and len(self._failed_choices) < _FAILED_CHOICES_KEPT:
                 self._failed_choices.append(event.outcome.reason)
         self._turn_round_dispatcher.handoff(events)
+
+
+def _with_leaving_failures(
+    failures: dict[str, int], left_environment: tuple[PersonLeftEnvironment, ...]
+) -> dict[str, int]:
+    not_written = sum(1 for left in left_environment if left.left.episodes.not_written_because is not None)
+    return failures if not_written == 0 else {**failures, "leaving_writing_failed": not_written}

@@ -6,21 +6,22 @@ class OpenWorld:
 
 class AdvanceWorldTick:
     def __call__(self, command: AdvanceWorldTickCommand) -> None:
-        # 1. PassWorldTime                → ハンドラを全部済ませる
+        # 1. pass_one_tick                → ハンドラを全部済ませる
         #    時間帯が変わったら TimeOfDayChangedEvent をためる。知らせの相手は、刺激に変えるときに tick の終わりの世界から選ぶ (D2330)
         # 2. SettleWorldConditions        → ハンドラを全部済ませる
         # 1 tick が現実の何秒かは実行の設定で決める
         ...
 
-class PassWorldTime:
-    def __call__(self, command: PassWorldTimeCommand) -> None:
-        # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger) (世界にいる人。PersonOutcomes.people_in_world)
-        # → 品物の時間 (Lasts の時間が過ぎた品物を、持っている人の PersonInventory か置かれた場所の GroundItems から手放させ、Item.run_out)
-        #   荷の品物は、世界にいる人の分だけ。結末が決まって世界から外れた人は、体も荷の品物も時間が止まる (D2211)
-        #   店に預けた品と受け取った品も進める (Shop.let_run_out)。持ち主が世界から外れた店は止める (D2224)
-        # → 天候 (Weather.pass_time。ChangesEvery の N の倍数の時刻だけ facts.random() から 1 回引く) → モンスター (湧きを確かめ、個体ごとに感じて動き、SoundsThisTick を空にする。monster.md)
-        # 状態効果は #2014 で決めてから足す
-        ...
+def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
+    # 単独のユースケースは持たない。AcceptWorldTimePassage が落ち着かせと 1 つの確定にして呼ぶ (#2346、D2449)
+    # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger) (世界にいる人。PersonOutcomes.people_in_world)
+    #   → PersonOutcomes.decide_if_dead (死んだ人の結末を同じ確定で Died にし、同じ確定の終わりの判定に間に合わせる。D2512)
+    # → 品物の時間 (Lasts の時間が過ぎた品物を、持っている人の PersonInventory か置かれた場所の GroundItems から手放させ、Item.run_out)
+    #   荷の品物は、世界にいる人の分だけ。結末が決まって世界から外れた人は、体も荷の品物も時間が止まる (D2211)
+    #   店に預けた品と受け取った品も進める (Shop.let_run_out)。持ち主が世界から外れた店は止める (D2224)
+    # → 天候 (Weather.pass_time。ChangesEvery の N の倍数の時刻だけ facts.random() から 1 回引く) → モンスター (湧きを確かめ、個体ごとに感じて動き、SoundsThisTick を空にする。monster.md)
+    # 状態効果は #2014 で決めてから足す
+    ...
 
 class SettleWorldConditions:
     def __call__(self, command: SettleWorldConditionsCommand) -> None:
@@ -42,7 +43,7 @@ class SettleWorldConditions:
 - 断られた発火のイベントには相手も効果の前の居場所も載せない。何も変わっていないので、知らせると起きていないことを伝えてしまう
 - 偶然を使う条件 (`requirements().uses_chance`) は、出来事・反応・終わりのどれも、時間を進めたあと (`AFTER_WORLD_TIME_PASSED`) だけ確かめる。コマンドのたびに確かめると、1 tick にくじを何度も引き、書いた確率より高くなる
 - 出来事は `ScenarioProgress` が 1 tick に 1 回までにする。反応には tick ごとの帳簿が無いので、1 回の `SettleWorldConditions` の中で同じ反応は 1 回まで (断られた回も数える)。自分の条件を崩す反応 (鐘が鳴ったら止める、止んだら鳴らす) でも止まる。回る回数は出来事と反応と二人で合わせる操作の宣言の数を超えない
-- 二人で合わせる操作は、帳簿が揃いか時間切れを返したものを発火する。当てる効果 (`on_complete` / `on_timeout`)、知らせ、きっかけ (`JointActionCompleted` / `JointActionTimedOut`) は `JointActionSettlement` が選ぶ。断られたら出来事と同じく巻き戻し、`ScenarioProgress.note_joint_action_settled` に理由を渡す。落ち着かせると帳簿が空になるので、1 回の落ち着かせに 1 回まで (D2173)
+- 二人で合わせる操作は、帳簿が揃いか時間切れを返したものを発火する。当てる効果 (`on_complete` / `on_timeout`) と知らせは `JointActionSettlement` が選び、きっかけ (`JointActionCompleted` / `JointActionTimedOut`) は、部分をした人を入れて `ScenarioProgress.joint_action_trigger` が作る (D2516-2)。断られたら出来事と同じく巻き戻し、`ScenarioProgress.note_joint_action_settled` に理由を渡す。落ち着かせると帳簿が空になるので、1 回の落ち着かせに 1 回まで (D2173)
 - 反応を初めて確かめたとき (帳簿に真偽が無いとき) は、真偽を記録するだけで発火しない。世界の始まりには何も変わっていない
 - 終わりの判定のきっかけは `WorldConditionsSettling`。`WorldTimePassing` を流用すると、コマンドの後の判定が trace で「時間が進んだから終わった」と読めてしまう
 - `ForEveryoneEffect` は 1 人ずつを小さな範囲にし、断られた人の分だけを巻き戻す。1 人の荷が満杯なだけで、ほかの全員がもらえなくなるのを避ける。1 人ごとの断りは、いまはイベントに載せない
@@ -51,7 +52,7 @@ class SettleWorldConditions:
 class DeliverPerceptionOfCommittedEvents:          # CommittedEventsDistributor の receiver。ハンドラより先に動く
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
         # OccurrencesInCommit.split でまとまりに分け (1 つの行為、1 回の発火、時の経過のイベント 1 つ。D2206)
-        # → まとまりごとに StimulusTranslator で刺激に変え、行為のイベントの刺激と状態のイベントの刺激に分けて DeliverPerception
+        # → まとまりごとに StimulusTranslator で刺激に変え、まとめて DeliverPerception
         # → 刺激が 1 つも無いまとまりは渡さない
         # 気を失ったまま結末が決まった人には、結末の知らせをここで MissedNotices にためてから、DeliverNoticesOnLeavingHandler が渡す。receiver がハンドラより先に動くことに頼る (D2203)
         ...
@@ -178,13 +179,12 @@ class Speak:
 class CastBallot:
     def __call__(self, command: CastBallotCommand) -> None: ...
 
+# 締まった票の結果 (when_decided / when_undecided) と、入った段階の効果 (出る段階の when_left、入る段階の when_entered) は、
+# ハンドラではなく、締まった・入ったのと同じ確定の中で WorldDesign.take_effect_of_world_progress が当てる。
+# 呼ぶのは落ち着かせ (SettleWorldConditions)・行為の確定 (CarryOutAction)・倒れた人を外す確定 (WithdrawFromGroupDecisions) の 3 か所 (D2534)
+
 # ハンドラ (どれも確定の後に、自分の巻き戻しの範囲で動く。互いの順番に頼らない)
 
-class DecideDeathOutcomeHandler(EventHandler[PersonDiedEvent]): ...   # 結末を Died にする
-class PlaceDepartedPersonHandler(EventHandler[PersonDiedEvent]): ...   # departed_persons_act の世界だけ。体は残し、去った人を体のある場所に置く
-class ApplyWorldStageChangeHandler(EventHandler[WorldStageChangedEvent]): ...   # 出る段階の when_left、入る段階の when_entered
-class ApplyGroupDecisionReachedHandler(EventHandler[GroupDecisionReachedEvent]): ...   # when_decided
-class ApplyGroupDecisionUnresolvedHandler(EventHandler[GroupDecisionUnresolvedEvent]): ...   # when_undecided
 class DeliverNoticesOnWakingHandler(EventHandler[PersonRevivedEvent]): ...   # DeliverNoticesOnWaking を呼ぶ
 class DeliverSurroundingsOnArrivalHandler(EventHandler[OccupantEnteredSpotEvent]): ...   # 着いた本人について DeliverSurroundings を呼ぶ
 class DeliverDarkeningHandler(EventHandler[ItemStateChangedEvent | ItemPutAwayEvent | ItemGivenUpEvent | TimeOfDayChangedEvent | WeatherChangedEvent | SpotAtmosphereChangedEvent]): ...
@@ -192,8 +192,9 @@ class DeliverDarkeningHandler(EventHandler[ItemStateChangedEvent | ItemPutAwayEv
 class DeliverSurroundingsOnBrighteningHandler(EventHandler[ItemStateChangedEvent | ItemHeldEvent | ItemPutAwayEvent | OccupantEnteredSpotEvent | TimeOfDayChangedEvent | WeatherChangedEvent | SpotAtmosphereChangedEvent]): ...
     # イベントが持つ前と後の値から、前後の LightingConditions を比べ、明るさが上がった場所にいた人ごとに DeliverSurroundings を呼ぶ
     # OccupantEnteredSpotEvent のときは、着いた本人を除く (DeliverSurroundingsOnArrivalHandler が渡す)
-class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent | PersonDiedEvent]): ...
-    # 開いている集団の決定から、死んだ人は先に withdraw_choice (その人に入った票を戻す)、続けて withdraw_voter。倒れた人は withdraw_voter だけ
+class WithdrawFromGroupDecisionHandler(EventHandler[PersonFellEvent]): ...
+    # 開いている集団の決定から、倒れた人を withdraw_voter で外す。倒れた同じ確定で死んでいれば、先に withdraw_choice で選ばれる人からも外す (その人に入った票を戻す)。時間の経過で死んだ人は pass_one_tick が外す (D2527)
+    # 外した拍子に票がそろって締まれば、その結果も同じ確定で当てる (D2534)
 class DropMonsterLootHandler(EventHandler[MonsterDiedEvent]): ...   # 死んだ場所の地面に落とす物を置く。死骸は湧きの present_while が偽になるまで残る
 ```
 

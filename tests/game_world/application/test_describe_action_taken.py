@@ -6,6 +6,11 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.being.contract import AgentMove, JsonValue, OccurrenceOrder, OwnAction, TextWithPeople
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+    WorldTimePassed,
+)
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.describe_action_taken import (
@@ -15,7 +20,6 @@ from ai_rpg_world.game_world.application.describe_action_taken import (
 )
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction, TakeChosenActionCommand
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime, TellCurrentTimeCommand
@@ -57,9 +61,9 @@ class _GenAndSayoAt:
         self.scope = CommandScope(store, CommittedEventsDistributor())
         self.scope.run(lambda session: self._move_to_office(session, design))
         self._take = TakeChosenAction(self.scope, design, SettleWorldConditions(self.scope, design))
-        self.describe = DescribeActionTaken(_WORLD, self.scope, design, design.day_night_declaration())
+        self.describe = DescribeActionTaken(_WORLD, self.scope, design, design.day_night.declared())
         self.tell_time = TellCurrentTime(self.scope, design.day_night, design.clock_wording)
-        self._pass_time = PassWorldTime(self.scope)
+        self._pass_time = AcceptWorldTimePassage(self.scope, design)
         self._design = design
 
     def _move_to_office(self, session: WorldSession, design: WorldDesign) -> None:
@@ -76,7 +80,7 @@ class _GenAndSayoAt:
 
     def pass_ticks(self, count: int) -> None:
         for _ in range(count):
-            self._pass_time(PassWorldTimeCommand())
+            assert isinstance(self._pass_time(AcceptWorldTimePassageCommand()), WorldTimePassed)
 
     def doing_lines(self) -> list[str]:
         here = DescribeScene(self.scope, self._design)(DescribeSceneCommand(_GEN)).here
@@ -139,6 +143,27 @@ class TestDescribeActionTaken:
 
         assert _succeeded_and_summary(result) == (True, f"「金庫」で{_OPEN_SAFE}")
         assert "昇降機の起動鍵だ" in _noticed(result)
+
+    @pytest.mark.parametrize("code", [" 1907 ", "\u30001907\n"])
+    def test_safe_opens_with_the_number_written_with_surrounding_whitespace(
+        self, mine_village: WorldDesign, code: str
+    ) -> None:
+        """ゲンが金庫の番号を前後に空白や改行を付けて「1907」と書いても、付けないときと同じく金庫が開き、起動鍵の成功の文を知る。"""
+        gen = _GenAndSayoAt(mine_village)
+
+        result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code=code)
+
+        assert _succeeded_and_summary(result) == (True, f"「金庫」で{_OPEN_SAFE}")
+        assert "昇降機の起動鍵だ" in _noticed(result)
+
+    def test_safe_number_of_only_whitespace_is_refused_as_nothing_written(self, mine_village: WorldDesign) -> None:
+        """ゲンが金庫の番号に全角の空白と改行だけを書くと、行動は通らず、シナリオが書いた「何を書くか」の金庫の番号に書く文字が無かったと知らされる。"""
+        gen = _GenAndSayoAt(mine_village)
+
+        result = gen.result_of("interact", target="金庫", how=_OPEN_SAFE, code="\u3000\n")
+
+        assert result.taken.accepted is False
+        assert "「金庫の番号」に書く文字が無かった。" in _noticed(result)
 
     def test_lighting_the_lamp_carried_gives_the_authors_text_for_the_lamp(self, mine_village: WorldDesign) -> None:
         """ゲンが持っているカンテラを灯すと、本文は、持ち物のカンテラの操作に作者が書いた成功の文になる。"""
@@ -233,6 +258,26 @@ class TestDescribeActionTaken:
         assert (noticed.subject_is_self, noticed.addressed_to_self) == (True, True)
         assert result.taken.time.display == noticed.time.display == "Day 1 深夜 1:30"
         assert result.taken.order == noticed.order == OccurrenceOrder(environment=_WORLD.value, value=3)
+
+    def test_an_argument_not_taken_becomes_a_warning_told_to_the_actor(self, mine_village: WorldDesign) -> None:
+        """ゲンがカンテラを灯す操作に「油」を書くと、行動は通り、使わなかった「油」の警告が本人の行為の経路 (OwnAction) の観測として、結果と同じ時刻・起きた順で 1 件渡る。"""
+        gen = _GenAndSayoAt(mine_village)
+
+        result = gen.result_of("interact", target="カンテラ", how="油を足して灯す", 油="燃料の缶")
+
+        assert _succeeded_and_summary(result) == (True, "「カンテラ」で油を足して灯す")
+        assert [(w.route, w.body, w.subject_is_self) for w in result.warnings] == [
+            (OwnAction(), "「操作する」の「油を足して灯す」では「油」を指定できないので、使わなかった。", True)
+        ]
+        assert result.warnings[0].order == result.taken.order
+
+    def test_an_action_with_only_what_it_takes_has_no_warning(self, mine_village: WorldDesign) -> None:
+        """ゲンが引数を足さずにカンテラを灯すと、警告の観測は渡らない。"""
+        gen = _GenAndSayoAt(mine_village)
+
+        result = gen.result_of("interact", target="カンテラ", how="油を足して灯す")
+
+        assert result.warnings == ()
 
 
 class TestCableClues:

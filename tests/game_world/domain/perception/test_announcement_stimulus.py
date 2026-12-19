@@ -6,6 +6,7 @@ from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPerceivedReason
 from ai_rpg_world.game_world.domain.perception.perceived_quality import Told
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NoticedLater, NotPerceived, Perceived
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from tests.game_world.domain.perception._builders import ALICE, BOB, CAROL, HALL, VIEW, about, awake, departed, fallen
@@ -14,7 +15,13 @@ _TEXT = about("{caller}が皆を広間へ呼び集めている", caller=CAROL)
 
 
 def _call_to(*audience) -> AnnouncementStimulus:
-    return AnnouncementStimulus(audience=frozenset(audience), text=_TEXT, salience=Notable(), at=WorldTick(7))
+    return AnnouncementStimulus(
+        audience=frozenset(audience),
+        text=_TEXT,
+        salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+        at=WorldTick(7),
+    )
 
 
 class TestAnnouncementStimulusPerceivedBy:
@@ -53,7 +60,13 @@ class TestAnnouncementStimulusPerceivedBy:
 
     def test_a_background_announcement_does_not_call_attention(self) -> None:
         """Background の知らせは、宛てられた本人に届いても calls_attention は偽。"""
-        stimulus = AnnouncementStimulus(audience=frozenset({ALICE}), text=_TEXT, salience=Background(), at=WorldTick(7))
+        stimulus = AnnouncementStimulus(
+            audience=frozenset({ALICE}),
+            text=_TEXT,
+            salience=Background(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+            at=WorldTick(7),
+        )
 
         outcome = stimulus.perceived_by(awake(ALICE), VIEW)
 
@@ -70,6 +83,7 @@ class TestAnnouncementNotKeptWhileFainted:
             audience=frozenset({ALICE}),
             text=about("日が落ち、夜になった。"),
             salience=Background(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=WorldTick(36),
             kept_while_fainted=False,
         )

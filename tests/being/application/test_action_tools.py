@@ -276,7 +276,7 @@ class TestCandidateTable:
     """ActionTools.candidate_table が、世界が並べると決めた引数 (操作・区画・投票) の候補だけを、できる・できないを分けずに並べることを保証する。"""
 
     def test_hal_at_the_north_shaft_sees_operations_by_target_and_nothing_from_the_scene(self) -> None:
-        """ハルの tick 0 と同じ選択肢を渡すと、操作が対象ごとに 1 行ずつ並び、ミオへのいまできない操作は理由を付けずに並ぶ。
+        """ハルが北の竪坑口でミオに殴りかかり、荷から抜き取った直後と同じ選択肢を渡すと、操作が対象ごとに 1 行ずつ並び、ミオへのいまできない操作は理由を付けずに並ぶ。
         行き先・話し方・ミオ・品物は並べない。"""
         interact = _with_unavailable(
             _interact(LAMP),
@@ -437,8 +437,10 @@ class TestCandidateTable:
         assert _table(vote)[0] == 'vote "誰を残すか": "ミオ", "ゲン"'
 
     def test_value_that_may_be_left_out_says_what_leaving_it_out_means(self) -> None:
-        """棄権できる決めごとの選び先は、行の最後に「(choice を省くと棄権)」が付く。"""
-        ballot = PickOne(name="choice", label="選び先", candidates=(Candidate(label=MIO),), omitted_means="棄権")
+        """世界が「choice を省くと棄権」という補足を付けた選び先は、その文をそのまま括弧に入れて行の最後に置く。"""
+        ballot = PickOne(
+            name="choice", label="選び先", candidates=(Candidate(label=MIO),), omission_note="choice を省くと棄権"
+        )
         vote = ActionChoice(
             description="説明。",
             name="vote",
@@ -560,6 +562,99 @@ class TestMoveFrom:
 
         assert move is not None and move.inner_thought is None and "inner_thought" not in move.arguments
 
+    def test_details_written_as_a_json_object_text_is_read_as_details(self) -> None:
+        """details に JSON の辞書として読める文字 '{"code": "1907"}' を書くと、辞書に書いたのと同じく code が世界に渡る (#2459)。"""
+        move = _tools(ActionChoices((_interact(SAFE),))).move_from(
+            call_id="c1", tool_name="interact", arguments={"target": "金庫", "details": '{"code": "1907"}'}
+        )
+
+        assert move is not None and dict(move.arguments) == {"target": "金庫", "code": "1907"}
+
+    def test_person_offered_only_as_unavailable_is_turned_back_into_the_handle(self) -> None:
+        """投票を済ませたあとで、サヨへの票がいまできない行にだけ並ぶとき、choice に「サヨ」と書くと、文字のままではなくサヨの人の印にして世界に渡す。世界が「もう票を入れていた」と断る (#2539)。"""
+        vote = ActionChoice(
+            description="説明。",
+            name="vote",
+            label="投票する",
+            outline=(
+                ArgumentOutline(name="decision", label="決めごと", required=True),
+                ArgumentOutline(name="choice", label="選び先"),
+            ),
+            values=(PickOne(name="decision", label="決めごと", candidates=()),),
+            unavailable=(
+                UnavailableAction(picked=("追放の投票", SAYO), argument="choice", reason="もう票を入れていた。"),
+            ),
+        )
+
+        move = _tools(ActionChoices((vote,))).move_from(
+            call_id="c1", tool_name="vote", arguments={"decision": "追放の投票", "choice": "サヨ"}
+        )
+
+        assert move is not None and dict(move.arguments) == {"decision": "追放の投票", "choice": {"person": 2}}
+
+    @pytest.mark.parametrize("written", ["1907", '["1907"]', "{code: 1907"])
+    def test_details_not_readable_as_an_object_is_not_passed(self, written: str) -> None:
+        """details に JSON の辞書として読めない文字を書くと、details は世界に渡らない (#2459)。"""
+        move = _tools(ActionChoices((_interact(SAFE),))).move_from(
+            call_id="c1", tool_name="interact", arguments={"target": "金庫", "details": written}
+        )
+
+        assert move is not None and dict(move.arguments) == {"target": "金庫"}
+
+
+class TestDetailsWarnings:
+    """ActionTools.details_warnings が、details に書いたのに行為に使わない値を、本人に知らせる文にすることを保証する (#2459)。"""
+
+    def _warnings(self, arguments: Mapping[str, object]) -> tuple[str, ...]:
+        return _tools(ActionChoices((_interact(SAFE),))).details_warnings("interact", arguments)
+
+    @pytest.mark.parametrize("written", ["1907", '["1907"]', "{code: 1907", 1907, ["1907"]])
+    def test_details_not_readable_as_an_object_is_warned(self, written: object) -> None:
+        """details に辞書として読めない値 (ただの文字・配列の JSON・崩れた JSON・数・配列) を書くと、「details を {名前: 値} の形で書かなかったので、使わなかった。」と知らせる。"""
+        assert self._warnings({"target": "金庫", "details": written}) == (
+            "details を {名前: 値} の形で書かなかったので、使わなかった。",
+        )
+
+    def test_details_readable_as_an_object_is_not_warned(self) -> None:
+        """details に JSON の辞書として読める文字を書いたときは、値を使うので知らせない。"""
+        assert self._warnings({"target": "金庫", "details": '{"code": "1907"}'}) == ()
+
+    @pytest.mark.parametrize("written", [None, "", "  ", {}])
+    def test_blank_details_is_not_warned(self, written: object) -> None:
+        """details が無い・空・空白だけ・空の辞書なら、書かなかったのと同じなので知らせない。"""
+        assert self._warnings({"target": "金庫", "details": written}) == ()
+
+    def test_name_written_both_in_and_out_of_details_is_warned(self) -> None:
+        """target を details の中 (事務机) と外 (金庫) に書くと、「「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。」と知らせる。"""
+        assert self._warnings({"target": "金庫", "details": {"target": "事務机", "code": "1907"}}) == (
+            "「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+        )
+
+    def test_several_names_written_twice_are_listed_in_name_order(self) -> None:
+        """details の中と外で重なる名前が複数あれば、名前の順に並べて 1 つの文で知らせる。"""
+        arguments = {"target": "金庫", "how": "開ける", "details": {"target": "事務机", "how": "壊す"}}
+
+        assert self._warnings(arguments) == (
+            "「how」「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+        )
+
+    def test_name_written_twice_in_a_json_text_is_warned(self) -> None:
+        """JSON の文字で書いた details の中の名前が外と重なるときも、同じく知らせる。"""
+        assert self._warnings({"target": "金庫", "details": '{"target": "事務机"}'}) == (
+            "「target」を details の中と外の両方に書いたので、details の中の値は使わなかった。",
+        )
+
+    @pytest.mark.parametrize("inside", ["金庫", "", "  "])
+    def test_same_or_blank_value_in_details_is_not_warned(self, inside: str) -> None:
+        """details の中の値が外と同じか空白だけなら、使わなかった値は無いので知らせない。"""
+        assert self._warnings({"target": "金庫", "details": {"target": inside}}) == ()
+
+    def test_details_of_a_choice_without_details_is_not_warned_here(self) -> None:
+        """details を受けない行動の details は外さずに世界に渡り、世界が使わなかったと知らせるので、ここでは知らせない。"""
+        tools = _tools(_gen_in_the_office())
+
+        assert tools.details_warnings("travel_to", {"destination": "井戸", "details": "急ぐ"}) == ()
+
 
 class TestCallText:
     """ActionTools.call_text が、行動を選んだ時点の呼び方で、写せる値だけを引用した呼び出しの文を作ることを保証する。"""
@@ -622,20 +717,6 @@ class TestCallText:
         assert _tools(_gen_in_the_office()).call_text("gather", {}) is None
 
 
-class _Rechoose:
-    """呼ばれた問いを覚え、決めた答えを返す選び直し。"""
-
-    def __init__(self, answers: dict[str, str | None] | None = None) -> None:
-        self.asked: list[tuple[str, str, dict[str, str | None], str | None]] = []
-        self._answers = answers or {}
-
-    def __call__(
-        self, written: str, label: str, candidates: Mapping[str, str | None], parent: str | None
-    ) -> str | None:
-        self.asked.append((written, label, dict(candidates), parent))
-        return self._answers.get(written)
-
-
 def _safe_that_cannot_be_opened() -> ActionChoice:
     """金庫は番号を合わせて開けられるが、ただ「開ける」ことはできず、物置は操作がどれもできない。"""
     interact = _interact(SAFE)
@@ -654,74 +735,64 @@ def _safe_that_cannot_be_opened() -> ActionChoice:
 
 
 class TestNamesMatched:
-    """ActionTools.with_names_matched が、候補から選ぶ値を候補の名前に合わせ、当たらない名前だけを選び直しに回すことを保証する。"""
+    """ActionTools.with_names_matched が、候補から選ぶ値の表記の崩れを直して候補の名前に合わせ、当たらない名前は書かれたまま返すことを保証する。"""
 
-    def test_name_in_the_candidates_is_not_asked(self) -> None:
-        """候補に当たる名前 (金庫・番号を合わせて開ける) は、選び直しに回さず、そのまま返す。"""
-        rechoose = _Rechoose()
+    def test_name_in_the_candidates_is_returned_as_written(self) -> None:
+        """候補に当たる名前 (金庫・番号を合わせて開ける) は、そのまま返す。"""
         arguments = {"target": "金庫", "how": "番号を合わせて開ける", "details": {"code": "1907"}}
 
-        matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched("interact", arguments, rechoose)
+        matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched("interact", arguments)
 
-        assert matched == arguments and rechoose.asked == []
+        assert matched == arguments
 
-    def test_copied_display_form_is_fixed_without_asking(self) -> None:
-        """引用符つきの名前 ("金庫") は、選び直しに回さず、候補の名前に直す。"""
-        rechoose = _Rechoose()
-
+    def test_copied_display_form_is_fixed(self) -> None:
+        """引用符つきの名前 ("金庫"・"番号を合わせて開ける") は、候補の名前に直す。"""
         matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched(
-            "interact", {"target": '"金庫"', "how": "番号を合わせて開ける"}, rechoose
-        )
-
-        assert matched == {"target": "金庫", "how": "番号を合わせて開ける"} and rechoose.asked == []
-
-    def test_unmatched_target_is_rechosen_and_the_operation_under_it_is_matched(self) -> None:
-        """当たらない対象 (safe) は、対象の候補と、候補の下の操作を説明に添えて選び直しに回し、選び直した対象の下で操作を照合する。"""
-        rechoose = _Rechoose({"safe": "金庫"})
-
-        matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched(
-            "interact", {"target": "safe", "how": "番号を合わせて開ける"}, rechoose
+            "interact", {"target": '"金庫"', "how": '"番号を合わせて開ける"'}
         )
 
         assert matched == {"target": "金庫", "how": "番号を合わせて開ける"}
-        assert rechoose.asked == [("safe", "相手", {"金庫": "番号を合わせて開ける"}, None)]
 
-    def test_unmatched_operation_is_asked_under_its_target(self) -> None:
-        """当たらない操作 (open) は、どの候補の下の操作かを添えて選び直しに回す。"""
-        rechoose = _Rechoose({"open": "番号を合わせて開ける"})
-
+    def test_unmatched_target_is_left_as_written_and_nothing_under_it_is_matched(self) -> None:
+        """当たらない対象 (safe) は書かれたまま返し、その下の操作も、どの候補の下か決まらないので直さない。世界が場面に合わないと断る。"""
         matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched(
-            "interact", {"target": "金庫", "how": "open"}, rechoose
+            "interact", {"target": "safe", "how": '"番号を合わせて開ける"'}
         )
 
-        assert matched == {"target": "金庫", "how": "番号を合わせて開ける"}
-        assert rechoose.asked == [("open", "操作", {"番号を合わせて開ける": None}, "金庫")]
+        assert matched == {"target": "safe", "how": '"番号を合わせて開ける"'}
 
-    def test_unavailable_operation_is_passed_on_without_asking(self) -> None:
-        """いまできない金庫の「開ける」を引用符つきで書くと、選び直しに回さず「開ける」に直して世界に渡す。世界が理由を付けて断る。
+    def test_unmatched_operation_is_left_as_written(self) -> None:
+        """当たる対象 (金庫) の下で当たらない操作 (open) は、書かれたまま返す。"""
+        matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched(
+            "interact", {"target": "金庫", "how": "open"}
+        )
 
-        選び直しに回すと、当たる候補がいまできるものしか無いので、別の操作に寄せられるおそれがある。
-        """
-        rechoose = _Rechoose({"開ける": "番号を合わせて開ける"})
+        assert matched == {"target": "金庫", "how": "open"}
 
+    def test_unmatched_destination_is_left_as_written(self) -> None:
+        """候補に無い行き先 (天守閣) は、書かれたまま返す。"""
+        matched = _tools(_gen_in_the_office()).with_names_matched("travel_to", {"destination": "天守閣"})
+
+        assert matched == {"destination": "天守閣"}
+
+    def test_unavailable_operation_is_fixed_to_its_name(self) -> None:
+        """いまできない金庫の「開ける」を引用符つきで書くと、「開ける」に直して世界に渡す。世界が理由を付けて断る。"""
         matched = _tools(ActionChoices((_safe_that_cannot_be_opened(),))).with_names_matched(
-            "interact", {"target": "金庫", "how": '"開ける"'}, rechoose
+            "interact", {"target": "金庫", "how": '"開ける"'}
         )
 
-        assert matched == {"target": "金庫", "how": "開ける"} and rechoose.asked == []
+        assert matched == {"target": "金庫", "how": "開ける"}
 
-    def test_target_whose_every_operation_is_unavailable_is_passed_on_without_asking(self) -> None:
-        """操作がどれもいまできず候補に並ばない物置とその「開ける」を引用符つきで書いても、選び直しに回さず、表記だけ直して世界に渡す。"""
-        rechoose = _Rechoose({"物置": "金庫"})
-
+    def test_target_whose_every_operation_is_unavailable_is_fixed_to_its_name(self) -> None:
+        """操作がどれもいまできず候補に並ばない物置とその「開ける」を引用符つきで書いても、表記を直して世界に渡す。"""
         matched = _tools(ActionChoices((_safe_that_cannot_be_opened(),))).with_names_matched(
-            "interact", {"target": '"物置"', "how": '"開ける"'}, rechoose
+            "interact", {"target": '"物置"', "how": '"開ける"'}
         )
 
-        assert matched == {"target": "物置", "how": "開ける"} and rechoose.asked == []
+        assert matched == {"target": "物置", "how": "開ける"}
 
-    def test_unavailable_name_under_another_candidate_is_still_asked(self) -> None:
-        """金庫の下でいまできない「開ける」でも、別の対象 (レバー) の下に書けば、いまできない名前としては扱わず選び直しに回す。"""
+    def test_unavailable_name_under_another_candidate_is_not_fixed(self) -> None:
+        """金庫の下でいまできない「開ける」でも、別の対象 (レバー) の下に引用符つきで書けば、いまできない名前としては扱わず書かれたまま返す。"""
         lever = Candidate(
             label="レバー", values=(PickOne(name="how", label="操作", candidates=(Candidate(label="引く"),)),)
         )
@@ -735,68 +806,51 @@ class TestNamesMatched:
             values=(PickOne(name="target", label="相手", candidates=(SAFE, lever)),),
             unavailable=interact.unavailable,
         )
-        rechoose = _Rechoose()
 
-        _tools(ActionChoices((choice,))).with_names_matched("interact", {"target": "レバー", "how": "開ける"}, rechoose)
-
-        assert [asked[0] for asked in rechoose.asked] == ["開ける"]
-
-    def test_name_not_rechosen_is_left_as_written(self) -> None:
-        """選び直しが名前を返さなければ、書かれた名前のまま返す。世界が場面に合わないと断る。"""
-        matched = _tools(_gen_in_the_office()).with_names_matched("travel_to", {"destination": "天守閣"}, _Rechoose())
-
-        assert matched == {"destination": "天守閣"}
-
-    def test_value_without_candidates_is_not_asked(self) -> None:
-        """候補が空の値は、選び直しに回さない。伏せた候補の有無を、問いで漏らさないため。"""
-        rechoose = _Rechoose()
-        drop = ActionChoice(
-            description="説明。",
-            name="drop_item",
-            label="置く",
-            outline=(ArgumentOutline(name="item", label="品物", required=True),),
-            values=(PickOne(name="item", label="品物", candidates=()),),
+        matched = _tools(ActionChoices((choice,))).with_names_matched(
+            "interact", {"target": "レバー", "how": '"開ける"'}
         )
 
-        _tools(ActionChoices((drop,))).with_names_matched("drop_item", {"item": "ランプ"}, rechoose)
-
-        assert rechoose.asked == []
+        assert matched == {"target": "レバー", "how": '"開ける"'}
 
     @pytest.mark.parametrize("written", ["", "  "])
-    def test_blank_name_is_not_asked(self, written: str) -> None:
-        """空や空白だけの名前は、選び直しに回さず、書かれたまま返す。世界が場面に合わないと断る。"""
-        rechoose = _Rechoose()
+    def test_blank_name_is_left_as_written(self, written: str) -> None:
+        """空や空白だけの名前は、書かれたまま返す。世界が場面に合わないと断る。"""
+        matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched("interact", {"target": written})
 
-        matched = _tools(ActionChoices((_interact(SAFE),))).with_names_matched(
-            "interact", {"target": written}, rechoose
-        )
+        assert matched == {"target": written}
 
-        assert matched == {"target": written} and rechoose.asked == []
-
-    def test_operation_in_details_is_matched_there(self) -> None:
-        """見取り図に無い操作を details に書いたとき、details の中の名前を選び直して、details の中で置き換える。"""
-        rechoose = _Rechoose({"open": "番号を合わせて開ける"})
-
+    def test_operation_in_details_is_fixed_there(self) -> None:
+        """見取り図に無い操作を details に引用符つきで書いたとき、details の中で候補の名前に直す。"""
         matched = _tools(ActionChoices((_interact_without_how(),))).with_names_matched(
-            "interact", {"target": "金庫", "details": {"how": "open"}}, rechoose
+            "interact", {"target": "金庫", "details": {"how": '"番号を合わせて開ける"'}}
         )
 
         assert matched == {"target": "金庫", "details": {"how": "番号を合わせて開ける"}}
 
     def test_operation_written_on_top_wins_over_details(self) -> None:
-        """見取り図に無い操作を上の段と details の両方に書いたとき、行為に使われる上の段の名前を選び直す。"""
-        rechoose = _Rechoose({"open": "番号を合わせて開ける"})
-
+        """見取り図に無い操作を上の段と details の両方に書いたとき、行為に使われる上の段の名前だけを直す。"""
         matched = _tools(ActionChoices((_interact_without_how(),))).with_names_matched(
-            "interact", {"target": "金庫", "how": "open", "details": {"how": "番号を合わせて開ける"}}, rechoose
+            "interact",
+            {"target": "金庫", "how": '"番号を合わせて開ける"', "details": {"how": '"番号を合わせて開ける"'}},
         )
 
-        assert matched["how"] == "番号を合わせて開ける"
-        assert [asked[0] for asked in rechoose.asked] == ["open"]
+        assert matched == {
+            "target": "金庫",
+            "how": "番号を合わせて開ける",
+            "details": {"how": '"番号を合わせて開ける"'},
+        }
 
-    def test_details_of_an_action_without_details_are_not_asked(self) -> None:
-        """details を取らない行動では、details に書いた操作は行為に渡らないので、選び直しに回さない。"""
-        rechoose = _Rechoose({"open": "番号を合わせて開ける"})
+    def test_operation_in_details_written_as_json_text_is_fixed_there(self) -> None:
+        """details を JSON の文字で書いたときも、辞書として読み、中の操作の名前を直す (#2459)。"""
+        matched = _tools(ActionChoices((_interact_without_how(),))).with_names_matched(
+            "interact", {"target": "金庫", "details": '{"how": "\\"番号を合わせて開ける\\""}'}
+        )
+
+        assert matched == {"target": "金庫", "details": {"how": "番号を合わせて開ける"}}
+
+    def test_details_of_an_action_without_details_are_not_fixed(self) -> None:
+        """details を取らない行動では、details に書いた操作は行為に渡らないので、直さない。"""
         interact = ActionChoice(
             description="説明。",
             name="interact",
@@ -808,11 +862,11 @@ class TestNamesMatched:
             values=(PickOne(name="target", label="相手", candidates=(LOCKED_SAFE,)),),
         )
 
-        _tools(ActionChoices((interact,))).with_names_matched(
-            "interact", {"target": "金庫", "details": {"how": "open"}}, rechoose
+        matched = _tools(ActionChoices((interact,))).with_names_matched(
+            "interact", {"target": "金庫", "details": {"how": '"番号を合わせて開ける"'}}
         )
 
-        assert rechoose.asked == []
+        assert matched == {"target": "金庫", "details": {"how": '"番号を合わせて開ける"'}}
 
 
 LOCKED_SAFE = Candidate(

@@ -11,9 +11,9 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     PerceptionDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
-    AnnouncementInBuiltInActionPerceptionException,
     NotBuiltInActionPerceptionException,
     TargetTextNotFittingTargetException,
     TargetTextWithoutTargetException,
@@ -24,9 +24,8 @@ from ai_rpg_world.game_world.domain.perception import SightStimulus
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import PassageId, PersonId, SpotId, WorldTick
-from ai_rpg_world.game_world.domain.whereabouts import CameThrough, PersonBody, Teleported
+from ai_rpg_world.game_world.domain.whereabouts import CameThrough, NotSeenArriving, PersonBody, Teleported
 from tests.game_world.support.verb_declarations_for_tests import (
-    bell_rung_for_everyone,
     lever_pulled_quietly,
     seen_clearly_only,
 )
@@ -38,7 +37,6 @@ _REFUSED_KINDS = (
     ActionKind.INTERACT_WITH_PERSON,
     ActionKind.ENTER_SECTION,
     ActionKind.LEAVE_SECTION,
-    ActionKind.ATTACK_MONSTER,
     ActionKind.SPEAK,
 )
 _KEPT_KINDS = (
@@ -55,6 +53,7 @@ _KEPT_KINDS = (
     ActionKind.PUT_AWAY,
     ActionKind.CAST_BALLOT,
     ActionKind.INTRODUCE_SELF,
+    ActionKind.ATTACK_MONSTER,
 )
 
 
@@ -273,20 +272,6 @@ class TestBuiltInActionPerceptionsTargetTexts:
             _perceptions(**{field: perception})
 
 
-class TestBuiltInActionPerceptionsAnnouncement:
-    """BuiltInActionPerceptions が、世界の知らせを書いた行を作るときに断ることを保証する。"""
-
-    def test_arrival_with_announcement_raises_naming_the_row(self) -> None:
-        """着いたの行に世界の知らせを書くと、行の名前 arrival を添えて AnnouncementInBuiltInActionPerceptionException を投げる。"""
-        with pytest.raises(AnnouncementInBuiltInActionPerceptionException, match="arrival"):
-            _perceptions(arrival=bell_rung_for_everyone())
-
-    def test_by_kind_row_with_announcement_raises_naming_the_row(self) -> None:
-        """拾うの行に世界の知らせを書くと、行の名前 PICK_UP を添えて AnnouncementInBuiltInActionPerceptionException を投げる。"""
-        with pytest.raises(AnnouncementInBuiltInActionPerceptionException, match="PICK_UP"):
-            _perceptions(by_kind={ActionKind.PICK_UP: bell_rung_for_everyone()})
-
-
 class TestBuiltInActionPerceptionsArrival:
     """BuiltInActionPerceptions.arrival_seen_at が、来た場所の呼び名で arrival の文を埋め、teleport では刺激を作らないことを保証する。"""
 
@@ -310,12 +295,26 @@ class TestBuiltInActionPerceptionsArrival:
             == "{actor}が「plaza」から〈street の通路〉を通ってwellにやってきた。"
         )
 
+    def test_teleporting_in_with_how_it_is_seen_uses_that_instead_of_arrival(self) -> None:
+        """着いたところの見え方を書いた teleport で井戸に着くと、arrival ではなく書いた見え方の文で、{destination} を井戸の呼び名で埋めた見える刺激が 1 つできる。"""
+        perceptions = _perceptions(arrival=_seen_as("{actor}がやって来た。"))
+        seen = SeenArriving(_seen_as("{actor}が{destination}の底から這い出してきた。"))
+
+        [stimulus] = perceptions.arrival_seen_at(
+            SpotId("well"), PersonBody(PersonId("hal")), Teleported(seen), _NOUNS, WorldTick(2)
+        )
+
+        assert isinstance(stimulus, SightStimulus)
+        assert stimulus.witness.clear.template.template == "{actor}がwellの底から這い出してきた。"
+
     def test_teleporting_in_makes_no_stimulus(self) -> None:
-        """teleport で着いたときは来た場所が無いので、刺激を作らない。"""
+        """見え方を書かない teleport で着いたときは、来た場所が無く arrival の文も使えないので、刺激を作らない。"""
         perceptions = _perceptions(arrival=_seen_as("{actor}が{origin}から来た。"))
 
         assert (
-            perceptions.arrival_seen_at(SpotId("well"), PersonBody(PersonId("hal")), Teleported(), _NOUNS, WorldTick(2))
+            perceptions.arrival_seen_at(
+                SpotId("well"), PersonBody(PersonId("hal")), Teleported(NotSeenArriving()), _NOUNS, WorldTick(2)
+            )
             == ()
         )
 
@@ -338,6 +337,6 @@ class TestBuiltInActionPerceptionsKeepsItsOwnTable:
         table = {ActionKind.PICK_UP: quiet}
         perceptions = _perceptions(by_kind=table)
 
-        table[ActionKind.PICK_UP] = bell_rung_for_everyone()
+        table[ActionKind.PICK_UP] = replace(quiet, witness=seen_clearly_only("{actor}が鐘を鳴らした。"))
 
         assert perceptions.by_kind[ActionKind.PICK_UP] == quiet

@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
 from ai_rpg_world.game_world.domain.people import PeopleRegister
 from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.person import GroupMembership, PersonOutcomes, PersonVitals
+from ai_rpg_world.game_world.domain.sound import SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, PersonBody, SpotAtmospheres, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, Weather, WorldClock, WorldEnding, WorldStage
@@ -38,6 +39,14 @@ class OpenWorld:
 
     def __call__(self, command: OpenWorldCommand) -> None:
         self._store.start_world(_aggregates_at_start(command.world_id, command.design))
+        # 反応の真偽は世界の状態を読んで決まるので、置き終えた世界で書き留める。書き留める前の一手で真になると反応が起きない (#2514)
+        session = self._store.session()
+        try:
+            session.scenario_progress().note_reaction_truths_at_world_start(command.design.reactions(), session.facts())
+        except BaseException:
+            session.roll_back()
+            raise
+        session.commit()
 
 
 def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[AggregateWithMemento, ...]:
@@ -51,13 +60,12 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
     for person in initial.people:
         whereabouts.place(PersonBody(person.person), person.spawn_spot)
         inventory, items = _inventory_at_start(person, serial_counter, now)
-        known_at_start = frozenset(nouns.character_of(person.person).knows_at_start)
         people += [
             PersonVitals.start(person.person, person.hp),
             inventory,
             *items,
             MissedNotices.start(person.person),
-            NamesKnownByPerson.start(person.person, known_at_start),
+            NamesKnownByPerson.start(person.person, frozenset(person.knows)),
         ]
     monsters = Monster.all_at_world_start(nouns, now)
     for monster in monsters:
@@ -79,6 +87,7 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
         *Weather.at_start(world, design.weather),
         *WorldStage.at_start(world, initial.stage, now),
         MonsterSpawnRecords.start(world),
+        *SoundsThisTick.at_start(world, nouns),
         *people,
         *monsters,
         *(ObjectState.from_declaration(declared, now) for declared in nouns.all_objects()),

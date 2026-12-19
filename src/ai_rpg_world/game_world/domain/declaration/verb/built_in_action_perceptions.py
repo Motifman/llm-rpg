@@ -9,14 +9,12 @@ from typing_extensions import assert_never
 
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechReach, Whisper
-from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.declaration.verb.noticed_on_waking import NoticedOnWaking
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
-    AnnouncementInBuiltInActionPerceptionException,
     NotBuiltInActionPerceptionException,
     PerceptionOfKindNotDeclaredException,
     TargetTextNotFittingTargetException,
@@ -26,6 +24,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import SpotId, WorldTick
@@ -58,11 +57,9 @@ class BuiltInActionPerceptions:
                 f"BuiltInActionPerceptions.by_kind must not declare {not_built_in}, which are not perceived through it"
             )
         for row, perception in self.rows():
-            # 知らせの相手は行為の前の世界で選ぶもので、組み込みの行為には選ぶ人がいない。書いても届かない。
-            if not isinstance(perception.announcement, NoAnnouncement):
-                raise AnnouncementInBuiltInActionPerceptionException(
-                    f"the {row.name} perception cannot announce to people chosen elsewhere"
-                )
+            perception.require_seen_by_someone(
+                f"the {row.name} perception is not an interaction with an object or item"
+            )
             unfilled = sorted(perception.placeholders() - row.nameable)
             if unfilled:
                 raise UnfilledNameInBuiltInActionPerceptionException(
@@ -116,7 +113,7 @@ class BuiltInActionPerceptions:
         at: WorldTick,
     ) -> tuple[Stimulus, ...]:
         if isinstance(origin, Teleported):
-            return ()
+            return origin.seen_arriving.seen_at(where, arriving, nouns.spot_of(where).name, at)
         return self.arrival.seen_at(
             where,
             arriving,
@@ -130,6 +127,7 @@ class BuiltInActionPerceptions:
             manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             # 着いた本人には、目撃の文ではなく、着いたことを本人の知覚として返す
             withheld_from=frozenset({arriving.person}),
         )

@@ -36,7 +36,6 @@ def _declaration(changes: NoChange | ChangesEvery) -> WeatherDeclaration:
     return WeatherDeclaration(
         initial=WeatherType.CLEAR,
         changes=changes,
-        announce_changes=True,
         obscuring=frozenset({WeatherType.FOG, WeatherType.STORM}),
     )
 

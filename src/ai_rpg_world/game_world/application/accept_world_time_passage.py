@@ -52,7 +52,7 @@ class AcceptWorldTimePassage:
     def _pass_and_settle(self, session: WorldSession) -> WorldTimePassageReply:
         # 終わった世界は世界を変える前に断るので、断っても一緒に確定する変更 (巡りを閉じる、など) は残す
         try:
-            pass_one_tick(session)
+            pass_one_tick(session, self._design)
         except WorldAlreadyEndedException as ended:
             return WorldTimePassageRefused(RefusalCode.of(ended))
         # 世界を終わらせるのは落ち着かせだけなので、時間を進められたなら、ここで終わった世界に断られることは無い

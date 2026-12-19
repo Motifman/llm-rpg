@@ -43,6 +43,10 @@ _TOP_FIELDS = (
     "outcomes",
     "monster_kinds",
     "monster_spawns",
+    "monster_health",
+    "monster_doing",
+    "monster_perceptions",
+    "person_perceptions",
     "happenings",
     "reactions",
     "joint_actions",
@@ -54,6 +58,7 @@ _TOP_FIELDS = (
     "surroundings_texts",
     "clock",
     "belongings_texts",
+    "group_decision_texts",
     "search_texts",
     "name_learning_texts",
     "world_map",
@@ -139,13 +144,14 @@ class _ScenarioLoading:
         names = DeclaredNames(nouns, frozenset(read_nouns.unreadable), origins)
         self._names = names
         self._conditions = ConditionReader(names)
+        self._perceptions = PerceptionReader(
+            defaults, fields.nested("perception_defaults"), names, self._conditions, self.warnings, origins
+        )
         self._effects = EffectReader(
             names,
             self._conditions,
-            lambda decision: self._verbs.voters_and_choices(decision, fields.nested("group_decisions")),
-        )
-        self._perceptions = PerceptionReader(
-            defaults, fields.nested("perception_defaults"), names, self._conditions, self.warnings, origins
+            self._perceptions,
+            lambda decision: self._verbs.group_decision_start(decision, fields.nested("group_decisions")),
         )
         self._verbs = VerbReader(defaults, names, self._conditions, self._effects, self._perceptions, collector)
 
@@ -165,6 +171,9 @@ class _ScenarioLoading:
         belongings_texts = collector.attempt(
             lambda: world_reader.belongings_texts(self._fields.required("belongings_texts"))
         )
+        group_decision_texts = collector.attempt(
+            lambda: world_reader.group_decision_texts(self._fields.required("group_decision_texts"))
+        )
         search_texts = collector.attempt(lambda: world_reader.search_texts(self._fields.required("search_texts")))
         name_learning_texts = collector.attempt(
             lambda: world_reader.name_learning_texts(self._fields.required("name_learning_texts"))
@@ -181,6 +190,14 @@ class _ScenarioLoading:
         world_words = collector.attempt(lambda: world_reader.world_words(self._fields.required("world_words")))
         surroundings_texts = collector.attempt(
             lambda: world_reader.surroundings_texts(self._fields.required("surroundings_texts"))
+        )
+        monster_health = collector.attempt(lambda: world_reader.monster_health(self._fields.required("monster_health")))
+        monster_doing = collector.attempt(lambda: world_reader.monster_doing(self._fields.required("monster_doing")))
+        monster_perceptions = collector.attempt(
+            lambda: self._perceptions.monster_perceptions(self._fields.required("monster_perceptions"))
+        )
+        person_perceptions = collector.attempt(
+            lambda: self._perceptions.person_perceptions(self._fields.required("person_perceptions"))
         )
         introduction = collector.attempt(lambda: world_reader.introduction(self._fields.required("introduction")))
         briefing_headings = collector.attempt(
@@ -209,12 +226,17 @@ class _ScenarioLoading:
             or surroundings_texts is None
             or clock_wording is None
             or belongings_texts is None
+            or group_decision_texts is None
             or search_texts is None
             or name_learning_texts is None
             or world_map_wording is None
             or choice_descriptions is None
             or working_memory_texts is None
             or world_words is None
+            or monster_health is None
+            or monster_doing is None
+            or monster_perceptions is None
+            or person_perceptions is None
             or introduction is None
             or briefing_headings is None
             or ending is None
@@ -233,6 +255,7 @@ class _ScenarioLoading:
                 passage_traversals=verbs.passage_traversals,
                 world_stage_effects=verbs.world_stage_effects,
                 object_looks=verbs.object_looks,
+                distant_views=verbs.distant_views,
                 group_decision_rules=verbs.group_decision_rules,
                 happenings=verbs.happenings,
                 reactions=verbs.reactions,
@@ -247,6 +270,7 @@ class _ScenarioLoading:
                 surroundings_texts=surroundings_texts,
                 clock_wording=clock_wording,
                 belongings_texts=belongings_texts,
+                group_decision_texts=group_decision_texts,
                 search_texts=search_texts,
                 name_learning_texts=name_learning_texts,
                 world_map_wording=world_map_wording,
@@ -258,6 +282,11 @@ class _ScenarioLoading:
                 initial_stage=initial_stage,
                 introduction=introduction,
                 briefing_headings=briefing_headings,
+                monster_health=monster_health,
+                monster_doing=monster_doing,
+                monster_perceptions=monster_perceptions,
+                monster_perceptions_by_spec=verbs.monster_perceptions_by_spec,
+                person_perceptions=person_perceptions,
             )
         except WorldDesignFlawsException as flawed:
             raise WorldDesignFlawsException(self._origins.located(flaw) for flaw in flawed.flaws) from flawed

@@ -6,6 +6,7 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.people import NameInText, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import NotNoticedLater, Salience, SoundSource, SoundStimulus
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 
@@ -27,6 +28,7 @@ class SoundDeclaration:
         names: Mapping[str, NameInText],
         source: SoundSource,
         salience: Salience,
+        kind: StimulusKindInDeliveryOrder,
         at: WorldTick,
     ) -> SoundStimulus:
         return SoundStimulus(
@@ -38,5 +40,6 @@ class SoundDeclaration:
             source=source,
             involved=tuple(dict.fromkeys(people.values())),
             salience=salience,
+            kind=kind,
             at=at,
         )

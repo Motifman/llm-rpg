@@ -30,14 +30,12 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
 )
 
-NameRechooser = Callable[[str, str, Mapping[str, str | None], str | None], str | None]
-
 CANDIDATE_TABLE_HEADING = "選べる操作"
 WRITES = "{name} に{writes}を書く"
-OMITTED = " ({name} を省くと{means})"
 NOTHING_LISTED = "なし"
 DETAILS = "details"
 HIDDEN_TEXT = "本文"
+DETAILS_NOT_AN_OBJECT = "details を {名前: 値} の形で書かなかったので、使わなかった。"
 _INNER_THOUGHT_MAX_LENGTH = 500
 
 
@@ -106,6 +104,9 @@ class ActionTools:
         own = (self._being_tools.episode_recall, self._being_tools.episode_index_revision)
         return tuple(choice.name for choice in self._choices.choices) + tuple(name for name in own if name is not None)
 
+    def offers(self, tool_name: str) -> bool:
+        return any(choice.name == tool_name for choice in self._choices.choices)
+
     def move_from(self, *, call_id: str, tool_name: str, arguments: Mapping[str, object]) -> AgentMove | None:
         """出していないツールの名前なら None。
 
@@ -119,9 +120,10 @@ class ActionTools:
         thought = given.pop(self._being_tools.inner_thought, None) if self._being_tools.inner_thought else None
         if self._being_tools.memo is not None:
             given.pop(self._being_tools.memo, None)
-        details = given.pop(DETAILS, None) if choice.takes_details else None
-        flat = {**(details if isinstance(details, Mapping) else {}), **given}
-        picked = _picked_names(choice.values)
+        details = _details_written(given.pop(DETAILS, None)) if choice.takes_details else None
+        flat = {**(details or {}), **given}
+        # いまできない行にだけ並ぶ人も、選んだ値なので人の印に戻す
+        picked = _picked_names(choice.values) | {u.argument for u in choice.unavailable if u.argument is not None}
         return AgentMove(
             call_id=call_id,
             tool_name=tool_name,
@@ -130,6 +132,24 @@ class ActionTools:
             ),
             inner_thought=thought if isinstance(thought, str) and thought.strip() else None,
         )
+
+    def details_warnings(self, tool_name: str, arguments: Mapping[str, object]) -> tuple[str, ...]:
+        choice = next((c for c in self._choices.choices if c.name == tool_name), None)
+        written = arguments.get(DETAILS)
+        if choice is None or not choice.takes_details or _left_blank(written):
+            return ()
+        details = _details_written(written)
+        if details is None:
+            return (DETAILS_NOT_AN_OBJECT,)
+        twice = sorted(
+            name
+            for name, value in details.items()
+            if name != DETAILS and name in arguments and not _left_blank(value) and value != arguments[name]
+        )
+        if not twice:
+            return ()
+        names = "".join(f"「{name}」" for name in twice)
+        return (f"{names}を details の中と外の両方に書いたので、details の中の値は使わなかった。",)
 
     def call_text(self, tool_name: str, arguments: Mapping[str, object]) -> str | None:
         """出していないツールの名前なら None。
@@ -156,13 +176,14 @@ class ActionTools:
         ]
         return f"{tool_name}({', '.join(parts)})"
 
-    def with_names_matched(
-        self, tool_name: str, arguments: Mapping[str, object], rechoose: NameRechooser
-    ) -> dict[str, object]:
-        """候補から選ぶ値を、表記の崩れを直して候補の名前に合わせる。当たらない名前だけを ``rechoose`` に回し、
-        名前が返れば置き換える。出していないツールの名前なら、そのまま返す。
+    def with_names_matched(self, tool_name: str, arguments: Mapping[str, object]) -> dict[str, object]:
+        """候補から選ぶ値を、表記の崩れを直して候補の名前に合わせる。当たらない名前と、出していないツールの名前なら、
+        そのまま返す。
         """
-        matched = {k: (dict(v) if k == DETAILS and isinstance(v, Mapping) else v) for k, v in arguments.items()}
+        matched = {
+            k: (dict(details) if k == DETAILS and (details := _details_written(v)) is not None else v)
+            for k, v in arguments.items()
+        }
         choice = next((c for c in self._choices.choices if c.name == tool_name), None)
         if choice is not None:
             unavailable = tuple(
@@ -170,7 +191,7 @@ class ActionTools:
                 for u in choice.unavailable
                 if u.argument is not None
             )
-            self._match(choice.values, choice.takes_details, matched, rechoose, None, unavailable)
+            self._match(choice.values, choice.takes_details, matched, None, unavailable)
         return matched
 
     def _match(
@@ -178,7 +199,6 @@ class ActionTools:
         values: Sequence[ChoiceValue],
         takes_details: bool,
         arguments: dict[str, object],
-        rechoose: NameRechooser,
         parent: str | None,
         unavailable: tuple[tuple[tuple[str, ...], str], ...],
     ) -> None:
@@ -191,21 +211,17 @@ class ActionTools:
             by_label = {self._label(c.label): c for c in value.candidates}
             if not isinstance(place, dict) or not isinstance(written, str) or not written.strip():
                 continue
-            # いまできない名前を選び直すと、いまできる候補に寄せられ、断られる理由をエージェントが受け取れない
+            # 表記の崩れたいまできない名前を書かれたまま渡すと、世界は知らない名前として断り、できない理由が届かない
             known = next((form for form in name_forms(written) if _unavailable_at(unavailable, parent, form)), None)
             if known is not None and known not in by_label:
                 place[value.name] = known
                 self._fix_unavailable_below(known, takes_details, arguments, unavailable)
                 continue
-            if not by_label:
-                continue
             name = next((form for form in name_forms(written) if form in by_label), None)
             if name is None:
-                name = rechoose(written, value.label, {n: self._described(c) for n, c in by_label.items()}, parent)
-            if name is None or name not in by_label:
                 continue
             place[value.name] = name
-            self._match(by_label[name].values, takes_details, arguments, rechoose, name, unavailable)
+            self._match(by_label[name].values, takes_details, arguments, name, unavailable)
 
     def _fix_unavailable_below(
         self,
@@ -239,8 +255,8 @@ class ActionTools:
         listed = frozenset(o.name for o in choice.outline if o.listed)
         rows: dict[str | None, dict[str, str]] = {}
         shown_under: dict[str, dict[str, str]] = {}
-        omitted: dict[str | None, str] = {}
-        self._list(choice.values, None, listed, outlined, rows, shown_under, omitted)
+        omission_notes: dict[str | None, str] = {}
+        self._list(choice.values, None, listed, outlined, rows, shown_under, omission_notes)
         for unavailable in choice.unavailable:
             if unavailable.argument not in listed:
                 continue
@@ -255,13 +271,13 @@ class ActionTools:
         unfolded = {label: asked for label, asked in top.items() if label not in rows}
         lines = [f"{choice.name}: {_quoted_row(unfolded)}"] if unfolded else []
         lines += [
-            f"{choice.name} {_quoted(label)}: {_quoted_row(rows.pop(label))}{omitted.get(label, '')}"
+            f"{choice.name} {_quoted(label)}: {_quoted_row(rows.pop(label))}{omission_notes.get(label, '')}"
             for label in top
             if label in rows
         ]
         lines += [f"{_quoted(name)}: {_quoted_row(labels)} ({choice.name})" for name, labels in shown_under.items()]
         lines += [
-            f"{_quoted(parent)}: {_quoted_row(labels)}{omitted.get(parent, '')}"
+            f"{_quoted(parent)}: {_quoted_row(labels)}{omission_notes.get(parent, '')}"
             for parent, labels in rows.items()
             if parent is not None
         ]
@@ -275,13 +291,13 @@ class ActionTools:
         outlined: frozenset[str],
         rows: dict[str | None, dict[str, str]],
         shown_under: dict[str, dict[str, str]],
-        omitted: dict[str | None, str],
+        omission_notes: dict[str | None, str],
     ) -> None:
         for value in values:
             if not isinstance(value, PickOne):
                 continue
-            if value.name in listed and value.omitted_means is not None:
-                omitted[parent] = OMITTED.format(name=_shown_name(value.name, outlined), means=value.omitted_means)
+            if value.name in listed and value.omission_note is not None:
+                omission_notes[parent] = f" ({value.omission_note})"
             for candidate in value.candidates:
                 label = self._label(candidate.label)
                 if value.name in listed:
@@ -291,7 +307,7 @@ class ActionTools:
                         else rows.setdefault(parent, {})
                     )
                     row.setdefault(label, _asks_for(candidate, outlined))
-                self._list(candidate.values, label, listed, outlined, rows, shown_under, omitted)
+                self._list(candidate.values, label, listed, outlined, rows, shown_under, omission_notes)
 
     def _definition(self, choice: ActionChoice) -> dict[str, Any]:
         properties: dict[str, Any] = {
@@ -339,11 +355,6 @@ class ActionTools:
             {"type": "object", "properties": properties, "required": required},
         )
 
-    def _described(self, candidate: Candidate) -> str | None:
-        """候補の下で選べるものを説明にする。名前だけでは、意味を推し量る材料が無い。"""
-        labels = [self._label(c.label) for v in candidate.values if isinstance(v, PickOne) for c in v.candidates]
-        return "、".join(labels) or None
-
     def _label(self, label: str | PersonInText) -> str:
         return self._people.name_of(label) if isinstance(label, PersonInText) else label
 
@@ -385,6 +396,20 @@ def _quoted_row(labels: Mapping[str, str]) -> str:
     # 注記が行の最後に来ると、行の全部の操作に掛かって読める (#2402)
     ordered = sorted(labels.items(), key=lambda item: not item[1])
     return ", ".join(f"{_quoted(label)}{asked}" for label, asked in ordered)
+
+
+def _details_written(written: object) -> Mapping[str, object] | None:
+    # ツールの定義では辞書と指定しているが、型を守らず JSON の文字で返すモデルがある
+    if isinstance(written, str):
+        try:
+            written = json.loads(written)
+        except ValueError:
+            return None
+    return written if isinstance(written, Mapping) else None
+
+
+def _left_blank(written: object) -> bool:
+    return written is None or written == {} or (isinstance(written, str) and not written.strip())
 
 
 def _function(name: str, description: str, parameters: dict[str, Any]) -> dict[str, Any]:

@@ -2,6 +2,10 @@ from ai_rpg_world.game_world.domain.declaration.verb.built_in_action_perceptions
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.default_duration import DefaultDuration
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration, Finding
+from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import (
+    DistantView,
+    DistantViewsDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import (
     EndingDeclaration,
     NoEnding,
@@ -35,11 +39,11 @@ from ai_rpg_world.game_world.domain.declaration.verb.passage_traversal_declarati
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import (
     NoFailureWitness,
     PerceptionDeclaration,
+    SeenByNoOne,
     Silent,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.section_access_declaration import SectionAccessDeclaration
-from ai_rpg_world.game_world.domain.declaration.verb.shown_to_actor import PeopleCountAt, ShownToActor, WrittenTextOf
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.world_stage_effects_declaration import (
@@ -53,6 +57,8 @@ __all__ = [
     "NoticedOnWaking",
     "DefaultDuration",
     "DiscoverableDeclaration",
+    "DistantView",
+    "DistantViewsDeclaration",
     "EndingDeclaration",
     "NoEnding",
     "WorldEndingDeclaration",
@@ -65,22 +71,20 @@ __all__ = [
     "ItemUseDeclaration",
     "JointActionDeclaration",
     "NoFailureWitness",
+    "SeenByNoOne",
     "NoLook",
     "NoNotice",
     "ObjectInteractionDeclaration",
     "ObjectLook",
     "ObjectLooksDeclaration",
     "PassageTraversalDeclaration",
-    "PeopleCountAt",
     "PerceptionDeclaration",
     "ReactionDeclaration",
     "SectionAccessDeclaration",
-    "ShownToActor",
     "SightAt",
     "SightTextsDeclaration",
     "Silent",
     "SoundDeclaration",
     "SoundFrom",
     "WorldStageEffectsDeclaration",
-    "WrittenTextOf",
 ]

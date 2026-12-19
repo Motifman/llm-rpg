@@ -14,13 +14,13 @@ class ActionAttempt(Protocol):
     def argument(self, name: ArgumentName) -> TextArgumentValue | ItemInstanceId: ...   # 引数の無い行為と、行為でないきっかけは ArgumentNotInTriggerException
     def fall_cause_for(self, victim: PersonId) -> FallCause: ...   # acting_person() が答える人で、傷ついたのがその人以外なら StruckByPerson、それ以外は WorldHappening()。action/ の共通の関数を呼ぶ
     def can_start_while_busy(self) -> bool: ...               # 前の行為を行っているあいだに始められるか。話すことだけが真
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool: ...   # 組み込みの行為は stage.allows(ActionKind)、作者の操作は stage.allows_interaction(InteractionId) に尋ねる。NoWorldStages はどの行為も許す
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None: ...   # 組み込みの行為は stage.refusal_of(ActionKind)、作者の操作は stage.refusal_of_interaction(自分の種類, InteractionId) に尋ねる。NoWorldStages はどの行為も断らない
     def done_as(self) -> frozenset[ActionKind | InteractionId]: ...   # 最後に行った行為として記録する鍵。組み込みの行為は {kind}、作者の操作は {kind, interaction_id}
     def operates(self, obj: ObjectId, interaction: InteractionId) -> bool: ...   # その物体のその操作か。物体の操作だけが真を返す。二人で合わせる操作の帳簿が部分を決めるのに使う (D2173)
 
 
 Trigger = ActionAttempt | HappeningFired | ReactionFired | GroupDecisionResult | GroupDecisionUnresolved | WorldStageChanged | JointActionCompleted | JointActionTimedOut | WorldTimePassing | LookingAround | WorldConditionsSettling | EachPersonOf
-# どのきっかけも person_as、this_item、acting_person、argument、fall_cause_for を持つ。GroupDecisionResult は CHOSEN_BY_GROUP だけを答え、ほかの行為でないきっかけは何も答えない
+# どのきっかけも person_as、this_item、acting_person、argument、fall_cause_for、took_part_in_joint_action を持つ。took_part_in_joint_action は JointActionCompleted / JointActionTimedOut だけが答え、ほかは JointActionNotInTriggerException (D2516-2)。GroupDecisionResult は CHOSEN_BY_GROUP だけを答え、ほかの行為でないきっかけは何も答えない
 # 行為でないきっかけの acting_person は NoActingPerson、fall_cause_for は WorldHappening()。EachPersonOf は person_as(EACH_PERSON) のほかは外のきっかけに任せる
 
 @final
@@ -33,11 +33,13 @@ class EachPersonOf:                         # ForEveryone などの中で、外�
 @dataclass(frozen=True)
 class JointActionCompleted:
     joint: SettledJointAction               # joint_id を答える Protocol。JointActionDeclaration が満たす
+    took_part: frozenset[PersonId]          # 部分をした人。知らせの相手を選ぶ took_part_in_joint_action が読む
 
 @final
 @dataclass(frozen=True)
 class JointActionTimedOut:                  # 時間切れの効果のきっかけ。揃っていないので JointActionCompleted を流用しない
     joint: SettledJointAction
+    took_part: frozenset[PersonId]
 
 @final
 @dataclass(frozen=True)
@@ -69,7 +71,7 @@ class WorldStageChanged:                    # 段階が変わったこと。出�
 
 @final
 @dataclass(frozen=True)
-class WorldTimePassing:                     # 時間が進んだことがきっかけ (PassWorldTime の中の空腹、死の猶予など)
+class WorldTimePassing:                     # 時間が進んだことがきっかけ (pass_one_tick の中の空腹、死の猶予など)
     tick: WorldTick
 
 @final
@@ -292,7 +294,7 @@ class ActionPrerequisiteCheck:
 @dataclass(frozen=True)
 class AvailableAction:
     attempt: ActionAttempt
-    standing: Doable | NotNow
+    standing: Doable | NotNow | NotInThisStage
 
 @final
 @dataclass(frozen=True)
@@ -301,11 +303,16 @@ class NotNow:
 
 @final
 @dataclass(frozen=True)
+class NotInThisStage:          # 段階が許さない。【選べる操作】に出さない (D2511)
+    pass
+
+@final
+@dataclass(frozen=True)
 class AvailableActions:
     actions: tuple[AvailableAction, ...]
 ```
 
-- 実際に試したときと同じ確認 (`ActionPrerequisiteCheck.refusal` と行為ごとの前提の `failure_reason`) で作る。`HiddenFailure` になった行為は「できる」と出す (一覧に出る / 出ないの差から伏せた所属が漏れないため。[condition.md](condition.md))。いまできない行為を消さずに理由つきで出すのは design_decisions #37 のとおり (消すと、エージェントが無い操作名を作って呼ぶ)
+- 実際に試したときと同じ確認 (`ActionPrerequisiteCheck.refusal` と行為ごとの前提の `failure_reason`) で作る。`HiddenFailure` になった行為は「できる」と出す (一覧に出る / 出ないの差から伏せた所属が漏れないため。[condition.md](condition.md))。いまできない行為を消さずに理由つきで出すのは design_decisions #37 のとおり (消すと、エージェントが無い操作名を作って呼ぶ)。例外は段階が許さない行為で、`NotInThisStage` にして【選べる操作】に出さない。ツールの一覧は残り、選べば段階が今できることを言って断るので、名前を作って呼ぶ理由が無い (D2511)
 - 行為を始めた瞬間に効果が起き、そのあと `WorldRules.action_durations` (または `InteractionDeclaration.duration`) のあいだ `PersonVitals.is_busy` が真になる。そのあいだ、話す以外の行為は `Busy` で断る
 - 一覧は前提を確かめるだけで作る。考えているあいだに世界が変わるので目安で、届いたときに必ず確かめ直す。集約が断るもの (満員など) は届いたときに断る
 - 投票は、開いている集団の決定のうち、投票する人 (`voters`) に入っている決定だけを出す。入っていない人には、その決定があることも出さない。候補は、選ばれうる人 (`choices`) の全員 (自分も含む) と、`abstain_allowed` なら棄権。投票は場所に縛られないので、場面に見えているかを問わない (#2197)

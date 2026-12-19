@@ -3,6 +3,11 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ai_rpg_world.being.contract import Observation, TextWithPeople
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+    WorldTimePassed,
+)
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.interact_with_object import (
     InteractWithObject,
@@ -19,7 +24,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_leaving_handler import (
     DeliverNoticesOnLeavingHandler,
 )
@@ -63,6 +67,7 @@ from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds, ChangesNothing
@@ -84,7 +89,6 @@ _SQUARE, _HALL, _DEEP_MINE = spot("square"), spot("hall"), spot("deep_mine")
 _DOOR = obj("door", "square")
 _STRANDED = OutcomeDeclaration(
     outcome_id=OutcomeId("stranded"),
-    name=DisplayName("取り残された"),
     announcement=TextWithUnassignedPeople("{each_person}は坑道に取り残された。"),
 )
 
@@ -210,7 +214,9 @@ class _World:
         StartTravel(self._carry_out, self.design)(StartTravelCommand(TravelAttempt(actor, _SQUARE)))
 
     def passes_one_tick(self) -> None:
-        PassWorldTime(self.scope)(PassWorldTimeCommand())
+        assert isinstance(
+            AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+        )
 
     def settles(self) -> None:
         SettleWorldConditions(self.scope, self.design)(SettleWorldConditionsCommand(SettlingOccasion.AFTER_COMMAND))
@@ -221,13 +227,7 @@ class _World:
         )
 
     def dies(self, person: PersonId) -> None:
-        def die(session: WorldSession) -> None:
-            facts = session.facts()
-            vitals = session.aggregates().vitals(person)
-            vitals.take_damage(Damage(999), facts.now(), WorldHappening())
-            vitals.pass_time(facts.now() + facts.rules().death.grace, facts.rules().death, facts.rules().hunger)
-
-        self.scope.run(die)
+        self.scope.run(lambda session: die_with_the_world_caught_up(session, person))
 
     def is_stranded(self, person: PersonId) -> None:
         def leave(session: WorldSession) -> None:
@@ -343,7 +343,11 @@ class TestStimuliOfOneFiringAreDeliveredTogether:
 
         world.settles()
 
-        bell = world.reports.reports[0].stimuli[0]
+        (bell,) = [
+            report.stimuli[0]
+            for report in world.reports.reports
+            if report.cause == HappeningFiring(HappeningId("bell"))
+        ]
         assert world.observations.templates_of(_GEN) == []
         assert _GEN in bell.kept_for
         assert _GEN not in bell.perceived_by
@@ -353,15 +357,25 @@ class TestArrivalsInOneTickAreDeliveredApart:
     """時の経過では、刺激になるイベント 1 つずつを別のまとまりにすることを保証する。"""
 
     def test_two_people_arriving_in_the_same_tick_both_reach_sayo(self) -> None:
-        """同じ tick に広場へ着いたナツとフユは、広場のサヨにどちらも届く。"""
+        """同じ tick に広場へ着いたナツとフユは、広場のサヨにどちらも届く。着いた知らせは、同じ tick の落ち着かせで鳴る鐘と銅鑼より先に、別々のまとまりで届く。"""
         world = _World()
         world.walks_to_the_square(_NATSU)
         world.walks_to_the_square(_FUYU)
 
         world.passes_one_tick()
 
-        assert world.observations.templates_of(_SAYO) == ["{actor}が着いた。", "{actor}が着いた。"]
-        assert [report.cause for report in world.reports.reports[-2:]] == [TimePassed(), TimePassed()]
+        assert world.observations.templates_of(_SAYO) == [
+            "{actor}が着いた。",
+            "{actor}が着いた。",
+            "鐘が鳴った。",
+            "銅鑼が鳴った。",
+        ]
+        assert [report.cause for report in world.reports.reports[-4:]] == [
+            TimePassed(),
+            TimePassed(),
+            HappeningFiring(HappeningId("bell")),
+            HappeningFiring(HappeningId("gong")),
+        ]
 
 
 class TestPersonLeavingWhileFainted:

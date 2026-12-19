@@ -22,7 +22,7 @@ from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import Act
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.offered_action import OfferedAction
 from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct
@@ -34,6 +34,7 @@ from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     ArgumentNotInTriggerException,
     ItemNotInTriggerException,
+    JointActionNotInTriggerException,
     SubjectNotInTriggerException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
@@ -109,14 +110,17 @@ class ActionAttemptForTests(ActionAttempt):
     def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count:
         return facts.search_progress(spot).search_count(person)
 
+    def took_part_in_joint_action(self, person: PersonId) -> bool:
+        raise JointActionNotInTriggerException(f"{self!r} does not answer who took part in a joint action")
+
     def can_start_while_busy(self) -> bool:
         return self.startable_while_busy
 
     def is_waiting(self) -> bool:
         return self.action_kind is ActionKind.WAIT
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool:
-        return stage.allows(self.action_kind)
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
+        return stage.refusal_of(self.action_kind)
 
     def done_as(self) -> frozenset[ActionKind | InteractionId]:
         return frozenset({self.action_kind})
@@ -136,7 +140,9 @@ class ActionAttemptForTests(ActionAttempt):
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
         raise NotImplementedError(f"{self!r} is not witnessed in tests that use it")
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         raise NotImplementedError(f"{self!r} is not carried out in tests that use it")
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:

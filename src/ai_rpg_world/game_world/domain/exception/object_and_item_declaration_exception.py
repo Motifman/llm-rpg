@@ -47,3 +47,7 @@ class LightKeyNotDeclaredException(GameWorldDomainException):
 
 class LastingTicksBelowOneException(GameWorldDomainException):
     error_code = "GAME_WORLD.LASTING_TICKS_BELOW_ONE"
+
+
+class LeftToLastTiersException(GameWorldDomainException):
+    error_code = "GAME_WORLD.LEFT_TO_LAST_TIERS"

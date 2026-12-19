@@ -45,6 +45,7 @@ from ai_rpg_world.game_world.application.list_available_actions import (
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_perception_senses import WorldPerceptionSenses
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.action_arguments import (
     ArgumentsNotChosen,
     ChosenArguments,
@@ -117,7 +118,6 @@ from ai_rpg_world.game_world.domain.declaration.character.group_declaration impo
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectAppearance
 from ai_rpg_world.game_world.domain.declaration.progress import (
@@ -150,7 +150,6 @@ from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending, TendRule
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     FlagId,
     GroupId,
@@ -171,6 +170,7 @@ from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import Sqli
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.verb_declarations_for_tests import (
+    ANONYMOUS_START,
     everyone_votes_on,
     lever_pulled_quietly,
     pull_lever,
@@ -196,9 +196,9 @@ _Read = TypeVar("_Read")
 _WORLD = WorldId("list_available_actions_world")
 _ALICE, _BOB, _CAROL = PersonId("alice"), PersonId("bob"), PersonId("carol")
 _NOW = WorldTick(0)
-_KEY_FOUND = FlagDeclaration(FlagId("key_found"), DescriptionText("鍵を見つけた"), initially_raised=False)
-_DOOR_OPENED = FlagDeclaration(FlagId("door_opened"), DescriptionText("扉が開いた"), initially_raised=False)
-_LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), DescriptionText("ランプを灯した"), initially_raised=False)
+_KEY_FOUND = FlagDeclaration(FlagId("key_found"), initially_raised=False)
+_DOOR_OPENED = FlagDeclaration(FlagId("door_opened"), initially_raised=False)
+_LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), initially_raised=False)
 _NO_KEY_TEXT = "鍵が無い。"
 _LAMP = item_spec("lamp")
 _ROCK = item_spec("rock")
@@ -216,12 +216,8 @@ _UNLOCK = replace(
 _KNOCK = replace(pull_lever(()), interaction_id=InteractionId("knock"), display_label=DisplayName("knock"))
 _WOLVES = GroupDeclaration(
     group_id=GroupId("wolves"),
-    grouping=GroupingDeclaration(
-        grouping_id=GroupingId("side"), name=DisplayName("陣営"), visibility=MembershipVisibility.NOBODY, changes=False
-    ),
-    name=DisplayName("人狼"),
+    grouping=GroupingDeclaration(grouping_id=GroupingId("side"), visibility=MembershipVisibility.NOBODY, changes=False),
     members_know_each_other=False,
-    shared_description=NoSharedDescription(),
 )
 _NOT_A_WOLF_TEXT = "仲間ではない。"
 _CARVE = replace(
@@ -289,7 +285,6 @@ def _mine(lighting: Lighting) -> SpotDeclaration:
 
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は外へ出た。"),
 )
 
@@ -751,7 +746,7 @@ class TestOfferedActions:
         assert offered == OfferedAction(
             ActionChoiceKind.INTERACT,
             (OfferedStep(INTERACTION_TARGET, DisplayName("door")), OfferedStep(HOW, _CARVE.display_label)),
-            (OfferedFreeText(OfferedValue("words", "words"), writes=DisplayName("書く言葉")),),
+            (OfferedFreeText(OfferedValue("words", "書く言葉"), writes=DisplayName("書く言葉")),),
         )
 
     def test_carried_item_is_a_target_that_remembers_which_item_it_is(self) -> None:
@@ -770,7 +765,7 @@ class TestOfferedActions:
         """物への操作の品物の引数は、行う人 (alice) の持ち物 (ランプと石) を候補にする。"""
         mine = _Mine(object_interactions=(_GRAB,))
         door, lamp, rock = mine.design.nouns.object_of(_DOOR.object_id), mine.lamp(), mine.rock()
-        loot = OfferedValue("loot", "loot")
+        loot = OfferedValue("loot", "品物の名前")
 
         offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _GRAB, ArgumentsNotChosen(), Openly()))
 
@@ -786,7 +781,7 @@ class TestOfferedActions:
         """人への操作の品物の引数は、相手に見えている持ち物だけを候補にする。"""
         mine = _Mine(person_interactions=(_GRAB,))
         rock = mine.rock()
-        loot = OfferedValue("loot", "loot")
+        loot = OfferedValue("loot", "品物の名前")
 
         offered = mine.offered(
             PersonInteractionAttempt(_ALICE, _CAROL, _GRAB, ArgumentsNotChosen(), Openly()), {_CAROL: (rock,)}
@@ -808,7 +803,7 @@ class TestOfferedActions:
         """暗がりの誰かへの、品物の引数を取る操作は、相手の持ち物が見えないので品物の候補が無い。"""
         mine = _Mine(Lighting.DARK, person_interactions=(replace(_GRAB, reaches_unseen=True),))
         grab = replace(_GRAB, reaches_unseen=True)
-        loot = OfferedValue("loot", "loot")
+        loot = OfferedValue("loot", "品物の名前")
 
         offered = mine.offered(
             PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), grab, ArgumentsNotChosen(), Openly())
@@ -926,19 +921,22 @@ class TestOfferedActions:
 _HARU, _NATSU, _AKI = PersonId("haru"), PersonId("natsu"), PersonId("aki")
 _STAY_IN_MINE = group_decision("stay_in_mine")
 _WATCH_TONIGHT = group_decision("watch_tonight")
+_HOLD_THE_LAMP = replace(group_decision("hold_the_lamp"), abstain_allowed=False)
 
 
 class _Village:
-    """広場にハルとナツが、坑道にアキがいる。ハルからアキは見えない。「誰を坑道に残すか」と「今夜の見張り」の 2 つの集団の決定が、この順に宣言されている。どちらも棄権を許す。"""
+    """広場にハルとナツが、坑道にアキがいる。ハルからアキは見えない。「誰を坑道に残すか」「今夜の見張り」「灯りを持つ人」の 3 つの集団の決定が、この順に宣言されている。棄権を許さないのは「灯りを持つ人」だけ。"""
 
     def __init__(self) -> None:
         self.design = compose_world(
             nouns(
                 spots=[spot("square"), spot("mine")],
                 characters=[character("haru", "square"), character("natsu", "square"), character("aki", "mine")],
-                group_decisions=[_STAY_IN_MINE, _WATCH_TONIGHT],
+                group_decisions=[_STAY_IN_MINE, _WATCH_TONIGHT, _HOLD_THE_LAMP],
             ),
-            group_decision_rules=[everyone_votes_on(_STAY_IN_MINE), everyone_votes_on(_WATCH_TONIGHT)],
+            group_decision_rules=[
+                everyone_votes_on(decision) for decision in (_STAY_IN_MINE, _WATCH_TONIGHT, _HOLD_THE_LAMP)
+            ],
             person_interactions=(_WAVE,),
             built_in_action_perceptions_=built_in_action_perceptions(),
         )
@@ -955,11 +953,16 @@ class _Village:
         self.carry_out = CarryOutAction(self.scope, self.design)
 
     def open(
-        self, decision: GroupDecisionDeclaration, voters: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI})
+        self,
+        decision: GroupDecisionDeclaration,
+        voters: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI}),
+        choices: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI}),
     ) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().group_decision(decision).start(voters, frozenset({_HARU, _NATSU, _AKI}))
+                session.aggregates()
+                .group_decision(decision)
+                .start(voters, choices, NoActingPerson(), frozenset(), ANONYMOUS_START)
             )
         )
 
@@ -1119,18 +1122,45 @@ class TestListAvailableBallots:
         assert isinstance(chosen, ChosenActionAttempts)
         assert chosen.main == _ballot(_STAY_IN_MINE, Abstain())
 
-    def test_vote_for_a_choice_not_offered_is_refused_as_that_choice_not_as_abstaining(self) -> None:
-        """選び先に候補に無い「棄権する」を書くと、棄権の票にも「choice は選べない」にもせず、選び先の選び間違いとして断る。選び先は人の候補なので、断りの文は「選んだ人」と言い、書いた文字は断りの文にも [行動] の要約にも戻さず、選び先に選べる人を、ハルに見えている呼び名 (名前を知らない人は見た目) で並べる。"""
+    @pytest.mark.parametrize("written", ["棄権", "棄権する", "なし", "カイト"])
+    def test_vote_for_a_choice_not_offered_is_refused_telling_that_leaving_it_out_abstains(self, written: str) -> None:
+        """棄権できる決めごとの選び先に、候補に無い文字を書くと、棄権の票にはせず、選べる人を見えている呼び名で並べたあとに「(choice を省くと棄権)」を添えて断る。「棄権」でも「なし」でもいない人の名前でも同じ文で、書いた文字は断りの文にも [行動] の要約にも戻さない。"""
         village = _Village()
         village.open(_STAY_IN_MINE)
 
-        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="棄権する")
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice=written)
+
+        assert isinstance(chosen, MisfitChosenAction) and isinstance(chosen.text, TextWithPeople)
+        assert text_naming_people(chosen.text) == (
+            "「選び先」に選んだ人は選べなかった。"
+            "「選び先」に選べるのは「ハル」「natsu の見た目」「aki の見た目」 (choice を省くと棄権)。"
+        )
+        assert chosen.summary == f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
+
+    def test_vote_for_a_choice_not_offered_says_nothing_of_leaving_it_out_when_abstaining_is_not_allowed(self) -> None:
+        """棄権できる決めごとも開いているとき、棄権できない決めごとの選び先に「棄権」と書くと、選べる人だけを並べて断り、choice を省けるとは言わない。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+        village.open(_HOLD_THE_LAMP)
+
+        chosen = village.chosen(decision=_HOLD_THE_LAMP.name.text, choice="棄権")
 
         assert isinstance(chosen, MisfitChosenAction) and isinstance(chosen.text, TextWithPeople)
         assert text_naming_people(chosen.text) == (
             "「選び先」に選んだ人は選べなかった。「選び先」に選べるのは「ハル」「natsu の見た目」「aki の見た目」。"
         )
-        assert chosen.summary == f"「投票する」で「{_STAY_IN_MINE.name.text}」を選んだ"
+
+    def test_vote_in_a_decision_left_without_choices_is_told_how_to_abstain_there(self) -> None:
+        """候補のアキが死んで選び先がいなくなった決めごとと、候補のいる別の決めごとが開いているとき、前者の選び先に「カイト」と書くと、その決めごとを選び違えたとは言わず、選び先に選べる人がいないことと、choice を省けば棄権になることを案内する。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE, choices=frozenset({_AKI}))
+        village.open(_WATCH_TONIGHT)
+        village.withdraw_dead(_STAY_IN_MINE, _AKI)
+
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="カイト")
+
+        assert isinstance(chosen, MisfitChosenAction)
+        assert chosen.text == "「選び先」に選べるのは (なし) (choice を省くと棄権)。"
 
     @pytest.mark.parametrize("left_out", [None, "", " "])
     def test_vote_with_a_blank_choice_is_read_as_abstaining(self, left_out: JsonValue) -> None:

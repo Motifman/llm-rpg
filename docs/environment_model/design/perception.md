@@ -16,10 +16,10 @@ Being の契約の観測 (文は TextWithAssignedPeople のまま。人のプレ
 確定したイベントは、まとまりに分けて刺激に変える (D2206)。
 
 - 行為と、作者の出来事・反応・二人で合わせる操作の発火は、1 回ずつを 1 まとまりにする。確定したイベントを出た順 (`DomainEvent.sequence`) に読み、行為と発火の記録のイベント (`PersonActedEvent`、`ActionAttemptFailedEvent`、`HappeningFiredEvent`、`ReactionFiredEvent`、`JointActionCompletedEvent`、`JointActionTimedOutEvent`) までを 1 まとまりにする。効果は記録より先に当たるので、その発火の効果から出たイベントは、その発火のまとまりに入る。最後の記録より後に出たイベント (世界の終わりなど) は、最後のまとまりに入る
-- 時の経過 (`WorldTickAdvancedEvent` を含む確定) では、イベント 1 つずつを 1 まとまりにする。同じ tick に広場へ着いたハルとゲンは、広場のサヨにどちらも届く
+- 時間を進めた部分 (`WorldTickAdvancedEvent` を含む) では、イベント 1 つずつを 1 まとまりにする。時計が進んだあとの落ち着かせは、確定は同じでも別に配られるので (`session.end_part`)、上の発火の決まりに従う。同じ tick に広場へ着いたハルとゲンは、広場のサヨにどちらも届く
 - どちらでもない確定 (ハンドラの確定など) は、確定全体で 1 まとまり。原因は名前の無い原因 (`UnnamedCause`) で、イベントの種類名を並べる
 
-1 つのまとまりから出た刺激は、1 人には、知覚できたもののうちいちばん多くを伝えるもの 1 つだけを渡す (D2268-20)。扉が開くのを見た人に、同じ扉の音を別の観測として重ねないため。伝える量は「言葉」(何が言われたか) と「出来事」(何が起きたか) の 2 段階で、言葉まで伝えるのは声 (`Voice`) をはっきり聞いたときだけ。伝える量が同じなら、下の聞く順で先のものを渡す。後ろの刺激は、すでに渡すと決めたものより多くを伝えうるときだけ試すので、見える刺激のこっそりの見落としの抽選を余分に引かない。差し替えた刺激は、受け取る人の観測の順で、差し替えられた刺激の位置に入る。数えるのは、同じものを別の感覚で知る刺激 (本人の体・見える・聞こえる) だけで、世界の知らせ (結末、時間帯、作者の `announcement_to`) は数えず、ほかと重なっても届ける。世界の知らせは見聞きしたことの言い換えではなく、別のことを伝えるため (D2203)。聞く順は、行為のイベント (`PersonActedEvent`、`ActionAttemptFailedEvent`) から作った刺激が先で、状態のイベントから作った刺激が後。その中では 本人の体 → 見える → 聞こえる → 世界の知らせ。同じ種類の刺激が 2 つ以上あれば、目立つ刺激 (`Notable`) を目立たない刺激 (`Background`) より先にし、それも同じならイベントの通し番号の順 (出た順) にする。順はイベントの種類と刺激の目立ち方で決め、集約をまたいでイベントが集まる順には頼らない。数える刺激のうち、`always_delivered` の刺激 (倒れたこと) だけは、ほかと重なっても届ける。
+1 つのまとまりから出た刺激は、1 人には、知覚できたもののうちいちばん多くを伝えるもの 1 つだけを渡す (D2268-20)。扉が開くのを見た人に、同じ扉の音を別の観測として重ねないため。伝える量は「言葉」(何が言われたか) と「出来事」(何が起きたか) の 2 段階で、言葉まで伝えるのは声 (`Voice`) をはっきり聞いたときだけ。伝える量が同じなら、下の聞く順で先のものを渡す。後ろの刺激は、すでに渡すと決めたものより多くを伝えうるときだけ試すので、見える刺激のこっそりの見落としの抽選を余分に引かない。差し替えた刺激は、受け取る人の観測の順で、差し替えられた刺激の位置に入る。数えるのは、同じものを別の感覚で知る刺激 (本人の体・見える・聞こえる) だけで、世界の知らせ (結末、時間帯、作者の `announcement_to`) は数えず、ほかと重なっても届ける。世界の知らせは見聞きしたことの言い換えではなく、別のことを伝えるため (D2203)。聞く順は、起きたことの種類 (`StimulusKindInDeliveryOrder`) の順 (D2553)。行為・失敗・作者の出来事・合わせる操作の文が最初で、着いた、獣が逃げた・死んだ、人が倒れた・死んだ、各種の知らせと続く。種類が同じなら 本人の体 → 見える → 聞こえる → 世界の知らせ、感覚も同じなら目立つ刺激 (`Notable`) を目立たない刺激 (`Background`) より先にし、それも同じならイベントの通し番号の順 (出た順) にする。違う種類の刺激どうしでは、イベントの出た順を入れ替えても届くものは変わらない。数える刺激のうち、決まった種類の見える刺激 (倒れたこと、その場で死んだこと、獣の死んだ・逃げた文、瞬間移動の着いたところの見え方。`is_seen_even_with_others`) だけは、ほかと重なっても届ける。
 
 知覚の決まりはドメインサービスにしない。規則は知覚する人 (`Perceiver`) と刺激、明るさと音の値に置き、世界を何でも読める窓口 (`WorldFacts`) は渡さない。
 
@@ -44,9 +44,15 @@ class Unidentified: ...                   # 見分けのつかない人。印を
 
 @final
 @dataclass(frozen=True)
+class ViewerInText: ...                   # 文の中に出てくる、その文を見る本人。印を持たない。Being が「あなた」と呼ぶ (D2584)
+
+PersonAssignedInText = PersonRef | ViewerInText | Unidentified
+
+@final
+@dataclass(frozen=True)
 class TextWithAssignedPeople:
     template: str                         # プレースホルダーは人だけ ({actor} {target})
-    people: Mapping[str, PersonRef | Unidentified]   # 文のプレースホルダーと鍵が過不足なく揃う。揃わなければ断る
+    people: Mapping[str, PersonAssignedInText]   # 文のプレースホルダーと鍵が過不足なく揃う。揃わなければ断る
 
 @final
 @dataclass(frozen=True)
@@ -55,7 +61,7 @@ class TextWithUnassignedPeople:       # 作者が宣言に書く、人がまだ�
 
     def placeholders(self) -> frozenset[str]: ...
     def about(self, people: Mapping[str, PersonId]) -> TextAboutPeople: ...
-    def assign(self, people: Mapping[str, PersonRef | Unidentified]) -> TextWithAssignedPeople: ...
+    def assign(self, people: Mapping[str, PersonAssignedInText]) -> TextWithAssignedPeople: ...
 
 @final
 @dataclass(frozen=True)
@@ -63,11 +69,12 @@ class TextAboutPeople:                    # プレースホルダーに、誰の
     template: TextWithUnassignedPeople
     people: Mapping[str, PersonId]        # 文のプレースホルダーと鍵が過不足なく揃う。揃わなければ断る
 
-    def seen_by(self, view: PeopleAsSeen) -> TextWithAssignedPeople: ...   # 見る人から見た呼び方を当てる
+    def seen_by(self, view: PeopleAsSeen) -> TextWithAssignedPeople: ...   # 見る人から見た呼び方を当てる。人ごとに view.in_text を使う
     def unidentified(self) -> TextWithAssignedPeople: ...                  # 誰も見分けられない (暗がり、誰の声か分からない)
 
-class PeopleAsSeen(Protocol):             # 1 人の見る人から見た、ほかの人の呼び方。知覚を届けるところ、いまできることを組むところが作る
-    def ref_of(self, person: PersonId) -> PersonRef: ...
+class PeopleAsSeen(Protocol):             # 1 人の見る人から見た、人の呼び方。知覚を届けるところ、いまできることを組むところが作る
+    def ref_of(self, person: PersonId) -> PersonRef: ...                    # 選ぶ候補、照合、名前を知っているかに使う。見る人自身も PersonRef
+    def in_text(self, person: PersonId) -> PersonRef | ViewerInText: ...    # 文に当てるときに使う。見る人自身なら ViewerInText
 
 @final
 @dataclass(frozen=True)
@@ -122,7 +129,7 @@ class SightStimulus:
     actor_departed: bool                  # 行った人が去った人。生きている人には unseen_actor の文を届け、去った人には clear の文を届ける
     involved: tuple[PersonId, ...]
     salience: Salience
-    always_delivered: bool                # 作者の目撃の文が倒れたことに触れていなくても、見ていた人が知るため
+    kind: StimulusKindInDeliveryOrder     # 起きたことの種類。届ける順と、ほかと重なっても届けるかが決まる (D2553)。殴りかかった文を見ても、倒れたことは別に知る
     at: WorldTick
     present: WhoeverIsThere | PeopleWhoWereThere   # 作者の場所の知らせと行為の知らせは、効果の前の居場所に置き直して聞く (D2207、D2216)
 
@@ -140,6 +147,7 @@ class SoundStimulus:
     source: Voice | Noise
     involved: tuple[PersonId, ...]
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     present: WhoeverIsThere | PeopleWhoWereThere
 
@@ -161,6 +169,7 @@ class BodilyStimulus:                     # 行った本人の結果もこれ。
     person: PersonId
     text: TextAboutPeople
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
 
     def perceived_by(self, perceiver: Perceiver, view: PeopleAsSeen) -> PerceptionOutcome: ...
@@ -171,6 +180,7 @@ class AnnouncementStimulus:
     audience: frozenset[PersonId]         # 刺激に変える役が PeopleSelection で選んでおく。知覚の規則には facts を渡さないため
     text: TextAboutPeople
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     reaches_who_left_the_world: bool = False   # 結末の知らせだけが真。世界から外れた人には、これが真の知らせだけが届く
     kept_while_fainted: bool = True            # 時間帯の知らせだけが偽。倒れている相手には届けず、ためもしない
@@ -240,16 +250,25 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 - 去った人は、同じ場所の見える刺激を、明るさとこっそりに関わらず `SeesClearly` で clear の文で見る。音は、その場所に届いていれば `HearsClearly` で聞く。ただし宛先でないささやきは、生きている人と同じくかすか。去った人も行為ができるので、生きている人どうしの秘密が筒抜けにならないようにする
 - 倒れている人は、見える刺激なら同じ場所にいること、音なら届くことだけで `NoticedLater` を受ける。明るさとこっそりの確率は見ない。文は、相手なら `target` の、ほかは `witness` の `noticed_later` で、`NotNoticedLater` なら `NotPerceived`
 - 去った人の行為を生きている人が見るときは、明るさの規則はふだんどおりで、文は `unseen_actor`。`SeesShapes` なら `unidentified()` で当てる
+- 誰にも見えない操作 (`witness: unseen`、`PerceptionDeclaration.witness` が `SeenByNoOne`) は、見える刺激 (`SightStimulus`) を作らない。同じ場所の生きている人にも、去った人にも、倒れている人 (起きてから気づく `noticed_later`) にも、操作したところは届かない。書いた音 (`SoundStimulus`) は今どおり作って届け、効果が起こした出来事・反応の知らせも今どおり届く。本人には成功の文が行為の結末として返る (D2486)
+- 人が倒れたこと (`PersonFellEvent`) は、倒れた人の体のある場所の見える刺激として、共通の文 `person_perceptions.fell` (`PersonPerceptions`) で届ける。倒れ方 (獣、人の行為、飢え、仕掛け) では分けない。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「{actor}が倒れ、動かなくなった。」、暗ければ「暗がりで、誰かが倒れた。」、真っ暗なら届かない。殴った・刺した本人にも届く。倒れた本人と、ほかに倒れている人には届かず、ためもしない (`withheld_from`、起きてから知る文が無い)。体が通路の上にあれば作らない。殴る・刺す行為では作者の目撃の文と同じまとまりになるので、`always_delivered` で重ねて届け、作者の文の後ろに並ぶ。獣の攻撃と飢えは時間の経過のまとまりなので、もともと別のまとまりになる (D2547)
+- 倒れた人が猶予を使い切って死んだこと (`PersonDiedEvent`) は、死んだ人の体のある場所の見える刺激として、共通の文 `person_perceptions.died` (`PersonPerceptions`) で届ける。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「倒れていた{actor}が、息を引き取った。」、暗ければ「暗がりで、倒れていた人影が息をしなくなった。」、真っ暗なら届かない。倒れている人には起きてから知る文が無いので届かず、ためもしない。死んだ本人には、去った人として同じ場所にいても渡さない (`withheld_from`)。体が通路の上にあれば作らない。死は時間の経過のまとまりで起きるので、倒した行為の目撃の文とは別のまとまりになり、重ねて届く (D2542)
+- 人が倒れる間も無くその場で死んだこと (効果 `kill`、`PersonDiedEvent` の `how` が `DiedOnTheSpot`) は、共通の文 `person_perceptions.died_on_the_spot` で届ける。明るければ「{actor}が倒れ、そのまま息絶えた。」、暗ければ「暗がりで、誰かが倒れ、息をしなくなった。」。誰に届くかは倒れてから死んだ文と同じで、死んだ本人には渡さない。殺した行為と同じまとまりになるので、倒れた文と同じく `always_delivered` で作者の目撃の文に重ねて届ける。倒れた文 (`fell`) は出ない (D2556)
 
 移動中の人はどの場所にもいない。見える刺激には気づかず、区間の両端の場所で起きた「大きい」「とても大きい」音だけを隣の場所の音として聞く。聞こえ方は、その音の大きさを `loss_per_passage` 1 つぶん弱めて決める。
 
 作者が書く結末と時間帯の知らせは、どちらも世界の知らせ (`AnnouncementStimulus`) にする (D2203)。
+
+知覚の宣言 (`PerceptionDeclaration`) は知らせの欄を持たず、世界の知らせを作らない。シナリオが知覚に `announcement` を書けば、`null` でも読み込みで止める (D2495、D2497)。操作の結果の知らせは出来事・反応の `notice` (`announcement_to`) で書く。
 
 | 知らせ | 元のイベント | 相手 (`audience`) | 目立ち方 | 倒れている人 |
 |---|---|---|---|---|
 | 結末 (`OutcomeDeclaration.announcement`) | `PersonOutcomeDecidedEvent` | 結末が決まった本人だけ。世界から外れていても届ける (居場所を問わない)。文の `{each_person}` も本人。死んだ結末 (`Died`) には出さない | `Notable` | `NoticedLater` でためて、目が覚めたとき、または気を失ったまま世界から外れるときに、たまった知らせと同じ順で届く |
 | 店の売り買いと、店の品が傷んだこと (`ShopTexts.sold_notice` / `bought_notice` / `ran_out_notice`、D2224) | `ShopSoldItemsEvent` / `ShopBoughtItemsEvent` / `ShopItemsRanOutEvent` | 人の店の持ち主だけ。居場所を問わず、留守でも届く。作者の店では作らない | `Background` | `NoticedLater` でためて、目が覚めたときに届く。世界から外れた持ち主には届けない |
 | 時間帯 (`DayPhaseDeclaration.announcement`) | `TimeOfDayChangedEvent` | 宣言の `audience` で選んだ人。`EveryoneAwake` なら起きている全員で、死んで去った人として動く人と移動中の人を含む。どちらでも倒れている人と、結末が決まって世界から外れた人は外す。`StimulusTranslator` が、その tick を進め終えた世界から選ぶ (D2330) | `Background` | 相手に入れないので、届かず、ためもしない |
+| 投票の始まり (`GroupDecisionStartNotice`) と結果 (`GroupDecisionRulesDeclaration` の `decided_announcement` / `undecided_announcement`) | `GroupDecisionStartedEvent` / `GroupDecisionReachedEvent` / `GroupDecisionUnresolvedEvent` | 世界にいる全員 (`WorldFacts.people`)。死んで去った人として動く人を含み、結末が決まって世界から外れた人は外す。始まりの文の `{called_by}` は始めた操作をした人 (D2503) | `Notable` | `NoticedLater` でためて、目が覚めたときに届く |
+| 票を入れたときの残りの人数 (`GroupDecisionTexts.ballot_cast`) | `BallotCastEvent` | 入れた人を除く、投票する人。最後の 1 票では作らない (D2503) | `Background` | `NoticedLater` でためて、目が覚めたときに届く |
+| 候補が外れて票が戻ったこと (`GroupDecisionTexts.choice_withdrawn`) | `ChoiceWithdrawnEvent` | 外れた候補に入れていて、票が戻った人 (`returned_to`) だけ。同じ時間の経過で投票から外れる人は含めない。誰も入れていなければ作らない (D2528) | `Notable` | 相手に入らない (倒れた人は投票する人から外れている) |
 
 - 例: 籠が上がってハルとサヨが外へ出たとき、坑道の奥のゲンには「ゲンは坑道に取り残された」だけが届き、ハルの結末は届かない。籠が上がる様子は、作者が出来事の知らせに書いて周りに伝える。結末の知らせは数えないので、同じ発火の籠の音を聞いたゲンにも両方届く
 - 時間帯が変わって明るさも変わったときは、明るさの知らせ (`DeliverDarkeningHandler`、`DeliverSurroundingsOnBrighteningHandler`) と作者の時間帯の文の両方が届く。作者の文が明るさに触れるとは限らないため。重なりが気になれば、作者が文を直す
@@ -354,15 +373,19 @@ class Lighting(Enum):
     PITCH_DARK = "PITCH_DARK"
 
     def sight(self) -> SightQuality: ...
+    def sight_from_next_spot(self) -> SightQuality: ...   # 見通せる通路の向こうの場所 (隣) を見るとき。同じ場所より 1 段見えにくい (#2040)
 
 SightQuality = SeesClearly | SeesShapes | SeesNothing
 ```
 
-| 明るさ | 見え方 | 物体 | 人 |
-|---|---|---|---|
-| 明るい、薄暗い | `SeesClearly` | 見える | 見分けられる |
-| 暗い | `SeesShapes` | 暗くても見える物体だけ | 「誰か」(`Unidentified`) |
-| 真っ暗 | `SeesNothing` | 暗くても見える物体だけ | いるのも分からない |
+| 明るさ | 見え方 | 物体 | 人 | 隣から見たとき (`sight_from_next_spot`) |
+|---|---|---|---|---|
+| 明るい | `SeesClearly` | 見える | 見分けられる | `SeesClearly`。人を見分けられる |
+| 薄暗い | `SeesClearly` | 見える | 見分けられる | `SeesShapes`。人影の数だけ |
+| 暗い | `SeesShapes` | 暗くても見える物体だけ | 「誰か」(`Unidentified`) | `SeesNothing` |
+| 真っ暗 | `SeesNothing` | 暗くても見える物体だけ | いるのも分からない | `SeesNothing` |
+
+隣の見え方は、見る人の場所ではなく隣の場所の明るさで決める。真っ暗な場所から、明るい隣の人は見える。灯りを持った人が暗い隣にいれば、隣は薄暗くなり人影で見える。見る人ごとの違いは `Perceiver.sight_into_next_spot` が持ち、去った人 (`DepartedPerceiver`) は自分の場所と同じく明るさに関わらず `SeesClearly` で見る (#2040)。
 
 ## 音
 
@@ -512,6 +535,15 @@ class ContainedPassage:
 
 @final
 @dataclass(frozen=True)
+class NeighborSight:                      # 隣の場所に見える人。SurroundingsSenses.neighbor_at(隣) が集めた NeighborContents の seen_with(見え方) で作る (#2040)
+    spot: SpotId
+    people: tuple[SeenPerson, ...]        # 立っている人。見分けられれば PersonRef、人影なら Unidentified
+    fallen: tuple[SeenPerson, ...]        # 倒れている人と死んだ人
+
+    def identifies(self, person: PersonHandle) -> bool: ...   # 見分けて見えている人か
+
+@final
+@dataclass(frozen=True)
 class VisibleSurroundings:
     spot: SpotDeclaration
     sight: SightQuality
@@ -523,24 +555,47 @@ class VisibleSurroundings:
     shops: tuple[SeenShop, ...]           # SeesClearly のときだけ。店は暗くても見える物体にならない (D2224)
     people: tuple[SeenPerson, ...]
     bodies: tuple[SeenPerson, ...]        # 倒れている人と死んだ人
+    distant_views: tuple[DescriptionText, ...]  # 場所の遠景 (DistantViewsDeclaration) のうち、いま条件の満たされた文。真っ暗なら seen_in_dark の文だけ (D2040-2)
+    neighbors: tuple[NeighborSight, ...]  # 見通せる通路の向こうの場所 (隣) に見える人 (#2040)
 
     @classmethod
-    def seen_with(cls, sight: SightQuality, contents: SpotContents) -> "VisibleSurroundings": ...
+    def seen_with(cls, sight: SightQuality, contents: SpotContents, conditions: SceneConditions, neighbors: tuple[NeighborSight, ...] = ()) -> "VisibleSurroundings": ...
         # 現れていない物と通路 (hidden_until_revealed) は出さない。暗い・真っ暗では、暗くても見える物体 (seen_in_dark) だけ
         # 地面の品物と人の持ち物は SeesClearly のときだけ出す (暗いときは持ち物を出さない)。区画と通路は真っ暗でも出す (手探りで分かる)
 
     def perceived_by(self, viewer: PersonId, texts: SurroundingsTexts, at: WorldTick) -> tuple[Perceived, ...]: ...
-        # 場面の人と倒れた体を、SurroundingsTexts.scene_as_seen の 1 つの文にした見える知覚。人も倒れた体もいなければ空 (#2154)
+        # 場面の人と倒れた体を、SurroundingsTexts.scene_as_seen の 1 つの文にした見える知覚。倒れた体は、生きている人 (down) と死んだ人 (dead) に分けて渡す。人も倒れた体もいなければ空 (#2154、D2548)
+
+    def next_spot_where_seen(self, person: PersonHandle) -> SpotId | None: ...
+        # 通路の向こうに見分けて見えている人の居場所。話す相手が隣にいるときの断り (ListenerNextDoor) に使う (#2040)
 ```
 
 - 見渡す (`LookAround`) と、見渡す人のいる場所の場面を返す。見渡す本人は場面の人に入れない。去った人 (`DepartedPerson`) は誰の場面にも出さない。倒れた体は、その場所の体 (`PersonBody`) のうち倒れた人と死んだ人。去った人が見渡すと、明るさに関わらず `SeesClearly` で見る。移動中の人、倒れている人、去った人として動かない世界の死んだ人には場面が無い (`NothingInView`) (#2154)
-- モンスター (`SeenMonster`) は [monster.md](monster.md)。遠くの場所が見える仕組み (`DistantSight`) は #2040 で決めてから足す
+- モンスター (`SeenMonster`) は [monster.md](monster.md)
+- 通路の説明: 説明を書いた通路 (`PassageDeclaration.description` が `DescriptionText`) だけ、接続先の行の後ろに `SceneTexts.destination_description` (「 — 説明」) を付ける。物の行 (`object` / `object_without_look`) と同じ形。説明を書かなかった通路 (`NoPassageDescription`) の行は、名前・行き先・通れるかだけで終わる。場所の説明と同じく、真っ暗なとき (`shows_description` が偽) は付けない。通路そのものは真っ暗でも出す。隣に見える人を足す行では、説明が先で、その後ろに「(隣の場所) に、〜の姿が見える」が付く (D2504)
+  ```
+  接続先:
+    - "北の竪坑の底と北の坑道の道" → "北の竪坑の底"（通行可）
+    - "防火扉" → "南の坑道"（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。  南の坑道の薄暗がりに、人影が 1 つ見える
+  ```
+- 遠くの風景は、場所ごとに作者が書いた文 (`DistantViewsDeclaration`。`DistantView` の `when`・`text`・`seen_in_dark` の並び) から、いま条件の満たされた文を書いた順に全部出す。条件は物の見え方と同じく世界の状態だけで決まるので、同じ場所の人には同じ景色が見える。真っ暗でなければ (明るい・薄暗い・暗い) 全部出し、真っ暗なときは暗くても見える印 (`seen_in_dark`) のある遠景だけを出す。物の `appearance.seen_in_dark` と同じ考え方。場面の無い人 (移動中・倒れている) には出ない。去った人は明るさに関わらず見る。座標・方角・目立ち方からの計算はしない (D2040-2)
+- 遠くの場所が見える仕組みは、#2040 で仕組みの違う 2 つに分けた。隣の場所が見えること (`NeighborSight`) と、作者が場所ごとに書く遠くの風景 (`DistantViewsDeclaration`)。どちらも下の通り
+- 隣の場所: 見えている通路 (現れていて、ここから出られる向き) のうち、いまの状態が見通せる (`PassageStateDeclaration.see_through`) ものの向こうの場所が隣になる (`SpotContents.spots_seen_beyond`)。同じ場所へ通路が 2 本あっても隣は 1 つ。隣にいる人を、隣の明るさの見え方 (`Perceiver.sight_into_next_spot`) で見て、その場所へ続く見通せる通路の接続先の行の後ろに出す。見分けられれば名前の穴で「鍛冶場に、ミオとゲンの姿が見える」(人の番号順。2 人は「と」、3 人以上は読点でつなぐ)、人影なら「鍛冶場の薄暗がりに、人影が 2 つ見える」、見えなければ何も足さない。倒れている人と死んだ人は、立っている人と分けて「鍛冶場に、ミオの姿と、倒れているゲンが見える」「鍛冶場の薄暗がりに、人影が 1 つ、倒れた人影が 1 つ見える」と出す。遠目では死んでいるか分からないので、死んだ人も「倒れている」。どの文も、隣の場所の名前 (同じ行の行き先と同じ名前) から始める (D2590)。見通せない状態の通路の行には足さない。文は `SceneTexts` の `seen_beyond` / `seen_beyond_with_fallen` / `fallen_seen_beyond` / `names_joiner_for_two` / `names_joiner` / `shapes_beyond` / `shapes_beyond_with_fallen` / `fallen_shapes_beyond`
+  ```
+  接続先:
+    - "鍛冶場への道" → "鍛冶場"（通行可）  鍛冶場に、ミオとゲンの姿が見える
+    - "中層への坑道" → "中層の分岐"（通行可）  中層の分岐の薄暗がりに、人影が 1 つ見える
+    - "防火扉" → "南の坑道"（通行不可 — 防火扉に閂が掛かっている）
+  ```
+- 隣に出すのは人だけ。物、地面の品物、店、モンスターは出さない。去った人は出さない。隣で起きた行為 (目撃・音以外の見える刺激) も届けない。届けると扉越しの目撃になり、明るさ・こっそり・距離の見え方を決め直す話になるため。隣の人は、着いたときなどに渡す場面の観測 (`perceived_by`) にも入れない (#2040)
+- 隣に見える人は行為の対象の候補にならない。候補は自分の場所の場面 (`people`、`bodies`) に出ているものに限る ([action.md](action.md))。話すの `to` に隣に見分けて見えている人を書くと、「ゲンは鍛冶場にいて、ここにはいない」(`ListenerNextDoor`) で to を外す。ささやきは断る (D2406)
 - 持ち物、体の状態、時刻は、見えているものではなく自分が知っていること。場面に入れず、知覚を通さずに集約から読む。複数の集約にまたがるものはドメインサービスにする
 - 店は物と同じ見え方の決まりに従う。明るい・薄暗いときだけ場面に出し、暗い・真っ暗では出さない。物の `seen_in_dark` にあたる例外は店に無い。場面に出ない店とは売り買いできない ([action.md](action.md))。店に預けた品は地面の品物でも人の持ち物でもないので、`ground_items` や `visible_items` に入れず、品目の数としてだけ出す (D2224)
 - 場面は「何が見えるか」だけを持つ。「何ができるか」は `AvailableActions` ([action.md](action.md)) が持ち、行為の対象の候補は場面に出ているものに限る
 - 人が着いたことは、行為ではなく `OccupantEnteredSpotEvent` から、`BuiltInActionPerceptions.arrival` の文で、着いた場所にいた人へ刺激を作る。文には `{origin}` (来た場所の名前)・`{passage}` (通ってきた通路の名前)・`{destination}` (着いた場所の名前) を書ける (D2268-15)。着いた本人には届けない (本人には場面が渡る) (#2061)
+- 瞬間移動で着いたこと (`origin` が `Teleported`) は、`arrival` の文を使わない。効果 `teleport` に作者が着いたところの見え方 (`seen_arriving`) を書いたときだけ、その宣言 (`SeenArriving`) で着いた場所にいた人へ見える刺激と聞こえる刺激を作る。書かなければ何も作らない (`NotSeenArriving`)。見え方の決まりはふつうの目撃と同じ (明るければ誰か分かり、暗ければ人影、真っ暗なら見えない)。着いた本人には届けない。移されたのが倒れている人・死んだ人・去った人なら、刺激を作るときの世界の状態を見て作らない (`WorldDesign.arrival_stimuli`)。宣言は効果から `Whereabouts.teleport` に渡し、着き方 `Teleported(seen_arriving)` に載せてイベントで運ぶ。見える刺激は、同じまとまりのほかの知覚と重なっても届ける (`always_delivered`)。`for_everyone` で何人も移すと、着いた人 1 人ごとに届く。音は 1 つにまとまる (D2487)
 - 話すことは、声の大きさ (`Whisper` / `OrdinaryVoice` / `Shout`) ごとの宣言 (`BuiltInActionPerceptions.speech`) で刺激を作る。音の大きさも、その宣言の `loudness` を使う (#2061)
 - 品物の時間が切れて消えたこと (`ItemRanOutEvent`) は、持っていた本人には本人の体の刺激、地面にあったときはその場所の見える刺激として、`Lasts.ended_text` で作る。店にあったとき (`KeptInShop`) はこのイベントから刺激を作らず、`ShopItemsRanOutEvent` から持ち主への知らせだけを作る。`ItemRanOutNotice` は刺激の並び (`tuple`) を返し、`when_kept_in_shop` は空を返す (D2224)。暗くなったことは `DeliverDarkeningHandler` が別に届ける (#2068)
 - 着いたとき、起き上がったとき、その場所の明るさが上がったとき (灯した、夜が明けた、明かりを持った人が来た) は、場面の人、倒れた体、モンスターを 1 つの観測にして渡す (`DeliverSurroundings`)。明るさが上がったかは、出来事の前後の `LightingConditions` を比べて決める
-- 場面の観測は、いる側の文だけを people_here、bodies_here の順につなぐ。人も倒れた体もいなければ (真っ暗も含む) 観測を出さない。品質は見え方 (`SeesClearly` / `SeesShapes`) のまま、目立つ知らせにはしない (#2154)
+- 場面の観測は、いる側の文だけを people_here、down_here、dead_here の順につなぐ。倒れている人は「{people}が倒れている。」、死んだ人は「{people}が倒れたまま、息をしていない。」で、同じ場所にいれば暗くても生死は分かる (暗いときは「誰かが倒れたまま、息をしていない。」)。【現在地と周囲】の一覧の「(倒れて動かない)」「(死亡している)」と同じことを言う。隣の場所の遠目の文は、生死を分けない (D2548)。人も倒れた体もいなければ (真っ暗も含む) 観測を出さない。品質は見え方 (`SeesClearly` / `SeesShapes`) のまま、目立つ知らせにはしない (#2154)
 - 起き上がった人には、「目が覚めた」(`SurroundingsTexts.waking`、本人の体の刺激、目立つ) → たまった知らせ (ためた順、`NoticedOnWaking`、目立たない) → 場面 の順に渡す。たまった知らせも目が覚めた時刻の観測にする。Being の短期記憶は同じ環境の観測を時刻で安定に並べ直すので、倒れている間の時刻で渡すと「目が覚めた」より前に記憶に入るため。いつ起きたかは作者の `noticed_later` の文が表す (#2154)

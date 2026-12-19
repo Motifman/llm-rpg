@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
 
-from ai_rpg_world.domain.being.exception.being_exceptions import PersonaValidationException
+from ai_rpg_world.being.domain.being_exceptions import PersonaValidationException
 
 
 def _text(field_name: str, value: object) -> str:

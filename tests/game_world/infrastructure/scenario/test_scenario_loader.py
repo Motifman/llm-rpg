@@ -6,16 +6,19 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.game_world.domain.action.argument_declaration import ItemArgument, TextArgument
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import CommonRuleRefusalKind, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice
 from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAtSpotCondition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
+from ai_rpg_world.game_world.domain.declaration.spot import NoPassageDescription
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName, NoDayNight, NoWeather
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
-from ai_rpg_world.game_world.domain.declaration.verb import NoticedOnWaking, ObjectLook
+from ai_rpg_world.game_world.domain.declaration.verb import DistantView, NoticedOnWaking, ObjectLook
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, ScenarioFile
 from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
@@ -29,9 +32,12 @@ from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     InteractionId,
     ObjectId,
+    OutcomeId,
     PassageId,
     PersonId,
+    SpotId,
     SpotSectionId,
+    WorldStageId,
 )
 from ai_rpg_world.game_world.infrastructure.scenario.character_briefing import CharacterBriefing
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
@@ -45,8 +51,8 @@ introduction:
   text: 坑道の奥で目を覚ました。
   premises: 昇降機は一度しか動かない。
 flags:
-  generator_running: { meaning: 発電機が動いている, initially_raised: true }
-  lift_departed: { meaning: 籠が上がった }
+  generator_running: { initially_raised: true }
+  lift_departed: {}
 spots:
   lift_landing:
     name: 昇降機の乗り場
@@ -118,8 +124,8 @@ characters:
     being:
       name: ミオ
 outcomes:
-  rescued: { name: 救出, announcement: "{each_person}は昇降機で外へ出た。" }
-  stranded: { name: 取り残された, announcement: "{each_person}は坑道に取り残された。" }
+  rescued: { announcement: "{each_person}は昇降機で外へ出た。" }
+  stranded: { announcement: "{each_person}は坑道に取り残された。" }
 happenings:
   lift_leaves:
     condition: { flag_is_raised: lift_departed }
@@ -440,7 +446,7 @@ class TestSpeechAndArrivalPerceptions:
         assert "speak" in flaws[0].reason
 
     def test_arrival_with_announcement_is_a_flaw_naming_arrival(self, tmp_path: Path) -> None:
-        """arrival の行に世界の知らせ (announcement) を書くと、組み込みの行為の知覚の表の DesignFlaw になり、理由に arrival が出る。"""
+        """arrival の行に世界の知らせ (announcement) を書くと、組み込みの行為の知覚の表の arrival.announcement を場所とする DesignFlaw になり、理由に出来事か反応の notice に書くことが出る。"""
         text = _LIFT_LANDING + (
             "built_in_action_perceptions:\n"
             "  arrival:\n"
@@ -450,8 +456,8 @@ class TestSpeechAndArrivalPerceptions:
 
         flaws = _flaws(tmp_path, text)
 
-        assert [flaw.location.field for flaw in flaws] == ["built_in_action_perceptions"]
-        assert "arrival" in flaws[0].reason
+        assert [flaw.location.field for flaw in flaws] == ["built_in_action_perceptions.arrival.announcement"]
+        assert "notice of a happening or reaction" in flaws[0].reason
 
     def test_item_joiner_is_read_from_the_common_part(self, tmp_path: Path) -> None:
         """取り込んだ共通の部品の item_joiner が、品物の呼び名をつなぐ言葉になる。"""
@@ -479,36 +485,59 @@ class TestSurroundingsTexts:
     """場面と知らせの文 (surroundings_texts) が、共通の部品から読まれ、書き換えと欠けと穴の誤りが読み込みで扱われることを保証する。"""
 
     def test_scenario_overrides_one_text_of_the_common_part(self, tmp_path: Path) -> None:
-        """シナリオが waking だけを書くと、その文に置き換わり、ほかの文は共通の部品のまま残る。"""
+        """シナリオが waking だけを書くと、その文に置き換わり、joiner は共通の部品の「、」のまま残る。"""
         text = _LIFT_LANDING + "surroundings_texts:\n  waking: はっと目を開けた。\n"
 
         texts = _load(tmp_path, text).design.surroundings_texts
 
-        assert (texts.waking.template, texts.darkening.template) == ("はっと目を開けた。", "辺りが暗くなった。")
+        assert (texts.waking.template, texts.joiner) == ("はっと目を開けた。", "、")
 
     def test_scenario_joiner_joins_the_listed_people(self, tmp_path: Path) -> None:
         """シナリオが joiner に「と」を書くと、場面に並ぶ人の穴が「と」でつながる。"""
         text = _LIFT_LANDING + "surroundings_texts:\n  joiner: と\n"
 
         texts = _load(tmp_path, text).design.surroundings_texts
-        listed = texts.scene_as_seen(people=(Unidentified(), Unidentified()), bodies=()).template
+        listed = texts.scene_as_seen(people=(Unidentified(), Unidentified()), down=(), dead=()).template
 
         assert listed == "ここには{person_1}と{person_2}がいる。"
 
     def test_missing_text_is_a_flaw_naming_the_field(self, tmp_path: Path) -> None:
-        """共通の部品にもシナリオにも darkening が無いと、surroundings_texts.darkening の場所を付けた DesignFlaw になる。"""
+        """共通の部品にもシナリオにも waking が無いと、surroundings_texts.waking の場所を付けた DesignFlaw になる。"""
         path = _scenario(tmp_path, _LIFT_LANDING)
         common = tmp_path / "common.yaml"
+        common.write_text(common.read_text(encoding="utf-8").replace("  waking: 目が覚めた。\n", ""), encoding="utf-8")
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(path)
+
+        assert [flaw.location for flaw in raised.value.flaws] == [
+            DesignLocation("world", "world", "surroundings_texts.waking").in_file(ScenarioFile("common.yaml"))
+        ]
+
+    def test_missing_dead_here_is_a_flaw_naming_the_field(self, tmp_path: Path) -> None:
+        """共通の部品にもシナリオにも dead_here が無いと、死んだ人を倒れている人の文で黙って出さず、surroundings_texts.dead_here の場所を付けた DesignFlaw になる。"""
+        path = _scenario(tmp_path, _LIFT_LANDING)
+        common = tmp_path / "common.yaml"
+        written = common.read_text(encoding="utf-8")
+        assert '  dead_here: "{people}が倒れたまま、息をしていない。"\n' in written
         common.write_text(
-            common.read_text(encoding="utf-8").replace("  darkening: 辺りが暗くなった。\n", ""), encoding="utf-8"
+            written.replace('  dead_here: "{people}が倒れたまま、息をしていない。"\n', ""), encoding="utf-8"
         )
 
         with pytest.raises(WorldDesignFlawsException) as raised:
             load_scenario(path)
 
         assert [flaw.location for flaw in raised.value.flaws] == [
-            DesignLocation("world", "world", "surroundings_texts.darkening").in_file(ScenarioFile("common.yaml"))
+            DesignLocation("world", "world", "surroundings_texts.dead_here").in_file(ScenarioFile("common.yaml"))
         ]
+
+    def test_bodies_here_is_no_longer_read(self, tmp_path: Path) -> None:
+        """倒れた人と死んだ人を 1 つの文にしていた bodies_here を書くと、読み捨てずに surroundings_texts の DesignFlaw になる。"""
+        text = _LIFT_LANDING + 'surroundings_texts:\n  bodies_here: "{people}が倒れている。"\n'
+
+        flaws = _flaws(tmp_path, text)
+
+        assert any("bodies_here" in str(flaw.location) + flaw.reason for flaw in flaws)
 
     def test_wrong_hole_is_a_flaw(self, tmp_path: Path) -> None:
         """people_here に {people} ではなく {actor} を書くと、surroundings_texts の DesignFlaw になり、理由に people_here が出る。"""
@@ -695,11 +724,10 @@ class TestBuiltInTargetTexts:
             "interact_with_person",
             "enter_section",
             "leave_section",
-            "attack_monster",
         ],
     )
     def test_action_not_in_the_table_is_a_flaw(self, tmp_path: Path, action: str) -> None:
-        """組み込みの行為の表に書けない行為 (操作、区画の出入り、モンスターへの攻撃) を書くと、素の例外ではなく表の場所を付けた DesignFlaw になる。"""
+        """組み込みの行為の表に書けない行為 (操作、区画の出入り) を書くと、素の例外ではなく表の場所を付けた DesignFlaw になる。"""
         text = (
             _LIFT_LANDING
             + f'built_in_action_perceptions:\n  {action}:\n    witness: {{ clear: "{{actor}}が動いた。" }}\n'
@@ -754,6 +782,20 @@ class TestFlawsWhileLoading:
 
         assert ladder.name == DisplayName("古い梯子")
         assert ladder.description == DescriptionText("縦穴の壁に打ち付けた木の梯子。")
+
+    def test_passage_without_description_reads_as_no_description(self, tmp_path: Path) -> None:
+        """梯子の description を書かなければ、共通の部品の既定 (null) から「説明なし」の NoPassageDescription になり、読み込みは止まらない。"""
+        text = _LIFT_LANDING.replace(", description: 縦穴の壁に打ち付けた木の梯子。", "")
+
+        ladder = _load(tmp_path, text).design.nouns.passage("ladder", DesignLocation("passage", "ladder", ""))
+
+        assert ladder.description == NoPassageDescription()
+
+    def test_blank_passage_description_is_a_flaw(self, tmp_path: Path) -> None:
+        """梯子の description に空の文字を書くと、「説明なし」と読み替えずに、その欄の場所を付けた DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace("description: 縦穴の壁に打ち付けた木の梯子。", 'description: " "')
+
+        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [_mine("passage", "ladder", "description")]
 
     def test_passage_without_name_is_a_flaw_not_filled_from_defaults(self, tmp_path: Path) -> None:
         """梯子の name を書き忘れると、共通の部品で埋めずに、その欄の場所を付けた DesignFlaw になる。"""
@@ -854,8 +896,8 @@ class TestBrokenShapesStayDesignFlaws:
     def test_number_key_is_a_flaw(self, tmp_path: Path) -> None:
         """名前に数を書くと (1 と '1' が黙って重ならないよう) その場所の DesignFlaw になる。"""
         text = _LIFT_LANDING.replace(
-            "  lift_departed: { meaning: 籠が上がった }\n",
-            "  lift_departed: { meaning: 籠が上がった }\n  1: { meaning: 数 }\n",
+            "  lift_departed: {}\n",
+            "  lift_departed: {}\n  1: {}\n",
         )
 
         assert _mine("world", "world", "flags") in [flaw.location for flaw in _flaws(tmp_path, text)]
@@ -895,10 +937,12 @@ class TestSkippingWhatPointsAtUnreadable:
     """読めなかった名詞を指す宣言を飛ばしても、元の誤りは捨てずに 1 件だけ出すことを保証する。"""
 
     def test_happening_reading_unreadable_flag_is_skipped_but_flag_flaw_remains(self, tmp_path: Path) -> None:
-        """旗 lift_departed の意味に数を書くと、旗の誤りだけが 1 件出て、その旗を見る出来事や操作の「宣言が無い」は出ない。"""
-        text = _LIFT_LANDING.replace("lift_departed: { meaning: 籠が上がった }", "lift_departed: { meaning: 5 }")
+        """旗 lift_departed の initially_raised に数を書くと、旗の誤りだけが 1 件出て、その旗を見る出来事や操作の「宣言が無い」は出ない。"""
+        text = _LIFT_LANDING.replace("lift_departed: {}", "lift_departed: { initially_raised: 5 }")
 
-        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [_mine("flag", "lift_departed", "meaning")]
+        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [
+            _mine("flag", "lift_departed", "initially_raised")
+        ]
 
     def test_passage_pointing_at_unreadable_spot_is_left_out_without_its_own_flaw(self, tmp_path: Path) -> None:
         """縦穴の上の明るさを綴り違えると、その場所の誤りだけが出て、そこへ続く梯子の「場所が無い」は出ない。"""
@@ -917,13 +961,130 @@ class TestSkippingWhatPointsAtUnreadable:
             "    description: 縦穴の壁に打ち付けた木の梯子。\n"
             "    ends: [lift_landing, shaft_head]\n"
             "    travel_ticks: 3\n"
-            "    states: { shut: { display_name: 閉じている, traversable: false, sound_loss: 20 } }\n"
+            "    states: { shut: { display_name: 閉じている, traversable: false, sound_loss: 20, see_through: false } }\n"
             "    initial_state: shut",
         )
 
         ladder = _load(tmp_path, text).design.nouns.passage("ladder", DesignLocation("passage", "ladder", ""))
 
         assert [state.name.value for state in ladder.states] == ["shut"]
+
+    def test_default_open_state_can_be_seen_through(self, tmp_path: Path) -> None:
+        """状態を書かなかった梯子の open は、共通の部品の既定どおり向こうを見通せる。"""
+        ladder = _load(tmp_path).design.nouns.passage("ladder", DesignLocation("passage", "ladder", ""))
+
+        assert ladder.state(ladder.initial_state).see_through is True
+
+    def test_written_state_keeps_its_see_through(self, tmp_path: Path) -> None:
+        """閉じた状態に see_through: false を書くと、その状態は向こうを見通せない。"""
+        ladder = _load(tmp_path, _with_ladder_state("see_through: false")).design.nouns.passage(
+            "ladder", DesignLocation("passage", "ladder", "")
+        )
+
+        assert ladder.state(ladder.initial_state).see_through is False
+
+    def test_written_state_without_see_through_is_a_flaw(self, tmp_path: Path) -> None:
+        """状態を書いた梯子で see_through を書き忘れると、既定で埋めずに、その欄の場所を付けた DesignFlaw になる。"""
+        text = _with_ladder_state("")
+
+        assert [flaw.location for flaw in _flaws(tmp_path, text)] == [
+            _mine("passage", "ladder", "states.shut.see_through")
+        ]
+
+
+def _with_ladder_state(see_through: str) -> str:
+    written = f", {see_through}" if see_through else ""
+    return _LIFT_LANDING.replace(
+        "  ladder: { name: 古い梯子, description: 縦穴の壁に打ち付けた木の梯子。, ends: [lift_landing, shaft_head], travel_ticks: 3 }",
+        "  ladder:\n"
+        "    name: 古い梯子\n"
+        "    description: 縦穴の壁に打ち付けた木の梯子。\n"
+        "    ends: [lift_landing, shaft_head]\n"
+        "    travel_ticks: 3\n"
+        f"    states: {{ shut: {{ display_name: 閉じている, traversable: false, sound_loss: 20{written} }} }}\n"
+        "    initial_state: shut",
+    )
+
+
+class TestRetiredFieldsStopTheLoad:
+    """世界で何も起こさないので無くした欄 (#2504) を書くと、その欄の場所で読み込みが止まり、理由に直し方が出ることを保証する。"""
+
+    @pytest.mark.parametrize(
+        ("written", "location", "fix"),
+        [
+            (
+                _LIFT_LANDING.replace("lift_departed: {}", "lift_departed: { meaning: 籠が上がった }"),
+                _mine("flag", "lift_departed", "meaning"),
+                "YAML comment",
+            ),
+            (
+                _LIFT_LANDING
+                + "groupings:\n  teams:\n    name: 所属\n    visibility: self_only\n    changes: false\n    groups: {}\n",
+                _mine("grouping", "teams", "name"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING
+                + "groupings:\n  teams:\n    visibility: self_only\n    changes: false\n"
+                + "    groups:\n      north: { name: チーム北, members_know_each_other: false }\n",
+                _mine("group", "north", "name"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING
+                + "groupings:\n  teams:\n    visibility: self_only\n    changes: false\n"
+                + "    groups:\n      north: { members_know_each_other: false, shared_description: null }\n",
+                _mine("group", "north", "shared_description"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING.replace("rescued: { announcement:", "rescued: { name: 救出, announcement:"),
+                _mine("outcome", "rescued", "name"),
+                "announcement",
+            ),
+            (
+                _LIFT_LANDING + "initial_stage: waiting\nworld_stages:\n  waiting:\n    description: 待っている。\n"
+                "    allowed_actions: all\n    when_entered: { no_effect: null }\n    when_left: { no_effect: null }\n",
+                _mine("world_stage", "waiting", "description"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING.replace(
+                    "  weather: null",
+                    "  weather: { initial: clear, changes: null, announce_changes: false, obscuring: [] }",
+                ),
+                _mine("world", "world", "time.weather.announce_changes"),
+                "not announced",
+            ),
+            (
+                _LIFT_LANDING + "surroundings_texts:\n  darkening: 辺りが暗くなった。\n",
+                _mine("world", "world", "surroundings_texts.darkening"),
+                "time.day_night.phases.<phase>.announcement",
+            ),
+        ],
+        ids=[
+            "flag_meaning",
+            "grouping_name",
+            "group_name",
+            "group_shared_description",
+            "outcome_name",
+            "world_stage_description",
+            "weather_announce_changes",
+            "surroundings_darkening",
+        ],
+    )
+    def test_retired_field_stops_the_load_at_that_field_with_how_to_fix_it(
+        self, tmp_path: Path, written: str, location: DesignLocation, fix: str
+    ) -> None:
+        """無くした欄を 1 つ書くと、DesignFlaw がその欄の場所に 1 件だけ出て、理由は「もう欄ではない」と言い、直し方 (コメントに移す・行を消す・代わりに使う欄) を含む。"""
+        (flaw,) = _flaws(tmp_path, written)
+
+        field = location.field.rsplit(".", 1)[-1]
+        assert (flaw.location, flaw.reason.startswith(f"{field!r} is no longer a field: "), fix in flaw.reason) == (
+            location,
+            True,
+            True,
+        )
 
 
 class TestTimeMustBeWritten:
@@ -1081,8 +1242,8 @@ class TestFilesAcrossSeveralIncludes:
     def test_compose_warning_names_the_file_of_its_declaration(self, tmp_path: Path) -> None:
         """立てるだけで誰も見ない旗 bell の警告は、bell を宣言したシナリオ mine.yaml を指す。"""
         text = _LIFT_LANDING.replace(
-            "  lift_departed: { meaning: 籠が上がった }\n",
-            "  lift_departed: { meaning: 籠が上がった }\n  bell: { meaning: 鐘が鳴った }\n",
+            "  lift_departed: {}\n",
+            "  lift_departed: {}\n  bell: {}\n",
         ).replace(
             "              raise_flag: lift_departed\n",
             "              sequence: [{ raise_flag: lift_departed }, { raise_flag: bell }]\n",
@@ -1105,8 +1266,8 @@ class TestFormatDocumentExamples:
                 "  shaft_head:\n",
             )
             .replace(
-                "  lift_departed: { meaning: 籠が上がった }\n",
-                "  lift_departed: { meaning: 籠が上がった }\n  beast_north_awake: { meaning: 獣が目覚めた }\n",
+                "  lift_departed: {}\n",
+                "  lift_departed: {}\n  beast_north_awake: {}\n",
             )
             .replace(
                 "happenings:\n",
@@ -1210,14 +1371,14 @@ class TestObjectLooks:
                 when=FlagIsRaisedCondition(
                     flag=nouns.flag("lift_departed", DesignLocation("flag", "lift_departed", "")), failure_text=NoText()
                 ),
-                text=DescriptionText("鍵穴の鍵は抜かれている"),
+                text=TextWithWorldValues.plain(TextWithUnassignedPeople("鍵穴の鍵は抜かれている")),
             ),
             ObjectLook(
                 when=FlagIsRaisedCondition(
                     flag=nouns.flag("generator_running", DesignLocation("flag", "generator_running", "")),
                     failure_text=NoText(),
                 ),
-                text=DescriptionText("小さな灯りがともっている"),
+                text=TextWithWorldValues.plain(TextWithUnassignedPeople("小さな灯りがともっている")),
             ),
         )
 
@@ -1241,6 +1402,94 @@ class TestObjectLooks:
         """見え方の条件が宣言に無い旗を読むと、読み込みは DesignFlaw で止まる。"""
         text = _with_panel_looks(
             "        looks:\n          - { when: { flag_is_raised: no_such_flag }, text: 何かが変わった }\n"
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert len(flaws) == 1
+        assert "no_such_flag" in flaws[0].reason
+
+
+_SHAFT_HEAD_ATMOSPHERE = "    atmosphere: { lighting: bright }\n"
+
+
+def _with_shaft_head_views(views: str) -> str:
+    return _LIFT_LANDING.replace(_SHAFT_HEAD_ATMOSPHERE, _SHAFT_HEAD_ATMOSPHERE + views, 1)
+
+
+class TestDistantViews:
+    """load_scenario が、場所の中に書いた distant_views を、書いた順の DistantView を持つその場所の遠景の宣言にし、書き間違いで止まることを保証する。"""
+
+    def test_written_views_are_kept_in_order_and_unconditioned_view_always_holds(self, tmp_path: Path) -> None:
+        """縦穴の上に、条件の無い遠景と、籠が上がったときの暗くても見える遠景を書くと、その順に並ぶ。条件と印を書かない方は、共通の部品の既定で、いつも満たされる条件と、暗いと見えない遠景になる。"""
+        text = _with_shaft_head_views(
+            "    distant_views:\n"
+            "      - { text: 尾根の向こうに鉱山町の煙突が見える }\n"
+            "      - { when: { flag_is_raised: lift_departed }, text: 縦穴から籠が上がってくるのが見える, seen_in_dark: true }\n"
+        )
+
+        design = _load(tmp_path, text).design
+        nouns = design.nouns
+
+        assert design.distant_views_of(SpotId("shaft_head")).views == (
+            DistantView(
+                when=AllOfCondition(children=(), failure_text=NoText()),
+                text=DescriptionText("尾根の向こうに鉱山町の煙突が見える"),
+                seen_in_dark=False,
+            ),
+            DistantView(
+                when=FlagIsRaisedCondition(
+                    flag=nouns.flag("lift_departed", DesignLocation("flag", "lift_departed", "")), failure_text=NoText()
+                ),
+                text=DescriptionText("縦穴から籠が上がってくるのが見える"),
+                seen_in_dark=True,
+            ),
+        )
+
+    def test_unwritten_views_are_empty(self, tmp_path: Path) -> None:
+        """distant_views を書かない場所は、遠景を 1 つも持たない。"""
+        design = _load(tmp_path).design
+
+        assert design.distant_views_of(SpotId("shaft_head")).views == ()
+
+    def test_unknown_field_in_a_view_is_a_flaw(self, tmp_path: Path) -> None:
+        """遠景に宣言に無い欄 (綴り違いの txt) を書くと、読み込みはその欄の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views("    distant_views:\n      - { txt: 尾根の向こうに鉱山町の煙突が見える }\n")
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].txt")]
+
+    def test_seen_in_dark_that_is_not_true_or_false_is_a_flaw(self, tmp_path: Path) -> None:
+        """暗くても見える印に真偽でない値 (yes の文字) を書くと、読み込みはその欄の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views('    distant_views:\n      - { text: 灯台が見える, seen_in_dark: "yes" }\n')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].seen_in_dark")]
+
+    def test_blank_text_is_a_flaw(self, tmp_path: Path) -> None:
+        """遠景の文を空にすると、読み込みはその遠景の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views('    distant_views:\n      - { text: "" }\n')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("spot", "shaft_head", "distant_views[0].text")]
+
+    def test_view_reading_the_actor_is_a_flaw_of_that_view(self, tmp_path: Path) -> None:
+        """遠景の条件が行う人 (actor) を読むと、見る人によって景色が変わってしまうので、その場所の distant_views[0] の DesignFlaw で止まる。"""
+        text = _with_shaft_head_views(
+            "    distant_views:\n      - { when: { is_down: { who: actor } }, text: 誰かが倒れている }\n"
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location for flaw in flaws] == [_mine("distant_views", "shaft_head", "distant_views[0]")]
+
+    def test_view_reading_an_undeclared_flag_is_a_flaw(self, tmp_path: Path) -> None:
+        """遠景の条件が宣言に無い旗を読むと、読み込みは DesignFlaw で止まる。"""
+        text = _with_shaft_head_views(
+            "    distant_views:\n      - { when: { flag_is_raised: no_such_flag }, text: 何かが変わった }\n"
         )
 
         flaws = _flaws(tmp_path, text)
@@ -1397,6 +1646,20 @@ class TestArgumentsToWrite:
         [argument] = interaction.arguments
         assert argument.kind == ItemArgument(writes=DisplayName("差す鍵の名前"))
 
+    @pytest.mark.parametrize("written", ["{ text: 合図の言葉(古い言い方) }", "{ item: 差す鍵(真鍮) }"])
+    def test_what_to_write_with_an_ascii_bracket_is_refused_at_that_argument(
+        self, tmp_path: Path, written: str
+    ) -> None:
+        """何を書くかに半角の括弧を書いた引数は、その操作のその引数の場所を指し、「(」を名指す誤りになる (#2476)。"""
+        text = _LIFT_LANDING.replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            f"            display_label: 鍵を差して昇降機を動かす\n            arguments: {{ key: {written} }}\n",
+        )
+
+        [flaw] = _flaws(tmp_path, text)
+
+        assert flaw.location.field == "interactions.start_lift.arguments.key" and "'('" in flaw.reason
+
     @pytest.mark.parametrize("written", ["item", "{ item: 鍵, text: 合図 }", "{}"])
     def test_item_argument_without_exactly_one_kind_and_words_is_refused(self, tmp_path: Path, written: str) -> None:
         """item とだけ書いた引数、item と text を両方書いた引数、何も書かない引数は、その引数の場所を指す誤りになる。"""
@@ -1406,3 +1669,211 @@ class TestArgumentsToWrite:
         )
 
         assert [flaw.location.field for flaw in _flaws(tmp_path, text)] == ["interactions.start_lift.arguments.key"]
+
+    @pytest.mark.parametrize("second", ["{ text: 唱える語 }", "{ item: 唱える語 }"], ids=["text", "item"])
+    def test_two_arguments_writing_the_same_words_are_refused_at_that_interaction(
+        self, tmp_path: Path, second: str
+    ) -> None:
+        """1 つの操作の 2 つの引数に同じ「唱える語」を書くと、その操作の場所を指し、引数 first・second と「唱える語」を名指す誤りになる (#2482)。"""
+        text = _LIFT_LANDING.replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            "            display_label: 鍵を差して昇降機を動かす\n"
+            f"            arguments: {{ first: {{ text: 唱える語 }}, second: {second} }}\n",
+        )
+
+        [flaw] = _flaws(tmp_path, text)
+
+        assert flaw.location.field == "interactions.start_lift" and all(
+            word in flaw.reason for word in ("'first'", "'second'", "'唱える語'")
+        )
+
+    def test_the_same_words_in_two_interactions_are_read(self, tmp_path: Path) -> None:
+        """別々の操作 start_lift と start_lift_again の引数に同じ「唱える語」を書いても、誤りにならずに読める (#2482)。"""
+        start, end = _LIFT_LANDING.index("          start_lift:\n"), _LIFT_LANDING.index("  shaft_head:\n")
+        with_words = _LIFT_LANDING[start:end].replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            "            display_label: 鍵を差して昇降機を動かす\n            arguments: { word: { text: 唱える語 } }\n",
+        )
+        text = (
+            _LIFT_LANDING[:start]
+            + with_words
+            + with_words.replace("          start_lift:\n", "          start_lift_again:\n").replace(
+                "鍵を差して昇降機を動かす", "もう一度昇降機を動かす"
+            )
+            + _LIFT_LANDING[end:]
+        )
+
+        design = _load(tmp_path, text).design
+
+        assert [
+            design.interaction_on_object(ObjectId("lift_panel"), InteractionId(name)).arguments[0].kind
+            for name in ("start_lift", "start_lift_again")
+        ] == [TextArgument(writes=DisplayName("唱える語"))] * 2
+
+
+_SCENARIOS = Path(__file__).parents[4] / "data" / "scenarios"
+
+
+@pytest.mark.parametrize("scenario", sorted(_SCENARIOS.glob("*.yaml")), ids=lambda path: path.name)
+def test_every_scenario_in_data_loads(scenario: Path) -> None:
+    """data/scenarios の YAML のシナリオ (廃坑の山村 v2・禁書庫 v2 など) は、どれも誤りなく読み込める (#2476)。"""
+    assert load_scenario(scenario).design is not None
+
+
+def _with_waiting_stage(stage_fields: str) -> str:
+    return (
+        _LIFT_LANDING
+        + "initial_stage: waiting\nworld_stages:\n  waiting:\n"
+        + stage_fields
+        + "    when_entered: { no_effect: null }\n    when_left: { no_effect: null }\n"
+    )
+
+
+class TestToldWhenNotAllowed:
+    """段階の told_when_not_allowed が、許す行為を一覧で書いた段階にだけ書け、断るときに続ける文として読まれることを保証する (#2511)。"""
+
+    def test_listed_stage_reads_the_text_into_its_refusal(self, tmp_path: Path) -> None:
+        """allowed_actions を [speak] と書き、told_when_not_allowed に「今できるのは、話すことだけだ。」と書くと、移動はその文を持つ NotAllowedInThisStage で断られる。"""
+        loaded = _load(
+            tmp_path,
+            _with_waiting_stage(
+                "    allowed_actions: [speak]\n    told_when_not_allowed: 今できるのは、話すことだけだ。\n"
+            ),
+        )
+
+        stage = loaded.design.nouns.world_stage_of(WorldStageId("waiting"))
+
+        assert stage.refusal_of(ActionKind.TRAVEL) == NotAllowedInThisStage(
+            TextWithUnassignedPeople("今できるのは、話すことだけだ。")
+        )
+
+    def test_listed_stage_without_the_text_stops_the_load(self, tmp_path: Path) -> None:
+        """allowed_actions を一覧で書き told_when_not_allowed を書かないと、その欄の場所に DesignFlaw が 1 件出て、書くべき欄の名前を言う。"""
+        (flaw,) = _flaws(tmp_path, _with_waiting_stage("    allowed_actions: [speak]\n"))
+
+        assert (flaw.location, "told_when_not_allowed" in flaw.reason) == (
+            _mine("world_stage", "waiting", "told_when_not_allowed"),
+            True,
+        )
+
+    def test_stage_allowing_all_with_the_text_stops_the_load(self, tmp_path: Path) -> None:
+        """allowed_actions を all と書いて told_when_not_allowed も書くと、何も断らないので、その欄の場所に消すよう言う DesignFlaw が 1 件出る。"""
+        (flaw,) = _flaws(
+            tmp_path,
+            _with_waiting_stage("    allowed_actions: all\n    told_when_not_allowed: 何でもできる。\n"),
+        )
+
+        assert (flaw.location, "Delete it" in flaw.reason) == (
+            _mine("world_stage", "waiting", "told_when_not_allowed"),
+            True,
+        )
+
+    def test_blank_text_stops_the_load(self, tmp_path: Path) -> None:
+        """told_when_not_allowed を空白だけで書くと、断りの文に何も続かないので、その欄の場所に DesignFlaw が 1 件出る。"""
+        (flaw,) = _flaws(
+            tmp_path, _with_waiting_stage("    allowed_actions: [speak]\n    told_when_not_allowed: '  '\n")
+        )
+
+        assert (flaw.location, "must not be blank" in flaw.reason) == (
+            _mine("world_stage", "waiting", "told_when_not_allowed"),
+            True,
+        )
+
+
+_STRIKE = """person_interactions:
+  shove:
+    display_label: 突き飛ばす
+    precondition: { is_alive: target, failure_text: 相手はもう動かなかった。 }
+    effect: no_effect
+    success_text: 突き飛ばした。
+    perceived_as:
+      witness: { clear: "WITNESS" }
+"""
+
+
+class TestPeopleNamedInAnnouncementsAndPerceptions:
+    """結末・時間帯の知らせと、操作の知覚の文に、その文で当てる人のいない穴 (書き違い) を書くと、run の途中で落ちる前に読み込みで止めることを保証する。"""
+
+    def test_outcome_without_each_person_loads(self, tmp_path: Path) -> None:
+        """結末の文に {each_person} を書かない「坑道に取り残された。」は、読み込みで止まらない。"""
+        text = _LIFT_LANDING.replace("{each_person}は坑道に取り残された。", "坑道に取り残された。")
+
+        assert _load(tmp_path, text).design.nouns.outcome_of(OutcomeId("stranded")).announcement == (
+            TextWithUnassignedPeople("坑道に取り残された。")
+        )
+
+    def test_outcome_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
+        """結末の文に書き違えた {each_peson} を書くと、outcomes.stranded の DesignFlaw になり、理由に {each_person} を書くか穴を消す直し方が出る。"""
+        text = _LIFT_LANDING.replace("{each_person}は坑道に取り残された。", "{each_peson}は坑道に取り残された。")
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location.name for flaw in flaws] == ["stranded"]
+        assert "{each_person}" in flaws[0].reason and "remove" in flaws[0].reason
+
+    def test_day_phase_announcement_naming_a_person_stops_loading(self, tmp_path: Path) -> None:
+        """時間帯の知らせに {each_person} を書くと、当てる人がいないので time.day_night.phases.morning の DesignFlaw になる。"""
+        text = _with_morning_audience("everyone_awake").replace(
+            "announcement: 空が白み、朝になった。", 'announcement: "{each_person}は朝を迎えた。"'
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [str(flaw.location.field) for flaw in flaws] == ["time.day_night.phases.morning"]
+
+    def test_object_interaction_perception_naming_a_target_stops_loading(self, tmp_path: Path) -> None:
+        """物への操作の見え方に、相手のいない {target} を書くと、その操作の perceived_as を場所とする DesignFlaw になり、理由に書ける穴 {actor} が出る。"""
+        text = _LIFT_LANDING.replace(
+            '"{actor}が昇降機の操作盤に鍵を差し、把手を引いた。"', '"{actor}が{target}の前で把手を引いた。"'
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [flaw.location.field for flaw in flaws] == ["perceived_as"]
+        assert flaws[0].location.name == "lift_panel/start_lift"
+        assert "['actor']" in flaws[0].reason and "['target']" in flaws[0].reason
+
+    def test_item_interaction_perception_naming_a_target_stops_loading(self, tmp_path: Path) -> None:
+        """持ち物への操作の見え方に、相手のいない {target} を書くと、その操作の perceived_as を場所とする DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace(
+            "lift_key: { name: 昇降機の鍵, description: 小さな真鍮の鍵。 }",
+            "lift_key:\n    name: 昇降機の鍵\n    description: 小さな真鍮の鍵。\n    interactions:\n      polish_key:\n"
+            "        display_label: 鍵を磨く\n        precondition: { all_of: [], failure_text: 磨けなかった。 }\n        effect: no_effect\n"
+            "        success_text: 鍵を磨いた。\n        perceived_as:\n"
+            '          witness: { clear: "{actor}が{target}の前で鍵を磨いた。" }\n',
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [
+            ("lift_key/polish_key", "perceived_as")
+        ]
+        assert "['target']" in flaws[0].reason
+
+    def test_section_access_perception_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
+        """区画への出入りの見え方に書き違えた {actr} を書くと、その区画の perceived_as の DesignFlaw になり、{section} は書いてよい。"""
+        text = _LIFT_LANDING.replace('"{actor}が昇降機の籠に乗り込んだ。"', '"{actr}が{section}に乗り込んだ。"')
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [("cage", "perceived_as")]
+        assert "['actr']" in flaws[0].reason
+
+    def test_person_interaction_perception_may_name_actor_and_target(self, tmp_path: Path) -> None:
+        """人への操作の見え方には {actor} と {target} を書いてよく、読み込みで止まらない。"""
+        text = _LIFT_LANDING.replace(
+            "ending:", _STRIKE.replace("WITNESS", "{actor}が{target}を突き飛ばした。") + "ending:"
+        )
+
+        assert _load(tmp_path, text).design.person_interaction(InteractionId("shove")) is not None
+
+    def test_person_interaction_perception_with_a_mistaken_placeholder_stops_loading(self, tmp_path: Path) -> None:
+        """人への操作の見え方に書き違えた {targt} を書くと、その操作の perceived_as の DesignFlaw になる。"""
+        text = _LIFT_LANDING.replace(
+            "ending:", _STRIKE.replace("WITNESS", "{actor}が{targt}を突き飛ばした。") + "ending:"
+        )
+
+        flaws = _flaws(tmp_path, text)
+
+        assert [(flaw.location.name, flaw.location.field) for flaw in flaws] == [("shove", "perceived_as")]
+        assert "['targt']" in flaws[0].reason

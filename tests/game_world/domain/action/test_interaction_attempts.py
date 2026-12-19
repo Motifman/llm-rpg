@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.action.argument_declaration import (
     ItemArgument,
     TextArgument,
 )
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
 from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     CarriedItemInteractionAttempt,
@@ -29,7 +30,7 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
 )
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly, Stealthily
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
-from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
+from ai_rpg_world.game_world.domain.declaration.progress import ListedActionsAllowed, WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ArgumentsDoNotMatchDeclarationException,
@@ -42,9 +43,9 @@ from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     SubjectNotInTriggerException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
     DisplayName,
     InteractionId,
     ObjectId,
@@ -84,12 +85,13 @@ _KINDS = {
 }
 
 
+_TOLD = TextWithUnassignedPeople("今できるのは、話すことだけだ。")
+
+
 def _stage(allowed: frozenset[ActionKind | InteractionId]) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId("night"),
-        name=DisplayName("夜"),
-        description=DescriptionText("夜の説明"),
-        allowed_actions=allowed,
+        allowed_actions=ListedActionsAllowed(allowed, _TOLD),
     )
 
 
@@ -136,19 +138,34 @@ class TestPropertiesReadFromTheDeclaration:
         assert not attempt.is_waiting()
 
     @pytest.mark.parametrize("target", _BUILDERS)
-    def test_is_allowed_by_interaction_id_not_by_kind(self, target: str) -> None:
-        """操作は、段階の allowed_actions に自分の InteractionId があるときだけ許され、ActionKind だけでは許されない。"""
+    def test_is_allowed_by_its_interaction_id(self, target: str) -> None:
+        """段階の allowed_actions に自分の InteractionId があれば、操作は断られず、別の InteractionId だけなら断られる。"""
         attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
 
-        assert attempt.is_allowed_in(_stage(frozenset({InteractionId("pull")})))
-        assert not attempt.is_allowed_in(_stage(frozenset({_KINDS[target]})))
+        assert attempt.refusal_in(_stage(frozenset({InteractionId("pull")}))) is None
+        assert attempt.refusal_in(_stage(frozenset({InteractionId("push")}))) == NotAllowedInThisStage(_TOLD)
+
+    @pytest.mark.parametrize("target", _BUILDERS)
+    def test_is_allowed_by_the_kind_of_what_it_acts_on(self, target: str) -> None:
+        """段階の allowed_actions に自分の ActionKind (物・持ち物・人への操作) があれば、名前を書かなくても操作は断られない。"""
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+
+        assert attempt.refusal_in(_stage(frozenset({_KINDS[target]}))) is None
+
+    @pytest.mark.parametrize("target", _BUILDERS)
+    def test_is_refused_when_only_other_interaction_kinds_are_listed(self, target: str) -> None:
+        """段階の allowed_actions に自分以外の操作の種類しか無ければ、操作は今できることを持つ NotAllowedInThisStage で断られる。"""
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        others = frozenset(kind for kind in _KINDS.values() if kind is not _KINDS[target])
+
+        assert attempt.refusal_in(_stage(others)) == NotAllowedInThisStage(_TOLD)
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_world_without_stages_allows_the_interaction(self, target: str) -> None:
         """段階を宣言しない世界 (NoWorldStages) では、操作は許される。"""
         attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
 
-        assert attempt.is_allowed_in(NoWorldStages())
+        assert attempt.refusal_in(NoWorldStages()) is None
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_is_done_as_its_kind_and_its_interaction(self, target: str) -> None:

@@ -37,7 +37,6 @@ from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPat
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
-from ai_rpg_world.game_world.domain.declaration.object_and_item import Lasts
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     DayNightDeclaration,
@@ -60,6 +59,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     SoundFrom,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import HappeningNotice
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.perception_exception import (
@@ -89,7 +89,9 @@ from ai_rpg_world.game_world.domain.perception import (
 )
 from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnActionCompletion
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
+from ai_rpg_world.game_world.domain.perception.sound_stimulus import NameInWords
 from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import (
     DeclaredOutcome,
     Died,
@@ -103,7 +105,6 @@ from ai_rpg_world.game_world.domain.rules.tend_rule import TendRule
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     HitPoints,
     InteractionId,
@@ -124,6 +125,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     CameThrough,
     DepartedPerson,
     NotAtSpot,
+    NotSeenArriving,
     Occupant,
     OccupantEnteredSpotEvent,
     OpenArea,
@@ -138,6 +140,7 @@ from ai_rpg_world.game_world.domain.world_records import (
     JointActionTimedOutEvent,
     PersonActedEvent,
 )
+from tests.game_world.domain.effect._builders import vitals
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
 from tests.game_world.support.joint_actions_for_tests import both_levers, levers_at, pushing
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
@@ -147,6 +150,7 @@ from tests.game_world.support.world_design_for_tests import (
     built_in_action_perceptions,
     compose_world,
     item_spec,
+    lasting,
     nouns,
     obj,
     passage,
@@ -181,7 +185,7 @@ def _design() -> WorldDesign:
         ),
     )
     plaza = replace(spot("plaza"), name=DisplayName("広場"))
-    lantern = replace(item_spec("lantern"), lasts=Lasts(ticks=Ticks(3), ended_text=DescriptionText(_RAN_OUT)))
+    lantern = replace(item_spec("lantern"), lasts=lasting(3, _RAN_OUT))
     return compose_world(
         nouns(spots=(plaza, spot("well")), passages=(passage("street", ("plaza", "well")),), item_specs=(lantern,)),
         built_in_action_perceptions_=replace(perceptions, arrival=arrival),
@@ -215,6 +219,7 @@ class TestStimulusTranslatorArrival:
 
         assert isinstance(completion, OwnActionCompletion) and isinstance(stimulus, SightStimulus)
         assert stimulus.withheld_from == frozenset({_HAL})
+        assert {completion.delivery_rank().kind, stimulus.kind} == {StimulusKindInDeliveryOrder.PERSON_WALKED_IN}
         assert (stimulus.where, stimulus.witness.clear.template.template, dict(stimulus.witness.clear.people)) == (
             SpotId("well"),
             "{actor}が「広場」から〈street の通路〉を通ってwellにやってきた。",
@@ -229,8 +234,52 @@ class TestStimulusTranslatorArrival:
         assert (completion.person, completion.text.template.template) == (_HAL, "「well」に着いた。")
 
     def test_teleporting_in_makes_no_stimulus(self) -> None:
-        """teleport で井戸に着いたときは、来た場所が無いので刺激を作らない。"""
-        assert _translated(_entered(Teleported()), _design()) == ()
+        """見え方を書かない teleport (NotSeenArriving) で、生きて動けるハルが井戸に着いたときは、刺激を作らない。"""
+        assert _translated(_entered(Teleported(NotSeenArriving())), _design(), _facts_with_hal("alive")) == ()
+
+
+def _hal(life: str) -> PersonVitals:
+    hal = vitals(_HAL, hp=1)
+    if life == "alive":
+        return hal
+    hal.take_damage(Damage(1), WorldTick(0), WorldHappening())
+    if life == "dead":
+        hal.pass_time(WorldTick(100), world_rules_for_tests().death, world_rules_for_tests().hunger)
+    return hal
+
+
+def _facts_with_hal(life: str) -> WorldFacts:
+    return world_in_memory(world=_WORLD, people=(_HAL,), spots=(spot("well"),), vitals=(_hal(life),)).facts()
+
+
+_CRAWLED_OUT = SeenArriving(
+    replace(lever_pulled_quietly(), witness=seen_clearly_only("{actor}が井戸から這い出してきた。"))
+)
+
+
+class TestStimulusTranslatorTeleportedArrival:
+    """StimulusTranslator が、作者の書いた着いたところの見え方を、自分で動ける人が瞬間移動したときだけ刺激に変えることを保証する (D2487)。"""
+
+    def test_living_person_teleported_in_is_seen_arriving(self) -> None:
+        """生きて動けるハルが見え方つきで井戸に瞬間移動すると、書いた文の見える刺激が 1 つできる。"""
+        [sight] = _translated(_entered(Teleported(_CRAWLED_OUT)), _design(), _facts_with_hal("alive"))
+
+        assert isinstance(sight, SightStimulus)
+        assert (sight.witness.clear.template.template, sight.kind) == (
+            "{actor}が井戸から這い出してきた。",
+            StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
+        )
+
+    @pytest.mark.parametrize("life", ["fallen", "dead"])
+    def test_body_teleported_in_is_not_seen_arriving(self, life: str) -> None:
+        """倒れているか死んでいるハルの体が見え方つきで井戸に移されても、這い出してきたのは嘘になるので刺激を作らない。"""
+        assert _translated(_entered(Teleported(_CRAWLED_OUT)), _design(), _facts_with_hal(life)) == ()
+
+    def test_departed_person_teleported_in_is_not_seen_arriving(self) -> None:
+        """去った人として動くハルが見え方つきで井戸に移されても、刺激を作らない。"""
+        event = replace(_entered(Teleported(_CRAWLED_OUT)), occupant=DepartedPerson(_HAL))
+
+        assert _translated(event, _design(), _facts_with_hal("dead")) == ()
 
 
 class TestStimulusTranslatorItemRanOut:
@@ -384,10 +433,11 @@ class TestStimulusTranslatorBuiltInActs:
         """ハルがつるはしをこっそり拾うと、井戸の見える刺激の文は「{actor}がつるはしを拾った。」で、こっそりのまま。"""
         stimulus = _sight(GroundItemPickupAttempt(_HAL, _PICKAXE, Stealthily()))
 
-        assert (stimulus.where, stimulus.witness.clear.template.template, stimulus.manner) == (
+        assert (stimulus.where, stimulus.witness.clear.template.template, stimulus.manner, stimulus.kind) == (
             SpotId("well"),
             "{actor}がつるはしを拾った。",
             Stealthily(),
+            StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
     def test_travelling_fills_the_destination_name_at_the_spot_left(self) -> None:
@@ -426,11 +476,15 @@ class TestStimulusTranslatorBuiltInActs:
         )
 
     def test_speaking_aloud_makes_a_voice_with_the_words(self) -> None:
-        """ハルが「やあ」と話すと、見える刺激に続いて、文が「{actor}が「やあ」と言った。」の、誰宛てでもない声ができる。"""
-        _, voice = _translated(_acted(SpeechAttempt(_HAL, OrdinaryVoice(), SpeechContent("やあ"))), _acts_design())
+        """ハルが「やあ」と話すと、見える刺激に続いて、文が「{actor}が「やあ」と言った。」の、誰宛てでもない声ができ、声は言葉に入ったハル自身の名前を見る。"""
+        design = _acts_design()
+        _, voice = _translated(_acted(SpeechAttempt(_HAL, OrdinaryVoice(), SpeechContent("やあ"))), design)
 
         assert isinstance(voice, SoundStimulus)
-        assert (voice.clear.template.template, voice.source) == ("{actor}が「やあ」と言った。", Voice(NotWhispered()))
+        assert (voice.clear.template.template, voice.source) == (
+            "{actor}が「やあ」と言った。",
+            Voice(NotWhispered(), (NameInWords(_HAL, "やあ", design.name_learning_texts.learned),)),
+        )
 
     def test_act_stimuli_carry_where_people_were_before_the_effect(self) -> None:
         """効果の前にミナが井戸にいたと PersonActedEvent が持つとき、ハルが話した見える刺激にも声にも、その居場所が載る (D2216)。"""
@@ -444,12 +498,17 @@ class TestStimulusTranslatorBuiltInActs:
         assert all(isinstance(s, (SightStimulus, SoundStimulus)) and s.present == before for s in stimuli)
 
     def test_whispering_makes_a_voice_whispered_to_the_listener(self) -> None:
-        """ハルがミナにささやくと、声はミナ宛てで、見える刺激ではミナに相手の文が当たる。"""
-        sight, voice = _translated(_acted(SpeechAttempt(_HAL, Whisper(_MINA), SpeechContent("静かに"))), _acts_design())
+        """ハルがミナにささやくと、声はミナ宛てで言葉に入ったハル自身の名前を見て、見える刺激ではミナに相手の文が当たる。"""
+        design = _acts_design()
+        sight, voice = _translated(_acted(SpeechAttempt(_HAL, Whisper(_MINA), SpeechContent("静かに"))), design)
 
         assert isinstance(sight, SightStimulus) and isinstance(sight.target, SightTarget)
         assert isinstance(voice, SoundStimulus)
-        assert (sight.target.person, voice.source, voice.involved) == (_MINA, Voice(_MINA), (_HAL, _MINA))
+        assert (sight.target.person, voice.source, voice.involved) == (
+            _MINA,
+            Voice(_MINA, (NameInWords(_HAL, "静かに", design.name_learning_texts.learned),)),
+            (_HAL, _MINA),
+        )
 
     def test_entering_a_section_uses_its_declared_perception(self) -> None:
         """ハルが籠に乗ると、区画の出入りの宣言の文「{actor}が籠に乗った。」の刺激になる。"""
@@ -576,11 +635,12 @@ class TestStimulusTranslatorFailedActs:
         [seen] = _translated(_failed(_WORLD_REFUSED), _acts_design(failure_witness=True))
 
         assert isinstance(seen, SightStimulus)
-        assert (seen.where, seen.witness.clear.template.template, seen.target, seen.withheld_from) == (
+        assert (seen.where, seen.witness.clear.template.template, seen.target, seen.withheld_from, seen.kind) == (
             SpotId("well"),
             "{actor}が拾い損ねた。",
             NoTarget(),
             frozenset({_HAL}),
+            StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
     def test_refusal_by_the_precondition_is_seen_when_the_author_wrote_it(self) -> None:
@@ -688,11 +748,18 @@ class TestStimulusTranslatorHappenings:
         [stimulus] = _translated(_fired("cave_in"), _happenings_design())
 
         assert isinstance(stimulus, SoundStimulus)
-        assert (stimulus.origin, stimulus.loudness, stimulus.clear.template.template, stimulus.source) == (
+        assert (
+            stimulus.origin,
+            stimulus.loudness,
+            stimulus.clear.template.template,
+            stimulus.source,
+            stimulus.kind,
+        ) == (
             SpotId("well"),
             Loudness.LOUD,
             "坑道の奥で岩が崩れた。",
             Noise(),
+            StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
     def test_announcement_goes_to_the_audience_chosen_before_the_effect(self) -> None:
@@ -703,6 +770,7 @@ class TestStimulusTranslatorHappenings:
             audience=frozenset({_HAL}),
             text=TextWithUnassignedPeople("招集の鐘が鳴った。").about({}),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=_NOW,
         )
 
@@ -781,6 +849,7 @@ class TestStimulusTranslatorJointActions:
             audience=frozenset({_HAL}),
             text=TextWithUnassignedPeople("岩が動いた。").about({}),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
             at=_NOW,
         )
 
@@ -813,7 +882,6 @@ class TestStimulusTranslatorJointActions:
 
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
 
@@ -833,6 +901,7 @@ class TestStimulusTranslatorOutcomes:
             audience=frozenset({_HAL}),
             text=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。").about({"each_person": _HAL}),
             salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.OUTCOME_DECIDED,
             at=_NOW,
             reaches_who_left_the_world=True,
         )
@@ -896,6 +965,7 @@ class TestStimulusTranslatorTimeOfDay:
             audience=frozenset({_HAL}),
             text=_DAWN.about({}),
             salience=Background(),
+            kind=StimulusKindInDeliveryOrder.TIME_OF_DAY_CHANGED,
             at=_NOW,
             kept_while_fainted=False,
         )

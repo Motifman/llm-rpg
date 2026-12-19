@@ -12,15 +12,15 @@ from ai_rpg_world.being.application.memo_arguments import (
     read_memo_operations,
     refusal_reason,
 )
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode import EpisodeRepository
-from ai_rpg_world.being.domain.memo_book import Memo, MemoBookRepository, MemoKind
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     MemoLimitReachedException,
     MemoNotFoundException,
     MemoSourceEpisodeUnknownException,
     MemoValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
+from ai_rpg_world.being.domain.episode import EpisodeRepository
+from ai_rpg_world.being.domain.memo_book import Memo, MemoBookRepository, MemoKind
 
 
 @dataclass(frozen=True, kw_only=True)

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,9 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import (
 )
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import LITELLM, GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
+    BackstoryWriterTellingNoUsableReply,
     CapturedEpisodeWriting,
+    EpisodeWriterTellingNoUsableReply,
     LlmCallCapture,
     captured_backstory_writing,
 )
@@ -95,6 +98,9 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "choices_resent_without_thinking": result.choices_resent_without_thinking,
         "resent_choices_still_without_a_move": result.resent_choices_still_without_a_move,
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
+        "refused_handlers": _refused_handlers(result.refused_handlers),
+        "refused_actions": _refused_actions(result.refused_actions),
+        "misfit_choices": _misfit_choices(result.misfit_choices),
         "stopped_as": result.stopped_as.value,
         "closed_rounds_at_start": result.closed_rounds_at_start,
         "left_environment": [
@@ -102,11 +108,38 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
                 "person": left.person.value,
                 "experience_count": left.left.episodes.experience_count,
                 "written_in_episodes_until": left.left.episodes.written_in_episodes_until,
+                "episodes_not_written_because": left.left.episodes.not_written_because,
                 "background_finished": left.left.background_finished,
                 "late_ranges_dropped": result.late_ranges_dropped.get(left.person, 0),
             }
             for left in result.left_environment
         ],
+    }
+
+
+def _refused_handlers(refused: Mapping[tuple[str, str], int]) -> dict[str, Any]:
+    return {
+        "total": sum(refused.values()),
+        "counts": [
+            {"handler": handler, "error_code": error_code, "count": count}
+            for (handler, error_code), count in sorted(refused.items())
+        ],
+    }
+
+
+def _refused_actions(refused: Mapping[tuple[str, str], int]) -> dict[str, Any]:
+    return {
+        "total": sum(refused.values()),
+        "counts": [
+            {"action": action, "reason": reason, "count": count} for (action, reason), count in sorted(refused.items())
+        ],
+    }
+
+
+def _misfit_choices(misfits: Mapping[str, int]) -> dict[str, Any]:
+    return {
+        "total": sum(misfits.values()),
+        "counts": [{"tool": tool, "count": count} for tool, count in sorted(misfits.items())],
     }
 
 
@@ -127,8 +160,10 @@ def game_world_writers(settings: GameWorldPlaySettings, capture: LlmCallCapture)
         raise ValueError("OPENAI_API_KEY is not set. The game world needs it to call the LLM")
     return GameWorldWriters(
         action_choosing=client,
-        episode_writer=LlmEpisodeWriter(CapturedEpisodeWriting(client, capture)),
-        backstory_writer=LlmBackstoryWriter(captured_backstory_writing(client, capture)),
+        episode_writer=EpisodeWriterTellingNoUsableReply(LlmEpisodeWriter(CapturedEpisodeWriting(client, capture))),
+        backstory_writer=BackstoryWriterTellingNoUsableReply(
+            LlmBackstoryWriter(captured_backstory_writing(client, capture))
+        ),
         aux_calls=aux_calls,
     )
 

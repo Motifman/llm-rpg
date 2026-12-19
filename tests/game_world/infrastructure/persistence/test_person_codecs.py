@@ -11,7 +11,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
 )
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
@@ -29,6 +28,7 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     Down,
     LifeState,
     Starvation,
+    StruckByMonster,
     StruckByPerson,
     WorldHappening,
 )
@@ -49,6 +49,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     GroupingId,
     HitPoints,
     HungerAmount,
+    MonsterId,
     OutcomeId,
     PersonId,
     WorldId,
@@ -59,7 +60,6 @@ from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
-from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.world_design_for_tests import character
 
 _WORLD = WorldId("island")
@@ -90,8 +90,7 @@ def _outcomes() -> PersonOutcomesMemento:
         DeclaredOutcome(
             OutcomeDeclaration(
                 outcome_id=OutcomeId("escaped"),
-                name=DisplayName("脱出"),
-                announcement=TextWithUnassignedPeople("{actor}は島を出た。"),
+                announcement=TextWithUnassignedPeople("{each_person}は島を出た。"),
             )
         ),
         WorldTick(0),
@@ -104,13 +103,10 @@ def _group(name: str, grouping: str) -> GroupDeclaration:
         group_id=GroupId(name),
         grouping=GroupingDeclaration(
             grouping_id=GroupingId(grouping),
-            name=DisplayName(grouping),
             visibility=MembershipVisibility.EVERYONE,
             changes=True,
         ),
-        name=DisplayName(name),
         members_know_each_other=False,
-        shared_description=NoSharedDescription(),
     )
 
 
@@ -167,6 +163,7 @@ class TestRoundTrip:
         [
             Alive(),
             Down(fell_at=WorldTick(3), cause=StruckByPerson(_BOB)),
+            Down(fell_at=WorldTick(3), cause=StruckByMonster(MonsterId("north_beast_1"))),
             Down(fell_at=WorldTick(3), cause=Starvation()),
             Down(fell_at=WorldTick(3), cause=WorldHappening()),
             Dead(died_at=WorldTick(8)),

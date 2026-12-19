@@ -12,11 +12,11 @@ from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import I
 from ai_rpg_world.game_world.domain.objects_and_items.person_inventory import ItemGivenUpEvent
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, SpotId, Ticks, WorldTick
 from tests.game_world.domain.effect._builders import ALICE, WORLD, inventory, item_spec
-from tests.game_world.support.world_design_for_tests import spot
+from tests.game_world.support.world_design_for_tests import lasting, spot
 from tests.game_world.support.world_in_memory import world_in_memory
 
 _PLAZA = SpotId("plaza")
-_LAMP = replace(item_spec("lamp"), lasts=Lasts(Ticks(5), DescriptionText("ランプの油が切れた")))
+_LAMP = replace(item_spec("lamp"), lasts=lasting(5, "ランプの油が切れた"))
 _ROPE = item_spec("rope")
 _LAMP_1 = ItemInstanceId("lamp#1")
 _ROPE_1 = ItemInstanceId("rope#1")

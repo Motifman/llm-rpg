@@ -2,11 +2,15 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+    WorldTimePassed,
+)
 from ai_rpg_world.game_world.application.check_readiness_to_act import (
     CheckReadinessToAct,
     CheckReadinessToActCommand,
 )
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.person import Died
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
@@ -20,6 +24,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from tests.game_world.application.action.world_for_action_tests import ADIT, ALICE, BOB, LADDER, SHAFT, WorldForActions
 from tests.game_world.support.busy_for_tests import busy_until
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 
@@ -36,13 +41,7 @@ def _fall(world: WorldForActions, person: PersonId) -> None:
 
 
 def _die(world: WorldForActions, person: PersonId) -> None:
-    def die(session: WorldSession) -> None:
-        facts = session.facts()
-        vitals = session.aggregates().vitals(person)
-        vitals.take_damage(Damage(999), facts.now(), WorldHappening())
-        vitals.pass_time(facts.now() + facts.rules().death.grace, facts.rules().death, facts.rules().hunger)
-
-    world.scope.run(die)
+    world.scope.run(lambda session: die_with_the_world_caught_up(session, person))
 
 
 class TestCheckReadinessToAct:
@@ -73,7 +72,9 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         for _ in range(3):
-            PassWorldTime(world.scope)(PassWorldTimeCommand())
+            assert isinstance(
+                AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+            )
 
         assert _readiness(world, ALICE) == FreeToAct()
 
@@ -82,7 +83,9 @@ class TestCheckReadinessToAct:
         world = WorldForActions()
         world.travel(ALICE, SHAFT)
         world.scope.run(lambda session: session.aggregates().passages().remove(LADDER))
-        PassWorldTime(world.scope)(PassWorldTimeCommand())
+        assert isinstance(
+            AcceptWorldTimePassage(world.scope, world.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+        )
 
         assert _readiness(world, ALICE) == FreeToAct()
 

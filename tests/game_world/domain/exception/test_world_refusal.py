@@ -44,6 +44,7 @@ _WORLD_REFUSALS = frozenset(
         "ChoiceNotInDecisionException",
         "BallotAlreadyCastException",
         "AbstainNotAllowedException",
+        "MonsterAlreadyDeadException",
     }
 )
 

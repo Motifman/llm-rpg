@@ -34,6 +34,7 @@ class WorldStateRefusal:
 
 
 _WORLD_ALREADY_ENDED = WorldStateRefusal(RefusalCode(WorldAlreadyEndedException.error_code))
+_PRECONDITION_NOT_MET = "PRECONDITION"
 
 
 @final
@@ -46,6 +47,13 @@ class ActionRefusal:
     def leaves_a_record(self) -> bool:
         # 終わった世界は、断られた試みの記録も含めて変えない
         return self.reason != _WORLD_ALREADY_ENDED
+
+    def reason_code(self) -> str:
+        if isinstance(self.reason, PreconditionRefusal):
+            return _PRECONDITION_NOT_MET
+        if isinstance(self.reason, WorldStateRefusal):
+            return self.reason.code.value
+        return self.reason.kind().value
 
     def outcome_for_actor(self, design: WorldDesign, situation: ActorSituation) -> ActionOutcomeForActor:
         # 断られる前に使い切られた品物は名前を引けないので、要約を出さない

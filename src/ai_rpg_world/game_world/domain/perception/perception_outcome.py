@@ -36,13 +36,6 @@ class PerceptionDeliveredTo(PerceptionRecipient, Protocol):
 
 @final
 @dataclass(frozen=True)
-class NoNameLearned:
-    def follow(self, knower: PersonId, recipient: PerceptionDeliveredTo) -> None:
-        pass
-
-
-@final
-@dataclass(frozen=True)
 class Perceived:
     perceiver: PersonId
     text: TextWithAssignedPeople
@@ -51,7 +44,7 @@ class Perceived:
     calls_attention: bool
     addressed_to_perceiver: bool
     conveys: WhatPerceivedConveys
-    name_learned: NameLearned | NoNameLearned = field(default_factory=NoNameLearned)
+    names_learned: tuple[NameLearned, ...] = ()
 
     def hand_over(self, perceiver: PersonId, recipient: PerceptionRecipient) -> None:
         recipient.perceived(self)

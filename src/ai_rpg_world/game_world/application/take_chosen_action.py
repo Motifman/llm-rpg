@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import final
+from dataclasses import dataclass, replace
+from typing import Protocol, final
+
+from typing_extensions import Self
 
 from ai_rpg_world.being.contract import AgentMove, Observation, ObservedTime, OccurrenceOrder, TextWithPeople
 from ai_rpg_world.game_world.application.action.action_reply import ActionReply
+from ai_rpg_world.game_world.application.action.attack_monster import AttackMonster, AttackMonsterCommand
 from ai_rpg_world.game_world.application.action.carry_out_action import CarryOutAction
 from ai_rpg_world.game_world.application.action.cast_ballot import CastBallot, CastBallotCommand
 from ai_rpg_world.game_world.application.action.drop_item import DropItem, DropItemCommand
@@ -43,6 +46,7 @@ from ai_rpg_world.game_world.application.settle_world_conditions import (
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
+    AttackMonsterAttempt,
     EnterSectionAttempt,
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
@@ -85,6 +89,7 @@ class TurnGuidance:
     text: str | TextWithPeople
     summary: str
     at: WorldTick
+    warnings: tuple[str, ...] = ()
 
     def was_waiting(self) -> bool:
         return False
@@ -101,6 +106,25 @@ class TurnGuidance:
     def summary_for_actor(self, view: PeopleAsSeen) -> str:
         return self.summary
 
+    def warned(self, warnings: tuple[str, ...]) -> Self:
+        return replace(self, warnings=warnings)
+
+    def warnings_for_actor(self, time: ObservedTime, order: OccurrenceOrder) -> tuple[Observation, ...]:
+        return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
+
+
+class MisfitChoicesReceiver(Protocol):
+    def receive(self, tool_name: str) -> None: ...
+
+
+@final
+class _MisfitChoicesNotCounted:
+    def receive(self, tool_name: str) -> None:
+        pass
+
+
+MISFIT_CHOICES_NOT_COUNTED: MisfitChoicesReceiver = _MisfitChoicesNotCounted()
+
 
 @final
 @dataclass(frozen=True)
@@ -111,8 +135,16 @@ class TakeChosenActionCommand:
 
 @final
 class TakeChosenAction:
-    def __init__(self, scope: CommandScope, design: WorldDesign, settle: SettleWorldConditions) -> None:
+    def __init__(
+        self,
+        scope: CommandScope,
+        design: WorldDesign,
+        settle: SettleWorldConditions,
+        *,
+        misfits: MisfitChoicesReceiver = MISFIT_CHOICES_NOT_COUNTED,
+    ) -> None:
         self._scope = scope
+        self._misfits = misfits
         self._design = design
         self._list = ListAvailableActions(scope, design)
         self._settle = settle
@@ -120,8 +152,8 @@ class TakeChosenAction:
 
     def __call__(self, command: TakeChosenActionCommand) -> ActionReply | TurnGuidance:
         chosen, now = self._scope.run(lambda session: self._read(session, command))
-        entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command.person, now)
-        return chosen.entered_through(entrances)
+        entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command, now, self._misfits)
+        return chosen.entered_through(entrances).warned(chosen.warnings)
 
     def _read(
         self, session: WorldSession, command: TakeChosenActionCommand
@@ -138,12 +170,15 @@ class _ActionEntrancesOf:
         settle: SettleWorldConditions,
         carry_out: CarryOutAction,
         design: WorldDesign,
-        person: PersonId,
+        command: TakeChosenActionCommand,
         now: WorldTick,
+        misfits: MisfitChoicesReceiver,
     ) -> None:
         self._settle = settle
-        self._person = person
+        self._person = command.person
+        self._tool_name = command.move.tool_name
         self._now = now
+        self._misfits = misfits
         self._start_travel = StartTravel(carry_out, design)
         self._speak = Speak(carry_out)
         self._introduce_self = IntroduceSelf(carry_out)
@@ -163,6 +198,7 @@ class _ActionEntrancesOf:
         self._interact_with_object = InteractWithObject(carry_out, design)
         self._interact_with_carried_item = InteractWithCarriedItem(carry_out, design)
         self._interact_with_person = InteractWithPerson(carry_out, design)
+        self._attack_monster = AttackMonster(carry_out)
 
     def _settled(self, reply: ActionReply) -> ActionReply:
         # 断られた行為も試みの記録で世界を変えているので、確定した行為と同じく落ち着かせる
@@ -170,6 +206,7 @@ class _ActionEntrancesOf:
         return reply
 
     def misfit(self, text: str | TextWithPeople, summary: str) -> ActionReply | TurnGuidance:
+        self._misfits.receive(self._tool_name)
         return TurnGuidance(self._person, text, summary, self._now)
 
     def travel(self, attempt: TravelAttempt) -> ActionReply | TurnGuidance:
@@ -228,3 +265,6 @@ class _ActionEntrancesOf:
 
     def interact_with_person(self, attempt: PersonInteractionAttempt) -> ActionReply | TurnGuidance:
         return self._settled(self._interact_with_person(InteractWithPersonCommand(attempt)))
+
+    def attack_monster(self, attempt: AttackMonsterAttempt) -> ActionReply | TurnGuidance:
+        return self._settled(self._attack_monster(AttackMonsterCommand(attempt)))

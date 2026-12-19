@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.action.offered_action import (
 )
 from ai_rpg_world.game_world.domain.action.unfound_listener import (
     ListenerGone,
+    ListenerNextDoor,
     ListenerNotFound,
     ListenerUnseenInTheDark,
     UnfoundListener,
@@ -98,13 +99,18 @@ class ChoiceWording:
             return None
         listener: PersonId | UnnamedListener = candidates[0] if candidates else UnnamedListener()
         seen = VisibleSurroundings.seen_by_person(self._actor, self.facts, self.design)
+        # 通路の向こうに見えている人は、去ったのでも見失ったのでもない。どこにいるかを伝えれば、そこへ行くかを選べる
+        if isinstance(seen, VisibleSurroundings) and isinstance(listener, PersonId):
+            next_spot = seen.next_spot_where_seen(register.handle_of(listener))
+            if next_spot is not None:
+                return ListenerNextDoor(listener, NamesInWorld(self.facts).spot_name(next_spot))
         # 暗がりでは、相手がまだいるのか去ったのかを話し手は知りえないので、見えなかったことだけを伝える
         if isinstance(seen, VisibleSurroundings) and not seen.identifies_people():
             return ListenerUnseenInTheDark(listener)
         if isinstance(listener, PersonId) and self._is_with(listener):
             # 明るい場所で一緒にいるのに選べない人 (倒れている人など) は、場面に見えているので外さずに断る
             return None
-        # 人の印で書けるのは、話し手が選んだ時点で場面に見えていた人なので、いま一緒にいなければ去ったと言える
+        # 人の印で書けるのは、話し手が選んだ時点で場面か通路の向こうに見えていた人なので、いま一緒にもおらず隣にも見えなければ去ったと言える
         if isinstance(written, PersonHandle) and isinstance(listener, PersonId):
             return ListenerGone(listener)
         return ListenerNotFound(listener)
@@ -146,7 +152,7 @@ class ChoiceWording:
         return tuple(self._argument(argument, items) for argument in declared)
 
     def _argument(self, argument: ArgumentDeclaration, items: tuple[ItemInstanceId, ...]) -> OfferedInput:
-        value = OfferedValue(argument.name.value, argument.name.value)
+        value = OfferedValue(argument.name.value, argument.writes.text)
         if isinstance(argument.kind, TextArgument):
-            return OfferedFreeText(value, writes=argument.kind.writes)
-        return OfferedItemPick(value, tuple(self.item(value, item) for item in items), argument.kind.writes)
+            return OfferedFreeText(value, writes=argument.writes)
+        return OfferedItemPick(value, tuple(self.item(value, item) for item in items), argument.writes)

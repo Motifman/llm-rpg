@@ -8,6 +8,8 @@ from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentD
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.declaration.verb import (
     DiscoverableDeclaration,
+    DistantView,
+    DistantViewsDeclaration,
     Finding,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
@@ -19,19 +21,19 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     ObjectLook,
     ObjectLooksDeclaration,
     PassageTraversalDeclaration,
-    PeopleCountAt,
     ReactionDeclaration,
     SectionAccessDeclaration,
-    ShownToActor,
     WorldStageEffectsDeclaration,
-    WrittenTextOf,
 )
-from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, ObjectId, SpotId
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptionsDeclaration
+from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import Gathering, GroupDecisionStartNotice
+from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, MonsterSpecId, ObjectId, SpotId
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
+from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.effect_reader import EffectReader
@@ -39,6 +41,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import split_ki
 from ai_rpg_world.game_world.infrastructure.scenario.noun_reader import (
     GROUP_DECISION_FIELDS,
     ITEM_SPEC_FIELDS,
+    MONSTER_KIND_FIELDS,
     OBJECT_FIELDS,
     PASSAGE_FIELDS,
     SECTION_FIELDS,
@@ -49,6 +52,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import Pe
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     actor_requirement,
+    declared_group_decision_start_notice,
     description,
     display_name,
     duration,
@@ -64,7 +68,6 @@ _INTERACTION_FIELDS = (
     "precondition",
     "effect",
     "success_text",
-    "shows_on_success",
     "exertion",
     "actor_requirement",
     "perceived_as",
@@ -85,7 +88,6 @@ _ACCESS_FIELDS = (
     "perceived_as",
 )
 _FINDINGS: dict[str, Finding] = {"once_in_world": Finding.ONCE_IN_WORLD, "once_per_person": Finding.ONCE_PER_PERSON}
-_SHOWN_KINDS = ("people_count_at", "written_text_of")
 
 _Declaration = TypeVar("_Declaration")
 
@@ -100,12 +102,14 @@ class ReadVerbs:
     passage_traversals: list[PassageTraversalDeclaration] = field(default_factory=list)
     world_stage_effects: list[WorldStageEffectsDeclaration] = field(default_factory=list)
     object_looks: list[ObjectLooksDeclaration] = field(default_factory=list)
+    distant_views: list[DistantViewsDeclaration] = field(default_factory=list)
     group_decision_rules: list[GroupDecisionRulesDeclaration] = field(default_factory=list)
     happenings: list[HappeningDeclaration] = field(default_factory=list)
     reactions: list[ReactionDeclaration] = field(default_factory=list)
     discoverables: list[DiscoverableDeclaration] = field(default_factory=list)
     joint_actions: list[JointActionDeclaration] = field(default_factory=list)
     person_interactions: list[InteractionDeclaration] = field(default_factory=list)
+    monster_perceptions_by_spec: list[MonsterPerceptionsDeclaration] = field(default_factory=list)
 
 
 def _argument_kind(node: YamlNode) -> TextArgument | ItemArgument:
@@ -141,6 +145,9 @@ class VerbReader:
             spot_fields = self._collector.attempt(lambda: self._defaults.fill("spot", spot).fields(*SPOT_FIELDS))
             if spot_fields is None:
                 continue
+            distant_views = spot_fields.optional("distant_views")
+            if distant_views is not None:
+                self._add(self._read.distant_views, lambda: self._distant_views(spot_name, distant_views))
             for name, obj in self._entries(spot_fields.nested("objects")):
                 self._object_verbs(name, obj)
             for name, section in self._entries(spot_fields.nested("sections")):
@@ -163,17 +170,48 @@ class VerbReader:
             self._add(self._read.joint_actions, lambda: self._joint_action(name, joint))
         for name, interaction in self._entries(scenario.nested("person_interactions")):
             self._add(self._read.person_interactions, lambda: self.interaction(name, interaction, has_target=True))
+        for name, kind in self._entries(scenario.nested("monster_kinds")):
+            self._monster_kind_verbs(name, kind)
         return self._read
 
-    def voters_and_choices(
+    def _monster_kind_verbs(self, name: str, node: YamlNode) -> None:
+        fields = self._collector.attempt(
+            lambda: self._defaults.fill("monster_kind", node).fields(
+                *MONSTER_KIND_FIELDS, retired=retired_fields.MONSTER_KIND
+            )
+        )
+        perceptions = None if fields is None else fields.optional("perceptions")
+        if perceptions is None:
+            return
+        self._add(
+            self._read.monster_perceptions_by_spec,
+            lambda: self._perceptions.monster_perceptions_of_kind(MonsterSpecId(name), perceptions),
+        )
+
+    def group_decision_start(
         self, decision: YamlNode, group_decisions: YamlNode
-    ) -> tuple[PeopleSelection, PeopleSelection]:
+    ) -> tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]:
         name = decision.text()
         declared = dict(group_decisions.entries()).get(name)
         if declared is None:
             raise decision.unreadable(f"group_decision {name!r} is not declared")
         fields = self._defaults.fill("group_decision", declared).fields(*GROUP_DECISION_FIELDS)
-        return self._conditions.people(fields.required("voters")), self._conditions.people(fields.required("choices"))
+        return (
+            self._conditions.people(fields.required("voters")),
+            self._conditions.people(fields.required("choices")),
+            declared_group_decision_start_notice(fields.required("when_started"), self._gathering),
+        )
+
+    def _gathering(self, node: YamlNode) -> Gathering:
+        fields = node.fields("missing", "some_missing", "none_missing", "only_listener_missing")
+        return node.build(
+            lambda: Gathering(
+                missing=self._conditions.people(fields.required("missing")),
+                some_missing=people_text(fields.required("some_missing")),
+                none_missing=people_text(fields.required("none_missing")),
+                only_listener_missing=people_text(fields.required("only_listener_missing")),
+            )
+        )
 
     def interaction(self, name: str, node: YamlNode, has_target: bool) -> InteractionDeclaration:
         fields = self._defaults.fill("interaction", node).fields(*_INTERACTION_FIELDS)
@@ -183,8 +221,7 @@ class VerbReader:
                 display_label=display_name(fields.required("display_label")),
                 precondition=self._conditions.read(fields.required("precondition")),
                 effect=self._effects.read(fields.required("effect")),
-                success_text=people_text(fields.required("success_text")),
-                shows_on_success=tuple(self._shown(shown) for shown in fields.required("shows_on_success").items()),
+                success_text=self._conditions.text_with_world_values(fields.required("success_text")),
                 exertion=exertion(fields.required("exertion")),
                 actor_requirement=actor_requirement(fields.required("actor_requirement")),
                 perceived_as=self._perceptions.perception(fields.nested("perceived_as"), has_target),
@@ -233,7 +270,23 @@ class VerbReader:
         fields = node.fields("when", "text")
         return node.build(
             lambda: ObjectLook(
-                when=self._conditions.read(fields.required("when")), text=description(fields.required("text"))
+                when=self._conditions.read(fields.required("when")),
+                text=self._conditions.text_with_world_values(fields.required("text")),
+            )
+        )
+
+    def _distant_views(self, spot: str, views: YamlNode) -> DistantViewsDeclaration:
+        return DistantViewsDeclaration(
+            spot_id=SpotId(spot), views=tuple(self._distant_view(view) for view in views.items())
+        )
+
+    def _distant_view(self, node: YamlNode) -> DistantView:
+        fields = self._defaults.fill("distant_view", node).fields("when", "text", "seen_in_dark")
+        return node.build(
+            lambda: DistantView(
+                when=self._conditions.read(fields.required("when")),
+                text=description(fields.required("text")),
+                seen_in_dark=fields.required("seen_in_dark").boolean(),
             )
         )
 
@@ -305,7 +358,9 @@ class VerbReader:
         )
 
     def _world_stage_effects(self, name: str, node: YamlNode) -> WorldStageEffectsDeclaration:
-        fields = self._defaults.fill("world_stage", node).fields(*WORLD_STAGE_FIELDS)
+        fields = self._defaults.fill("world_stage", node).fields(
+            *WORLD_STAGE_FIELDS, retired=retired_fields.WORLD_STAGE
+        )
         return WorldStageEffectsDeclaration(
             stage=self._names.world_stage(YamlNode(name, node.path)),
             when_entered=self._effects.read(fields.required("when_entered")),
@@ -314,12 +369,16 @@ class VerbReader:
 
     def _group_decision_rules(self, name: str, node: YamlNode) -> GroupDecisionRulesDeclaration:
         fields = self._defaults.fill("group_decision", node).fields(*GROUP_DECISION_FIELDS)
+        decided = fields.required("when_decided").fields("announcement", "effect")
+        undecided = fields.required("when_undecided").fields("announcement", "effect")
         return GroupDecisionRulesDeclaration(
             decision=self._names.group_decision(YamlNode(name, node.path)),
             voters=self._conditions.people(fields.required("voters")),
             choices=self._conditions.people(fields.required("choices")),
-            when_decided=self._effects.read(fields.required("when_decided")),
-            when_undecided=self._effects.read(fields.required("when_undecided")),
+            when_decided=self._effects.read(decided.required("effect")),
+            when_undecided=self._effects.read(undecided.required("effect")),
+            decided_announcement=people_text(decided.required("announcement")),
+            undecided_announcement=people_text(undecided.required("announcement")),
         )
 
     def _happening(self, name: str, node: YamlNode) -> HappeningDeclaration:
@@ -367,9 +426,3 @@ class VerbReader:
                 timeout_notice=self._perceptions.notice(fields.required("timeout_notice")),
             )
         )
-
-    def _shown(self, node: YamlNode) -> ShownToActor:
-        kinded = split_kind(node, _SHOWN_KINDS, explains_failure=False)
-        if kinded.kind == "people_count_at":
-            return PeopleCountAt(spot=self._names.spot(kinded.single("spot")))
-        return kinded.body.build(lambda: WrittenTextOf(key=self._names.object_state_key(kinded.single("key"))))

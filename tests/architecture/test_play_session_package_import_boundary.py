@@ -74,7 +74,7 @@ _INFRASTRUCTURE = (
     "ai_rpg_world.persistence.stored_memento_exception",
     "ai_rpg_world.being.contract_json",
     "ai_rpg_world.game_world.domain.exception.game_world_exception.GameWorldDomainException",
-    "ai_rpg_world.domain.being.exception.being_exceptions.BeingDomainException",
+    "ai_rpg_world.being.domain.being_exceptions.BeingDomainException",
 )
 _ALLOWED_BY_LAYER = {"domain": _EVERY_LAYER, "application": _APPLICATION, "infrastructure": _INFRASTRUCTURE}
 

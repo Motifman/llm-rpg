@@ -6,6 +6,7 @@ import pytest
 
 from ai_rpg_world.being.contract import UNKNOWN, Observation, ObservedTime, SeenOrHeard
 from ai_rpg_world.being.domain.backstory_writer import WrittenBackstory
+from ai_rpg_world.being.domain.being_exceptions import BackstoryWritingResponseException
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Perception
 from ai_rpg_world.being.infrastructure.llm_backstory_writer import (
@@ -108,8 +109,17 @@ class TestLlmBackstoryWriter:
         """指示の文面は、流れ (FLOW_MAX_CHARS 字) と気分 (MOOD_MAX_CHARS 字) の文字数の上限を、定数の数字で伝える。超えると切れることも伝える。"""
         assert f"- ここまでのいきさつは {FLOW_MAX_CHARS} 字まで、いまの気分は {MOOD_MAX_CHARS} 字まで" in SYSTEM_PROMPT
         assert "- 超えた分は途中で切れるので、字数の中で文を終える" in SYSTEM_PROMPT
-        assert f"ここまでのいきさつ (2-3 文、{FLOW_MAX_CHARS} 字まで、固有名詞使用)" in SYSTEM_PROMPT
+        assert f"ここまでのいきさつ (2-3 文、{FLOW_MAX_CHARS} 字まで、" in SYSTEM_PROMPT
         assert f"今の感情の中核 (1 文、{MOOD_MAX_CHARS} 字まで)" in SYSTEM_PROMPT
+
+    def test_every_line_asking_for_proper_nouns_keeps_the_writer_in_first_person(self) -> None:
+        """固有名詞で書くよう求める行 (【絶対のルール】と出力形式の流れの説明) は、どれも同じ行で、自分のことは一人称、固有名詞は自分以外の人・場所・物だけと伝える。本人も人の 1 人なので、分けて伝えないと自分を名前で書く (design_decisions D2591)。"""
+        lines = [line for line in SYSTEM_PROMPT.splitlines() if "固有名詞" in line]
+
+        assert [line.split()[0] for line in lines] == ["-", '"compressed_activity":']
+        for line in lines:
+            assert "自分のことは一人称" in line
+            assert "自分以外の人・場所・物は固有名詞" in line
 
     def test_long_flow_and_mood_are_cut_and_reported(self) -> None:
         """流れは FLOW_MAX_CHARS 字、気分は MOOD_MAX_CHARS 字までに切り、切った項目と切る前の長さを truncated に残す。"""
@@ -139,12 +149,18 @@ class TestLlmBackstoryWriter:
 
     @pytest.mark.parametrize(
         "response",
-        [{"emotional_summary": "気分"}, {"compressed_activity": " "}, ["流れ"]],
-        ids=["no-flow", "blank-flow", "not-object"],
+        [
+            {"emotional_summary": "気分"},
+            {"compressed_activity": " "},
+            ["流れ"],
+            {"compressed_activity": "流れ\ud83d"},
+            {"compressed_activity": "流れ", "emotional_summary": "気分\ud83d"},
+        ],
+        ids=["no-flow", "blank-flow", "not-object", "flow-cannot-be-stored", "mood-cannot-be-stored"],
     )
     def test_broken_response_is_rejected(self, response: Any) -> None:
-        """流れが無い、空白だけ、JSON object でない応答は ValueError。短期記憶はいきさつを待ち続け、遅れたら知らせるので、書き直される。"""
-        with pytest.raises(ValueError):
+        """流れが無い、空白だけ、JSON object でない、保存できない文字 (対の片方だけのサロゲート) を含む応答は BackstoryWritingResponseException。短期記憶はいきさつを待ち続け、遅れたら知らせるので、書き直される。"""
+        with pytest.raises(BackstoryWritingResponseException):
             _write(LlmBackstoryWriter(_Completion(response)))
 
     def test_range_without_experiences_carries_the_previous_backstory_without_calling(self) -> None:

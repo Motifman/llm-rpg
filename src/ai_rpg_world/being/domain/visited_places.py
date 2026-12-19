@@ -6,8 +6,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import final
 
+from ai_rpg_world.being.domain.being_exceptions import VisitedPlacesValidationException
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.domain.being.exception.being_exceptions import VisitedPlacesValidationException
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 
 

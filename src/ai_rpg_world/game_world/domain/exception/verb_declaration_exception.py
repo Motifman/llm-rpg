@@ -1,10 +1,6 @@
 from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException
 
 
-class ShownKeyHoldsNoWrittenTextException(GameWorldDomainException):
-    error_code = "GAME_WORLD.VERB_DECLARATION.SHOWN_KEY_HOLDS_NO_WRITTEN_TEXT"
-
-
 class NoJointActionPartsException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.NO_JOINT_ACTION_PARTS"
 
@@ -15,6 +11,10 @@ class DuplicateJointActionPartException(GameWorldDomainException):
 
 class DuplicateArgumentNameException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.DUPLICATE_ARGUMENT_NAME"
+
+
+class DuplicateArgumentWritesException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.DUPLICATE_ARGUMENT_WRITES"
 
 
 class NotBuiltInActionPerceptionException(GameWorldDomainException):
@@ -31,10 +31,6 @@ class PerceptionOfKindNotDeclaredException(GameWorldDomainException):
 
 class BlankItemNameJoinerException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.BLANK_ITEM_NAME_JOINER"
-
-
-class AnnouncementInBuiltInActionPerceptionException(GameWorldDomainException):
-    error_code = "GAME_WORLD.VERB_DECLARATION.ANNOUNCEMENT_IN_BUILT_IN_ACTION_PERCEPTION"
 
 
 class UnfilledNameInBuiltInActionPerceptionException(GameWorldDomainException):
@@ -55,3 +51,15 @@ class ActionTextMissingException(GameWorldDomainException):
 
 class UnfilledNameInActionTextException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_ACTION_TEXT"
+
+
+class UnfilledNameInSeenArrivingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_SEEN_ARRIVING"
+
+
+class PartNotFittingSeenArrivingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.PART_NOT_FITTING_SEEN_ARRIVING"
+
+
+class GroupDecisionTextPlaceholderException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.GROUP_DECISION_TEXT_PLACEHOLDER"

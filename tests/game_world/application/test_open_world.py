@@ -16,7 +16,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.changes_every i
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import WorldAlreadyStartedException
-from ai_rpg_world.game_world.domain.monster import Resting
+from ai_rpg_world.game_world.domain.monster import Chasing, Resting
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     Damage,
@@ -37,6 +37,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.infrastructure.scenario.test_monster_declarations import _with_beasts
 from tests.game_world.infrastructure.scenario.test_scenario_loader import _load
+from tests.game_world.support.mine_with_beasts import mine_without_beasts
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
@@ -117,9 +118,7 @@ def _everything_declared() -> WorldDesign:
             monster_spawns=(monster_spawn("yard_beast", "yard"),),
         ),
         group_decision_rules=(everyone_votes_on(meeting),),
-        weather=WeatherDeclaration(
-            initial=WeatherType.SNOW, changes=NoChange(), announce_changes=False, obscuring=frozenset()
-        ),
+        weather=WeatherDeclaration(initial=WeatherType.SNOW, changes=NoChange(), obscuring=frozenset()),
         initial_stage=dawn,
     )
 
@@ -268,17 +267,17 @@ class TestOpenWorldPlacesMonsters:
             "deep_beast": (AtSpot(SpotId("middle_fork"), OpenArea()), HitPoints(60, 60), Resting()),
         }
 
-    def test_world_without_spawns_holds_no_monster_rows(self, tmp_path: Path, mine_village: WorldDesign) -> None:
-        """獣を宣言していない廃坑の山村 v2 を開くと、獣の個体の行は 1 つも書かれず、湧きの帳簿の行だけが 1 つ書かれる。"""
+    def test_world_without_spawns_holds_no_monster_rows(self, tmp_path: Path) -> None:
+        """獣を宣言していない世界 (廃坑の山村 v2 から獣を外したもの) を開くと、獣の個体の行は 1 つも書かれず、湧きの帳簿の行だけが 1 つ書かれる。"""
         path = tmp_path / "world.db"
 
-        _opened(path, mine_village)
+        _opened(path, mine_without_beasts(tmp_path / "scenarios"))
 
         rows = _rows_by_kind(path)
         assert (rows["monster"], rows["monster_spawn_records"]) == (0, 1)
 
     def test_reopened_world_restores_monster_hp_state_place_and_kills(self, tmp_path: Path) -> None:
-        """北の獣に 15 の痛手を与え、南の獣を倒した記録を書いて確定し、ファイルを開き直すと、北の獣は HP 45/60 で休んだまま北の坑道にいて、南の湧きは倒されたと答える。"""
+        """北の獣に 15 の痛手を与え、南の獣を倒した記録を書いて確定し、ファイルを開き直すと、北の獣は HP 45/60 で打った haru を追う状態のまま北の坑道にいて、南の湧きは倒されたと答える。"""
         path = tmp_path / "world.db"
         design = _load(tmp_path, _with_beasts()).design
         north = MonsterId("north_beast_1")
@@ -300,7 +299,7 @@ class TestOpenWorldPlacesMonsters:
             beast.state(),
             aggregates.whereabouts().location_of(beast.body()),
             aggregates.monster_spawn_records().was_killed(MonsterSpawnId("south_beast")),
-        ) == (HitPoints(45, 60), Resting(), AtSpot(SpotId("north_shaft"), OpenArea()), True)
+        ) == (HitPoints(45, 60), Chasing(prey=PersonId("haru")), AtSpot(SpotId("north_shaft"), OpenArea()), True)
 
 
 class TestOpenWorldEvents:

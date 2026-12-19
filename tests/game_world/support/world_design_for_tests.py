@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from dataclasses import replace
 
 import pytest
 
@@ -18,12 +19,22 @@ from ai_rpg_world.game_world.domain.declaration.character import (
 from ai_rpg_world.game_world.domain.declaration.character.character_declaration import UsesWorldDefault
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
-from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
+from ai_rpg_world.game_world.domain.declaration.group_decision_texts import GroupDecisionTexts
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    MonsterDoingTexts,
+    MonsterHealthTexts,
+    MonsterHealthTier,
+    MonsterSpawnDeclaration,
+    MonsterSpecDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemSpecDeclaration,
+    Lasts,
     LastsIndefinitely,
+    LeftToLastTexts,
+    LeftToLastTier,
     NotALightSource,
     ObjectAppearance,
     ObjectDeclaration,
@@ -41,6 +52,7 @@ from ai_rpg_world.game_world.domain.declaration.search_texts import SearchTexts
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
+    NoPassageDescription,
     NoSmell,
     PassageDeclaration,
     SpotAtmosphere,
@@ -65,6 +77,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     BuiltInActionPerceptions,
     DefaultDuration,
     DiscoverableDeclaration,
+    DistantViewsDeclaration,
     EndingDeclaration,
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
@@ -81,6 +94,8 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
+from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptions
+from ai_rpg_world.game_world.domain.declaration.verb.person_perceptions import PersonPerceptions
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
@@ -90,6 +105,7 @@ from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw
 from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception.salience import Notable
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
@@ -100,6 +116,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     PassageId,
     PersonId,
+    Rate,
     SpotId,
     SpotSectionId,
     Ticks,
@@ -108,7 +125,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.hands_needed import HandsNeeded
 from tests.game_world.support.declarations_for_tests import OPEN as OPEN_STATE
 from tests.game_world.support.declarations_for_tests import open_passage_states
-from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly
+from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -119,7 +136,6 @@ _KINDS_PERCEIVED_OUTSIDE_BY_KIND = frozenset(
         ActionKind.INTERACT_WITH_PERSON,
         ActionKind.ENTER_SECTION,
         ActionKind.LEAVE_SECTION,
-        ActionKind.ATTACK_MONSTER,
         ActionKind.SPEAK,
     }
 )
@@ -140,11 +156,17 @@ def spot(name: str) -> SpotDeclaration:
     )
 
 
-def passage(name: str, ends: tuple[str, str], travel_ticks: int = 1, two_way: bool = True) -> PassageDeclaration:
+def passage(
+    name: str,
+    ends: tuple[str, str],
+    travel_ticks: int = 1,
+    two_way: bool = True,
+    description: DescriptionText | NoPassageDescription = NoPassageDescription(),
+) -> PassageDeclaration:
     return PassageDeclaration(
         passage_id=PassageId(name),
         name=DisplayName(f"{name} の通路"),
-        description=DescriptionText(f"{name} の様子"),
+        description=description,
         ends=(SpotId(ends[0]), SpotId(ends[1])),
         two_way=two_way,
         travel_ticks=Ticks(travel_ticks),
@@ -175,6 +197,19 @@ def obj(name: str, at_spot: str) -> ObjectDeclaration:
     )
 
 
+LEFT_TO_LAST_TEXTS = LeftToLastTexts(
+    (
+        LeftToLastTier(Rate(0.66), DisplayName("まだ十分に燃えている")),
+        LeftToLastTier(Rate(0.33), DisplayName("半分ほど")),
+        LeftToLastTier(Rate(0.0), DisplayName("残りわずか")),
+    )
+)
+
+
+def lasting(ticks: int, ended_text: str) -> Lasts:
+    return Lasts(ticks=Ticks(ticks), ended_text=DescriptionText(ended_text), left_texts=LEFT_TO_LAST_TEXTS)
+
+
 def item_spec(name: str) -> ItemSpecDeclaration:
     return ItemSpecDeclaration(
         item_spec_id=ItemSpecId(name),
@@ -196,8 +231,6 @@ def group_decision(name: str) -> GroupDecisionDeclaration:
 def world_stage(name: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(name),
-        name=DisplayName(name),
-        description=DescriptionText(f"{name} の説明"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -326,6 +359,23 @@ def belongings_texts() -> BelongingsTexts:
     return BelongingsTexts(received=TextWithUnassignedPeople("{item}を入手した。"))
 
 
+def group_decision_texts() -> GroupDecisionTexts:
+    return GroupDecisionTexts(
+        ballot_cast=TextWithUnassignedPeople("まだ {remaining} 人が投票していない。"),
+        choice_withdrawn=TextWithUnassignedPeople(
+            "{choice}は投票の候補から外れた。{choice}に入れた票は戻り、もう一度投票できる。"
+        ),
+        votes_for=TextWithUnassignedPeople("{choice} {count} 票"),
+        abstentions=TextWithUnassignedPeople("棄権 {count} 票"),
+        no_ballots=TextWithUnassignedPeople("票は 1 つも入らなかった"),
+        ballot=TextWithUnassignedPeople("{voter}→{choice}"),
+        abstainers=TextWithUnassignedPeople("{voters}は棄権"),
+        breakdown=TextWithUnassignedPeople("{ballots}。"),
+        separator="、",
+        name_separator="・",
+    )
+
+
 def search_texts() -> SearchTexts:
     return SearchTexts(nothing_found=TextWithUnassignedPeople("辺りを探したが、何も見つからなかった。"))
 
@@ -335,7 +385,7 @@ def name_learning_texts() -> NameLearningTexts:
 
 
 def clock_wording() -> ClockWording:
-    return ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6)
+    return ClockWording(day="Day {day}", late_night="深夜 ", late_night_before_hour=6, turn="{turn} ターン目")
 
 
 def choice_descriptions() -> ChoiceDescriptions:
@@ -383,10 +433,10 @@ def world_map_wording() -> WorldMapWording:
 def surroundings_texts() -> SurroundingsTexts:
     return SurroundingsTexts(
         people_here=TextWithUnassignedPeople("ここには{people}がいる。"),
-        bodies_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        down_here=TextWithUnassignedPeople("{people}が倒れている。"),
+        dead_here=TextWithUnassignedPeople("{people}が倒れたまま、息をしていない。"),
         joiner="、",
         waking=TextWithUnassignedPeople("目が覚めた。"),
-        darkening=TextWithUnassignedPeople("辺りが暗くなった。"),
         scene=scene_texts(),
     )
 
@@ -407,14 +457,29 @@ def scene_texts() -> SceneTexts:
         dark_day_phase="時刻帯: {phase} (暗い)",
         destinations="接続先:",
         destination='  - "{passage}" → "{spot}"（{status}）',
+        destination_description=" — {description}",
         passable="通行可",
         impassable="通行不可 — {state}",
+        distant_views="遠くに見えるもの:",
+        distant_view="  - {view}",
+        seen_beyond="  {spot}に、{people}の姿が見える",
+        seen_beyond_with_fallen="  {spot}に、{people}の姿と、倒れている{fallen}が見える",
+        fallen_seen_beyond="  {spot}に、倒れている{fallen}が見える",
+        names_joiner_for_two="と",
+        names_joiner="、",
+        shapes_beyond="  {spot}の薄暗がりに、人影が {count} つ見える",
+        shapes_beyond_with_fallen="  {spot}の薄暗がりに、人影が {count} つ、倒れた人影が {fallen} つ見える",
+        fallen_shapes_beyond="  {spot}の薄暗がりに、倒れた人影が {fallen} つ見える",
         objects="オブジェクト:",
         object='  - "{object}" ({look}) — {description}',
         object_without_look='  - "{object}" — {description}',
         no_objects="オブジェクト: (ここには何も無い)",
         no_objects_in_dark="オブジェクト: (暗くて何も見えない。灯りが要る)",
         objects_in_dark="  (暗い。灯りがなければ、見えるのはこれだけ)",
+        monsters="同じ場所にいる生き物:",
+        monster='  - "{monster}" ({health}、{doing}) — {description}',
+        monster_dead='  - "{monster}" (死んでいる) — {description}',
+        monster_in_the_dark="  - 暗がりに何かがいる",
         people="同じ場所にいるプレイヤー:",
         no_people="同じ場所にいるプレイヤー: (他のプレイヤーはこのスポットにいない)",
         person='  - "{person}"{condition}{carried}',
@@ -425,10 +490,12 @@ def scene_texts() -> SceneTexts:
         carrying_nothing=" 持ち物: なし",
         carried_joiner="、",
         belongings="所持アイテム:",
-        belonging='  - "{item}"{count}{description}{held}',
+        belonging='  - "{item}"{count}{description}{notes}',
         belonging_count=" x{count}",
         belonging_description=" — {description}",
-        belonging_held=" (手に持っている)",
+        belonging_notes=" ({notes})",
+        belonging_notes_joiner="、",
+        belonging_held="手に持っている",
         body="身体の状態:",
         hit_points="  HP: {tier}（{current}/{maximum}）{change}",
         hunger="  空腹: {tier}（{amount}/{limit}）{change}",
@@ -518,6 +585,7 @@ def compose_world(
     day_night: DayNightDeclaration | NoDayNight = NoDayNight(),
     initial_stage: WorldStageDeclaration | NoWorldStages = NoWorldStages(),
     introduction_: WorldIntroduction | None = None,
+    distant_views: Iterable[DistantViewsDeclaration] = (),
 ) -> WorldDesign:
     return WorldDesign.compose(
         nouns=nouns_ if nouns_ is not None else nouns(),
@@ -546,6 +614,7 @@ def compose_world(
         surroundings_texts=surroundings_texts(),
         clock_wording=clock_wording(),
         belongings_texts=belongings_texts(),
+        group_decision_texts=group_decision_texts(),
         search_texts=search_texts(),
         name_learning_texts=name_learning_texts(),
         world_map_wording=world_map_wording(),
@@ -557,6 +626,75 @@ def compose_world(
         initial_stage=initial_stage,
         introduction=introduction_ if introduction_ is not None else introduction(),
         briefing_headings=briefing_headings(),
+        monster_health=monster_health_texts(),
+        monster_doing=monster_doing_texts(),
+        monster_perceptions=monster_perceptions(),
+        person_perceptions=person_perceptions(),
+        distant_views=distant_views,
+    )
+
+
+def monster_health_texts() -> MonsterHealthTexts:
+    return MonsterHealthTexts(
+        (
+            MonsterHealthTier(Rate(0.7), DescriptionText("健康")),
+            MonsterHealthTier(Rate(0.3), DescriptionText("傷を負っている")),
+            MonsterHealthTier(Rate(0.0), DescriptionText("瀕死")),
+        )
+    )
+
+
+def monster_perceptions() -> MonsterPerceptions:
+    return MonsterPerceptions(
+        appeared=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が{origin}から現れた。")),
+        left=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が{destination}へ去った。")),
+        attacked=replace(
+            lever_pulled_quietly(),
+            witness=seen_clearly_only("{monster}が{target}を襲った。"),
+            target=seen_clearly_only("{monster}に襲われた。"),
+        ),
+        fled=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が逃げた。")),
+        died=replace(lever_pulled_quietly(), witness=seen_clearly_only("{monster}が倒れた。")),
+    )
+
+
+def person_perceptions() -> PersonPerceptions:
+    return PersonPerceptions(
+        fell=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("{actor}が倒れ、動かなくなった。"),
+                dim=TextWithUnassignedPeople("暗がりで、誰かが倒れた。"),
+            ),
+            salience=Notable(),
+        ),
+        died=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("倒れていた{actor}が、息を引き取った。"),
+                dim=TextWithUnassignedPeople("暗がりで、倒れていた人影が息をしなくなった。"),
+            ),
+            salience=Notable(),
+        ),
+        died_on_the_spot=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("{actor}が倒れ、そのまま息絶えた。"),
+                dim=TextWithUnassignedPeople("暗がりで、誰かが倒れ、息をしなくなった。"),
+            ),
+            salience=Notable(),
+        ),
+    )
+
+
+def monster_doing_texts() -> MonsterDoingTexts:
+    return MonsterDoingTexts(
+        resting=DescriptionText("眠っている"),
+        investigating=DescriptionText("辺りを嗅ぎ回っている"),
+        chasing=DescriptionText("こちらを睨んでいる"),
+        searching=DescriptionText("何かを探している"),
+        returning=DescriptionText("去ろうとしている"),
+        fleeing=DescriptionText("逃げようとしている"),
     )
 
 

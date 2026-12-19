@@ -30,13 +30,19 @@ class TestNoWorldStages:
     """段階を宣言しない世界の NoWorldStages が、段階の宣言と同じ問いに「どの行為も許す」と答えることを保証する。"""
 
     @pytest.mark.parametrize("kind", list(ActionKind), ids=lambda kind: kind.name)
-    def test_allows_every_built_in_kind(self, kind: ActionKind) -> None:
-        """どの ActionKind を問われても許す。"""
-        assert NoWorldStages().allows(kind)
+    def test_refuses_no_built_in_kind(self, kind: ActionKind) -> None:
+        """どの ActionKind を問われても断らず、refusal_of は None を返す。"""
+        assert NoWorldStages().refusal_of(kind) is None
 
-    def test_allows_every_interaction(self) -> None:
-        """作者が宣言したどの操作の InteractionId を問われても許す。"""
-        assert NoWorldStages().allows_interaction(InteractionId("pull_lever"))
+    def test_refuses_no_interaction(self) -> None:
+        """作者が宣言した操作を種類と InteractionId で問われても断らず、refusal_of_interaction は None を返す。"""
+        assert (
+            NoWorldStages().refusal_of_interaction(ActionKind.INTERACT_WITH_OBJECT, InteractionId("pull_lever")) is None
+        )
+
+    def test_refuses_no_tool(self) -> None:
+        """どの行為の種類の組を問われても、refusal_of_every は None を返す。"""
+        assert NoWorldStages().refusal_of_every(tuple(ActionKind)) is None
 
     def test_declaration_in_answers_itself(self) -> None:
         """declaration_in は、名詞の宣言に段階が 1 つも無くても、自分自身を返す。"""

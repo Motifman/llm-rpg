@@ -4,10 +4,14 @@ from dataclasses import replace
 
 import pytest
 
+from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
+from ai_rpg_world.game_world.domain.condition.argument_condition import ArgumentEqualsCondition
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition, NotCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
+from ai_rpg_world.game_world.domain.condition.monster_conditions import MonsterKilledCondition
 from ai_rpg_world.game_world.domain.condition.person_conditions import HasItemCondition, IsInSectionCondition
+from ai_rpg_world.game_world.domain.condition.spot_is_lit_condition import SpotIsLitCondition
 from ai_rpg_world.game_world.domain.condition.subject import Actor, EachPerson, NamedPerson
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     CountStateKind,
@@ -18,18 +22,27 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
+from ai_rpg_world.game_world.domain.exception.world_design_exception import UnknownNameFlaw
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.value_object import Count, DescriptionText, FlagId, ObjectId, StateKeyId
+from ai_rpg_world.game_world.domain.value_object import (
+    Count,
+    FlagId,
+    MonsterSpawnId,
+    ObjectId,
+    SpotId,
+    StateKeyId,
+)
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.declared_names import DeclaredNames
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_layout import YamlPath
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import ScenarioOrigins
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import Unreadable, YamlNode
+from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_design_for_tests import character, item_spec, nouns, obj, section, spot
 
-GENERATOR = FlagDeclaration(FlagId("generator_running"), DescriptionText("発電機が動いている"), initially_raised=False)
-DEPARTED = FlagDeclaration(FlagId("lift_departed"), DescriptionText("籠が上がった"), initially_raised=False)
+GENERATOR = FlagDeclaration(FlagId("generator_running"), initially_raised=False)
+DEPARTED = FlagDeclaration(FlagId("lift_departed"), initially_raised=False)
 LIFT_PANEL = replace(
     obj("lift_panel", "lift_landing"),
     state_keys=(
@@ -82,6 +95,14 @@ class TestConditionNode:
     def test_single_field_may_be_written_directly_or_by_name(self) -> None:
         """欄が 1 つだけの種類は、値に直接書いても、欄の名前を書いても同じ条件になる。"""
         assert _read("flag_is_raised: lift_departed") == _read("flag_is_raised: { flag: lift_departed }")
+
+    def test_expected_text_of_argument_equals_is_read_without_surrounding_whitespace(self) -> None:
+        """argument_equals の expected に前後の空白を付けて「 1907 」と書くと、エージェントの書いた値と同じく前後を削った「1907」として読む。"""
+        condition = _read('argument_equals: { argument: code, expected: " 1907 " }')
+
+        assert isinstance(condition, ArgumentEqualsCondition)
+        assert condition.expected == TextArgumentValue("1907")
+        assert condition.expected.text == "1907"
 
     def test_named_person_is_read_as_subject(self) -> None:
         """主語は actor などの語のほか、{ named: <登場人物> } で名指しの人を書ける。"""
@@ -151,3 +172,45 @@ class TestConditionsOnStateKeysOfAnotherKind:
             _read(text)
 
         assert raised.value.flaw.location.field == f"interactions.start_lift.precondition.{kind}"
+
+
+class TestMonsterKilled:
+    """ConditionReader が「倒されたら」(monster_killed) を、宣言された湧きを指す MonsterKilledCondition に読むことを保証する。"""
+
+    _BEAST_NOUNS = nouns(
+        spots=(spot("north_shaft"),),
+        monster_specs=(monster_spec(),),
+        monster_spawns=(monster_spawn("north_beast", "north_shaft"),),
+    )
+
+    def _read(self, text: str) -> object:
+        reader = ConditionReader(DeclaredNames(self._BEAST_NOUNS, frozenset(), ScenarioOrigins()))
+        return reader.read(YamlNode(read_yaml_document(text).value, AT / "precondition"))
+
+    def test_spawn_written_by_name_is_read(self) -> None:
+        """monster_killed: north_beast は、north_beast の湧きが倒されたかを見る条件になる。"""
+        condition = self._read("monster_killed: north_beast\n")
+
+        assert condition == MonsterKilledCondition(
+            spawn=self._BEAST_NOUNS.monster_spawn_of(MonsterSpawnId("north_beast")), failure_text=NoText()
+        )
+
+    def test_undeclared_spawn_is_unreadable(self) -> None:
+        """宣言に無い湧き south_beast を書くと、名前の無い宣言 (UnknownNameFlaw) として断る。"""
+        with pytest.raises(UnknownNameFlaw):
+            self._read("monster_killed: south_beast\n")
+
+
+class TestSpotIsLit:
+    """ConditionReader が「場所が明るければ」(spot_is_lit) を、宣言された場所を指す SpotIsLitCondition に読むことを保証する。"""
+
+    def test_spot_written_by_name_is_read(self) -> None:
+        """spot_is_lit: lift_landing は、乗り場の今の明るさを見る条件になる。"""
+        condition = _read("spot_is_lit: lift_landing\n")
+
+        assert condition == SpotIsLitCondition(spot=NOUNS.spot_of(SpotId("lift_landing")), failure_text=NoText())
+
+    def test_undeclared_spot_is_unreadable(self) -> None:
+        """宣言に無い場所 engine_room を書くと、名前の無い宣言 (UnknownNameFlaw) として断る。"""
+        with pytest.raises(UnknownNameFlaw):
+            _read("spot_is_lit: engine_room\n")

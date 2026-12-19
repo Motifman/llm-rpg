@@ -6,8 +6,8 @@ import dataclasses
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import PersonaValidationException
 from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.domain.being.exception.being_exceptions import PersonaValidationException
 
 
 class TestPersonaFields:

@@ -39,3 +39,19 @@ class AbstainNotAllowedException(WorldRefusal):
 
 class GroupDecisionLeftOpenAfterEveryoneCastException(GameWorldDomainException):
     error_code = "GAME_WORLD.GROUP_DECISION_LEFT_OPEN_AFTER_EVERYONE_CAST"
+
+
+class UnknownPersonInOutcomeAnnouncementException(GameWorldDomainException):
+    error_code = "GAME_WORLD.UNKNOWN_PERSON_IN_OUTCOME_ANNOUNCEMENT"
+
+
+class GroupDecisionResultNotTakenEffectException(GameWorldDomainException):
+    error_code = "GAME_WORLD.GROUP_DECISION_RESULT_NOT_TAKEN_EFFECT"
+
+
+class WorldProgressEffectRefusedException(GameWorldDomainException):
+    error_code = "GAME_WORLD.WORLD_PROGRESS_EFFECT_REFUSED"
+
+
+class WorldProgressEffectsDidNotSettleException(GameWorldDomainException):
+    error_code = "GAME_WORLD.WORLD_PROGRESS_EFFECTS_DID_NOT_SETTLE"

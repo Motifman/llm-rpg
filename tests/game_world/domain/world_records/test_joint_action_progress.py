@@ -303,20 +303,36 @@ class TestJointActionSettled:
         assert completed is levers.complete_notice
         assert timed_out is levers.timeout_notice
 
-    def test_settlement_names_the_trigger_to_apply_with(self) -> None:
-        """揃いは JointActionCompleted、時間切れは JointActionTimedOut のきっかけで、どちらも宣言を包む。"""
-        completed = JointActionSettlement.COMPLETED.trigger_for(_LEVERS)
-        timed_out = JointActionSettlement.TIMED_OUT.trigger_for(_LEVERS)
+    def test_completed_trigger_names_everyone_who_did_a_part(self) -> None:
+        """ハルが tick 5 に左、ナツが tick 6 に右を押して揃うと、きっかけは JointActionCompleted で、宣言とハル・ナツの二人を包む。"""
+        progress = ScenarioProgress.start(_WORLD)
+        _pushed(progress, (5, _HARU, _LEFT), (6, _NATSU, _RIGHT))
 
-        assert completed == JointActionCompleted(_LEVERS)
-        assert timed_out == JointActionTimedOut(_LEVERS)
+        assert progress.joint_action_trigger(_LEVERS, WorldTick(6)) == JointActionCompleted(
+            _LEVERS, took_part=frozenset({_HARU, _NATSU})
+        )
+
+    def test_timed_out_trigger_names_only_who_did_a_part(self) -> None:
+        """ハルが tick 5 に左だけを押して tick 8 に時間切れになると、きっかけは JointActionTimedOut で、ハルだけを包む。"""
+        progress = ScenarioProgress.start(_WORLD)
+        _pushed(progress, (5, _HARU, _LEFT))
+
+        assert progress.joint_action_trigger(_LEVERS, WorldTick(8)) == JointActionTimedOut(
+            _LEVERS, took_part=frozenset({_HARU})
+        )
+
+    def test_trigger_while_undecided_is_refused(self) -> None:
+        """ハルが tick 5 に左だけを押し、窓の中の tick 6 にきっかけを問うと、JointActionNotSettlingException を投げる。"""
+        progress = ScenarioProgress.start(_WORLD)
+        _pushed(progress, (5, _HARU, _LEFT))
+
+        with pytest.raises(JointActionNotSettlingException):
+            progress.joint_action_trigger(_LEVERS, WorldTick(6))
 
     def test_undecided_names_nothing_to_send_or_apply_with(self) -> None:
-        """揃いも時間切れもしていないときに知らせやきっかけを問うと、JointActionNotSettlingException を投げる。"""
+        """揃いも時間切れもしていないときに知らせを問うと、JointActionNotSettlingException を投げる。"""
         with pytest.raises(JointActionNotSettlingException):
             JointActionSettlement.UNDECIDED.notice_in(_LEVERS)
-        with pytest.raises(JointActionNotSettlingException):
-            JointActionSettlement.UNDECIDED.trigger_for(_LEVERS)
 
 
 class TestJointActionMemento:

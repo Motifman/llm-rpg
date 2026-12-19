@@ -6,13 +6,14 @@ from abc import ABC, abstractmethod
 from dataclasses import replace
 from typing import Any
 
+from ai_rpg_world.being.domain.being_exceptions import (
+    EpisodeWritingResponseException,
+)
 from ai_rpg_world.being.domain.episode import BODY_MAX_LENGTH, INDEX_TEXT_MAX_LENGTH, EpisodeIndex
 from ai_rpg_world.being.domain.episode_writer import EpisodeContent, EpisodeContents, EpisodeWriter
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.self_lines import self_lines
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    EpisodeWritingResponseException,
-)
+from ai_rpg_world.being.infrastructure.storable_text import is_storable
 
 MAX_EPISODES_PER_WRITING = 3
 EVENTS_HEADING = "【書き残す範囲の出来事 (古い → 新しい)】"
@@ -85,6 +86,8 @@ def _content_from(item: object) -> EpisodeContent:
         value = item.get(key)
         if not isinstance(value, str) or not value.strip():
             raise EpisodeWritingResponseException(f"episode {key} must be non-blank str")
+        if not is_storable(value):
+            raise EpisodeWritingResponseException(f"episode {key} holds characters that cannot be stored")
         text = value.strip()
         if len(text) > limit:
             truncated[key] = len(text)

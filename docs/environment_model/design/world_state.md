@@ -27,14 +27,15 @@ Location = AtSpot | TravelInProgress
 class Whereabouts:                                # 世界に 1 つ
     def place(self, occupant: Occupant, spot: SpotDeclaration) -> None: ...
     def remove(self, occupant: Occupant) -> None: ...
-    def place_departed(self, person: PersonId, departed_persons_act: bool) -> None: ...
+    def place_departed_if_dead(self, person: PersonId, life_state: LifeState, departed_persons_act: bool) -> None: ...
         # 去った人の動く世界でだけ、死んだ人の体のある場所の区画の外に DepartedPerson を置く。体が移動の途中なら、今の区間の出発点 (departed_from) に置く (#2151)
+        # 時間を進める手順が死んだのと同じ確定で呼ぶ。もう置いてあれば何もしない (D2531)
     def start_travel(self, occupant: Occupant, route: Route) -> None: ...
     def advance_travels(self, closed_passages: frozenset[PassageId], now: WorldTick) -> None: ...
         # 1 tick ぶん進める。今の区間の通路が閉じていれば、その区間の出発点 (departed_from) に戻って止まる (TravelBlockedEvent)
         # 次の区間に差しかかったときも同じ tick の中で確かめる。travel_ticks が 0 の区間は時間を使わない
     def cancel_travel(self, occupant: Occupant, now: WorldTick) -> None: ...      # departed_from に戻る
-    def teleport(self, occupant: Occupant, spot: SpotDeclaration, now: WorldTick) -> None: ...
+    def teleport(self, occupant: Occupant, spot: SpotDeclaration, now: WorldTick, seen_arriving: SeenArriving | NotSeenArriving = NotSeenArriving()) -> None: ...
     def enter_section(self, occupant: Occupant, section: SpotSectionDeclaration, not_counted: frozenset[PersonId]) -> None: ...
         # その場所にいるときだけ。満員ならドメイン例外。定員に数えるのは Alive の人と去った人
         # 倒れた人と死んだ人の体は数えない。Whereabouts は生死を知らないので、その人たちをユースケースが PersonVitals から集めて not_counted に渡す
@@ -89,7 +90,8 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None: ...
         # 倒れてから death.grace が過ぎたら Dead (Down.fell_at から数える。別のタイマーは持たない)
         # 起きているあいだだけ空腹を進め、限界のあいだは飢えの痛手 (PersonDamagedEvent)。段階が変わったら HungerLevelChangedEvent
-        # 世界から外れた人には呼ばない (PassWorldTime が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
+        # 世界から外れた人には呼ばない (pass_one_tick が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
+    def die_on_the_spot(self, now: WorldTick) -> None: ...   # 倒れずにその場で Dead。HP は 0。効果 kill が呼ぶ (D2556)
     def add_status_effect(self, effect: StatusEffect) -> None: ...
     def remove_expired_status_effects(self, now: WorldTick) -> None: ...
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
@@ -247,7 +249,7 @@ class Item:                                       # 品物ごと。ItemInstanceI
         # どこにあったかは Item が知らないので、手放させたユースケースが渡す (CarriedBy(person) / LyingAt(spot) / KeptInShop(shop))
         # 店に預けた品も時間が進む。持ち主が世界から外れた店の品は、外れた人の荷と同じく時間が止まる (D2211、D2224)
 
-    def has_run_out(self, now: WorldTick) -> bool: ...     # 世界にいて、宣言の Lasts の時間が過ぎたか。PassWorldTime が手放させる品物を選ぶのに使う
+    def has_run_out(self, now: WorldTick) -> bool: ...     # 世界にいて、宣言の Lasts の時間が過ぎたか。pass_one_tick が手放させる品物を選ぶのに使う
     def value_of(self, key: ItemStateKeyDeclaration) -> StateValue: ...
     def age(self, now: WorldTick) -> Ticks: ...
     def gives_light(self) -> bool: ...
@@ -290,7 +292,7 @@ class Shop(AggregateRoot[ShopEvent]):             # 店ごと (D2224)
         # 人の店は、品を受け取った品 (received) にため、預けたお金から代金を出す。作者の店は、品を世界から出すよう ShopBoughtItemsEvent に載せ、自分のお金から代金を出す (足りなければ SHOP.NOT_ENOUGH_WANTED)
     def let_run_out(self, items: tuple[ItemInstanceId, ...]) -> None: ...
         # 時間で消える品を、預けた品と受け取った品から外す。在庫はその分減り、品目は残る。ShopItemsRanOutEvent (人の店なら持ち主を載せる)
-        # PassWorldTime が 1 tick に店ごと 1 回呼ぶので、同じ tick に傷んだ分は 1 つのイベントにまとまり、知らせは品物の種類ごとに 1 つになる
+        # pass_one_tick が 1 tick に店ごと 1 回呼ぶので、同じ tick に傷んだ分は 1 つのイベントにまとまり、知らせは品物の種類ごとに 1 つになる
     def hand_over_received(self) -> None: ...     # 受け取った品を全部外し、ShopReceivedItemsCollectedEvent に載せる。無ければ SHOP.NOTHING_TO_COLLECT
     def close_for_gone_owner(self) -> None: ...   # 持ち主が死んだ・世界から外れた。閉じて、以後は開けない。ShopClosedEvent(reason=OWNER_GONE)
 
@@ -299,7 +301,7 @@ class Shop(AggregateRoot[ShopEvent]):             # 店ごと (D2224)
     def is_open(self) -> bool: ...
     def look(self) -> ShopLook: ...
     def lines(self, side: ShopLineSide) -> tuple[ShopLine, ...]: ...   # 品物の種類の宣言の順
-    def kept_items(self) -> tuple[ItemInstanceId, ...]: ...           # 預けた品と受け取った品。品物の時間 (PassWorldTime) が使う
+    def kept_items(self) -> tuple[ItemInstanceId, ...]: ...           # 預けた品と受け取った品。品物の時間 (pass_one_tick) が使う
     def is_kept_by(self, person: PersonId) -> bool: ...                # 人の店で、その人が持ち主か
 
 @final
@@ -386,8 +388,8 @@ class WorldStage:                                 # 世界に 1 つ (WorldStage 
     def current(self) -> WorldStageId: ...
     def entered_at(self) -> WorldTick: ...
     def declaration_in(self, nouns: DeclaredNouns) -> WorldStageDeclaration: ...
-        # 今の段階の宣言。段階の無い世界の NoWorldStages も declaration_in で自分自身を返し、allows / allows_interaction でどの行為も許すと答える
-        # 共通の前提は attempt.is_allowed_in(facts.world_stage().declaration_in(facts.nouns())) と、段階の有無を見分けずに尋ねる
+        # 今の段階の宣言。段階の無い世界の NoWorldStages も declaration_in で自分自身を返し、refusal_of と refusal_of_interaction でどの行為も断らないと答える
+        # 共通の前提は attempt.refusal_in(facts.world_stage().declaration_in(facts.nouns())) と、段階の有無を見分けずに尋ねる
 
 
 class GroupDecision:                              # 集団の決定の宣言ごとに 1 つ
@@ -486,5 +488,5 @@ PersonActedEvent, ActionAttemptFailedEvent
   - `ShopItemsRanOutEvent` は店・品物の種類ごとの数と、人の店なら持ち主を持つ。品物ごとの `ItemRanOutEvent` (`where` は `KeptInShop`) も出るが、刺激はこの店のイベントから持ち主への知らせだけを作る
   - `ShopClosedEvent` は閉じた理由 (`BY_OWNER` / `OWNER_GONE`) を持つ。持ち主が死んだ (`PersonDiedEvent`)・世界から外れた (`PersonOutcomeDecidedEvent`) ことへの反応で、ハンドラ (`CloseShopOfGoneOwnerHandler`) が `close_for_gone_owner` を呼ぶ。店を閉じなくても死や結末は果たせるので、ユースケースの手順に入れない
 - 店は世界の snapshot に入れる。預けた品と受け取った品の `ItemInstanceId` も店の中身として残す
-- 場所に着いたこと (`OccupantEnteredSpotEvent`) は、来た場所と通ってきた通路の組 (`origin: CameThrough(spot, passage) | Teleported`) と着いた時刻 (`at`) を持つ。来た場所は最後に歩き切った区間の出発点、通路はその区間。区間を歩き切る前に通路が閉じて引き返したときや移動をやめたときは、歩いていた区間の向こうの端と、その区間になる。次の通路が閉じていて止まったときは、歩き切った区間になる。teleport では `Teleported`。arrival の文の `{origin}`・`{passage}` を、確定したあとの世界から読まずに埋めるため (#2152、D2268-15)
+- 場所に着いたこと (`OccupantEnteredSpotEvent`) は、来た場所と通ってきた通路の組 (`origin: CameThrough(spot, passage) | Teleported`) と着いた時刻 (`at`) を持つ。来た場所は最後に歩き切った区間の出発点、通路はその区間。区間を歩き切る前に通路が閉じて引き返したときや移動をやめたときは、歩いていた区間の向こうの端と、その区間になる。次の通路が閉じていて止まったときは、歩き切った区間になる。teleport では `Teleported`。`Teleported` は、効果に書いた着いたところの見え方 (`SeenArriving`、書かなければ `NotSeenArriving`) を持つ (D2487)。arrival の文の `{origin}`・`{passage}` を、確定したあとの世界から読まずに埋めるため (#2152、D2268-15)
 - 移動 (`Whereabouts.advance_travels`) は、着いたとき (`OccupantEnteredSpotEvent`) と止められたとき (`TravelBlockedEvent`) だけイベントにする。道の途中で残りの tick が減ること、途中の場所を通り過ぎることはイベントにしない。tick ごとに出すと、何も起きていない知らせがハンドラと観測に流れるため。見張りのテスト (`tests/architecture/test_world_aggregates_emit_events.py`) もこの例外を持つ

@@ -9,10 +9,9 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_t
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.people import (
     PeopleSeenBy,
-    PersonRef,
+    PersonAssignedInText,
     TextAboutPeople,
     TextWithAssignedPeople,
-    Unidentified,
 )
 from ai_rpg_world.game_world.domain.person import Busy
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
@@ -43,6 +42,13 @@ class CarriedKind:
     description: DescriptionText
     count: int
     held: bool
+    left: DisplayName | None
+
+    def notes(self, wording: SceneTexts) -> str:
+        notes = [*([wording.belonging_held] if self.held else []), *([] if self.left is None else [self.left.text])]
+        if not notes:
+            return ""
+        return wording.belonging_notes.format(notes=wording.belonging_notes_joiner.join(notes))
 
 
 @final
@@ -79,12 +85,15 @@ class Oneself:
         vitals = facts.vitals(person)
         rules = facts.rules()
         held = set(inventory.held_items())
-        # 同じ種類でも手に持っている物と荷の中の物は別の行にする。手に持っているかで、そのまま使えるかが変わるため
-        counts: dict[tuple[ItemSpecId, bool], int] = {}
+        # 同じ種類でも手に持っている物と荷の中の物は別の行にする。手に持っているかで、そのまま使えるかが変わるため。
+        # 残りの見え方が違う物も別の行にする。灯した時刻が違えば尽きる時刻も違うため
+        counts: dict[tuple[ItemSpecId, bool, DisplayName | None], int] = {}
+        now = facts.now()
         for item in inventory.items():
-            key = (facts.item(item).spec_id, item in held)
+            carried = facts.item(item)
+            key = (carried.spec_id, item in held, carried.left_to_last(now))
             counts[key] = counts.get(key, 0) + 1
-        specs = {spec: facts.nouns().item_spec_of(spec) for spec, _ in counts}
+        specs = {spec: facts.nouns().item_spec_of(spec) for spec, _, _ in counts}
         return cls(
             belongings=tuple(
                 CarriedKind(
@@ -93,8 +102,9 @@ class Oneself:
                     description=specs[spec].description,
                     count=count,
                     held=is_held,
+                    left=left,
                 )
-                for (spec, is_held), count in counts.items()
+                for (spec, is_held, left), count in counts.items()
             ),
             hp=vitals.hp(),
             hunger=vitals.hunger(),
@@ -119,7 +129,7 @@ class Oneself:
                     item=kind.name.text,
                     count=wording.belonging_count.format(count=kind.count) if kind.count > 1 else "",
                     description=wording.belonging_description.format(description=kind.description.text),
-                    held=wording.belonging_held if kind.held else "",
+                    notes=kind.notes(wording),
                 )
                 for kind in self.belongings
             ),
@@ -151,7 +161,7 @@ class Oneself:
         ]
 
     def doing_lines(
-        self, wording: SceneTexts, clock: ClockWording, holes: dict[str, PersonRef | Unidentified]
+        self, wording: SceneTexts, clock: ClockWording, holes: dict[str, PersonAssignedInText]
     ) -> list[str]:
         """人の穴の名前を場面のほかの人と重ならないものに変え、``holes`` に足した行を、format の書き方で返す。"""
         if isinstance(self.doing, NotDoingAnything):
@@ -198,7 +208,7 @@ def _doing(person: PersonId, facts: WorldFacts, text: TextAboutPeople, until: Wo
     return DoingNow(text=text.seen_by(PeopleSeenBy.in_world(person, facts)), until=shown_until)
 
 
-def _rekeyed(text: TextWithAssignedPeople, prefix: str, holes: dict[str, PersonRef | Unidentified]) -> str:
+def _rekeyed(text: TextWithAssignedPeople, prefix: str, holes: dict[str, PersonAssignedInText]) -> str:
     rebuilt: list[str] = []
     for literal, name, _, _ in Formatter().parse(text.template):
         rebuilt.append(_escaped(literal))

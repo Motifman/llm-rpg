@@ -3,8 +3,13 @@ from __future__ import annotations
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
 from ai_rpg_world.game_world.domain.declaration.progress import AllActionsAllowed, WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
-from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName, WorldId, WorldStageId, WorldTick
-from ai_rpg_world.game_world.domain.world_progress import WorldStage, WorldStageChangedEvent
+from ai_rpg_world.game_world.domain.value_object import WorldId, WorldStageId, WorldTick
+from ai_rpg_world.game_world.domain.world_progress import (
+    WorldStage,
+    WorldStageChange,
+    WorldStageChangedEvent,
+    WorldStageChangesTookEffectEvent,
+)
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
 
 _WORLD = WorldId("village")
@@ -13,8 +18,6 @@ _WORLD = WorldId("village")
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -84,6 +87,60 @@ class TestWorldStageEnter:
 
         assert stage.entered_at() == WorldTick(0)
         assert stage.get_events() == []
+
+
+class TestWorldStageChangesAwaitingEffect:
+    """WorldStage が、入った段階の変化を、効果を当てたと記すまで変わった順に持ち続けることを保証する。"""
+
+    def test_entered_change_awaits_effect(self) -> None:
+        """夜明け前から tick 1 に夜明けへ入ると、夜明け前から夜明けへの変化 1 つが効果を待つ。"""
+        stage = WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), WorldTick(0))
+
+        stage.enter(_stage("dawn"), WorldTick(1))
+
+        assert stage.changes_awaiting_effect() == (
+            WorldStageChange(before=WorldStageId("before_dawn"), after=WorldStageId("dawn"), at=WorldTick(1)),
+        )
+        assert stage.has_changes_awaiting_effect() is True
+
+    def test_entering_the_current_stage_adds_no_change(self) -> None:
+        """今と同じ段階へ enter しても、効果を待つ変化は増えない。"""
+        stage = WorldStage.from_initial_stage(_WORLD, _stage("day"), WorldTick(0))
+
+        stage.enter(_stage("day"), WorldTick(5))
+
+        assert stage.has_changes_awaiting_effect() is False
+
+    def test_noting_changes_took_effect_leaves_changes_entered_meanwhile(self) -> None:
+        """夜明けに入った変化を読んだあと昼に入り、読んだ変化だけ効果を当てたと記すと、昼への変化だけが残り、記した変化を持つイベントが 1 つ出る。"""
+        stage = WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), WorldTick(0))
+        stage.enter(_stage("dawn"), WorldTick(1))
+        read = stage.changes_awaiting_effect()
+        stage.enter(_stage("noon"), WorldTick(2))
+        stage.clear_events()
+
+        stage.note_changes_took_effect(read)
+
+        assert stage.changes_awaiting_effect() == (
+            WorldStageChange(before=WorldStageId("dawn"), after=WorldStageId("noon"), at=WorldTick(2)),
+        )
+        assert [type(event) for event in stage.get_events()] == [WorldStageChangesTookEffectEvent]
+        assert stage.get_events()[0].changes == read
+
+    def test_noting_no_changes_records_no_event(self) -> None:
+        """効果を待つ変化が無いときに、何も当てなかったと記しても、イベントは出ない。"""
+        stage = WorldStage.from_initial_stage(_WORLD, _stage("day"), WorldTick(0))
+
+        stage.note_changes_took_effect(())
+
+        assert stage.get_events() == []
+
+    def test_changes_awaiting_effect_survive_the_memento(self) -> None:
+        """夜明けに入って効果を待つ段階を memento から作り直すと、同じ変化が効果を待っている。"""
+        stage = WorldStage.from_initial_stage(_WORLD, _stage("before_dawn"), WorldTick(0))
+        stage.enter(_stage("dawn"), WorldTick(1))
+
+        assert WorldStage.from_memento(stage.memento()).changes_awaiting_effect() == stage.changes_awaiting_effect()
 
 
 def _nouns(*stages: WorldStageDeclaration) -> DeclaredNouns:

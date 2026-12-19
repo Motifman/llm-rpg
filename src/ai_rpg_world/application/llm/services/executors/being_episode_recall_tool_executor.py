@@ -1,5 +1,3 @@
-"""【思い出せる出来事】の呼び名から、エピソードの本文を呼び出す (#1623)。"""
-
 from __future__ import annotations
 
 import logging
@@ -18,13 +16,12 @@ from ai_rpg_world.being.application.episode_recall_tool import (
     recalled_text,
     too_many_handles_text,
 )
+from ai_rpg_world.being.domain.being_exceptions import BeingDomainException, EpisodeRecallLimitExceededException
 from ai_rpg_world.being.domain.episode import EpisodeRepository
 from ai_rpg_world.being.domain.episode_recall import EpisodeRecallHandles, recall_episodes
 from ai_rpg_world.being.domain.memory_turn_clock import (
     MemoryTurnReader,
 )
-from ai_rpg_world.domain.being.exception.being_exceptions import EpisodeRecallLimitExceededException
-from ai_rpg_world.domain.common.exception import DomainException
 
 _logger = logging.getLogger(__name__)
 
@@ -71,7 +68,7 @@ class BeingEpisodeRecallToolExecutor:
         try:
             turn = self.turn_reader.current_turn(acting.being_id)
             results = recall_episodes(self.repository, acting.being_id, within, turn=turn)
-        except DomainException as exc:
+        except BeingDomainException as exc:
             _logger.warning("episode recall failed (being_id=%s): %s", acting.being_id.value, exc)
             self._record(
                 acting,

@@ -34,3 +34,18 @@ class TestPeopleShownSurroundingsOnArrival:
     def test_monster_body_shows_no_one(self) -> None:
         """獣の体 (MonsterBody) が着いても、周りを見せる人はいない。"""
         assert MonsterBody(MonsterId("north_beast_1")).people_shown_surroundings_on_arrival() == ()
+
+
+class TestPeopleSeenByMonsters:
+    """居る者のうち、人の体だけが獣に見られる人として数えられることを保証する。"""
+
+    def test_person_body_is_seen_as_the_person(self) -> None:
+        """人の体 (PersonBody) は、その人として獣に見られる。"""
+        assert PersonBody(PersonId("alice")).people_seen_by_monsters() == (PersonId("alice"),)
+
+    def test_departed_person_and_monster_body_are_not_seen(self) -> None:
+        """去った人 (DepartedPerson) と獣の体 (MonsterBody) は、獣に見られる人にならない。"""
+        assert (
+            DepartedPerson(PersonId("alice")).people_seen_by_monsters(),
+            MonsterBody(MonsterId("north_beast_1")).people_seen_by_monsters(),
+        ) == ((), ())

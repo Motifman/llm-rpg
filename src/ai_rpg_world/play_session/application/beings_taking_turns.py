@@ -5,6 +5,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from typing import Protocol, final
 
 from ai_rpg_world.being.application.choose_action import (
+    ActionChoosingCallFailed,
     ActionChosen,
     ActionNotChosen,
     ActionPrompt,
@@ -112,11 +113,18 @@ class BeingTurnSteps:
     def carry_out(self, person: PersonId, chosen: ChoiceOutcome) -> TurnOutcome:
         if not isinstance(chosen, ActionChosen):
             return ChoseNoAction()
-        reply = self._take_chosen_action(TakeChosenActionCommand(person, chosen.move))
+        taken = self._take_chosen_action(TakeChosenActionCommand(person, chosen.move))
+        # Being が世界に渡さなかった引数の警告も、世界の警告と同じ時刻と順で、行動の行のすぐ後に並べる
+        reply = taken.warned((*chosen.warnings, *taken.warnings))
         described = self._describe_taken(DescribeActionTakenCommand(reply=reply, call_id=chosen.move.call_id))
         # 本人が知ったことは巡りに預けずに渡す。自分の行為に返ってきた知らせで、ターンを回させないため
         self._receive_taken.execute(
-            ReceiveActionTakenCommand(being_id=self.being_of(person), taken=described.taken, noticed=described.noticed)
+            ReceiveActionTakenCommand(
+                being_id=self.being_of(person),
+                taken=described.taken,
+                noticed=described.noticed,
+                warnings=described.warnings,
+            )
         )
         return Waited() if reply.was_waiting() else Acted()
 
@@ -134,8 +142,8 @@ def _cast_for_choosing(cast: Cast, person: PersonId) -> tuple[BeingId, Orientati
     return cast.being_of(person), cast.orientation_of(person), cast.entry_of(person).imposed_goal
 
 
-def _failed(error: Exception) -> ChoiceFailed:
-    return ChoiceFailed(f"{type(error).__name__}: {error}")
+def _failed(error: ActionChoosingCallFailed) -> ChoiceFailed:
+    return ChoiceFailed(str(error))
 
 
 @final
@@ -164,12 +172,16 @@ class _TurnsOneByOne:
 
     def _take_turn(self, person: PersonId) -> TurnOutcome:
         command = self._steps.command_for(person)
+        choose_action = self._steps.choose_action
         self._steps.begin_choosing((person,))
         try:
-            chosen = self._steps.choose_action.execute(command)
-        # LLM の呼び出しの失敗は provider ごとに型が違うので、型で絞らずに ChooseAction ごと囲み、呼び出しが落ちたターンとして数える
-        except Exception as error:
-            return _failed(error)
+            prompt = choose_action.prompt(command)
+            # LLM の呼び出しの失敗だけを、選べなかったターンとして数える。それ以外の例外は世界か記憶の不具合なので、隠さずに run を止める
+            try:
+                thought = choose_action.think(prompt)
+            except ActionChoosingCallFailed as error:
+                return _failed(error)
+            chosen = choose_action.settle(thought)
         finally:
             self._steps.finish_choosing(person)
         return self._steps.carry_out(person, chosen)
@@ -199,14 +211,9 @@ class _TurnsAtOnce:
 
     def __iter__(self) -> Iterator[FinishedTurn]:
         # 全員が巡りの頭の同じ世界を見て選ぶよう、誰かの行為を確定させる前に全員の場面を組む
-        prompts: list[tuple[PersonId, ActionPrompt]] = []
-        failed_to_prompt: list[tuple[PersonId, ChoiceFailed]] = []
-        for person in self._people:
-            command = self._steps.command_for(person)
-            try:
-                prompts.append((person, self._steps.choose_action.prompt(command)))
-            except Exception as error:
-                failed_to_prompt.append((person, _failed(error)))
+        prompts = [
+            (person, self._steps.choose_action.prompt(self._steps.command_for(person))) for person in self._people
+        ]
         if prompts:
             self._steps.begin_choosing(tuple(person for person, _ in prompts))
             self._executor = ThreadPoolExecutor(
@@ -215,8 +222,6 @@ class _TurnsAtOnce:
             self._thinking = {
                 self._executor.submit(self._steps.choose_action.think, prompt): p for p, prompt in prompts
             }
-        for person, failure in failed_to_prompt:
-            yield self._finished(person, failure)
         if self._executor is None:
             return
         try:
@@ -241,10 +246,10 @@ class _TurnsAtOnce:
 
     def _settled(self, person: PersonId, future: Future[ActionThought]) -> TurnOutcome:
         try:
-            chosen = self._steps.choose_action.settle(future.result())
-        except Exception as error:
+            thought = future.result()
+        except ActionChoosingCallFailed as error:
             return _failed(error)
-        return self._steps.carry_out(person, chosen)
+        return self._steps.carry_out(person, self._steps.choose_action.settle(thought))
 
     def _finished(self, person: PersonId, outcome: TurnOutcome) -> FinishedTurn:
         self._steps.end_turn(person)
@@ -256,6 +261,8 @@ def _discarded(person: PersonId, future: Future[ActionThought]) -> DiscardedChoi
         return DiscardedChoice(person=person, exchange=None, failure=None)
     # 走っている呼び出しは止められないので、返るまで待つ。待たないと、遊びを終えたあとに返事が届く
     error = future.exception()
+    if isinstance(error, ActionChoosingCallFailed):
+        return DiscardedChoice(person=person, exchange=None, failure=str(error))
     if error is not None:
-        return DiscardedChoice(person=person, exchange=None, failure=f"{type(error).__name__}: {error}")
+        raise error
     return DiscardedChoice(person=person, exchange=future.result().exchange, failure=None)

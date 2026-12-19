@@ -13,7 +13,7 @@ from ai_rpg_world.being.application.episode_writing import (
 from ai_rpg_world.being.application.recent_events_text import experience_lines
 from ai_rpg_world.being.application.write_episodes import WriteEpisodes, WriteEpisodesCommand
 from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.episode_writer import EpisodeWriter
+from ai_rpg_world.being.domain.episode_writer import EpisodeWriter, EpisodeWritingGotNoUsableReply
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Experience
 from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan
@@ -30,7 +30,9 @@ class WriteEpisodesOnLeavingCommand:
 
 @dataclass(frozen=True)
 class EpisodesOnLeaving:
-    """``result`` が None なら、まとめていない出来事が行にならず、書き手を呼ばなかった。
+    """``result`` が None なら、まとめていない出来事が行にならず、書き手を呼ばなかったか、書き手が使える返事を得られなかった。
+
+    ``not_written_because`` があるときは、出来事に印を付けていない。
 
     ``awaited_until_turn`` は、まだいきさつを待っている範囲の終わり (待っていなければ None)。その範囲のエピソードを
     裏で書き終えていなければ、ここで一緒に書く。
@@ -40,12 +42,14 @@ class EpisodesOnLeaving:
     result: EpisodeWritingResult | None
     awaited_until_turn: int | None = None
     written_in_episodes_until: int | None = None
+    not_written_because: str | None = None
 
 
 class WriteEpisodesOnLeaving:
     """まだエピソードに書いていない出来事だけを書く。範囲が埋まって裏で書いている途中の範囲も含める。
 
-    書いたら短期記憶の印が進み、出来事は残る。書けなければ印を進めずに例外を投げ、次に離れるときに書き直せるようにする。
+    書いたら短期記憶の印が進み、出来事は残る。書けなければ印を進めず、次に離れるときに書き直せるようにする。
+    書き手が使える返事を得られなかったときは理由を返し、それ以外の例外はそのまま投げる。
     """
 
     def __init__(self, scope: BeingScope, writer: EpisodeWriter) -> None:
@@ -63,16 +67,28 @@ class WriteEpisodesOnLeaving:
                 awaited_until_turn=awaited_until_turn,
                 written_in_episodes_until=written_until,
             )
-        contents = self._write_episodes.execute(
-            WriteEpisodesCommand(
-                being_id=command.being_id,
-                persona=command.persona,
-                persona_text=command.persona_text,
-                experiences=experiences,
-                environment_name=command.environment_name,
-                written_turn=command.written_turn,
+        try:
+            contents = self._write_episodes.execute(
+                WriteEpisodesCommand(
+                    being_id=command.being_id,
+                    persona=command.persona,
+                    persona_text=command.persona_text,
+                    experiences=experiences,
+                    environment_name=command.environment_name,
+                    written_turn=command.written_turn,
+                )
             )
-        )
+        # LLM が空や崩れた返事を返すのは不具合ではないので、止めずに理由を返す (#2560、#2563)
+        except EpisodeWritingGotNoUsableReply as failure:
+            return EpisodesOnLeaving(
+                experience_count=len(experiences),
+                result=None,
+                awaited_until_turn=awaited_until_turn,
+                written_in_episodes_until=self._scope.run(
+                    lambda session: session.short_term_memories().get(command.being_id).written_in_episodes_until
+                ),
+                not_written_because=str(failure),
+            )
         result, written_until = self._scope.run(
             lambda session: self._add(
                 session,

@@ -5,7 +5,7 @@ from typing import final
 
 from ai_rpg_world.being.contract import ObservedTime
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.domain.declaration.time_and_weather import ClockWording, DayNightDeclaration
+from ai_rpg_world.game_world.domain.declaration.time_and_weather import ClockWording, DayNightDeclaration, NoDayNight
 
 
 @final
@@ -16,7 +16,7 @@ class TellCurrentTimeCommand:
 
 @final
 class TellCurrentTime:
-    def __init__(self, scope: CommandScope, day_night: DayNightDeclaration, clock: ClockWording) -> None:
+    def __init__(self, scope: CommandScope, day_night: DayNightDeclaration | NoDayNight, clock: ClockWording) -> None:
         self._scope = scope
         self._day_night = day_night
         self._clock = clock

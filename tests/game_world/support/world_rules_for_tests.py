@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel, SoundLoss
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
+    Damage,
     FatigueAmount,
     HitPoints,
     HungerAmount,
@@ -78,4 +79,5 @@ def world_rules_for_tests() -> WorldRules:
         action_durations={kind: Ticks(1) for kind in frozenset(ActionKind) - _KINDS_WITHOUT_DEFAULT_DURATION},
         person_max_hp=HitPoints(100, 100),
         pack_capacity=Capacity(20),
+        person_attack_damage=Damage(10),
     )

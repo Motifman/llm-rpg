@@ -8,6 +8,11 @@ import pytest
 
 from ai_rpg_world.being.contract import Observation, TextWithPeople
 from ai_rpg_world.eventing import DomainEvent
+from ai_rpg_world.game_world.application.accept_world_time_passage import (
+    AcceptWorldTimePassage,
+    AcceptWorldTimePassageCommand,
+    WorldTimePassed,
+)
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerception
@@ -16,20 +21,11 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 )
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime, PassWorldTimeCommand
-from ai_rpg_world.game_world.application.person.decide_death_outcome import DecideDeathOutcome
-from ai_rpg_world.game_world.application.person.handlers.decide_death_outcome_handler import (
-    DecideDeathOutcomeHandler,
-)
-from ai_rpg_world.game_world.application.person.handlers.place_departed_person_handler import (
-    PlaceDepartedPersonHandler,
-)
-from ai_rpg_world.game_world.application.person.place_departed_person import PlaceDepartedPerson
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
-from ai_rpg_world.game_world.domain.declaration.object_and_item.item_spec_declaration import Lasts
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import PassageDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
@@ -47,6 +43,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_transitions import WeatherTransitions
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
+from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import NoEnding
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.world_contents_exception import AggregateNotInWorldException
 from ai_rpg_world.game_world.domain.objects_and_items import ItemGivenUpEvent, ItemRanOutEvent
@@ -54,7 +51,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.objects_and_items.where_item_was import CarriedBy, LyingAt
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person.life_state import Alive, Down, LifeState, WorldHappening
-from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome
+from ai_rpg_world.game_world.domain.person.person_outcomes import DeclaredOutcome, Died, PersonOutcomeDecidedEvent
 from ai_rpg_world.game_world.domain.person.person_vitals_events import (
     HungerLevelChangedEvent,
     PersonDamagedEvent,
@@ -64,7 +61,6 @@ from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
-    DescriptionText,
     DisplayName,
     HungerAmount,
     OutcomeId,
@@ -79,19 +75,24 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     DepartedPerson,
     Location,
     OccupantEnteredSpotEvent,
+    OccupantPlacedEvent,
     OpenArea,
     PersonBody,
     Route,
     TravelBlockedEvent,
 )
+from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.domain.whereabouts._builders import CLOSED, door
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     character,
     clock_wording,
     compose_world,
+    group_decision,
     item_spec,
+    lasting,
     nouns,
     passage,
     spot,
@@ -103,14 +104,15 @@ _WORLD = WorldId("world")
 _HARU = PersonId("haru")
 _PLAZA = SpotId("plaza")
 _MINE = SpotId("mine")
-_LAMP = replace(item_spec("lamp"), lasts=Lasts(Ticks(5), DescriptionText("ランプの油が切れた")))
+_LAMP = replace(item_spec("lamp"), lasts=lasting(5, "ランプの油が切れた"))
 _ROPE = item_spec("rope")
 _AKI = PersonId("aki")
+_NATSU = PersonId("natsu")
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
+_EXILE = group_decision("exile")
 _Read = TypeVar("_Read")
 _Event = TypeVar("_Event", bound=DomainEvent)
 
@@ -134,10 +136,13 @@ class _World:
                 item_specs=item_specs,
                 characters=characters,
                 outcomes=(_RESCUED,),
+                group_decisions=(_EXILE,),
             ),
+            group_decision_rules=(everyone_votes_on(_EXILE),),
             world_rules=rules,
             weather=weather,
             day_night=day_night,
+            ending=NoEnding(),
         )
         self.design = design
         self.store = SqliteWorldStore.create(
@@ -153,10 +158,6 @@ class _World:
         self.distributor = CommittedEventsDistributor()
         self.distributor.register_receiver(self)
         self.scope = CommandScope(self.store, self.distributor)
-
-    def wire_handlers_of_person_died(self) -> None:
-        self.distributor.register_handler(PersonDiedEvent, DecideDeathOutcomeHandler(DecideDeathOutcome(self.scope)))
-        self.distributor.register_handler(PersonDiedEvent, PlaceDepartedPersonHandler(PlaceDepartedPerson(self.scope)))
 
     def leave_by_rescue(self, person: PersonId) -> None:
         def leave(session: WorldSession) -> None:
@@ -182,7 +183,9 @@ class _World:
 
     def pass_ticks(self, ticks: int) -> None:
         for _ in range(ticks):
-            PassWorldTime(self.scope)(PassWorldTimeCommand())
+            assert isinstance(
+                AcceptWorldTimePassage(self.scope, self.design)(AcceptWorldTimePassageCommand()), WorldTimePassed
+            )
 
     def read(self, reading: Callable[[WorldSession], _Read]) -> _Read:
         session = self.store.session()
@@ -203,7 +206,7 @@ def _haru_carrying(*specs: ItemSpecDeclaration) -> CharacterDeclaration:
 
 
 def _weather(changes: NoChange | ChangesEvery) -> WeatherDeclaration:
-    return WeatherDeclaration(initial=WeatherType.CLEAR, changes=changes, announce_changes=False, obscuring=frozenset())
+    return WeatherDeclaration(initial=WeatherType.CLEAR, changes=changes, obscuring=frozenset())
 
 
 def _weather_now(world: _World) -> WeatherState:
@@ -223,8 +226,8 @@ def _now(session: WorldSession) -> WorldTick:
     return session.facts().now()
 
 
-class TestPassWorldTimeClock:
-    """PassWorldTime が、1 回で世界の時計を 1 tick 進めることを保証する。"""
+class TestAcceptWorldTimePassageClock:
+    """AcceptWorldTimePassage が、1 回で世界の時計を 1 tick 進めることを保証する。"""
 
     def test_one_pass_advances_the_clock_by_one_tick(self) -> None:
         """時刻 0 の世界で 1 回呼ぶと、時刻は 1 になる。"""
@@ -235,8 +238,8 @@ class TestPassWorldTimeClock:
         assert world.read(_now) == WorldTick(1)
 
 
-class TestPassWorldTimeTravels:
-    """PassWorldTime が、移動中の人を Whereabouts.advance_travels のとおりに進めることを保証する。"""
+class TestAcceptWorldTimePassageTravels:
+    """AcceptWorldTimePassage が、移動中の人を Whereabouts.advance_travels のとおりに進めることを保証する。"""
 
     def test_traveller_arrives_after_the_ticks_of_the_passage(self) -> None:
         """広場から坑道まで 2 tick かかる通路を歩き出した人は、2 tick 進めると坑道に着く。"""
@@ -277,8 +280,8 @@ class TestPassWorldTimeTravels:
         assert len(world.events_of(TravelBlockedEvent)) == 1
 
 
-class TestPassWorldTimeVitals:
-    """PassWorldTime が、全員の体の時間を、時計が進んだあとの時刻で進めることを保証する。"""
+class TestAcceptWorldTimePassageVitals:
+    """AcceptWorldTimePassage が、全員の体の時間を、時計が進んだあとの時刻で進めることを保証する。"""
 
     def test_starving_person_dies_once_the_grace_after_falling_has_passed(self) -> None:
         """空腹の限界 1 で飢えると倒れる世界で、倒れてから 1 tick の猶予を過ぎる 2 tick 目に死に、PersonDiedEvent が出る。"""
@@ -297,6 +300,51 @@ class TestPassWorldTimeVitals:
         died = world.events_of(PersonDiedEvent)
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
 
+    def test_person_who_dies_has_death_as_outcome_without_any_handler(self) -> None:
+        """死の反応のハンドラを 1 つも配線しなくても、ハルが飢えて死んだ 2 tick 目の時間の経過で、ハルの結末は Died に決まり、2 tick 目の PersonOutcomeDecidedEvent が出る。"""
+        world = _World(characters=(character("haru", "plaza"),), rules=_starving_rules())
+
+        world.pass_ticks(2)
+
+        assert world.read(lambda session: session.facts().outcomes().outcome_of(_HARU)) == Died()
+        decided = world.events_of(PersonOutcomeDecidedEvent)
+        assert [(event.person, event.outcome, event.at) for event in decided] == [(_HARU, Died(), WorldTick(2))]
+
+    def test_person_who_dies_leaves_the_choices_of_an_open_vote_without_any_handler(self) -> None:
+        """3 人が飢えて倒れた 1 tick 目のあとに開いた投票でアキがハルに入れると、ハンドラを 1 つも配線しなくても、3 人が死ぬ 2 tick 目の時間の経過で、アキの票は戻り、ハルは選ばれる人から外れる。"""
+        world = _World(
+            characters=(character("aki", "plaza"), character("haru", "plaza"), character("natsu", "plaza")),
+            rules=_starving_rules(),
+        )
+        world.pass_ticks(1)
+        world.scope.run(lambda session: _vote_opened_and_aki_votes_for_haru(session))
+
+        world.pass_ticks(1)
+
+        exile = world.read(lambda session: session.aggregates().group_decision(_EXILE).memento())
+        assert (_HARU in exile.choices, exile.ballots) == (False, frozenset())
+
+    def test_person_who_falls_is_still_undecided_until_death(self) -> None:
+        """飢えて倒れた 1 tick 目は、猶予が残っているので、ハルの結末はまだ決まらない。"""
+        world = _World(characters=(character("haru", "plaza"),), rules=_starving_rules())
+
+        world.pass_ticks(1)
+
+        assert world.read(lambda session: session.facts().outcomes().is_undecided(_HARU))
+        assert world.events_of(PersonOutcomeDecidedEvent) == []
+
+
+def _vote_opened_and_aki_votes_for_haru(session: WorldSession) -> None:
+    exile = session.aggregates().group_decision(_EXILE)
+    exile.start(
+        frozenset({_AKI, _HARU, _NATSU}),
+        frozenset({_AKI, _HARU, _NATSU}),
+        NoActingPerson(),
+        frozenset(),
+        ANONYMOUS_START,
+    )
+    exile.cast(_AKI, VoteFor(_HARU))
+
 
 def _starving_rules(departed_persons_act: bool = False) -> WorldRules:
     base = world_rules_for_tests()
@@ -312,8 +360,8 @@ def _aki_and_haru(*, rules: WorldRules) -> _World:
     return _World(characters=(character("aki", "mine"), character("haru", "plaza")), rules=rules)
 
 
-class TestPassWorldTimeStopsTheBodyOfPersonWhoLeft:
-    """PassWorldTime が、作者の結末が決まって世界から外れた人の体の時間を進めず、世界に残る人の体の時間だけを進めることを保証する。
+class TestAcceptWorldTimePassageStopsTheBodyOfPersonWhoLeft:
+    """AcceptWorldTimePassage が、作者の結末が決まって世界から外れた人の体の時間を進めず、世界に残る人の体の時間だけを進めることを保証する。
 
     どの世界も、1 tick で空腹が限界 1 に達して飢えで倒れ、倒れてから 1 tick で死ぬ値にしてある。
     """
@@ -341,15 +389,13 @@ class TestPassWorldTimeStopsTheBodyOfPersonWhoLeft:
         assert [event.person for event in world.events_of(PersonDamagedEvent) if event.person == _AKI] == []
 
     def test_person_who_left_is_neither_given_death_nor_placed_as_departed(self) -> None:
-        """去った人が動く世界で、死の反応 (DecideDeathOutcomeHandler・PlaceDepartedPersonHandler) を配線しても、気を失ったまま外れたアキについてはどちらも動かず、断られた反応も無く、アキの結末は救出のまま。"""
+        """去った人が動く世界で時間を進めても、気を失ったまま外れたアキは死なずに救出のまま残り、去った人として置かれない。"""
         world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
-        world.wire_handlers_of_person_died()
         world.knock_down(_AKI)
         world.leave_by_rescue(_AKI)
 
         world.pass_ticks(3)
 
-        assert world.distributor.refused_handlers == {}
         assert world.read(lambda session: session.facts().outcomes().outcome_of(_AKI)) == DeclaredOutcome(_RESCUED)
         occupants = world.read(lambda session: session.facts().whereabouts().occupants_at(spot("mine")))
         assert DepartedPerson(_AKI) not in occupants and PersonBody(_AKI) not in occupants
@@ -365,8 +411,49 @@ class TestPassWorldTimeStopsTheBodyOfPersonWhoLeft:
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
 
 
-class TestPassWorldTimeItems:
-    """PassWorldTime が、持つ時間が過ぎた品物を、持ち主の荷か置かれた地面から外して世界から出すことを保証する。"""
+class TestAcceptWorldTimePassagePlacesTheDeparted:
+    """AcceptWorldTimePassage が、去った人が動く世界でだけ、死んだ人を死んだのと同じ確定で去った人として体のそばに置くことを保証する (#2531)。
+
+    どの世界も、1 tick で空腹が限界 1 に達して飢えで倒れ、倒れてから 1 tick で死ぬ値にしてある。死への反応のハンドラは配線していない。
+    """
+
+    def test_person_who_dies_is_placed_as_departed_in_the_same_commit(self) -> None:
+        """去った人が動く世界で、坑道のアキと広場のハルが 2 tick 目に飢えで死ぬと、その時間の経過の確定に、2 人の PersonDiedEvent と、去ったアキを坑道に、去ったハルを広場に置く OccupantPlacedEvent が並んで届く。"""
+        world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
+        world.pass_ticks(1)
+        before = len(world.events)
+
+        world.pass_ticks(1)
+
+        committed = world.events[before:]
+        assert {event.person for event in committed if isinstance(event, PersonDiedEvent)} == {_AKI, _HARU}
+        assert {(event.occupant, event.spot) for event in committed if isinstance(event, OccupantPlacedEvent)} == {
+            (DepartedPerson(_AKI), _MINE),
+            (DepartedPerson(_HARU), _PLAZA),
+        }
+
+    def test_departed_person_is_placed_only_once_as_time_goes_on(self) -> None:
+        """去った人が動く世界で、アキとハルが死んだあとさらに 3 tick 進めても落ちず、去った人を置く OccupantPlacedEvent は 1 人 1 件だけで、去ったハルは広場にいる。"""
+        world = _aki_and_haru(rules=_starving_rules(departed_persons_act=True))
+
+        world.pass_ticks(5)
+
+        placed = [event.occupant for event in world.events_of(OccupantPlacedEvent)]
+        assert sorted(placed, key=str) == [DepartedPerson(_AKI), DepartedPerson(_HARU)]
+        assert world.read(lambda session: session.facts().whereabouts().spot_of(DepartedPerson(_HARU))) == _PLAZA
+
+    def test_nobody_is_placed_where_departed_people_do_not_act(self) -> None:
+        """去った人が動かない世界では、アキとハルが死んでも去った人は置かれず、OccupantPlacedEvent は出ない。"""
+        world = _aki_and_haru(rules=_starving_rules())
+
+        world.pass_ticks(2)
+
+        assert {event.person for event in world.events_of(PersonDiedEvent)} == {_AKI, _HARU}
+        assert world.events_of(OccupantPlacedEvent) == []
+
+
+class TestAcceptWorldTimePassageItems:
+    """AcceptWorldTimePassage が、持つ時間が過ぎた品物を、持ち主の荷か置かれた地面から外して世界から出すことを保証する。"""
 
     def test_carried_item_past_its_time_leaves_the_pack_and_runs_out(self) -> None:
         """油が 5 tick 持つランプを持った人がいて、5 tick 進めると、ランプは荷から外れ、ItemRanOutEvent が持ち主の名で出る。"""
@@ -439,7 +526,7 @@ class TestPassWorldTimeItems:
 
     def test_item_time_is_counted_at_the_tick_after_the_clock_advanced(self) -> None:
         """1 tick 持つ品物は、1 回目で切れる。時計を進める前の時刻で数えると、1 回目では切れない。"""
-        candle = replace(item_spec("candle"), lasts=Lasts(Ticks(1), DescriptionText("蝋燭が燃え尽きた")))
+        candle = replace(item_spec("candle"), lasts=lasting(1, "蝋燭が燃え尽きた"))
         world = _World(characters=(_haru_carrying(candle),), item_specs=(candle,))
 
         world.pass_ticks(1)
@@ -447,8 +534,8 @@ class TestPassWorldTimeItems:
         assert world.carried_by_haru() == ()
 
 
-class TestPassWorldTimeStopsTheItemsOfPersonWhoLeft:
-    """PassWorldTime が、世界から外れた人の荷の品物の時間を進めず、世界に残る人の品物だけを切らすことを保証する。"""
+class TestAcceptWorldTimePassageStopsTheItemsOfPersonWhoLeft:
+    """AcceptWorldTimePassage が、世界から外れた人の荷の品物の時間を進めず、世界に残る人の品物だけを切らすことを保証する。"""
 
     def test_lamp_carried_out_of_the_world_never_runs_out(self) -> None:
         """油が 5 tick もつランプを持ったまま救出の結末で外れたハルは、6 tick 進めてもランプを持ったままで、ItemRanOutEvent は出ない。"""
@@ -473,8 +560,8 @@ class TestPassWorldTimeStopsTheItemsOfPersonWhoLeft:
         assert [(event.where, event.at) for event in ran_out] == [(CarriedBy(_HARU), WorldTick(5))]
 
 
-class TestPassWorldTimeWeather:
-    """PassWorldTime が、天候を宣言の移り変わりに従って変えることを保証する。
+class TestAcceptWorldTimePassageWeather:
+    """AcceptWorldTimePassage が、天候を宣言の移り変わりに従って変えることを保証する。
 
     ChangesEvery(ticks=N) の世界では、時計が進んだあとの時刻が N の倍数 (tick 0 から数えて N, 2N, ...) のときだけ
     facts.random() から 1 回引いて次の天候を選ぶ。NoChange の世界と、天候を宣言しない世界では引かない。
@@ -534,8 +621,8 @@ _DAWN_AT_TICK_1 = DayNightDeclaration(
 _AKI = PersonId("aki")
 
 
-class TestPassWorldTimeDayPhase:
-    """PassWorldTime で時間帯が変わると、その tick を進め終えた世界で起きている人にだけ、時間帯の知らせが届くことを保証する。"""
+class TestAcceptWorldTimePassageDayPhase:
+    """AcceptWorldTimePassage で時間帯が変わると、その tick を進め終えた世界で起きている人にだけ、時間帯の知らせが届くことを保証する。"""
 
     def _dawn(self, world: _World) -> tuple[_ObservationsReceived, PerceptionReportsReceived]:
         received = _ObservationsReceived()

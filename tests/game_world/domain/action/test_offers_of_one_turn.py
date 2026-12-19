@@ -44,6 +44,9 @@ class _SeenByGen:
     def ref_of(self, person: PersonId) -> PersonRef:
         return _SAYO_AS_SEEN
 
+    def in_text(self, person: PersonId) -> PersonRef:
+        return _SAYO_AS_SEEN
+
     def knowing(self, person: PersonId) -> _SeenByGen:
         return self
 
@@ -178,7 +181,7 @@ class TestOffersOfOneTurn:
         assert [u.shown_under for u in move.unavailable] == ["昇降機の籠"]
 
     def test_choice_after_a_decision_that_may_end_early_says_what_leaving_it_out_means(self) -> None:
-        """決めごとだけで止める道筋 (棄権) があると、その決めごとの下の選び先は、省いたときの意味「棄権」を持つ。"""
+        """決めごとだけで止める道筋 (棄権) があると、その決めごとの下の選び先は、「choice を省くと棄権」という補足を持つ。"""
         decision = OfferedStep(DECISION, DisplayName("誰を残すか"))
         abstain = OfferedAction(ActionChoiceKind.VOTE, (decision,), ends_early_as=DisplayName("棄権"))
         for_sayo = OfferedAction(ActionChoiceKind.VOTE, (decision, OfferedStep(BALLOT, _SAYO_AS_SEEN)))
@@ -188,10 +191,10 @@ class TestOffersOfOneTurn:
         [decisions] = vote.values
         assert isinstance(decisions, PickOne)
         [ballot] = decisions.candidates[0].values
-        assert isinstance(ballot, PickOne) and ballot.omitted_means == "棄権"
+        assert isinstance(ballot, PickOne) and ballot.omission_note == "choice を省くと棄権"
 
     def test_choice_after_a_decision_that_cannot_end_early_has_no_meaning_for_leaving_it_out(self) -> None:
-        """棄権の道筋が無ければ、選び先は省いたときの意味を持たない。"""
+        """棄権の道筋が無ければ、選び先は省いたときの補足を持たない。"""
         decision = OfferedStep(DECISION, DisplayName("誰を残すか"))
         for_sayo = OfferedAction(ActionChoiceKind.VOTE, (decision, OfferedStep(BALLOT, _SAYO_AS_SEEN)))
 
@@ -200,7 +203,7 @@ class TestOffersOfOneTurn:
         [decisions] = vote.values
         assert isinstance(decisions, PickOne)
         [ballot] = decisions.candidates[0].values
-        assert isinstance(ballot, PickOne) and ballot.omitted_means is None
+        assert isinstance(ballot, PickOne) and ballot.omission_note is None
 
     def test_items_with_the_same_name_become_one_candidate_with_a_count(self) -> None:
         """同じ名前の油 3 つを置く試みは、数 3 の 1 つの候補になる。"""

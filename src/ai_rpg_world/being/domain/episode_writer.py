@@ -33,6 +33,10 @@ class EpisodeContents:
     rewritten: bool = False
 
 
+class EpisodeWritingGotNoUsableReply(Exception):
+    pass
+
+
 class EpisodeWriter(ABC):
     @abstractmethod
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
@@ -42,7 +46,8 @@ class EpisodeWriter(ABC):
         から来る (#1339 / #1548 で ``Persona`` に移す)。
 
         書けなければ例外を投げる。崩れた応答からは 1 件も拾わない。中身の薄い記憶を混ぜないため。
+        使える返事を得られなかったことは ``EpisodeWritingGotNoUsableReply`` で投げる。ほかの例外は不具合として扱われる。
         """
 
 
-__all__ = ["EpisodeContent", "EpisodeContents", "EpisodeWriter"]
+__all__ = ["EpisodeContent", "EpisodeContents", "EpisodeWriter", "EpisodeWritingGotNoUsableReply"]

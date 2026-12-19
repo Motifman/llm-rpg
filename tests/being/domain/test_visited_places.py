@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
+from ai_rpg_world.being.domain.being_exceptions import VisitedPlacesValidationException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.visited_places import VisitedPlace, VisitedPlaces
-from ai_rpg_world.domain.being.exception.being_exceptions import VisitedPlacesValidationException
 
 GEN = BeingId("being_gen")
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.perception import (
     AnnouncementStimulus,
@@ -17,6 +19,7 @@ from ai_rpg_world.game_world.domain.perception import (
     Voice,
 )
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.sound import Loudness
 from ai_rpg_world.game_world.domain.value_object import WorldTick
 from tests.game_world.domain.perception._builders import ALICE, SQUARE, about
@@ -25,10 +28,18 @@ _AT = WorldTick(2)
 
 
 def _bodily(salience: Salience = Notable()) -> BodilyStimulus:
-    return BodilyStimulus(person=ALICE, text=about("足が痛む"), salience=salience, at=_AT)
+    return BodilyStimulus(
+        person=ALICE,
+        text=about("足が痛む"),
+        salience=salience,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+        at=_AT,
+    )
 
 
-def _sight(salience: Salience = Notable(), *, always_delivered: bool = False) -> SightStimulus:
+def _sight(
+    salience: Salience = Notable(), *, kind: StimulusKindInDeliveryOrder = StimulusKindInDeliveryOrder.ACT_OR_HAPPENING
+) -> SightStimulus:
     texts = SightTexts(
         clear=about("扉が開いた"),
         dim=about("何かが動いた"),
@@ -44,7 +55,7 @@ def _sight(salience: Salience = Notable(), *, always_delivered: bool = False) ->
         actor_departed=False,
         involved=(ALICE,),
         salience=salience,
-        always_delivered=always_delivered,
+        kind=kind,
         at=_AT,
     )
 
@@ -59,12 +70,19 @@ def _sound(salience: Salience = Notable()) -> SoundStimulus:
         source=Voice(whispered_to=NotWhispered()),
         involved=(ALICE,),
         salience=salience,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=_AT,
     )
 
 
 def _announcement(salience: Salience = Notable()) -> AnnouncementStimulus:
-    return AnnouncementStimulus(audience=frozenset({ALICE}), text=about("夜が明けた"), salience=salience, at=_AT)
+    return AnnouncementStimulus(
+        audience=frozenset({ALICE}),
+        text=about("夜が明けた"),
+        salience=salience,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+        at=_AT,
+    )
 
 
 def _in_delivery_order(*stimuli: Stimulus) -> list[Stimulus]:
@@ -72,7 +90,7 @@ def _in_delivery_order(*stimuli: Stimulus) -> list[Stimulus]:
 
 
 class TestDeliveryRank:
-    """刺激の delivery_rank が、本人の体 → 見える → 聞こえる → 世界の知らせ、同じ種類なら目立つものを先にする順を決めることを保証する。"""
+    """刺激の delivery_rank が、本人の体 → 見える → 聞こえる → 世界の知らせ、同じ感覚なら目立つものを先にする順を、種類が同じ刺激の間で決めることを保証する。"""
 
     def test_senses_are_ordered_body_sight_sound_announcement(self) -> None:
         """知らせ・音・見える・体の順に並べても、体 → 見える → 聞こえる → 知らせの順になる。"""
@@ -93,10 +111,62 @@ class TestDeliveryRank:
         assert _in_delivery_order(loud_sight, quiet_body) == [quiet_body, loud_sight]
 
 
-class TestAlwaysDelivered:
-    """ほかの刺激と重なっても届ける印 (always_delivered) を、見える刺激だけが宣言どおりに持つことを保証する。"""
+_TOLD_IN_THIS_ORDER = (
+    StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+    StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
+    StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
+    StimulusKindInDeliveryOrder.MONSTER_FLED,
+    StimulusKindInDeliveryOrder.MONSTER_DIED,
+    StimulusKindInDeliveryOrder.PERSON_FELL,
+    StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING,
+    StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
+    StimulusKindInDeliveryOrder.ITEM_RECEIVED,
+    StimulusKindInDeliveryOrder.BALLOT_CAST,
+    StimulusKindInDeliveryOrder.BALLOT_RETURNED,
+    StimulusKindInDeliveryOrder.GROUP_DECISION_ENDED,
+    StimulusKindInDeliveryOrder.OUTCOME_DECIDED,
+    StimulusKindInDeliveryOrder.GROUP_DECISION_STARTED,
+)
 
-    def test_only_a_sight_declared_so_is_always_delivered(self) -> None:
-        """always_delivered を真にした見える刺激だけが真で、ほかの見える刺激と、体・音・知らせの刺激は偽になる。"""
-        assert _sight(always_delivered=True).always_delivered
-        assert not any(stimulus.always_delivered for stimulus in (_sight(), _bodily(), _sound(), _announcement()))
+
+class TestKindsAreToldInTheDecidedOrder:
+    """1 つのまとまりに並びうる種類を、D2553 の表の順 (作者の文 → 着いた → 獣 → 人 → 各種の知らせ) に届けることを保証する。"""
+
+    def test_kinds_follow_the_table(self) -> None:
+        """表の種類の見える刺激を逆の順に渡しても、表の順に並ぶ。"""
+        stimuli = [_sight(kind=kind) for kind in reversed(_TOLD_IN_THIS_ORDER)]
+
+        assert [stimulus.kind for stimulus in _in_delivery_order(*stimuli)] == list(_TOLD_IN_THIS_ORDER)
+
+    def test_kind_outranks_sense_and_salience(self) -> None:
+        """作者の目立たない知らせでも、倒れた人の目立つ見える刺激より先になる。"""
+        told, fell = _announcement(Background()), _sight(kind=StimulusKindInDeliveryOrder.PERSON_FELL)
+
+        assert _in_delivery_order(fell, told) == [told, fell]
+
+
+class TestSeenEvenWithOthers:
+    """ほかの刺激と重なっても届けるかが、刺激の種類で決まることを保証する。"""
+
+    def test_only_these_kinds_of_sights_are_delivered_on_top_of_others(self) -> None:
+        """見える刺激のうち重ねて届けるのは、転移で着いた・獣が逃げた・獣が死んだ・人が倒れた・人がその場で死んだ、の 5 種類だけ。"""
+        assert {kind for kind in StimulusKindInDeliveryOrder if _sight(kind=kind).always_delivered} == {
+            StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
+            StimulusKindInDeliveryOrder.MONSTER_FLED,
+            StimulusKindInDeliveryOrder.MONSTER_DIED,
+            StimulusKindInDeliveryOrder.PERSON_FELL,
+            StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
+        }
+
+    def test_sounds_bodies_and_announcements_are_not(self) -> None:
+        """音・体・知らせの刺激は、人が倒れた種類でも重ねて届ける印を持たない。"""
+        fell = StimulusKindInDeliveryOrder.PERSON_FELL
+
+        assert not any(
+            stimulus.always_delivered
+            for stimulus in (
+                replace(_bodily(), kind=fell),
+                replace(_sound(), kind=fell),
+                replace(_announcement(), kind=fell),
+            )
+        )

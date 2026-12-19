@@ -42,6 +42,7 @@ rules:
     interact_with_person: 2
   person_max_hp: 100
   pack_capacity: 20
+  person_attack_damage: 10
 
 refusal_texts:
   common_rules:
@@ -137,6 +138,9 @@ action_texts:
   interact_with_someone_in_the_dark:
     summary: 暗がりで誰かに対して{how}
     ongoing: 暗がりで誰かに対して「{how}」
+  attack_monster:
+    summary: 「{monster}」に打ちかかった
+    ongoing: 「{monster}」に打ちかかっている
 
 built_in_action_perceptions:
   item_joiner: と
@@ -159,6 +163,7 @@ built_in_action_perceptions:
   hold: *quiet
   put_away: *quiet
   cast_ballot: *quiet
+  attack_monster: *quiet
 
 world_words:
   lighting: { bright: 明るい, dusky: 薄暗い, dark: 暗い, pitch_dark: 真っ暗 }
@@ -167,6 +172,18 @@ world_words:
 
 belongings_texts:
   received: "{item}を手に入れた。"
+
+group_decision_texts:
+  ballot_cast: "まだ {remaining} 人が投票していない。"
+  choice_withdrawn: "{choice}は投票の候補から外れた。{choice}に入れた票は戻り、もう一度投票できる。"
+  votes_for: "{choice} {count} 票"
+  abstentions: "棄権 {count} 票"
+  no_ballots: "票は 1 つも入らなかった"
+  ballot: "{voter}→{choice}"
+  abstainers: "{voters}は棄権"
+  breakdown: "{ballots}。"
+  separator: "、"
+  name_separator: "・"
 
 search_texts:
   nothing_found: 辺りを探したが、何も見つからなかった。
@@ -178,6 +195,7 @@ clock:
   day: "Day {day}"
   late_night: "深夜 "
   late_night_before_hour: 6
+  turn: "{turn} ターン目"
 
 working_memory_texts:
   recent_events_preamble: 観測（世界から届いた事象）と、あなた自身の行動が時系列に並ぶ。
@@ -223,10 +241,10 @@ world_map:
 
 surroundings_texts:
   people_here: "ここには{people}がいる。"
-  bodies_here: "{people}が倒れている。"
+  down_here: "{people}が倒れている。"
+  dead_here: "{people}が倒れたまま、息をしていない。"
   joiner: 、
   waking: 目が覚めた。
-  darkening: 辺りが暗くなった。
   scene:
     heading: 現在地と周囲
     description: "  {description}"
@@ -242,14 +260,29 @@ surroundings_texts:
     dark_day_phase: "時刻帯: {phase} (暗い)"
     destinations: "接続先:"
     destination: '  - "{passage}" → "{spot}"（{status}）'
+    destination_description: " — {description}"
     passable: 通行可
     impassable: "通行不可 — {state}"
+    distant_views: "遠くに見えるもの:"
+    distant_view: "  - {view}"
+    seen_beyond: "  {spot}に、{people}の姿が見える"
+    seen_beyond_with_fallen: "  {spot}に、{people}の姿と、倒れている{fallen}が見える"
+    fallen_seen_beyond: "  {spot}に、倒れている{fallen}が見える"
+    names_joiner_for_two: と
+    names_joiner: 、
+    shapes_beyond: "  {spot}の薄暗がりに、人影が {count} つ見える"
+    shapes_beyond_with_fallen: "  {spot}の薄暗がりに、人影が {count} つ、倒れた人影が {fallen} つ見える"
+    fallen_shapes_beyond: "  {spot}の薄暗がりに、倒れた人影が {fallen} つ見える"
     objects: "オブジェクト:"
     object: '  - "{object}" ({look}) — {description}'
     object_without_look: '  - "{object}" — {description}'
     no_objects: "オブジェクト: (ここには何も無い)"
     no_objects_in_dark: "オブジェクト: (暗くて何も見えない。灯りが要る)"
     objects_in_dark: "  (暗い。灯りがなければ、見えるのはこれだけ)"
+    monsters: "同じ場所にいる生き物:"
+    monster: '  - "{monster}" ({health}、{doing}) — {description}'
+    monster_dead: '  - "{monster}" (死んでいる) — {description}'
+    monster_in_the_dark: "  - 暗がりに何かがいる"
     people: "同じ場所にいるプレイヤー:"
     no_people: "同じ場所にいるプレイヤー: (他のプレイヤーはこのスポットにいない)"
     person: '  - "{person}"{condition}{carried}'
@@ -260,10 +293,12 @@ surroundings_texts:
     carrying_nothing: " 持ち物: なし"
     carried_joiner: 、
     belongings: "所持アイテム:"
-    belonging: '  - "{item}"{count}{description}{held}'
+    belonging: '  - "{item}"{count}{description}{notes}'
     belonging_count: " x{count}"
     belonging_description: " — {description}"
-    belonging_held: " (手に持っている)"
+    belonging_notes: " ({notes})"
+    belonging_notes_joiner: 、
+    belonging_held: 手に持っている
     body: "身体の状態:"
     hit_points: "  HP: {tier}（{current}/{maximum}）{change}"
     hunger: "  空腹: {tier}（{amount}/{limit}）{change}"
@@ -287,6 +322,53 @@ surroundings_texts:
     count_mark: ×
     pitch_dark: 真っ暗で、何も見えない。
 
+monster_health:
+  - { at_least: 0.7, text: 健康 }
+  - { at_least: 0.3, text: 傷を負っている }
+  - { at_least: 0, text: 瀕死 }
+monster_doing:
+  resting: 眠っている
+  investigating: 辺りを嗅ぎ回っている
+  chasing: こちらを睨んでいる
+  searching: 何かを探している
+  returning: 去ろうとしている
+  fleeing: 逃げようとしている
+monster_perceptions:
+  appeared:
+    witness: { clear: "{monster}が「{origin}」の方から現れた。", dim: 暗がりから、何か大きなものが近づいてきた。 }
+    sound: { loudness: normal, clear: 重い足音が近づいてきた。, muffled: どこかで重い足音がした。 }
+    salience: notable
+  left:
+    witness: { clear: "{monster}が「{destination}」の方へ去っていった。", dim: 暗がりで、何か大きなものが遠ざかっていった。 }
+    sound: { loudness: normal, clear: 重い足音が遠ざかっていった。, muffled: どこかで重い足音がした。 }
+    salience: notable
+  attacked:
+    witness: { clear: "{monster}が{target}に襲いかかった。", dim: "暗がりで、何かが{target}に襲いかかった。" }
+    target: { clear: "{monster}に襲われた。", dim: 暗闇から何かに襲われた。 }
+    sound: { loudness: loud, clear: 獣の唸り声と、何かがぶつかる鈍い音がした。, muffled: どこかで獣の唸り声がした。 }
+    seen_in_dark: true
+    salience: notable
+  fled:
+    witness: { clear: "{monster}が身を翻した。", dim: 暗がりで、何か大きなものが身を翻した。 }
+    sound: null
+    salience: notable
+  died:
+    witness: { clear: "{monster}が地に崩れ落ち、動かなくなった。", dim: 暗がりで、何か大きなものが倒れた。 }
+    sound: null
+    salience: notable
+person_perceptions:
+  fell:
+    witness: { clear: "{actor}が倒れ、動かなくなった。", dim: 暗がりで、誰かが倒れた。 }
+    sound: null
+    salience: notable
+  died:
+    witness: { clear: "倒れていた{actor}が、息を引き取った。", dim: 暗がりで、倒れていた人影が息をしなくなった。 }
+    sound: null
+    salience: notable
+  died_on_the_spot:
+    witness: { clear: "{actor}が倒れ、そのまま息絶えた。", dim: 暗がりで、誰かが倒れ、息をしなくなった。 }
+    sound: null
+    salience: notable
 briefing_headings:
   premises: 世界の前提
   title: "- 舞台のタイトル: {title}"
@@ -309,6 +391,7 @@ perception_defaults:
 
 defaults:
   flag: { initially_raised: false }
+  distant_view: { when: { all_of: [] }, seen_in_dark: false }
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   section: { capacity: null, reachable_objects: [] }
   section_access:
@@ -319,7 +402,6 @@ defaults:
   appearance: { seen_in_dark: false, hidden_until_revealed: false }
   interaction:
     effect: no_effect
-    shows_on_success: []
     exertion: uses_body
     actor_requirement: living_only
     reaches_unseen: false
@@ -328,16 +410,22 @@ defaults:
     arguments: {}
     hidden_while_unmet: false
   passage:
+    description: null
     two_way: true
-    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0 } }
+    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0, see_through: true } }
     initial_state: open
     hidden_until_revealed: false
   item_spec: { state_keys: {}, lights_up: null, hands_needed: 1 }
+  lasts:
+    left:
+      - { at_least: 0.66, text: まだ十分に燃えている }
+      - { at_least: 0.33, text: 半分ほど }
+      - { at_least: 0, text: 残りわずか }
   character: { initial_items: [], initial_held: [], initial_groups: [], knows_at_start: [] }
   monster_kind: { drops: [] }
   monster_drop: { chance: 1 }
   happening: { notice: null }
-  perception: { seen_in_dark: false, announcement: null, on_failure: null, salience: notable }
+  perception: { seen_in_dark: false, on_failure: null, salience: notable }
   sight_texts: { dim: null, unseen_actor: null, noticed_later: null }
   sight_at: { salience: notable }
   sound_from: { salience: notable }

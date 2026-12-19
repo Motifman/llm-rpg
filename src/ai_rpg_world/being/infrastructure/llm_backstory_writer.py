@@ -1,7 +1,4 @@
-"""直近の範囲から外す出来事を、LLM でここまでのいきさつにまとめる (#1824、design_decisions D1824-11)。
-
-指示の文面は、今の短期記憶の要約に使っていた文に、字数の上限を足したもの (design_decisions D1824-12)。
-"""
+"""直近の範囲から外す出来事を、LLM でここまでのいきさつにまとめる (#1824、design_decisions D1824-11)。"""
 
 from __future__ import annotations
 
@@ -10,9 +7,11 @@ from typing import Any
 
 from ai_rpg_world.being.application.recent_events_text import experiences_text
 from ai_rpg_world.being.domain.backstory_writer import BackstoryWriter, WrittenBackstory
+from ai_rpg_world.being.domain.being_exceptions import BackstoryWritingResponseException
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.domain.short_term_memory import Backstory, Experience
 from ai_rpg_world.being.infrastructure.self_lines import self_lines
+from ai_rpg_world.being.infrastructure.storable_text import is_storable
 
 FLOW_MAX_CHARS = 300
 MOOD_MAX_CHARS = 120
@@ -25,7 +24,7 @@ SYSTEM_PROMPT = f"""\
 出来事そのものは別の記録に残るので、ここでは出来事どうしをつなぐ流れを書きます。
 
 【絶対のルール】
-- プレイヤー・スポット・オブジェクトは必ず固有名詞で書く
+- 自分のことは一人称で書き、自分以外の人・場所・物は固有名詞で書く
 - P1, P2, OBJ3 のような短縮ラベルは絶対に使わない (ターンごとに変わるため)
 - 「誰が何をすると言ったか」と「誰が何をしたか」を分けて書く。言われただけの予定や
   頼みごとを、決まったことや済んだことに書き換えない
@@ -58,7 +57,7 @@ SYSTEM_PROMPT = f"""\
 
 【出力形式】JSON object (この schema を厳守):
 {{
-  "compressed_activity": "ここまでのいきさつ (2-3 文、{FLOW_MAX_CHARS} 字まで、固有名詞使用)",
+  "compressed_activity": "ここまでのいきさつ (2-3 文、{FLOW_MAX_CHARS} 字まで、自分のことは一人称、自分以外の人・場所・物は固有名詞)",
   "emotional_summary": "今の感情の中核 (1 文、{MOOD_MAX_CHARS} 字まで)"
 }}
 """
@@ -117,12 +116,15 @@ def _messages(
 def _read(response: Any) -> tuple[str, str, dict[str, int]]:
     """流れと気分と、上限を超えて切り詰めた項目と切り詰める前の長さ。"""
     if not isinstance(response, dict):
-        raise ValueError("backstory response must be a JSON object")
+        raise BackstoryWritingResponseException("backstory response must be a JSON object")
     flow = response.get("compressed_activity")
     if not isinstance(flow, str) or not flow.strip():
-        raise ValueError("backstory response has no compressed_activity")
+        raise BackstoryWritingResponseException("backstory response has no compressed_activity")
     mood = response.get("emotional_summary", "")
     texts = {"flow": flow.strip(), "mood": mood.strip() if isinstance(mood, str) else ""}
+    for key, text in texts.items():
+        if not is_storable(text):
+            raise BackstoryWritingResponseException(f"backstory {key} holds characters that cannot be stored")
     limits = {"flow": FLOW_MAX_CHARS, "mood": MOOD_MAX_CHARS}
     truncated = {key: len(text) for key, text in texts.items() if len(text) > limits[key]}
     return texts["flow"][:FLOW_MAX_CHARS], texts["mood"][:MOOD_MAX_CHARS], truncated

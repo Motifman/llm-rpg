@@ -50,7 +50,6 @@ from ai_rpg_world.game_world.application.name_person import NamePerson
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
-from ai_rpg_world.game_world.application.pass_world_time import PassWorldTime
 from ai_rpg_world.game_world.application.person.handlers.tell_name_learned_handler import TellNameLearnedHandler
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
@@ -69,6 +68,7 @@ from ai_rpg_world.game_world.domain.perception import (
     SightTexts,
 )
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import LoadedScenario, load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
@@ -195,7 +195,7 @@ class MineVillageSession:
             wake_waiting_after=RoundCount(wake_waiting_after),
         )
 
-        day_night = scenario.design.day_night_declaration()
+        day_night = scenario.design.day_night.declared()
         self._turn_round_dispatcher: EventDispatcher[None] = EventDispatcher(failure_observer=_ignore_failure)
         self._turn_round_dispatcher.register_after_commit(
             ObservationPassedOnEvent,
@@ -240,7 +240,7 @@ class MineVillageSession:
 
     def turn_steps(self, completion: ActionChoosingCompletion) -> BeingTurnSteps:
         design = _scenario().design
-        day_night = design.day_night_declaration()
+        day_night = design.day_night.declared()
         settle = SettleWorldConditions(self.scope, design)
         return BeingTurnSteps(
             world=WORLD,
@@ -348,7 +348,7 @@ def door_breaks_at(spot: SpotId, *, by: PersonId | None = None) -> SightStimulus
         actor_departed=False,
         involved=() if by is None else (by,),
         salience=Notable(),
-        always_delivered=False,
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=WorldTick(0),
         present=WhoeverIsThere(),
     )

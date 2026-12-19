@@ -13,7 +13,9 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NotPerceived, Perceived, PerceptionOutcome
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
 from ai_rpg_world.game_world.domain.perception.salience import Notable, Salience
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
+from ai_rpg_world.game_world.domain.sound.sounds_this_tick import NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 
@@ -27,11 +29,18 @@ class BodilyStimulus:
     person: PersonId
     text: TextAboutPeople
     salience: Salience
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
 
     @classmethod
     def on_waking(cls, person: PersonId, waking: TextWithUnassignedPeople, at: WorldTick) -> BodilyStimulus:
-        return cls(person=person, text=waking.about({}), salience=Notable(), at=at)
+        return cls(
+            person=person,
+            text=waking.about({}),
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.PERSON_WOKE_UP,
+            at=at,
+        )
 
     @property
     def counts_toward_one_per_person(self) -> bool:
@@ -41,8 +50,11 @@ class BodilyStimulus:
     def always_delivered(self) -> bool:
         return False
 
+    def leave_sound_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
+        pass
+
     def delivery_rank(self) -> DeliveryRank:
-        return DeliveryRank.of(Sense.OWN_BODY, self.salience)
+        return DeliveryRank.of(self.kind, Sense.OWN_BODY, self.salience)
 
     def most_it_can_convey(self) -> WhatPerceivedConveys:
         return WhatPerceivedConveys.WHAT_HAPPENED

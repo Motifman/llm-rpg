@@ -40,7 +40,13 @@ class UnidentifiedPerson:
     """受け手が見分けられない人。印を持たない。"""
 
 
-PersonPlaceholderValue = PersonInText | UnidentifiedPerson
+@final
+@dataclass(frozen=True)
+class ReaderInText:
+    pass
+
+
+PersonPlaceholderValue = PersonInText | ReaderInText | UnidentifiedPerson
 
 
 @final
@@ -58,8 +64,10 @@ class TextWithPeople:
             raise ContractViolation(
                 f"placeholders {sorted(placeholders)} and people {sorted(self.people)} differ in {self.template!r}"
             )
-        if not all(isinstance(person, (PersonInText, UnidentifiedPerson)) for person in self.people.values()):
-            raise ContractViolation("people must be PersonInText or UnidentifiedPerson")
+        if not all(
+            isinstance(person, (PersonInText, ReaderInText, UnidentifiedPerson)) for person in self.people.values()
+        ):
+            raise ContractViolation("people must be PersonInText, ReaderInText or UnidentifiedPerson")
         object.__setattr__(self, "people", MappingProxyType(dict(self.people)))
 
     def __hash__(self) -> int:

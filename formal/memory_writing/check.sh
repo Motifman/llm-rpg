@@ -64,6 +64,7 @@ check no_duplicates_long.cfg            holds    NoEpisodeWrittenTwice
 check no_loss_when_leave_waits.cfg      holds    NoSilentLoss
 check no_loss_when_leave_waits_long.cfg holds    NoSilentLoss
 check no_loss.cfg                       holds    NoSilentLoss
+check stops_on_defect.cfg               holds    DefectStopsTheRun
 
 if [ "${1:-}" = "--mutants" ]; then
   python3 "$HERE/mutants.py" || status=1

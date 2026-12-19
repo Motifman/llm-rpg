@@ -6,12 +6,14 @@ from typing import final
 from ai_rpg_world.game_world.domain.action.action_attempt import ActorRequirement, Exertion
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration
 from ai_rpg_world.game_world.domain.condition.condition import Condition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.verb.default_duration import DefaultDuration
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
-from ai_rpg_world.game_world.domain.declaration.verb.shown_to_actor import ShownToActor
 from ai_rpg_world.game_world.domain.effect.effect import Effect
-from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import DuplicateArgumentNameException
-from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import (
+    DuplicateArgumentNameException,
+    DuplicateArgumentWritesException,
+)
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, Ticks
 
 
@@ -22,8 +24,7 @@ class InteractionDeclaration:
     display_label: DisplayName
     precondition: Condition
     effect: Effect
-    success_text: TextWithUnassignedPeople
-    shows_on_success: tuple[ShownToActor, ...]
+    success_text: TextWithWorldValues
     exertion: Exertion
     actor_requirement: ActorRequirement
     perceived_as: PerceptionDeclaration
@@ -39,3 +40,21 @@ class InteractionDeclaration:
             raise DuplicateArgumentNameException(
                 f"InteractionDeclaration {self.interaction_id.value} declares the same argument name twice"
             )
+        if self.allows_stealth:
+            self.perceived_as.require_seen_by_someone(
+                f"{self.interaction_id.value} allows stealth, which only someone watching may notice"
+            )
+        self._refuse_arguments_writing_the_same_words()
+
+    # 断りの文は引数を「何を書くか」で呼ぶので、同じ言い方が 2 つあるとどちらの引数のことか分からない (#2482)
+    def _refuse_arguments_writing_the_same_words(self) -> None:
+        names_by_writes: dict[DisplayName, list[str]] = {}
+        for argument in self.arguments:
+            names_by_writes.setdefault(argument.writes, []).append(argument.name.value)
+        for writes, names in names_by_writes.items():
+            if len(names) > 1:
+                raise DuplicateArgumentWritesException(
+                    f"InteractionDeclaration {self.interaction_id.value}: arguments "
+                    f"{', '.join(repr(name) for name in names)} write the same words {writes.text!r}; "
+                    "give each argument different words to write"
+                )

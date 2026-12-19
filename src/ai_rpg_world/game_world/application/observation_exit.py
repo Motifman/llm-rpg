@@ -2,29 +2,25 @@ from __future__ import annotations
 
 from typing import Protocol, final
 
-from typing_extensions import assert_never
-
 from ai_rpg_world.being.contract import (
     UNKNOWN,
     Observation,
     ObservedTime,
     OccurrenceOrder,
     OwnAction,
-    PersonInText,
-    PersonPlaceholderValue,
     TextWithPeople,
-    UnidentifiedPerson,
 )
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed, UnsummarizedAction
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     ClockWording,
     DayNightDeclaration,
+    NoDayNight,
 )
-from ai_rpg_world.game_world.domain.people import NoVisibleName, PersonRef, TextAboutPeople, Unidentified
+from ai_rpg_world.game_world.domain.people import TextAboutPeople
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception import Perceived
-from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, WorldId
+from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
 
 
 class ObservationReceiver(Protocol):
@@ -34,7 +30,11 @@ class ObservationReceiver(Protocol):
 @final
 class ObservationExit:
     def __init__(
-        self, world: WorldId, day_night: DayNightDeclaration, clock: ClockWording, receiver: ObservationReceiver
+        self,
+        world: WorldId,
+        day_night: DayNightDeclaration | NoDayNight,
+        clock: ClockWording,
+        receiver: ObservationReceiver,
     ) -> None:
         self._world = world
         self._day_night = day_night
@@ -61,7 +61,7 @@ class ObservationExit:
 
 def text_with_people(text: TextWithAssignedPeople) -> TextWithPeople:
     return TextWithPeople(
-        template=text.template, people={key: _person_in_text(person) for key, person in text.people.items()}
+        template=text.template, people={key: person.for_being() for key, person in text.people.items()}
     )
 
 
@@ -95,27 +95,3 @@ def action_summary_of(summary: TextAboutPeople | UnsummarizedAction, view: Peopl
             return None
         case _:
             return text_with_people(summary.seen_by(view))
-
-
-def _person_in_text(person: PersonRef | Unidentified) -> PersonPlaceholderValue:
-    match person:
-        case PersonRef():
-            return PersonInText(
-                handle=person.handle.value,
-                appearance=person.appearance.text,
-                visible_name=_visible_name(person.visible_name),
-            )
-        case Unidentified():
-            return UnidentifiedPerson()
-        case _:
-            assert_never(person)
-
-
-def _visible_name(name: DisplayName | NoVisibleName) -> str | None:
-    match name:
-        case DisplayName():
-            return name.text
-        case NoVisibleName():
-            return None
-        case _:
-            assert_never(name)

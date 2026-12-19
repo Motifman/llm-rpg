@@ -9,7 +9,6 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
     MembershipVisibility,
-    NoSharedDescription,
     UsesWorldDefault,
 )
 from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
@@ -36,6 +35,8 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemStateKind,
     Lasts,
     LastsIndefinitely,
+    LeftToLastTexts,
+    LeftToLastTier,
     LitWhen,
     NoRefill,
     NotALightSource,
@@ -51,12 +52,14 @@ from ai_rpg_world.game_world.domain.declaration.progress import (
     AllActionsAllowed,
     FlagDeclaration,
     GroupDecisionDeclaration,
+    ListedActionsAllowed,
     OutcomeDeclaration,
     WorldStageDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
+    NoPassageDescription,
     NoSmell,
     PassageDeclaration,
     PassageStateDeclaration,
@@ -66,12 +69,14 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
     Temperature,
 )
 from ai_rpg_world.game_world.domain.lighting import Lighting
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.sound import SoundLoss
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Damage,
+    DescriptionText,
     FlagId,
     GroupDecisionId,
     GroupId,
@@ -95,6 +100,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     Ticks,
     WorldStageId,
 )
+from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.character_briefing import CharacterBriefing
 from ai_rpg_world.game_world.infrastructure.scenario.kinded_node import split_kind
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
@@ -110,7 +116,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
 )
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import FlawCollector, YamlFields, YamlNode
 
-SPOT_FIELDS = ("name", "description", "atmosphere", "sections", "objects", "discoverables")
+SPOT_FIELDS = ("name", "description", "atmosphere", "distant_views", "sections", "objects", "discoverables")
 SECTION_FIELDS = ("name", "capacity", "reachable_objects", "access")
 OBJECT_FIELDS = ("name", "description", "appearance", "state_keys", "looks", "interactions")
 PASSAGE_FIELDS = (
@@ -125,7 +131,7 @@ PASSAGE_FIELDS = (
     "condition",
 )
 ITEM_SPEC_FIELDS = ("name", "description", "state_keys", "lights_up", "hands_needed", "lasts", "interactions", "use")
-GROUPING_FIELDS = ("name", "visibility", "changes", "groups")
+GROUPING_FIELDS = ("visibility", "changes", "groups")
 CHARACTER_FIELDS = (
     "appearance",
     "spawn_spot",
@@ -142,13 +148,14 @@ CHARACTER_FIELDS = (
 PERSONA_FIELDS = ("name", "first_person", "speech", "traits", "values", "fears", "background")
 _PERSONA_TEXT_FIELDS = ("first_person", "speech", "background")
 _PERSONA_LIST_FIELDS = ("traits", "values", "fears")
-WORLD_STAGE_FIELDS = ("name", "description", "allowed_actions", "when_entered", "when_left")
+WORLD_STAGE_FIELDS = ("allowed_actions", "told_when_not_allowed", "when_entered", "when_left")
 GROUP_DECISION_FIELDS = (
     "name",
     "abstain_allowed",
     "reveals_ballots",
     "voters",
     "choices",
+    "when_started",
     "when_decided",
     "when_undecided",
 )
@@ -161,8 +168,8 @@ MONSTER_KIND_FIELDS = (
     "temperament",
     "flees_below",
     "gives_up_after",
-    "wander_chance",
     "drops",
+    "perceptions",
 )
 MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory")
 _TEMPERAMENTS: dict[str, Temperament] = {
@@ -330,7 +337,11 @@ class NounReader:
                 "grouping", grouping_name, self._read.groupings, lambda: self._grouping(grouping_name, grouping_node)
             )
             groups = self._collector.attempt(
-                lambda: self._defaults.fill("grouping", grouping_node).fields(*GROUPING_FIELDS).nested("groups")
+                lambda: (
+                    self._defaults.fill("grouping", grouping_node)
+                    .fields(*GROUPING_FIELDS, retired=retired_fields.GROUPING)
+                    .nested("groups")
+                )
             )
             if groups is None:
                 continue
@@ -382,11 +393,10 @@ class NounReader:
         return declaration
 
     def _flag(self, name: str, node: YamlNode) -> FlagDeclaration:
-        fields = self._defaults.fill("flag", node).fields("meaning", "initially_raised")
+        fields = self._defaults.fill("flag", node).fields("initially_raised", retired=retired_fields.FLAG)
         return node.build(
             lambda: FlagDeclaration(
                 flag_id=FlagId(name),
-                meaning=description(fields.required("meaning")),
                 initially_raised=fields.required("initially_raised").boolean(),
             )
         )
@@ -494,7 +504,7 @@ class NounReader:
             lambda: PassageDeclaration(
                 passage_id=PassageId(name),
                 name=display_name(fields.required("name")),
-                description=description(fields.required("description")),
+                description=_passage_description(fields.required("description")),
                 ends=(SpotId(ends[0].text()), SpotId(ends[1].text())),
                 two_way=fields.required("two_way").boolean(),
                 travel_ticks=ticks(fields.required("travel_ticks")),
@@ -507,7 +517,9 @@ class NounReader:
         )
 
     def _passage_state(self, name: str, node: YamlNode) -> PassageStateDeclaration:
-        fields = self._defaults.fill("passage_state", node).fields("display_name", "traversable", "sound_loss")
+        fields = self._defaults.fill("passage_state", node).fields(
+            "display_name", "traversable", "sound_loss", "see_through"
+        )
         sound_loss = fields.required("sound_loss")
         return node.build(
             lambda: PassageStateDeclaration(
@@ -515,6 +527,7 @@ class NounReader:
                 display_name=display_name(fields.required("display_name")),
                 traversable=fields.required("traversable").boolean(),
                 sound_loss=sound_loss.build(lambda: SoundLoss(sound_loss.integer())),
+                see_through=fields.required("see_through").boolean(),
             )
         )
 
@@ -544,10 +557,15 @@ class NounReader:
     def _lasts(self, node: YamlNode | None) -> Lasts | LastsIndefinitely:
         if node is None:
             return LastsIndefinitely()
-        fields = node.fields("ticks", "ended_text")
+        fields = self._defaults.fill("lasts", node).fields("ticks", "ended_text", "left")
+        left = fields.required("left")
+        tiers = tuple(_left_to_last_tier(tier) for tier in left.items())
+        left_texts = left.build(lambda: LeftToLastTexts(tiers))
         return node.build(
             lambda: Lasts(
-                ticks=Ticks(fields.required("ticks").integer()), ended_text=description(fields.required("ended_text"))
+                ticks=Ticks(fields.required("ticks").integer()),
+                ended_text=description(fields.required("ended_text")),
+                left_texts=left_texts,
             )
         )
 
@@ -562,26 +580,22 @@ class NounReader:
         return LitWhen(key=state_key.key, value=state_value(state_key.kind, fields.required("value")))
 
     def _grouping(self, name: str, node: YamlNode) -> GroupingDeclaration:
-        fields = self._defaults.fill("grouping", node).fields(*GROUPING_FIELDS)
+        fields = self._defaults.fill("grouping", node).fields(*GROUPING_FIELDS, retired=retired_fields.GROUPING)
         return node.build(
             lambda: GroupingDeclaration(
                 grouping_id=GroupingId(name),
-                name=display_name(fields.required("name")),
                 visibility=fields.required("visibility").enum(MembershipVisibility),
                 changes=fields.required("changes").boolean(),
             )
         )
 
     def _group(self, name: str, grouping: GroupingDeclaration, node: YamlNode) -> GroupDeclaration:
-        fields = self._defaults.fill("group", node).fields("name", "members_know_each_other", "shared_description")
-        shared = fields.required("shared_description")
+        fields = self._defaults.fill("group", node).fields("members_know_each_other", retired=retired_fields.GROUP)
         return node.build(
             lambda: GroupDeclaration(
                 group_id=GroupId(name),
                 grouping=grouping,
-                name=display_name(fields.required("name")),
                 members_know_each_other=fields.required("members_know_each_other").boolean(),
-                shared_description=NoSharedDescription() if shared.is_null() else description(shared),
             )
         )
 
@@ -621,17 +635,30 @@ class NounReader:
         )
 
     def _world_stage(self, name: str, node: YamlNode) -> WorldStageDeclaration:
-        fields = self._defaults.fill("world_stage", node).fields(*WORLD_STAGE_FIELDS)
+        fields = self._defaults.fill("world_stage", node).fields(
+            *WORLD_STAGE_FIELDS, retired=retired_fields.WORLD_STAGE
+        )
         allowed = fields.required("allowed_actions")
+        told = fields.optional("told_when_not_allowed")
+        if allowed.value == _ALL:
+            if told is not None:
+                raise told.unreadable(
+                    "a world stage that allows all actions refuses none, so nothing shows this text. Delete it"
+                )
+            return node.build(
+                lambda: WorldStageDeclaration(stage_id=WorldStageId(name), allowed_actions=AllActionsAllowed())
+            )
+        if told is None:
+            raise fields.node.child("told_when_not_allowed", None).unreadable(
+                "field 'told_when_not_allowed' is required when allowed_actions is a list:"
+                " write what one can do in this stage, told after refusing an action it does not allow"
+            )
         return node.build(
             lambda: WorldStageDeclaration(
                 stage_id=WorldStageId(name),
-                name=display_name(fields.required("name")),
-                description=description(fields.required("description")),
-                allowed_actions=(
-                    AllActionsAllowed()
-                    if allowed.value == _ALL
-                    else frozenset[ActionKind | InteractionId](action(item) for item in allowed.items())
+                allowed_actions=ListedActionsAllowed(
+                    actions=frozenset[ActionKind | InteractionId](action(item) for item in allowed.items()),
+                    told_when_not_allowed=TextWithUnassignedPeople.literal(_told_when_not_allowed(told)),
                 ),
             )
         )
@@ -648,17 +675,18 @@ class NounReader:
         )
 
     def _outcome(self, name: str, node: YamlNode) -> OutcomeDeclaration:
-        fields = self._defaults.fill("outcome", node).fields("name", "announcement")
+        fields = self._defaults.fill("outcome", node).fields("announcement", retired=retired_fields.OUTCOME)
         return node.build(
             lambda: OutcomeDeclaration(
                 outcome_id=OutcomeId(name),
-                name=display_name(fields.required("name")),
                 announcement=people_text(fields.required("announcement")),
             )
         )
 
     def _monster_kind(self, name: str, node: YamlNode) -> MonsterSpecDeclaration:
-        fields = self._defaults.fill("monster_kind", node).fields(*MONSTER_KIND_FIELDS)
+        fields = self._defaults.fill("monster_kind", node).fields(
+            *MONSTER_KIND_FIELDS, retired=retired_fields.MONSTER_KIND
+        )
         attack = fields.required("attack").fields("damage", "every")
         senses = fields.required("senses").fields("sees_in_dark", "hears_from")
         max_hp = fields.required("max_hp")
@@ -680,7 +708,6 @@ class NounReader:
                 temperament=words(fields.required("temperament"), _TEMPERAMENTS),
                 flees_below=_flees_below(fields.required("flees_below")),
                 gives_up_after=ticks(fields.required("gives_up_after")),
-                wander_chance=_probability(fields.required("wander_chance")),
                 drops=tuple(self._monster_drop(drop) for drop in fields.required("drops").items()),
             )
         )
@@ -706,6 +733,18 @@ class NounReader:
                 territory=tuple(SpotId(spot.text()) for spot in fields.required("territory").items()),
             )
         )
+
+
+def _left_to_last_tier(node: YamlNode) -> LeftToLastTier:
+    fields = node.fields("at_least", "text")
+    at_least, text = fields.required("at_least"), fields.required("text")
+    return node.build(lambda: LeftToLastTier(Rate(at_least.number()), display_name(text)))
+
+
+def _passage_description(node: YamlNode) -> DescriptionText | NoPassageDescription:
+    if node.is_null():
+        return NoPassageDescription()
+    return description(node)
 
 
 def _flees_below(node: YamlNode) -> Rate | NeverFlees:
@@ -736,6 +775,13 @@ def _being(node: YamlNode) -> dict[str, object]:
         if written is not None:
             being[key] = tuple(_persona_text(item) for item in written.items())
     return being
+
+
+def _told_when_not_allowed(node: YamlNode) -> str:
+    text = node.text()
+    if not text.strip():
+        raise node.unreadable("told_when_not_allowed must not be blank: write what one can do in this stage")
+    return text
 
 
 def _persona_text(node: YamlNode) -> str:

@@ -7,6 +7,7 @@ from ai_rpg_world.game_world.domain.exception.surroundings_texts_exception impor
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
 from ai_rpg_world.game_world.domain.perception.salience import Background
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, WorldTick
 
 
@@ -28,5 +29,6 @@ class BelongingsTexts:
             audience=frozenset({person}),
             text=self.received.with_names({"item": item}).about({}),
             salience=Background(),
+            kind=StimulusKindInDeliveryOrder.ITEM_RECEIVED,
             at=at,
         )

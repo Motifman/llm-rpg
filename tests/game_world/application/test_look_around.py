@@ -9,7 +9,9 @@ from ai_rpg_world.game_world.application.look_around import LookAround, LookArou
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.condition.object_state_conditions import ObjectValueIsCondition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ChoiceName,
     ChoiceStateKind,
@@ -19,6 +21,10 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 )
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.distant_views_declaration import (
+    DistantView,
+    DistantViewsDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.object_looks_declaration import (
     NoLook,
     ObjectLook,
@@ -43,6 +49,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     ObjectId,
     OutcomeId,
     PersonId,
+    SpotId,
     StateKeyId,
     Ticks,
     WorldId,
@@ -51,6 +58,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody, Route
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.world_design_for_tests import (
     character,
     compose_world,
@@ -82,14 +90,28 @@ _CHEST_LOOKS = ObjectLooksDeclaration(
     looks=(
         ObjectLook(
             when=ObjectValueIsCondition(key=_LID, value=ChoiceValue(ChoiceName("open")), failure_text=NoText()),
-            text=DescriptionText("蓋が開いている"),
+            text=TextWithWorldValues.plain(TextWithUnassignedPeople("蓋が開いている")),
+        ),
+    ),
+)
+_CAVE_VIEWS = DistantViewsDeclaration(
+    spot_id=SpotId("cave"),
+    views=(
+        DistantView(
+            when=AllOfCondition(children=(), failure_text=NoText()),
+            text=DescriptionText("洞窟の口から海が見える"),
+            seen_in_dark=False,
+        ),
+        DistantView(
+            when=ObjectValueIsCondition(key=_LID, value=ChoiceValue(ChoiceName("open")), failure_text=NoText()),
+            text=DescriptionText("蓋の裏の鏡に遠くの灯台が映っている"),
+            seen_in_dark=False,
         ),
     ),
 )
 _CAVE_TO_HUT = passage("cave_hut", ("cave", "hut"))
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は外へ出た。"),
 )
 
@@ -124,6 +146,7 @@ class _World:
                 outcomes=[_RESCUED],
             ),
             object_looks=[_CHEST_LOOKS],
+            distant_views=[_CAVE_VIEWS],
             world_rules=replace(world_rules_for_tests(), departed_persons_act=departed_persons_act, fatigue=fatigue),
         )
         self.store = SqliteWorldStore.create(
@@ -176,12 +199,7 @@ def _falls(person: PersonId) -> Callable[[WorldSession], None]:
 
 
 def _dies(person: PersonId) -> Callable[[WorldSession], None]:
-    def work(session: WorldSession) -> None:
-        _falls(person)(session)
-        session.aggregates().vitals(person).pass_time(_NOW, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
-        session.aggregates().whereabouts().place_departed(person, departed_persons_act=True)
-
-    return work
+    return lambda session: die_with_the_world_caught_up(session, person)
 
 
 def _rescued(person: PersonId) -> Callable[[WorldSession], None]:
@@ -260,6 +278,31 @@ class TestLookAround:
         assert _handles(surroundings) == [None, None]
         assert all(seen.visible_items == () for seen in surroundings.people)
 
+    def test_distant_views_whose_condition_does_not_hold_are_not_seen(self) -> None:
+        """宝箱の蓋が閉じているあいだ、洞窟の遠景は条件の無い「海」だけで、蓋の開きを条件にした「灯台」は出ない。"""
+        world = _World(Lighting.BRIGHT)
+
+        assert _seen(world.looks_around(_ALICE)).distant_views == (DescriptionText("洞窟の口から海が見える"),)
+
+    def test_distant_views_follow_the_current_state_of_the_world(self) -> None:
+        """宝箱の蓋を開けた後、洞窟の遠景に「灯台」が書いた順に加わる。"""
+        world = _World(Lighting.BRIGHT)
+
+        world.change(
+            lambda s: s.aggregates().object_state(_CHEST.object_id).set(_LID, ChoiceValue(ChoiceName("open")), _NOW)
+        )
+
+        assert _seen(world.looks_around(_ALICE)).distant_views == (
+            DescriptionText("洞窟の口から海が見える"),
+            DescriptionText("蓋の裏の鏡に遠くの灯台が映っている"),
+        )
+
+    def test_distant_views_of_another_spot_are_not_seen(self) -> None:
+        """小屋にいる dave には、洞窟の遠景は出ない。"""
+        world = _World(Lighting.BRIGHT)
+
+        assert _seen(world.looks_around(PersonId("dave"))).distant_views == ()
+
     def test_object_appears_with_the_look_matching_its_current_state(self) -> None:
         """宝箱は、蓋が閉じているあいだは見え方無しで、蓋を開けた後は「蓋が開いている」で出る。"""
         world = _World(Lighting.BRIGHT)
@@ -328,10 +371,7 @@ class TestLookAround:
     def test_dead_person_in_a_world_where_the_departed_do_not_act_has_nothing_in_view(self) -> None:
         """去った人が動かない世界で死んだ carol が見渡すと、場面は無い。"""
         world = _World(Lighting.BRIGHT)
-        world.change(_falls(_CAROL))
-        world.change(
-            lambda s: s.aggregates().vitals(_CAROL).pass_time(_NOW, DeathRule(grace=Ticks(0)), s.facts().rules().hunger)
-        )
+        world.change(_dies(_CAROL))
 
         assert world.looks_around(_CAROL) == NothingInView()
 

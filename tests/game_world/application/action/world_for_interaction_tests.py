@@ -52,7 +52,6 @@ from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     Damage,
-    DescriptionText,
     DisplayName,
     FlagId,
     InteractionId,
@@ -62,6 +61,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.world_design_for_tests import (
     character,
@@ -78,10 +78,10 @@ ALICE = PersonId("alice")
 BOB = PersonId("bob")
 CAROL = PersonId("carol")
 GATE_OPEN_TEXT = "水門が開いている。"
-GATE_CLOSED = FlagDeclaration(FlagId("gate_closed"), DescriptionText("水門が閉じた"), initially_raised=False)
-POWERED = FlagDeclaration(FlagId("powered"), DescriptionText("電気が来た"), initially_raised=False)
-LAMP_RUBBED = FlagDeclaration(FlagId("lamp_rubbed"), DescriptionText("ランプを磨いた"), initially_raised=False)
-LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), DescriptionText("ランプを灯した"), initially_raised=False)
+GATE_CLOSED = FlagDeclaration(FlagId("gate_closed"), initially_raised=False)
+POWERED = FlagDeclaration(FlagId("powered"), initially_raised=False)
+LAMP_RUBBED = FlagDeclaration(FlagId("lamp_rubbed"), initially_raised=False)
+LAMP_LIT = FlagDeclaration(FlagId("lamp_lit"), initially_raised=False)
 LEVER = obj("lever", "dam")
 LAMP = item_spec("lamp")
 ROCK = item_spec("rock")
@@ -183,14 +183,7 @@ class WorldForInteractions:
         return found
 
     def let_die(self, person: PersonId) -> None:
-        def die(session: WorldSession) -> None:
-            facts = session.facts()
-            vitals = session.aggregates().vitals(person)
-            vitals.take_damage(Damage(1000), facts.now(), WorldHappening())
-            rules = facts.rules()
-            vitals.pass_time(facts.now() + rules.death.grace, rules.death, rules.hunger)
-
-        self.scope.run(die)
+        self.scope.run(lambda session: die_with_the_world_caught_up(session, person))
 
     def read(self) -> WorldSession:
         return self.store.session()

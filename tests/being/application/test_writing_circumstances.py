@@ -6,10 +6,10 @@ from ai_rpg_world.being.application.handlers.write_episodes_handler import Episo
 from ai_rpg_world.being.application.writing_circumstances import CircumstancesOfBeings
 from ai_rpg_world.being.domain.being import Being
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
+from ai_rpg_world.being.domain.being_exceptions import BeingNotAttachedException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.being.infrastructure.in_memory_being_repository import InMemoryBeingRepository
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotAttachedException
 
 GEN = BeingId("gen")
 GENS_PERSONA = Persona(name="ゲン", first_person="俺")

@@ -15,7 +15,7 @@ from ai_rpg_world.being.contract import (
     PickOne,
     UnavailableAction,
 )
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, Doable, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, Doable, NotInThisStage, NotNow
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.offered_action import (
     ActionChoiceKind,
@@ -50,7 +50,11 @@ class OffersOfOneTurn:
     @classmethod
     def of(cls, available: AvailableActions, wording: ChoiceWording) -> OffersOfOneTurn:
         return cls(
-            tuple((action.attempt.offered_as(wording), action.standing) for action in available.actions),
+            tuple(
+                (action.attempt.offered_as(wording), action.standing)
+                for action in available.actions
+                if not isinstance(action.standing, NotInThisStage)
+            ),
             wording.people,
             {
                 kind: wording.design.choice_descriptions.description_of(
@@ -73,11 +77,7 @@ class OffersOfOneTurn:
             if isinstance(standing, NotNow):
                 not_now.append((offered, standing))
             else:
-                root.add(
-                    offered.steps,
-                    offered.inputs,
-                    None if offered.ends_early_as is None else offered.ends_early_as.text,
-                )
+                root.add(offered.steps, offered.inputs, offered.ends_early_as)
         unavailable = dict.fromkeys(
             UnavailableAction(
                 picked=tuple(_label(step.candidate) for step in offered.steps),
@@ -132,10 +132,10 @@ class _Node:
     children: dict[str, dict[object, _Child]] = field(default_factory=dict)
     inputs: dict[str, ChoiceValue] = field(default_factory=dict)
     is_reached: bool = False
-    ends_early_as: str | None = None
+    ends_early_as: DisplayName | None = None
 
     def add(
-        self, steps: tuple[OfferedStep, ...], inputs: tuple[OfferedInput, ...], ends_early_as: str | None = None
+        self, steps: tuple[OfferedStep, ...], inputs: tuple[OfferedInput, ...], ends_early_as: DisplayName | None = None
     ) -> None:
         leaf_values = tuple(_input(offered) for offered in inputs)
         # 暗がりの相手のように品物の候補が出せない道筋を残すと、契約が行き止まりとして拒む。
@@ -178,13 +178,15 @@ class _Node:
             node = found[0].node
         return node.is_reached
 
-    def pick(self, value: OfferedValue, writes: str | None = None, omitted_means: str | None = None) -> PickOne:
+    def pick(
+        self, value: OfferedValue, writes: str | None = None, left_out_means: DisplayName | None = None
+    ) -> PickOne:
         children = self.children.get(value.name, {})
         return PickOne(
             name=value.name,
             label=value.label,
             writes=writes,
-            omitted_means=omitted_means,
+            omission_note=None if left_out_means is None else value.told_left_out(left_out_means),
             candidates=tuple(
                 Candidate(
                     label=_label(child.label),
@@ -198,7 +200,7 @@ class _Node:
 
     def choice_values(self) -> tuple[ChoiceValue, ...]:
         return (
-            *(self.pick(value, omitted_means=self.ends_early_as) for value in self.values.values()),
+            *(self.pick(value, left_out_means=self.ends_early_as) for value in self.values.values()),
             *self.inputs.values(),
         )
 

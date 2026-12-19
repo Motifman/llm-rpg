@@ -6,6 +6,7 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PersonRef
+from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import DisplayName
 
 
@@ -19,8 +20,10 @@ class OfferedValue:
     listed: bool = False
     fixed_values: tuple[str, ...] = ()
     optional: bool = False
-    words_of_the_act: bool = False
     listing_note: str = ""
+
+    def told_left_out(self, means: DisplayName) -> str:
+        return f"{self.name} を省くと{means.text}"
 
 
 WHISPER = "ささやく"
@@ -29,9 +32,10 @@ SHOUT = "叫ぶ"
 DESTINATION = OfferedValue("destination", "行き先")
 SECTION_MOVE = OfferedValue("move", "出入り", listed=True)
 TARGET = OfferedValue("target", "相手")
-# 操作の相手には物も人も並ぶが、ラベルの「相手」だけでは人に限ると読めてしまう
+# 操作の相手には物も人も (獣も) 並ぶが、ラベルの「相手」だけでは人に限ると読めてしまう
 INTERACTION_TARGET = OfferedValue(TARGET.name, TARGET.label, listing_note="(物も人も)")
 HOW = OfferedValue("how", "操作", listed=True)
+ATTACK_MONSTER_HOW = DisplayName("打ちかかる")
 REACH = OfferedValue("reach", "届け方", fixed_values=(ORDINARY_VOICE, SHOUT, WHISPER))
 LISTENER = OfferedValue("to", "相手")
 CONTENT = OfferedValue("content", "中身")
@@ -53,7 +57,6 @@ INTRODUCTION_WORDS = OfferedValue(
     hidden_as="発言",
     max_length=200,
     optional=True,
-    words_of_the_act=True,
 )
 
 
@@ -101,9 +104,28 @@ class ActionChoiceKind(Enum):
     def takes_inline_speech(self) -> bool:
         return SAY_INLINE in self.outline
 
-    @property
-    def says_its_own_words(self) -> bool:
-        return any(value.words_of_the_act for value in self.outline)
+    def built_in_kinds(self) -> tuple[ActionKind, ...]:
+        return _BUILT_IN_KINDS[self]
+
+
+# 「操作する」には作者の操作と獣を襲うことが入る。作者の操作は段階が種類のほかに名前でも許すので、種類だけでは照らさない
+_BUILT_IN_KINDS: dict[ActionChoiceKind, tuple[ActionKind, ...]] = {
+    ActionChoiceKind.TRAVEL_TO: (ActionKind.TRAVEL,),
+    ActionChoiceKind.SET_SUB_LOCATION: (ActionKind.ENTER_SECTION, ActionKind.LEAVE_SECTION),
+    ActionChoiceKind.EXPLORE: (ActionKind.SEARCH,),
+    ActionChoiceKind.INTERACT: (),
+    ActionChoiceKind.WAIT: (ActionKind.WAIT,),
+    ActionChoiceKind.SPEAK: (ActionKind.SPEAK,),
+    ActionChoiceKind.INTRODUCE_SELF: (ActionKind.INTRODUCE_SELF,),
+    ActionChoiceKind.USE_ITEM: (ActionKind.USE_ITEM,),
+    ActionChoiceKind.DROP_ITEM: (ActionKind.DROP,),
+    ActionChoiceKind.PICKUP_ITEM: (ActionKind.PICK_UP,),
+    ActionChoiceKind.GIVE_ITEM: (ActionKind.HAND_OVER,),
+    ActionChoiceKind.TEND_TO_PLAYER: (ActionKind.TEND,),
+    ActionChoiceKind.VOTE: (ActionKind.CAST_BALLOT,),
+    ActionChoiceKind.HOLD_ITEM: (ActionKind.HOLD,),
+    ActionChoiceKind.PUT_AWAY_ITEM: (ActionKind.PUT_AWAY,),
+}
 
 
 @final

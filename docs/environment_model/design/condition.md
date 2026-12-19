@@ -92,6 +92,7 @@ class Requirements:
     raises_flags: frozenset[FlagDeclaration]         # RaiseFlagEffect
     closes_group_decisions: frozenset[GroupDecisionDeclaration]   # CloseGroupDecisionEffect
     may_hide_membership: bool                        # IsMember が、行う人に知りえない所属を見うる (伏せた所属)
+    reads_who_took_part_in_joint_action: bool        # TookPartInJointAction。揃いの行為の決着のきっかけでしか答えられない
     # 後ろの 6 つは、きっかけに要るものではなく、compose が宣言どうしを照らし合わせる材料。木のどこかにあれば根で答える
 
     @classmethod
@@ -185,6 +186,7 @@ HasItemCondition(who: Subject, item_spec: ItemSpecDeclaration, count: Count)
 IsAtSpotCondition(who: Subject, spot: SpotDeclaration)
 IsInSectionCondition(who: Subject, section: SpotSectionDeclaration)
 IsHoldingCondition(who: Subject, item_spec: ItemSpecDeclaration)   # 手に持っている。作者が「手に持っていれば」を書くとき
+SpotIsLitCondition(spot: SpotDeclaration)   # その場所の今の明るさ (LightingConditions。照明・屋外の時間帯と天候・手に持った灯り) で、場面に物が見える段 (明るい・薄暗い) なら真 (#2515)
 AllOutcomesDecidedCondition()
 PeopleCountAtLeastCondition(people: PeopleSelection, count: Count)
 IsMemberCondition(who: Subject, group: GroupDeclaration)
@@ -197,9 +199,10 @@ FatigueAtLeastCondition(who: Subject, value: FatigueAmount)
 SearchCountAtLeastCondition(who: Subject, count: Count)   # その人が今いる場所の回数。移動の途中なら偽
 ItemAgeAtLeastCondition(item: ItemSubject, ticks: Ticks)
 ItemValueIsCondition(item: ItemSubject, key: ItemStateKeyDeclaration, value: StateValue)
-TicksSinceLastActionAtLeastCondition(who: Subject | Anyone, action: ActionKind | InteractionId, ticks: Ticks, since: SinceStart | SinceWorldStageEntered)
-    # 起点は 最後に行った tick と since の基準 の遅いほう。まだ行っていなければ基準から数える
-    # SinceStart の基準は WorldTick(0)、SinceWorldStageEntered は今の段階に入った tick (段階の無い世界では NotDeclaredInThisWorldException)
+TicksSinceLastActionAtLeastCondition(who: Subject | Anyone, action: ActionKind | InteractionId, ticks: Ticks, since: SinceLastDone | SinceWorldStageEntered)
+    # SinceLastDone は最後に行った tick から数え、まだ行っていなければ真 (待ち時間に使うので、一度もしていない行為を待たせない。D2516)
+    # SinceWorldStageEntered は 最後に行った tick と今の段階に入った tick の遅いほうから数え、段階の中でまだなら段階の入りから数える (段階の無い世界では NotDeclaredInThisWorldException)
+TookPartInJointActionCondition(who: Subject)   # 揃いの行為が決着したきっかけで、その人が部分をしていれば真。揃いの行為の効果と知らせにだけ書ける (D2516-2)
 ArgumentEqualsCondition(argument: ArgumentName, expected: str)   # 操作の宣言の arguments にある文の引数だけ
 MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が一度でも人に倒されていれば真。宣言ではなく ID で、湧きが宣言にあるかは compose が確かめる (monster.md)
 HappeningHasFiredCondition(happening: HappeningId)        # 宣言ではなく ID。自分を読む出来事 (5 tick ごとに襲う) を作れるように。ID が宣言にあるかは compose が確かめる (#2057)

@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     OccupantNotTravellingException,
     SectionFullException,
 )
+from ai_rpg_world.game_world.domain.person.life_state import Dead, LifeState
 from ai_rpg_world.game_world.domain.value_object import (
     PassageId,
     PersonId,
@@ -40,6 +41,7 @@ from ai_rpg_world.game_world.domain.whereabouts.occupant import DepartedPerson, 
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
     CameThrough,
+    NotSeenArriving,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -56,6 +58,7 @@ from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+    from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 
 
 @final
@@ -67,9 +70,18 @@ class OccupantLocation:
 
 @final
 @dataclass(frozen=True)
+class PersonLeaving:
+    person: PersonId
+    left: SpotId
+    toward: SpotId
+
+
+@final
+@dataclass(frozen=True)
 class WhereaboutsMemento:
     world_id: WorldId
-    locations: frozenset[OccupantLocation]
+    # 集合の走査順は文字列のハッシュの種で run ごとに変わるので、置いた順を保つ (#2429)
+    locations: tuple[OccupantLocation, ...]
 
     def __post_init__(self) -> None:
         require_distinct_memento_keys(
@@ -99,7 +111,7 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
     def memento(self) -> WhereaboutsMemento:
         return WhereaboutsMemento(
             world_id=self._world_id,
-            locations=frozenset(
+            locations=tuple(
                 OccupantLocation(occupant, location.position() if isinstance(location, TravelInProgress) else location)
                 for occupant, location in self._locations.items()
             ),
@@ -108,8 +120,8 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
     def place(self, occupant: Occupant, spot: SpotDeclaration) -> None:
         self._place_at(occupant, spot.spot_id)
 
-    def place_departed(self, person: PersonId, departed_persons_act: bool) -> None:
-        if not departed_persons_act:
+    def place_departed_if_dead(self, person: PersonId, life_state: LifeState, departed_persons_act: bool) -> None:
+        if not departed_persons_act or not isinstance(life_state, Dead) or DepartedPerson(person) in self._locations:
             return
         body = self.location_of(PersonBody(person))
         # 区画の外に置くのは、去った人が定員に数えられ、体と同じ満員の区画に入れなくなるのを避けるため。
@@ -172,7 +184,13 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
             now,
         )
 
-    def teleport(self, occupant: Occupant, spot: SpotDeclaration, now: WorldTick) -> None:
+    def teleport(
+        self,
+        occupant: Occupant,
+        spot: SpotDeclaration,
+        now: WorldTick,
+        seen_arriving: SeenArriving | NotSeenArriving = NotSeenArriving(),
+    ) -> None:
         before = self.location_of(occupant)
         if isinstance(before, AtSpot):
             self._leave_section_if_inside(occupant, before)
@@ -182,7 +200,7 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
                 **new_event_stamp(), world_id=self._world_id, occupant=occupant, before=before, after=spot.spot_id
             )
         )
-        self._announce_arrival(occupant, spot.spot_id, Teleported(), now)
+        self._announce_arrival(occupant, spot.spot_id, Teleported(seen_arriving), now)
 
     def enter_section(
         self, occupant: Occupant, section: SpotSectionDeclaration, not_counted: frozenset[PersonId]
@@ -207,6 +225,17 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
         if not isinstance(location, AtSpot) or isinstance(location.section, OpenArea):
             raise OccupantNotInSectionException(f"{occupant} is not in any section")
         self._leave_section_if_inside(occupant, location)
+
+    def people_leaving(self) -> tuple[PersonLeaving, ...]:
+        return tuple(
+            PersonLeaving(person, location.departed_from, location.route.end_of_passage(location.passage_index))
+            for occupant, location in self._locations.items()
+            if isinstance(location, TravelInProgress)
+            for person in occupant.people_seen_by_monsters()
+        )
+
+    def has_placed(self, occupant: Occupant) -> bool:
+        return occupant in self._locations
 
     def location_of(self, occupant: Occupant) -> Location:
         if occupant not in self._locations:

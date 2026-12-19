@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from ai_rpg_world.being.domain.being import Being
+from ai_rpg_world.being.domain.being_exceptions import BeingNotFoundException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.being_repository import BeingRepository
-from ai_rpg_world.domain.being.exception.being_exceptions import BeingNotFoundException
 
 
 def _copy(being: Being) -> Being:

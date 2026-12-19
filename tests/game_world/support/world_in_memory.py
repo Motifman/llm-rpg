@@ -41,8 +41,13 @@ from tests.game_world.support.world_design_for_tests import (
     built_in_action_perceptions,
     choice_descriptions,
     clock_wording,
+    group_decision_texts,
     introduction,
+    monster_doing_texts,
+    monster_health_texts,
+    monster_perceptions,
     name_learning_texts,
+    person_perceptions,
     refusal_texts,
     search_texts,
     spot,
@@ -165,6 +170,7 @@ def _design(
         passage_traversals=(),
         world_stage_effects=(),
         object_looks=(),
+        distant_views=(),
         group_decision_rules=(),
         happenings=(),
         reactions=(),
@@ -179,6 +185,7 @@ def _design(
         surroundings_texts=surroundings_texts(),
         clock_wording=clock_wording(),
         belongings_texts=belongings_texts(),
+        group_decision_texts=group_decision_texts(),
         search_texts=search_texts(),
         name_learning_texts=name_learning_texts(),
         world_map_wording=world_map_wording(),
@@ -188,9 +195,7 @@ def _design(
         weather=(
             NoWeather()
             if isinstance(weather, NoWeather)
-            else WeatherDeclaration(
-                initial=weather.current().type, changes=NoChange(), announce_changes=False, obscuring=obscuring
-            )
+            else WeatherDeclaration(initial=weather.current().type, changes=NoChange(), obscuring=obscuring)
         ),
         day_night=day_night,
         initial_stage=(
@@ -200,6 +205,11 @@ def _design(
         ),
         introduction=introduction(),
         briefing_headings=briefing_headings(),
+        monster_health=monster_health_texts(),
+        monster_doing=monster_doing_texts(),
+        monster_perceptions=monster_perceptions(),
+        monster_perceptions_by_spec=(),
+        person_perceptions=person_perceptions(),
         warnings=(),
     )
 

@@ -9,7 +9,7 @@ from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, NoText
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
 from ai_rpg_world.game_world.domain.condition.latest_action_conditions import (
-    SinceStart,
+    SinceLastDone,
     SinceWorldStageEntered,
     TicksSinceLastActionAtLeastCondition,
 )
@@ -20,8 +20,6 @@ from ai_rpg_world.game_world.domain.exception.condition_exception import NotDecl
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
-    DescriptionText,
-    DisplayName,
     InteractionId,
     Ticks,
     WorldStageId,
@@ -46,8 +44,6 @@ _BOB_PULLS_LEVER = ObjectInteractionAttempt(
 def _stage(stage_id: str) -> WorldStageDeclaration:
     return WorldStageDeclaration(
         stage_id=WorldStageId(stage_id),
-        name=DisplayName(stage_id),
-        description=DescriptionText(f"{stage_id}の段階"),
         allowed_actions=AllActionsAllowed(),
     )
 
@@ -72,35 +68,44 @@ def _at_tick(a_world: WorldSession, tick: int) -> WorldSession:
     return a_world
 
 
-def _since_lever(ticks: int, since: SinceStart | SinceWorldStageEntered) -> TicksSinceLastActionAtLeastCondition:
+def _since_lever(ticks: int, since: SinceLastDone | SinceWorldStageEntered) -> TicksSinceLastActionAtLeastCondition:
     return TicksSinceLastActionAtLeastCondition(
         who=Anyone(), action=_PULL_LEVER, ticks=Ticks(ticks), since=since, failure_text=NoText()
     )
 
 
-class TestTicksSinceLastActionSinceStart:
-    """TicksSinceLastActionAtLeastCondition が、SinceStart のとき、最後に行った tick か、まだなら世界の始まりから数えることを保証する。"""
+class TestTicksSinceLastActionSinceLastDone:
+    """TicksSinceLastActionAtLeastCondition が、SinceLastDone のとき、最後に行った tick から数え、まだ一度も行っていなければ十分に経ったと見ることを保証する。"""
 
     def test_anyone_counts_from_the_latest_by_anybody(self) -> None:
         """bob が tick 3 にレバーを引いたら、誰でもが 3 tick 以上引いていない条件は tick 5 で偽、tick 6 で真。"""
-        condition = _since_lever(3, SinceStart())
+        condition = _since_lever(3, SinceLastDone())
         a_world = world()
         a_world.latest_actions().note(_BOB_PULLS_LEVER, situation_for_tests(), PeopleWhoWereThere(), WorldTick(3))
 
         assert not condition.holds(_at_tick(a_world, 5).facts(), _BY_ALICE)
         assert condition.holds(_at_tick(a_world, 6).facts(), _BY_ALICE)
 
-    def test_not_yet_done_counts_from_the_start_of_the_world(self) -> None:
-        """誰もレバーを引いていなければ、4 tick 以上の条件は tick 3 で偽、tick 4 で真。"""
-        condition = _since_lever(4, SinceStart())
+    def test_not_yet_done_has_waited_long_enough_from_the_first_tick(self) -> None:
+        """誰もレバーを引いていなければ、4 tick 以上の条件は世界の始まりの tick 0 から真。待ち時間を始まりから数えない。"""
+        condition = _since_lever(4, SinceLastDone())
 
-        assert not condition.holds(_at_tick(world(), 3).facts(), _BY_ALICE)
-        assert condition.holds(_at_tick(world(), 4).facts(), _BY_ALICE)
+        assert condition.holds(world().facts(), _BY_ALICE)
+
+    def test_once_done_is_false_until_the_ticks_pass(self) -> None:
+        """bob が tick 0 にレバーを引いたら、4 tick 以上の条件は tick 0 から tick 3 まで偽、tick 4 で真。"""
+        condition = _since_lever(4, SinceLastDone())
+        a_world = world()
+        a_world.latest_actions().note(_BOB_PULLS_LEVER, situation_for_tests(), PeopleWhoWereThere(), WorldTick(0))
+
+        assert not condition.holds(a_world.facts(), _BY_ALICE)
+        assert not condition.holds(_at_tick(a_world, 3).facts(), _BY_ALICE)
+        assert condition.holds(_at_tick(a_world, 4).facts(), _BY_ALICE)
 
     def test_subject_counts_only_their_own_actions(self) -> None:
         """alice が tick 1、bob が tick 4 に探したら、行う人 (alice) が 3 tick 以上探していない条件は tick 4 で真。bob の探索で数え直さない。"""
         condition = TicksSinceLastActionAtLeastCondition(
-            who=Actor(), action=ActionKind.SEARCH, ticks=Ticks(3), since=SinceStart(), failure_text=NoText()
+            who=Actor(), action=ActionKind.SEARCH, ticks=Ticks(3), since=SinceLastDone(), failure_text=NoText()
         )
         a_world = world()
         a_world.latest_actions().note(_ALICE_SEARCHES, situation_for_tests(), PeopleWhoWereThere(), WorldTick(1))
@@ -109,16 +114,18 @@ class TestTicksSinceLastActionSinceStart:
         assert condition.holds(_at_tick(a_world, 4).facts(), _BY_ALICE)
 
     def test_failure_carries_its_own_text(self) -> None:
-        """足りないとき、自分の位置と自分の failure_text の文を返す。"""
+        """tick 0 に引いたばかりで足りないとき、自分の位置と自分の failure_text の文を返す。"""
         condition = TicksSinceLastActionAtLeastCondition(
             who=Anyone(),
             action=_PULL_LEVER,
             ticks=Ticks(3),
-            since=SinceStart(),
+            since=SinceLastDone(),
             failure_text=text("レバーはまだ戻らない"),
         )
+        a_world = world()
+        a_world.latest_actions().note(_BOB_PULLS_LEVER, situation_for_tests(), PeopleWhoWereThere(), WorldTick(0))
 
-        assert condition.failure_reason(world().facts(), _BY_ALICE) == FailureReason(
+        assert condition.failure_reason(a_world.facts(), _BY_ALICE) == FailureReason(
             failed_part=ConditionPath.root(), text=text("レバーはまだ戻らない").about({})
         )
 
@@ -147,6 +154,15 @@ class TestTicksSinceLastActionSinceWorldStageEntered:
         assert not condition.holds(_at_tick(a_world, 8).facts(), _BY_ALICE)
         assert condition.holds(_at_tick(a_world, 9).facts(), _BY_ALICE)
 
+    def test_not_yet_done_counts_from_entering_the_stage(self) -> None:
+        """誰もレバーを引かないまま tick 5 に夜へ入ったなら、3 tick 以上の条件は tick 7 で偽、tick 8 で真。段階の中でまだなら段階の入りから数える。"""
+        condition = _since_lever(3, SinceWorldStageEntered())
+        a_world = _at_tick(_staged_world(), 5)
+        a_world.aggregates().world_stage().enter(_NIGHT, WorldTick(5))
+
+        assert not condition.holds(_at_tick(a_world, 7).facts(), _BY_ALICE)
+        assert condition.holds(_at_tick(a_world, 8).facts(), _BY_ALICE)
+
     def test_world_without_stages_raises_domain_exception(self) -> None:
         """段階を宣言しない世界で SinceWorldStageEntered を評価すると NotDeclaredInThisWorldException を投げる。"""
         with pytest.raises(NotDeclaredInThisWorldException):
@@ -158,12 +174,12 @@ class TestTicksSinceLastActionRequirements:
 
     def test_anyone_requires_nothing(self) -> None:
         """誰でもを見る条件は何も要らない。"""
-        assert _since_lever(3, SinceStart()).requirements() == Requirements.nothing()
+        assert _since_lever(3, SinceLastDone()).requirements() == Requirements.nothing()
 
     def test_actor_requires_actor(self) -> None:
         """行う人を見る条件は ACTOR だけを要る。"""
         condition = TicksSinceLastActionAtLeastCondition(
-            who=Actor(), action=ActionKind.SEARCH, ticks=Ticks(3), since=SinceStart(), failure_text=NoText()
+            who=Actor(), action=ActionKind.SEARCH, ticks=Ticks(3), since=SinceLastDone(), failure_text=NoText()
         )
 
         assert condition.requirements().subjects == frozenset({SubjectKind.ACTOR})
@@ -173,6 +189,6 @@ class TestWhetherTheWorldStageIsRead:
     """TicksSinceLastActionAtLeastCondition が、起点に段階を使うときだけ段階を読むと答えることを保証する。"""
 
     def test_since_world_stage_entered_reads_the_world_stage(self) -> None:
-        """起点が SinceWorldStageEntered なら段階を読み、SinceStart なら読まない。"""
+        """起点が SinceWorldStageEntered なら段階を読み、SinceLastDone なら読まない。"""
         assert _since_lever(3, SinceWorldStageEntered()).requirements().reads_world_stage
-        assert not _since_lever(3, SinceStart()).requirements().reads_world_stage
+        assert not _since_lever(3, SinceLastDone()).requirements().reads_world_stage

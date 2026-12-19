@@ -18,6 +18,7 @@ class RulePlacement:
     subjects: frozenset[SubjectKind]
     arguments: frozenset[ArgumentName]
     allows_chance: bool
+    knows_who_took_part_in_joint_action: bool = False
 
     @classmethod
     def in_action(cls, location: DesignLocation, arguments: frozenset[ArgumentName]) -> RulePlacement:
@@ -57,6 +58,15 @@ class RulePlacement:
             allows_chance=False,
         )
 
+    @classmethod
+    def in_distant_view(cls, location: DesignLocation) -> RulePlacement:
+        # 遠景は場所の景色なので、物の見え方と同じく、見る人によらず世界の状態だけで決まる条件に限る
+        return cls.in_object_look(location)
+
+    @classmethod
+    def in_joint_action_settlement(cls, location: DesignLocation) -> RulePlacement:
+        return replace(cls.in_world(location), knows_who_took_part_in_joint_action=True)
+
     def at_field(self, field: str) -> RulePlacement:
         return replace(self, location=replace(self.location, field=field))
 
@@ -70,6 +80,8 @@ class RulePlacement:
             flaws.append(DesignFlaw(self.location, f"cannot refer to {unusable_subjects} here"))
         if requirements.uses_chance and not self.allows_chance:
             flaws.append(DesignFlaw(self.location, "cannot use chance here"))
+        if requirements.reads_who_took_part_in_joint_action and not self.knows_who_took_part_in_joint_action:
+            flaws.append(DesignFlaw(self.location, "cannot ask who took part in a joint action here"))
         if undeclared_arguments:
             flaws.append(
                 DesignFlaw(self.location, f"reads arguments {undeclared_arguments} the action does not declare")

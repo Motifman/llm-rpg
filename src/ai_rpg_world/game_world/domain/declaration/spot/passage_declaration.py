@@ -28,6 +28,13 @@ class PassageStateDeclaration:
     display_name: DisplayName
     traversable: bool
     sound_loss: SoundLoss
+    see_through: bool
+
+
+@final
+@dataclass(frozen=True)
+class NoPassageDescription:
+    pass
 
 
 @final
@@ -35,7 +42,7 @@ class PassageStateDeclaration:
 class PassageDeclaration:
     passage_id: PassageId
     name: DisplayName
-    description: DescriptionText
+    description: DescriptionText | NoPassageDescription
     ends: tuple[SpotId, SpotId]
     two_way: bool
     travel_ticks: Ticks

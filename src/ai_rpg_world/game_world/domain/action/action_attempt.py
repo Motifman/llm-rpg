@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
     NoOneFoundInTheDark,
+    NotAllowedInThisStage,
     NotCarrying,
     NotTogether,
     OutOfReach,
@@ -20,9 +21,17 @@ from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import 
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
-from ai_rpg_world.game_world.domain.value_object import Count, InteractionId, ItemSpecId, ObjectId, PersonId, SpotId
+from ai_rpg_world.game_world.domain.value_object import (
+    Count,
+    InteractionId,
+    ItemSpecId,
+    MonsterId,
+    ObjectId,
+    PersonId,
+    SpotId,
+)
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, PersonBody, PersonOccupant
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, MonsterBody, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_entrances import ActionEntrances
@@ -109,7 +118,18 @@ class WithCarriedItem:
         return NotCarrying()
 
 
-CopresenceRequirement = WithPerson | WithObject | WithGroundItem | WithCarriedItem
+@final
+@dataclass(frozen=True)
+class WithMonster:
+    monster: MonsterId
+
+    def refusal_for(self, actor: PersonOccupant, facts: WorldFacts) -> NotTogether | None:
+        if facts.whereabouts().are_together(actor, MonsterBody(self.monster)):
+            return None
+        return NotTogether()
+
+
+CopresenceRequirement = WithPerson | WithObject | WithGroundItem | WithCarriedItem | WithMonster
 
 
 @final
@@ -164,11 +184,13 @@ class ActionAttempt(Protocol):
 
     def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count: ...
 
+    def took_part_in_joint_action(self, person: PersonId) -> bool: ...
+
     def can_start_while_busy(self) -> bool: ...
 
     def is_waiting(self) -> bool: ...
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool: ...
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None: ...
 
     def done_as(self) -> frozenset[ActionKind | InteractionId]: ...
 
@@ -178,7 +200,9 @@ class ActionAttempt(Protocol):
 
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct: ...
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed: ...
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed: ...
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople: ...
 

@@ -23,18 +23,41 @@ class WorldStageChangedEvent(DomainEvent):
 
 @final
 @dataclass(frozen=True)
+class WorldStageChange:
+    before: WorldStageId
+    after: WorldStageId
+    at: WorldTick
+
+
+@final
+@dataclass(frozen=True)
+class WorldStageChangesTookEffectEvent(DomainEvent):
+    world_id: WorldId
+    changes: tuple[WorldStageChange, ...]
+
+
+@final
+@dataclass(frozen=True)
 class WorldStageMemento:
     world_id: WorldId
     current: WorldStageId
     entered_at: WorldTick
+    changes_awaiting_effect: tuple[WorldStageChange, ...]
 
 
-class WorldStage(AggregateRoot[WorldStageChangedEvent]):
-    def __init__(self, world_id: WorldId, current: WorldStageId, entered_at: WorldTick) -> None:
+class WorldStage(AggregateRoot[WorldStageChangedEvent | WorldStageChangesTookEffectEvent]):
+    def __init__(
+        self,
+        world_id: WorldId,
+        current: WorldStageId,
+        entered_at: WorldTick,
+        changes_awaiting_effect: tuple[WorldStageChange, ...] = (),
+    ) -> None:
         super().__init__()
         self._world_id = world_id
         self._current = current
         self._entered_at = entered_at
+        self._changes_awaiting_effect = list(changes_awaiting_effect)
 
     @classmethod
     def from_initial_stage(cls, world_id: WorldId, initial: WorldStageDeclaration, now: WorldTick) -> WorldStage:
@@ -50,14 +73,19 @@ class WorldStage(AggregateRoot[WorldStageChangedEvent]):
 
     @classmethod
     def from_memento(cls, memento: WorldStageMemento) -> WorldStage:
-        return cls(memento.world_id, memento.current, memento.entered_at)
+        return cls(memento.world_id, memento.current, memento.entered_at, memento.changes_awaiting_effect)
 
     @property
     def world_id(self) -> WorldId:
         return self._world_id
 
     def memento(self) -> WorldStageMemento:
-        return WorldStageMemento(world_id=self._world_id, current=self._current, entered_at=self._entered_at)
+        return WorldStageMemento(
+            world_id=self._world_id,
+            current=self._current,
+            entered_at=self._entered_at,
+            changes_awaiting_effect=tuple(self._changes_awaiting_effect),
+        )
 
     def enter(self, stage: WorldStageDeclaration, now: WorldTick) -> None:
         if stage.stage_id == self._current:
@@ -65,11 +93,25 @@ class WorldStage(AggregateRoot[WorldStageChangedEvent]):
         before = self._current
         self._current = stage.stage_id
         self._entered_at = now
+        self._changes_awaiting_effect.append(WorldStageChange(before=before, after=self._current, at=now))
         self.add_event(
             WorldStageChangedEvent(
                 **new_event_stamp(), world_id=self._world_id, before=before, after=self._current, at=now
             )
         )
+
+    def changes_awaiting_effect(self) -> tuple[WorldStageChange, ...]:
+        return tuple(self._changes_awaiting_effect)
+
+    def has_changes_awaiting_effect(self) -> bool:
+        return bool(self._changes_awaiting_effect)
+
+    def note_changes_took_effect(self, changes: tuple[WorldStageChange, ...]) -> None:
+        if not changes:
+            return
+        # 効果を当てている間に入った段階は、次に当てるまで残す
+        del self._changes_awaiting_effect[: len(changes)]
+        self.add_event(WorldStageChangesTookEffectEvent(**new_event_stamp(), world_id=self._world_id, changes=changes))
 
     def current(self) -> WorldStageId:
         return self._current

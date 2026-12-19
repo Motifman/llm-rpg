@@ -19,19 +19,23 @@ from ai_rpg_world.game_world.domain.action.action_attempt import (
     UsesBody,
     WithCarriedItem,
     WithGroundItem,
+    WithMonster,
     WithPerson,
 )
 from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import ActionFixedBeforeEffect
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
-from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark
+from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_section_access import DeclaredSectionAccess
 from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
 from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
 from ai_rpg_world.game_world.domain.action.offered_action import (
+    ATTACK_MONSTER_HOW,
     BALLOT,
     CONTENT,
     DECISION,
     DESTINATION,
+    HOW,
+    INTERACTION_TARGET,
     INTRODUCTION_WORDS,
     ITEM,
     RECIPIENT,
@@ -80,8 +84,10 @@ from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introductio
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
+    DisplayName,
     InteractionId,
     ItemSpecId,
+    MonsterId,
     ObjectId,
     PassageId,
     PersonId,
@@ -125,7 +131,9 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
         raise ListenerCannotBeLeftOutException(f"{self._KIND.value} has no listener to leave out")
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         return NothingNoticed()
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
@@ -171,8 +179,8 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def is_waiting(self) -> bool:
         return False
 
-    def is_allowed_in(self, stage: WorldStageDeclaration | NoWorldStages) -> bool:
-        return stage.allows(self._KIND)
+    def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None:
+        return stage.refusal_of(self._KIND)
 
     def done_as(self) -> frozenset[ActionKind | InteractionId]:
         return frozenset({self._KIND})
@@ -354,7 +362,9 @@ class SpeechAttempt(_BuiltInAttempt):
     def toward_unfound_listener(self, listener: UnfoundListener) -> Self:
         return replace(self, reach=self.reach.toward_unfound(listener))
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         return self.reach.noticed_by_speaker()
 
     def witnessed_in(self, design: WorldDesign, situation: ActorSituation) -> WitnessedAct:
@@ -364,7 +374,7 @@ class SpeechAttempt(_BuiltInAttempt):
             names={"speech": content},
             target=self.reach.listener(),
             manner=Openly(),
-            source=self.reach.voice_saying(content, design.name_learning_texts.learned),
+            source=self.reach.voice_saying(self.actor, content, design.name_learning_texts.learned),
         )
 
     def can_start_while_busy(self) -> bool:
@@ -418,7 +428,7 @@ class IntroductionAttempt(_BuiltInAttempt):
             names=self._names(design, situation),
             target=NoTarget(),
             manner=Openly(),
-            source=Voice(NotWhispered(), Introduction(self.actor, design.name_learning_texts.learned)),
+            source=Voice(NotWhispered(), (Introduction(self.actor, design.name_learning_texts.learned),)),
         )
 
     def _text_key(self) -> ActionTextKey:
@@ -520,6 +530,40 @@ class TendAttempt(_BuiltInAttempt):
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
         return OfferedAction(self._CHOICE, (OfferedStep(TARGET, wording.person(self.target)),))
+
+
+@final
+@dataclass(frozen=True)
+class AttackMonsterAttempt(_BuiltInAttempt):
+    _KIND = ActionKind.ATTACK_MONSTER
+    _CHOICE = ActionChoiceKind.INTERACT
+
+    def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
+        return entrances.attack_monster(self)
+
+    actor: PersonId
+    monster: MonsterId
+    called: DisplayName
+
+    def exertion(self) -> Exertion:
+        return UsesBody()
+
+    def attack(self, facts: WorldFacts, world: WorldAggregates) -> Ticks:
+        world.monster(self.monster).take_damage(facts.rules().person_attack_damage, self.actor, facts.now())
+        # 人が人を殴るときと違い、間を空けずに毎 tick 打てる (#1971 の 2026-12-05)
+        return Ticks(0)
+
+    def copresence_requirements(self) -> tuple[CopresenceRequirement, ...]:
+        return (WithMonster(self.monster),)
+
+    def _names(self, design: WorldDesign, situation: ActorSituation) -> Mapping[str, NameInText]:
+        return {"monster": self.called}
+
+    def offered_as(self, wording: ChoiceWording) -> OfferedAction:
+        return OfferedAction(
+            self._CHOICE,
+            (OfferedStep(INTERACTION_TARGET, self.called), OfferedStep(HOW, ATTACK_MONSTER_HOW)),
+        )
 
 
 @final
@@ -639,7 +683,9 @@ class SpotSearchAttempt(_BuiltInAttempt):
         search = SpotSearch(location.spot, design.discoverables_at(location.spot))
         return replace(self, findings=search.findings_for(self.actor, facts, self))
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         return self.findings.noticed_with(design.search_texts, self)
 
     def search(self, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> Ticks:
@@ -691,7 +737,9 @@ class EnterSectionAttempt(_BuiltInAttempt):
     def _perception(self, design: WorldDesign) -> PerceptionDeclaration:
         return design.section_access(self.access.section.section_id).perceived_as
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         written = design.section_access(self.access.section.section_id).enter_text
         return self._about_this_act(written, design, situation)
 
@@ -721,7 +769,9 @@ class LeaveSectionAttempt(_BuiltInAttempt):
     def _perception(self, design: WorldDesign) -> PerceptionDeclaration:
         return design.section_access(self.access.section.section_id).perceived_as
 
-    def noticed_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople | NothingNoticed:
+    def noticed_in(
+        self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
+    ) -> TextAboutPeople | NothingNoticed:
         written = design.section_access(self.access.section.section_id).leave_text
         return self._about_this_act(written, design, situation)
 
@@ -817,6 +867,7 @@ _TEXT_KEY_OF_KIND: Mapping[ActionKind, ActionTextKey] = {
     ActionKind.CAST_BALLOT: ActionTextKey.CAST_BALLOT,
     ActionKind.ENTER_SECTION: ActionTextKey.ENTER_SECTION,
     ActionKind.LEAVE_SECTION: ActionTextKey.LEAVE_SECTION,
+    ActionKind.ATTACK_MONSTER: ActionTextKey.ATTACK_MONSTER,
 }
 _TEXT_KEY_OF_REACH: Mapping[tuple[type[SpeechReach], bool], ActionTextKey] = {
     (Whisper, True): ActionTextKey.WHISPER,

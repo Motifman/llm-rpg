@@ -7,7 +7,13 @@ from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.monster import MonsterDamagedEvent, MonsterDiedEvent, MonsterSpawnedEvent
+from ai_rpg_world.game_world.domain.monster import (
+    MonsterAttackedPersonEvent,
+    MonsterDamagedEvent,
+    MonsterDiedEvent,
+    MonsterSpawnedEvent,
+    MonsterStateChangedEvent,
+)
 from ai_rpg_world.game_world.domain.objects_and_items.ground_items import (
     GroundItemPlacedEvent,
     GroundItemTakenEvent,
@@ -85,6 +91,7 @@ from ai_rpg_world.game_world.domain.world_progress.group_decision import (
     BallotCastEvent,
     ChoiceWithdrawnEvent,
     GroupDecisionReachedEvent,
+    GroupDecisionResultTookEffectEvent,
     GroupDecisionStartedEvent,
     GroupDecisionUnresolvedEvent,
     VoterWithdrawnEvent,
@@ -101,6 +108,7 @@ from ai_rpg_world.game_world.domain.world_progress.world_ending import (
 )
 from ai_rpg_world.game_world.domain.world_progress.world_stage import (
     WorldStageChangedEvent,
+    WorldStageChangesTookEffectEvent,
 )
 from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
     JointActionCompletedEvent,
@@ -125,8 +133,12 @@ class UntranslatedEventKindError(LookupError):
     pass
 
 
-def _arrival(event: OccupantEnteredSpotEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
-    return design.arrival_stimuli(event.spot, event.occupant, event.origin, event.at)
+def _arrival(event: OccupantEnteredSpotEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.arrival_stimuli(event.spot, event.occupant, event.origin, event.at, facts)
+
+
+def _departure(event: TravelStartedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.departure_stimuli(event.occupant, event.route, facts.now(), facts)
 
 
 def _acted(event: PersonActedEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
@@ -166,6 +178,56 @@ def _time_of_day_changed(event: TimeOfDayChangedEvent, design: WorldDesign, fact
     return design.day_night.phase_named(event.after).stimuli_when_entered(facts, event.at)
 
 
+def _group_decision_started(
+    event: GroupDecisionStartedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.group_decision_started_stimuli(event, facts)
+
+
+def _ballot_cast(event: BallotCastEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.ballot_cast_stimuli(event, facts)
+
+
+def _choice_withdrawn(event: ChoiceWithdrawnEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.choice_withdrawn_stimuli(event, facts)
+
+
+def _group_decision_reached(
+    event: GroupDecisionReachedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.group_decision_reached_stimuli(event, facts)
+
+
+def _group_decision_unresolved(
+    event: GroupDecisionUnresolvedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.group_decision_unresolved_stimuli(event, facts)
+
+
+def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.monster_died_stimuli(event, facts)
+
+
+def _person_fell(event: PersonFellEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.person_fell_stimuli(event, facts)
+
+
+def _person_died(event: PersonDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.person_died_stimuli(event, facts)
+
+
+def _monster_attacked(
+    event: MonsterAttackedPersonEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.monster_attacked_stimuli(event, facts)
+
+
+def _monster_state_changed(
+    event: MonsterStateChangedEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.monster_state_changed_stimuli(event, facts)
+
+
 def _ran_out(event: ItemRanOutEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
     text = design.nouns.item_spec_of(event.spec_id).lasts.ended_notice()
     return (event.where.read(ItemRanOutNotice(text, event.at)),)
@@ -176,7 +238,6 @@ def _received(event: ItemReceivedEvent, design: WorldDesign) -> tuple[Stimulus, 
 
 
 _TRANSLATIONS: dict[type[DomainEvent], Callable[[Any, WorldDesign], tuple[Stimulus, ...]]] = {
-    OccupantEnteredSpotEvent: _arrival,
     ItemReceivedEvent: _received,
     ItemRanOutEvent: _ran_out,
     PersonActedEvent: _acted,
@@ -191,12 +252,22 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     type[DomainEvent], Callable[[Any, WorldDesign, WorldFacts], tuple[Stimulus, ...]]
 ] = {
     TimeOfDayChangedEvent: _time_of_day_changed,
+    MonsterDiedEvent: _monster_died,
+    PersonFellEvent: _person_fell,
+    PersonDiedEvent: _person_died,
+    MonsterAttackedPersonEvent: _monster_attacked,
+    MonsterStateChangedEvent: _monster_state_changed,
+    OccupantEnteredSpotEvent: _arrival,
+    TravelStartedEvent: _departure,
+    GroupDecisionStartedEvent: _group_decision_started,
+    BallotCastEvent: _ballot_cast,
+    ChoiceWithdrawnEvent: _choice_withdrawn,
+    GroupDecisionReachedEvent: _group_decision_reached,
+    GroupDecisionUnresolvedEvent: _group_decision_unresolved,
 }
 
 NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
     {
-        BallotCastEvent,
-        ChoiceWithdrawnEvent,
         DiscoverableFoundEvent,
         FatigueLevelChangedEvent,
         PersonBodyShownEvent,
@@ -204,9 +275,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         GoldPaidEvent,
         GroundItemPlacedEvent,
         GroundItemTakenEvent,
-        GroupDecisionReachedEvent,
-        GroupDecisionStartedEvent,
-        GroupDecisionUnresolvedEvent,
+        GroupDecisionResultTookEffectEvent,
         HungerLevelChangedEvent,
         ItemCameIntoWorldEvent,
         ItemGivenUpEvent,
@@ -215,7 +284,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemPutAwayEvent,
         ItemStateChangedEvent,
         MonsterDamagedEvent,
-        MonsterDiedEvent,
         MonsterSpawnedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,
@@ -230,8 +298,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         PassageStateChangedEvent,
         PersonBecameBusyEvent,
         PersonDamagedEvent,
-        PersonDiedEvent,
-        PersonFellEvent,
         PersonHealedEvent,
         PersonJoinedGroupEvent,
         PersonLeftGroupEvent,
@@ -247,13 +313,13 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         TextWrittenEvent,
         TravelBlockedEvent,
         TravelCancelledEvent,
-        TravelStartedEvent,
         VoterWithdrawnEvent,
         WeatherChangedEvent,
         WorldEndedEvent,
         WorldFlagLoweredEvent,
         WorldFlagRaisedEvent,
         WorldStageChangedEvent,
+        WorldStageChangesTookEffectEvent,
         WorldTickAdvancedEvent,
     }
 )

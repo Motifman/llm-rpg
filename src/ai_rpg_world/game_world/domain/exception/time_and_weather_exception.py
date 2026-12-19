@@ -27,3 +27,7 @@ class NoNextWeatherDeclaredException(GameWorldDomainException):
 
 class WeatherTransitionDuplicatedException(GameWorldDomainException):
     error_code = "GAME_WORLD.WEATHER_TRANSITION_DUPLICATED"
+
+
+class PersonInDayPhaseAnnouncementException(GameWorldDomainException):
+    error_code = "GAME_WORLD.PERSON_IN_DAY_PHASE_ANNOUNCEMENT"

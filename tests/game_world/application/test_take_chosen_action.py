@@ -97,6 +97,10 @@ class _Office:
         move = AgentMove(call_id="call", tool_name=tool_name, arguments=arguments)
         return self._take(TakeChosenActionCommand(_GEN, move))
 
+    def let_time_pass(self, ticks: int) -> None:
+        for _ in range(ticks):
+            self.scope.run(lambda session: session.clock().advance(self.design.day_night))
+
     def move_both_to(self, spot: SpotId) -> None:
         def move(session: WorldSession) -> None:
             for person in (_GEN, _SAYO):
@@ -138,13 +142,13 @@ class _Office:
     def introducers(self) -> list[PersonId]:
         return self.scope.run(
             lambda session: [
-                stimulus.source.reveals_name.speaker
+                revealed.speaker
                 for event in self.events
                 if isinstance(event, PersonActedEvent)
                 for stimulus in StimulusTranslator().stimuli_of(event, self.design, session.facts())
-                if isinstance(stimulus, SoundStimulus)
-                and isinstance(stimulus.source, Voice)
-                and isinstance(stimulus.source.reveals_name, Introduction)
+                if isinstance(stimulus, SoundStimulus) and isinstance(stimulus.source, Voice)
+                for revealed in stimulus.source.reveals_names
+                if isinstance(revealed, Introduction)
             ]
         )
 
@@ -269,14 +273,26 @@ class TestTakeChosenAction:
         assert office.acted() == [SpeechAttempt(_GEN, Whisper(_SAYO), SpeechContent("番号を知っているか"))]
 
     def test_a_blank_code_is_guided_instead_of_taken(self, mine_village: WorldDesign) -> None:
-        """番号を空白だけで書くと確定せず、書く文字が無いことを伝える案内が返る。"""
+        """番号を空白だけで書くと確定せず、シナリオが書いた「何を書くか」(金庫の番号) で、書く文字が無いことを伝える案内が返る。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="  ")
 
         assert reply == TurnGuidance(
-            _GEN, "「code」に書く文字が無かった。", f"「操作する」で「金庫」「{_OPEN_SAFE}」を選んだ", WorldTick(0)
+            _GEN,
+            "「金庫の番号」に書く文字が無かった。",
+            f"「操作する」で「金庫」「{_OPEN_SAFE}」を選んだ",
+            WorldTick(0),
         )
+
+    def test_blank_speech_content_is_still_called_by_the_built_in_label(self, mine_village: WorldDesign) -> None:
+        """話す行動の中身を空白だけで書くと、組み込みの行動の表示で「「中身」に書く文字が無かった。」と案内する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="  ")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「中身」に書く文字が無かった。"
 
     def test_an_item_with_the_same_name_as_others_is_taken_from_the_first_listed(
         self, mine_village: WorldDesign
@@ -360,16 +376,33 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionRefused)
         assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("違ったか"))]
 
-    def test_inline_speech_on_speaking_is_guided(self, mine_village: WorldDesign) -> None:
-        """話す行動には一言を添えられず、確定しないまま案内が返る。"""
+    def test_inline_speech_on_speaking_is_warned_and_the_content_is_spoken(self, mine_village: WorldDesign) -> None:
+        """ゲンが話すに content「おい」と添える一言「待ってくれ」を書くと、話すは content の「おい」だけで確定し、一言は話さずに「「話す」では「say_inline」を指定できないので、使わなかった。」と警告する (#2459、run の _004 のサヨ)。"""
         office = _Office(mine_village)
 
-        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="おい")
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="待ってくれ")
 
-        assert reply == TurnGuidance(
-            _GEN, "「話す」には一言を添えられなかった。", "「話す」で「ふつうの声で話す」を選んだ", WorldTick(0)
-        )
-        assert office.acted() == []
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「話す」では「say_inline」を指定できないので、使わなかった。",)
+        assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("おい"))]
+
+    def test_inline_speech_matching_a_destination_is_still_only_warned(self, mine_village: WorldDesign) -> None:
+        """話すに添える一言を、行き先の候補と同じ「鍛冶場」と書いても、say_inline はほかの行動の段の名前ではないので取り違えとして断らず、話すは通って一言を使わなかったと警告する (#2459)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline="鍛冶場")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「話す」では「say_inline」を指定できないので、使わなかった。",)
+
+    @pytest.mark.parametrize("blank", ["", "   "])
+    def test_blank_inline_speech_on_speaking_is_not_warned(self, mine_village: WorldDesign, blank: str) -> None:
+        """話すに添える一言を空か空白だけで書いたときは、書かなかったのと同じなので、警告せずに話す。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("speak", reach="ふつうの声で話す", content="おい", say_inline=blank)
+
+        assert isinstance(reply, ActionDone) and reply.warnings == ()
 
     def test_introducing_oneself_with_words_is_one_voice_carrying_the_words(self, mine_village: WorldDesign) -> None:
         """ゲンが一言「よろしく頼む」を添えて名乗ると、名乗りが 1 つだけ確定し (一言は別の話す試みにならない)、声は「{actor}が「よろしく頼む」と名乗った。」、本人の行動の要約は「名乗った: 「よろしく頼む」」になる (#2384)。"""
@@ -440,17 +473,6 @@ class TestTakeChosenAction:
 
         assert reply == TurnGuidance(_GEN, "添える一言が文字になっていなかった。", "「待つ」を選んだ", WorldTick(0))
 
-    def test_an_argument_the_choice_does_not_read_is_guided(self, mine_village: WorldDesign) -> None:
-        """待つ行動に選択肢に無い引数 (reason) を添えると、黙って捨てずに確定させず、その名前と、待つにほかに書けるのは一言 (say_inline) だけだと伝える案内が返る。"""
-        office = _Office(mine_village)
-
-        reply = office.gen_chooses("wait", reason="疲れた")
-
-        assert reply == TurnGuidance(
-            _GEN, "「待つ」では「reason」を書かない。ほかに書けるのは「say_inline」。", "「待つ」を選んだ", WorldTick(0)
-        )
-        assert office.acted() == []
-
     def test_a_choice_with_nothing_to_pick_is_guided(self, mine_village: WorldDesign) -> None:
         """事務所の床に何も落ちていないとき、拾うを選ぶと、選べるものが無いことを伝える案内が返る。"""
         office = _Office(mine_village)
@@ -506,32 +528,6 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert isinstance(reply, TurnGuidance)
         assert reply.text == "「籠に乗り込む」は「操作する」ではなく「区画に出入りする」(set_sub_location) で選ぶ。"
 
-    def test_an_argument_the_operation_does_not_take_names_what_can_be_written(self, mine_village: WorldDesign) -> None:
-        """サヨの荷から何かを抜き取る操作に item を書くと、その操作では item を書かず、ほかに書けるのは一言 (say_inline) だけだと案内する (#2235 の run の C)。"""
-        office = _Office(mine_village)
-
-        reply = office.gen_chooses(
-            "interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る", item="起動鍵"
-        )
-
-        assert isinstance(reply, TurnGuidance)
-        assert (
-            reply.text
-            == "「操作する」の「荷から何かを抜き取る」では「item」を書かない。ほかに書けるのは「say_inline」。"
-        )
-
-    def test_an_argument_beside_one_the_operation_takes_names_it(self, mine_village: WorldDesign) -> None:
-        """金庫を番号で開ける操作に、番号 (code) のほかに「鍵」を書くと、その操作にほかに書けるのは code と一言 (say_inline) だと案内する。"""
-        office = _Office(mine_village)
-
-        reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="1907", 鍵="起動鍵")
-
-        assert isinstance(reply, TurnGuidance)
-        assert (
-            reply.text
-            == f"「操作する」の「{_OPEN_SAFE}」では「鍵」を書かない。ほかに書けるのは「code」「say_inline」。"
-        )
-
     def test_an_item_already_held_lists_the_items_that_can_be_held(self, mine_village: WorldDesign) -> None:
         """もう手に持っているカンテラをもう一度手に持とうとすると、品物に選べるのは手に持っていないカンテラの油だけだと案内する (#2235 の run の D)。"""
         office = _Office(mine_village)
@@ -553,7 +549,7 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert reply.text == f"「壊す」は選べなかった。「操作」に選べるのは「{_OPEN_SAFE}」。"
 
     def test_a_step_with_no_candidates_says_none(self, mine_village: WorldDesign) -> None:
-        """持ち物の見えないサヨから「倒れている相手の持ち物を奪う」でカンテラを選ぶと、item に選べるのは (なし) と案内する。"""
+        """持ち物の見えないサヨから「倒れている相手の持ち物を奪う」でカンテラを選ぶと、シナリオが書いた「何を書くか」で「奪う品の名前」に選べるのは (なし) と案内する。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses(
@@ -561,7 +557,20 @@ class TestGuidanceListsWhatCouldBeChosen:
         )
 
         assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「カンテラ」は選べなかった。「item」に選べるのは (なし)。"
+        assert reply.text == "「カンテラ」は選べなかった。「奪う品の名前」に選べるのは (なし)。"
+
+    def test_an_item_argument_not_written_as_a_name_is_called_by_what_the_scenario_writes(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """品物を選ぶシナリオの引数に名前の文字でない値を書くと、シナリオが書いた「何を書くか」(奪う品の名前) で、品物を名前で選んでいないことと選べる候補を案内する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses(
+            "interact", target=_person(office.handle_of_sayo()), how="倒れている相手の持ち物を奪う", item=3
+        )
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "「奪う品の名前」の品物を名前で選んでいなかった。「奪う品の名前」に選べるのは (なし)。"
 
     def test_a_person_among_the_targets_is_called_by_the_name_gen_sees(self, mine_village: WorldDesign) -> None:
         """事務所に無い「机」を操作しようとすると、相手が物も人も含むと分かる言い方で、物の名前と、サヨを印の番号ではなくゲンに見えている呼び名で並べる。"""
@@ -593,3 +602,107 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert text_naming_people(reply.text) == (
             "「相手」に選んだ人は選べなかった。「相手」(物も人も)に選べるのは「金庫」「事務机」「カンテラ」「サヨ」。"
         )
+
+
+class TestAnActionWithArgumentsItDoesNotTakeIsTakenWithAWarning:
+    """行動に要る引数がそろっていれば、TakeChosenAction が余計な引数を使わずに行動を通し、指定できないと本人に警告することを保証する (#2456)。"""
+
+    def test_picking_a_pocket_with_an_item_named_is_taken_and_warned(self, mine_village: WorldDesign) -> None:
+        """サヨの荷から何かを抜き取る操作に item に起動鍵を書くと、抜き取りが通り、item は指定できないので使わなかったと警告する (#2235 の run のサヨ)。"""
+        office = _Office(mine_village)
+        office.let_time_pass(3)
+
+        reply = office.gen_chooses(
+            "interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る", item="起動鍵"
+        )
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == (
+            "「操作する」の「荷から何かを抜き取る」では「item」を指定できないので、使わなかった。",
+        )
+
+    def test_lighting_the_lamp_with_the_fuel_can_named_lights_it_with_lamp_oil(self, mine_village: WorldDesign) -> None:
+        """カンテラを油を足して灯す操作に「油」に燃料の缶を書くと、カンテラの油で灯り、「油」は指定できないので使わなかったと警告する (#2235 の run のハル)。"""
+        office = _Office(mine_village)
+        oil_before = office.count_of_gen("lamp_oil").value
+
+        reply = office.gen_chooses("interact", target="カンテラ", how="油を足して灯す", 油="燃料の缶")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「操作する」の「油を足して灯す」では「油」を指定できないので、使わなかった。",)
+        assert office.count_of_gen("lamp_oil") == Count(oil_before - 1)
+        assert office.count_of_gen("lamp_flame") == Count(1)
+
+    def test_every_argument_not_taken_is_named_in_one_warning(self, mine_village: WorldDesign) -> None:
+        """待つ行動に reason と相手を書くと、待つが通り、指定できない 2 つを名前の順に 1 つの警告で言う。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("wait", reason="疲れた", 相手="サヨ")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「待つ」では「reason」「相手」を指定できないので、使わなかった。",)
+
+    def test_an_action_refused_by_its_condition_still_carries_the_warning(self, mine_village: WorldDesign) -> None:
+        """サヨの荷から一度抜き取った直後に、item を書いてもう一度抜き取ろうとすると、条件で断られた返事にも item の警告が付く。"""
+        office = _Office(mine_village)
+        first = office.gen_chooses("interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る")
+        assert isinstance(first, ActionDone)
+
+        reply = office.gen_chooses(
+            "interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る", item="起動鍵"
+        )
+
+        assert isinstance(reply, ActionRefused)
+        assert reply.warnings == (
+            "「操作する」の「荷から何かを抜き取る」では「item」を指定できないので、使わなかった。",
+        )
+
+    def test_an_action_with_only_the_arguments_it_takes_has_no_warning(self, mine_village: WorldDesign) -> None:
+        """金庫を番号で開ける操作に番号 (code) だけを書くと、警告は付かない。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="1907")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ()
+
+    def test_a_blank_extra_argument_is_not_warned(self, mine_village: WorldDesign) -> None:
+        """待つ行動に空白だけの reason を書いても、書かなかったのと同じで警告は付かない。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("wait", reason="  ")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ()
+
+    def test_an_extra_argument_naming_a_choice_of_another_tool_is_refused(self, mine_village: WorldDesign) -> None:
+        """待つ行動に、行くの段 destination で行き先の候補「井戸」を書くと、待つは通さず、井戸は行く (travel_to) で選ぶと案内する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("wait", destination="井戸")
+
+        assert reply == TurnGuidance(
+            _GEN, "「井戸」は「待つ」ではなく「行く」(travel_to) で選ぶ。", "「待つ」を選んだ", WorldTick(0)
+        )
+        assert office.acted() == []
+
+    def test_a_choice_of_another_tool_under_a_name_it_does_not_use_is_taken(self, mine_village: WorldDesign) -> None:
+        """待つ行動の reason に、たまたま行き先の候補「井戸」を書いても、reason はほかの行動の段の名前ではないので、待つは通り、reason を使わなかったと警告する。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("wait", reason="井戸")
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「待つ」では「reason」を指定できないので、使わなかった。",)
+
+    def test_a_value_beside_the_operation_not_among_its_choices_is_still_refused(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """金庫を正しく選んで、操作に金庫に無い「壊す」を書き、余計な引数も添えると、通さずに金庫の操作を並べて断る。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("interact", target="金庫", how="壊す", 道具="つるはし")
+
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == f"「壊す」は選べなかった。「操作」に選べるのは「{_OPEN_SAFE}」。"
+        assert office.acted() == []

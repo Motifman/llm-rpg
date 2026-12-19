@@ -25,8 +25,10 @@ from ai_rpg_world.game_world.domain.perception.perception_delivery_report import
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NotPerceived, Perceived, PerceptionOutcome
 from ai_rpg_world.game_world.domain.perception.perception_senses import PerceptionSenses
 from ai_rpg_world.game_world.domain.perception.salience import Salience
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
+from ai_rpg_world.game_world.domain.sound.sounds_this_tick import NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import PersonId, Probability, SpotId, WorldTick
 
 
@@ -79,7 +81,7 @@ class SightStimulus:
     actor_departed: bool
     involved: tuple[PersonId, ...]
     salience: Salience
-    always_delivered: bool
+    kind: StimulusKindInDeliveryOrder
     at: WorldTick
     present: PeoplePresent = field(default_factory=WhoeverIsThere)
     withheld_from: frozenset[PersonId] = frozenset()
@@ -92,8 +94,15 @@ class SightStimulus:
     def counts_toward_one_per_person(self) -> bool:
         return True
 
+    @property
+    def always_delivered(self) -> bool:
+        return self.kind.is_seen_even_with_others()
+
+    def leave_sound_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
+        pass
+
     def delivery_rank(self) -> DeliveryRank:
-        return DeliveryRank.of(Sense.SIGHT, self.salience)
+        return DeliveryRank.of(self.kind, Sense.SIGHT, self.salience)
 
     def most_it_can_convey(self) -> WhatPerceivedConveys:
         return WhatPerceivedConveys.WHAT_HAPPENED

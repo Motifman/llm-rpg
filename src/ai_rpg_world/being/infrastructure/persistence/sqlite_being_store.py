@@ -10,6 +10,13 @@ from ai_rpg_world.being.application.being_store import BeingSession, BeingStore
 from ai_rpg_world.being.contract.errors import ContractViolation
 from ai_rpg_world.being.domain.acquaintance import AcquaintanceRepository, AcquaintanceRoster, AcquaintanceRosterMemento
 from ai_rpg_world.being.domain.being import Being, BeingMemento
+from ai_rpg_world.being.domain.being_exceptions import (
+    BeingAlreadyStoredException,
+    BeingDomainException,
+    BeingNotFoundException,
+    EpisodeConflictException,
+    EpisodeNotFoundException,
+)
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.being_repository import BeingRepository
 from ai_rpg_world.being.domain.episode import Episode, EpisodeMemento, EpisodeRepository
@@ -23,13 +30,6 @@ from ai_rpg_world.being.domain.short_term_memory import (
 )
 from ai_rpg_world.being.domain.visited_places import VisitedPlaces, VisitedPlacesMemento, VisitedPlacesRepository
 from ai_rpg_world.being.infrastructure.persistence.being_codecs import BEING_CODECS
-from ai_rpg_world.domain.being.exception.being_exceptions import (
-    BeingAlreadyStoredException,
-    BeingDomainException,
-    BeingNotFoundException,
-    EpisodeConflictException,
-    EpisodeNotFoundException,
-)
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException

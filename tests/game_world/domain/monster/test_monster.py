@@ -8,10 +8,12 @@ from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNo
 from ai_rpg_world.game_world.domain.exception.game_world_exception import MementoDoesNotMatchDesignException
 from ai_rpg_world.game_world.domain.exception.monster_exception import MonsterAlreadyDeadException
 from ai_rpg_world.game_world.domain.monster import (
+    Chasing,
     Monster,
     MonsterDamagedEvent,
     MonsterDiedEvent,
     MonsterSpawnedEvent,
+    MonsterStateChangedEvent,
     Resting,
 )
 from ai_rpg_world.game_world.domain.value_object import (
@@ -78,12 +80,14 @@ class TestTakeDamage:
     """Monster.take_damage が HP を減らし、0 になったら死んだことを、打った人とともにイベントにすることを保証する。"""
 
     def test_damage_lowers_hp_and_records_who_struck(self) -> None:
-        """HP 60 の個体が haru に 15 の痛手を受けると、HP は 45/60 になり、MonsterDamagedEvent に前後の HP と haru が残る。死にはしない。"""
+        """HP 60 の個体が haru に 15 の痛手を受けると、HP は 45/60 になり、MonsterDamagedEvent に前後の HP と haru が残り、続けて haru を追う状態への MonsterStateChangedEvent が出る。死にはしない。"""
         beast = _beast()
 
         beast.take_damage(Damage(15), _HARU, WorldTick(2))
 
-        (event,) = beast.get_events()
+        event, changed = beast.get_events()
+        assert isinstance(changed, MonsterStateChangedEvent)
+        assert changed.after == Chasing(prey=_HARU)
         assert isinstance(event, MonsterDamagedEvent)
         assert (event.hp_before, event.hp_after, event.by, event.at) == (
             HitPoints(60, 60),
@@ -167,6 +171,38 @@ class TestAllAtWorldStart:
             ("dogs_1", 1),
             ("south_beast_1", 2),
             ("south_beast_2", 3),
+        ]
+
+
+class TestCalled:
+    """Monster.called が、同じ種類の獣が世界に何匹いるかで、呼び名に番号を付けるかを決めることを保証する。"""
+
+    def test_only_one_of_its_kind_is_called_by_the_kind_name(self) -> None:
+        """種類の獣が世界に 1 匹だけなら、番号を付けず種類の呼び名で呼ぶ。"""
+        declared = _declared()
+        (beast,) = Monster.all_at_world_start(declared, WorldTick(0))
+
+        assert beast.called(declared).text == "mine_beast の呼び名"
+
+    def test_one_of_several_of_its_kind_is_called_with_its_number(self) -> None:
+        """同じ種類の湧きが 1 匹と 2 匹で計 3 匹なら、どの個体も「呼び名 (番号)」で呼び、1 匹だけの別の種類は番号を付けない。"""
+        declared = nouns(
+            spots=(spot("north_shaft"), spot("south_shaft")),
+            monster_specs=(monster_spec(), monster_spec("wild_dog")),
+            monster_spawns=(
+                _NORTH,
+                monster_spawn("dogs", "north_shaft", spec="wild_dog"),
+                monster_spawn("south_beast", "south_shaft", count=2),
+            ),
+        )
+
+        monsters = Monster.all_at_world_start(declared, WorldTick(0))
+
+        assert [monster.called(declared).text for monster in monsters] == [
+            "mine_beast の呼び名 (1)",
+            "wild_dog の呼び名",
+            "mine_beast の呼び名 (2)",
+            "mine_beast の呼び名 (3)",
         ]
 
 

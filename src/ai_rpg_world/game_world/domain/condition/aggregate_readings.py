@@ -40,6 +40,10 @@ from ai_rpg_world.game_world.domain.value_object import (
     HungerAmount,
     InteractionId,
     ItemSpecId,
+    MonsterId,
+    MonsterNumber,
+    MonsterSpawnId,
+    MonsterSpecId,
     PassageId,
     PersonId,
     SpotId,
@@ -67,6 +71,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
     from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
     from ai_rpg_world.game_world.domain.exception.game_world_exception import WorldRefusal
+    from ai_rpg_world.game_world.domain.monster.monster_state import MonsterState
     from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
     from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
     from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -75,11 +80,15 @@ if TYPE_CHECKING:
 
 
 class WhereaboutsReading(Protocol):
+    def has_placed(self, occupant: Occupant) -> bool: ...
+
     def location_of(self, occupant: Occupant) -> Location: ...
 
     def sections_of_occupants_at(self, spot: SpotDeclaration) -> Mapping[Occupant, SpotSectionId | OpenArea]: ...
 
     def spot_of(self, occupant: Occupant) -> SpotId | NotAtSpot: ...
+
+    def spot_standing_on(self, occupant: Occupant) -> SpotId: ...
 
     def occupants_at(self, spot: SpotDeclaration) -> tuple[Occupant, ...]: ...
 
@@ -159,6 +168,8 @@ class WorldStageReading(Protocol):
 
     def declaration_in(self, nouns: DeclaredNouns) -> WorldStageDeclaration: ...
 
+    def has_changes_awaiting_effect(self) -> bool: ...
+
 
 class PersonVitalsReading(Protocol):
     def change_since_shown(self) -> BodyChange: ...
@@ -218,6 +229,8 @@ class ItemReading(Protocol):
 
     def age(self, now: WorldTick) -> Ticks: ...
 
+    def left_to_last(self, now: WorldTick) -> DisplayName | None: ...
+
     def gives_light(self) -> bool: ...
 
 
@@ -235,6 +248,29 @@ class GroundItemsReading(Protocol):
     def items(self) -> tuple[ItemInstanceId, ...]: ...
 
     def contains(self, item: ItemInstanceId) -> bool: ...
+
+
+class MonsterReading(Protocol):
+    @property
+    def monster_id(self) -> MonsterId: ...
+
+    def number(self) -> MonsterNumber: ...
+
+    def spec_id(self) -> MonsterSpecId: ...
+
+    def called(self, nouns: DeclaredNouns) -> DisplayName: ...
+
+    def description(self) -> DescriptionText: ...
+
+    def health(self) -> HitPoints: ...
+
+    def is_dead(self) -> bool: ...
+
+    def state(self) -> MonsterState: ...
+
+
+class MonsterSpawnRecordsReading(Protocol):
+    def was_killed(self, spawn: MonsterSpawnId) -> bool: ...
 
 
 class SpotSearchProgressReading(Protocol):
@@ -265,6 +301,10 @@ class WorldFlagsReading(Protocol):
 
 class GroupDecisionReading(Protocol):
     def is_open(self) -> bool: ...
+
+    def involves(self, person: PersonId) -> bool: ...
+
+    def has_result_awaiting_effect(self) -> bool: ...
 
     def ballot_choices_for(self, voter: PersonId, people: tuple[PersonId, ...]) -> tuple[VoteFor | Abstain, ...]: ...
 

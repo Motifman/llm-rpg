@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPe
 from ai_rpg_world.game_world.domain.perception.people_reached_by_stimuli import PeopleReachedByStimuli
 from ai_rpg_world.game_world.domain.perception.perception_cause import PerceptionCause
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
+from ai_rpg_world.game_world.domain.perception.stimuli_in_delivery_order import StimuliInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId
 
 
@@ -25,18 +26,10 @@ class PerceptionReportReceiver(Protocol):
 @dataclass(frozen=True)
 class DeliverPerceptionCommand:
     cause: PerceptionCause
-    from_actions: tuple[Stimulus, ...]
-    from_states: tuple[Stimulus, ...]
-
-    def in_delivery_order(self) -> tuple[Stimulus, ...]:
-        return (*_ranked(self.from_actions), *_ranked(self.from_states))
+    stimuli: tuple[Stimulus, ...]
 
     def carries_stimuli(self) -> bool:
-        return bool(self.from_actions or self.from_states)
-
-
-def _ranked(stimuli: tuple[Stimulus, ...]) -> list[Stimulus]:
-    return sorted(stimuli, key=lambda stimulus: stimulus.delivery_rank())
+        return bool(self.stimuli)
 
 
 @final
@@ -61,7 +54,8 @@ def _perceive(
     perceivers = perceivers_in_world(facts)
     handed_over = _PerceptionsHandedOver(session.aggregates())
     reached = PeopleReachedByStimuli(handed_over)
-    reached.deliver_all(command.in_delivery_order(), perceivers, senses)
+    reached.deliver_all(command.stimuli, perceivers, senses)
+    StimuliInDeliveryOrder(command.stimuli).leave_sounds_in(session.aggregates().sounds_heard_by_monsters(), senses)
     return handed_over.perceived_so_far(), reached.report(command.cause, facts.now())
 
 

@@ -9,10 +9,10 @@ from ai_rpg_world.being.application.episode_recall_tool import (
     recalled_text,
     too_many_handles_text,
 )
+from ai_rpg_world.being.domain.being_exceptions import EpisodeRecallLimitExceededException
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import EpisodeRepository
 from ai_rpg_world.being.domain.episode_recall import EpisodeRecallHandles, recall_episodes
-from ai_rpg_world.domain.being.exception.being_exceptions import EpisodeRecallLimitExceededException
 
 
 @dataclass(frozen=True, kw_only=True)

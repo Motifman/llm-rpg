@@ -27,17 +27,17 @@ AKI = _seen(3, "aki")
 
 def _texts(
     people_here: str = "ここには{people}がいる。",
-    bodies_here: str = "{people}が倒れている。",
+    down_here: str = "{people}が倒れている。",
+    dead_here: str = "{people}が倒れたまま、息をしていない。",
     joiner: str = "、",
     waking: str = "目が覚めた。",
-    darkening: str = "辺りが暗くなった。",
 ) -> SurroundingsTexts:
     return SurroundingsTexts(
         people_here=TextWithUnassignedPeople(people_here),
-        bodies_here=TextWithUnassignedPeople(bodies_here),
+        down_here=TextWithUnassignedPeople(down_here),
+        dead_here=TextWithUnassignedPeople(dead_here),
         joiner=joiner,
         waking=TextWithUnassignedPeople(waking),
-        darkening=TextWithUnassignedPeople(darkening),
         scene=scene_texts(),
     )
 
@@ -56,63 +56,69 @@ def _name_of(person: PersonRef | Unidentified) -> str:
 class TestPeopleListing:
     """SurroundingsTexts.scene_as_seen が {people} の穴を 1 人ずつの穴に広げ、つなぐ言葉で並べることを保証する。
 
-    人のいない側の文は出さず、いる側の文だけを people_here、bodies_here の順につなぐ。
+    人のいない側の文は出さず、いる側の文だけを people_here、down_here、dead_here の順につなぐ。
     """
 
     def test_one_person_fills_the_hole_without_joiner(self) -> None:
         """人が 1 人のとき、つなぐ言葉を使わずに「ここにはharuがいる。」になる。"""
-        text = _texts().scene_as_seen(people=(HARU,), bodies=())
+        text = _texts().scene_as_seen(people=(HARU,), down=(), dead=())
 
         assert _written(text) == "ここにはharuがいる。"
 
     def test_people_are_joined_in_the_given_order(self) -> None:
         """人が 3 人のとき、渡した順につなぐ言葉で並び「ここにはharu、natsu、akiがいる。」になる。"""
-        text = _texts().scene_as_seen(people=(HARU, NATSU, AKI), bodies=())
+        text = _texts().scene_as_seen(people=(HARU, NATSU, AKI), down=(), dead=())
 
         assert _written(text) == "ここにはharu、natsu、akiがいる。"
 
     def test_each_person_gets_a_hole_of_their_own(self) -> None:
         """広げた文は 1 つの穴に 1 人ずつ入り、名前は文字として入らない (Being が埋める)。"""
-        text = _texts().scene_as_seen(people=(HARU, NATSU), bodies=())
+        text = _texts().scene_as_seen(people=(HARU, NATSU), down=(), dead=())
 
         assert sorted(text.people.items()) == [("person_1", HARU), ("person_2", NATSU)]
         assert "haru" not in text.template
 
     def test_unidentified_people_each_keep_a_hole(self) -> None:
         """見分けられない人も 1 人ずつの穴に入り、「ここには誰か、誰かがいる。」になる。"""
-        text = _texts().scene_as_seen(people=(Unidentified(), Unidentified()), bodies=())
+        text = _texts().scene_as_seen(people=(Unidentified(), Unidentified()), down=(), dead=())
 
         assert _written(text) == "ここには誰か、誰かがいる。"
 
-    def test_bodies_use_their_own_text(self) -> None:
-        """倒れた体は bodies_here の文で「natsuが倒れている。」になる。"""
-        text = _texts().scene_as_seen(people=(), bodies=(NATSU,))
+    def test_people_lying_down_use_their_own_text(self) -> None:
+        """倒れているが生きている人は down_here の文で「natsuが倒れている。」になる。"""
+        text = _texts().scene_as_seen(people=(), down=(NATSU,), dead=())
 
         assert _written(text) == "natsuが倒れている。"
 
+    def test_the_dead_use_their_own_text(self) -> None:
+        """死んだ人は dead_here の文で「natsuが倒れたまま、息をしていない。」になり、倒れている人の文にはならない。"""
+        text = _texts().scene_as_seen(people=(), down=(), dead=(NATSU,))
+
+        assert _written(text) == "natsuが倒れたまま、息をしていない。"
+
     def test_braces_in_joiner_stay_letters(self) -> None:
         """つなぐ言葉に括弧があっても、穴にならず文字のまま並ぶ。"""
-        text = _texts(joiner="}{").scene_as_seen(people=(HARU, NATSU), bodies=())
+        text = _texts(joiner="}{").scene_as_seen(people=(HARU, NATSU), down=(), dead=())
 
         assert _written(text) == "ここにはharu}{natsuがいる。"
 
     def test_braces_written_as_letters_in_text_stay_letters(self) -> None:
         """文に文字として書いた括弧 ({{ }}) は、人を並べたあとも穴にならず文字のまま残る。"""
-        text = _texts(people_here="{{見える人}}{people}がいる。").scene_as_seen(people=(HARU,), bodies=())
+        text = _texts(people_here="{{見える人}}{people}がいる。").scene_as_seen(people=(HARU,), down=(), dead=())
 
         assert _written(text) == "{見える人}haruがいる。"
 
-    def test_people_and_bodies_follow_in_one_text_with_holes_of_their_own(self) -> None:
-        """人も倒れた体もいるとき、people_here の文に bodies_here の文が続き、穴は通し番号で 1 人ずつになる。"""
-        text = _texts().scene_as_seen(people=(HARU,), bodies=(NATSU, AKI))
+    def test_people_the_fallen_and_the_dead_follow_in_one_text_with_holes_of_their_own(self) -> None:
+        """人も倒れた人も死んだ人もいるとき、people_here、down_here、dead_here の順に文が続き、穴は通し番号で 1 人ずつになる。"""
+        text = _texts().scene_as_seen(people=(HARU,), down=(NATSU,), dead=(AKI,))
 
-        assert _written(text) == "ここにはharuがいる。natsu、akiが倒れている。"
+        assert _written(text) == "ここにはharuがいる。natsuが倒れている。akiが倒れたまま、息をしていない。"
         assert sorted(text.people.items()) == [("person_1", HARU), ("person_2", NATSU), ("person_3", AKI)]
 
     def test_listing_no_one_is_refused(self) -> None:
-        """人も倒れた体も 1 人も渡さないと NoPeopleToListException を投げる (誰もいないなら文を出さない)。"""
+        """人も倒れた人も死んだ人も 1 人も渡さないと NoPeopleToListException を投げる (誰もいないなら文を出さない)。"""
         with pytest.raises(NoPeopleToListException):
-            _texts().scene_as_seen(people=(), bodies=())
+            _texts().scene_as_seen(people=(), down=(), dead=())
 
 
 class TestSurroundingsTextsHoles:
@@ -127,16 +133,16 @@ class TestSurroundingsTextsHoles:
         with pytest.raises(PeopleNotWrittenOnceException):
             _texts(people_here=people_here)
 
-    def test_bodies_here_must_write_people_exactly_once(self) -> None:
-        """bodies_here が {people} を書かないと PeopleNotWrittenOnceException を投げる。"""
+    @pytest.mark.parametrize("field", ["down_here", "dead_here"])
+    def test_down_here_and_dead_here_must_write_people_exactly_once(self, field: str) -> None:
+        """down_here・dead_here が {people} を書かないと PeopleNotWrittenOnceException を投げる。"""
         with pytest.raises(PeopleNotWrittenOnceException):
-            _texts(bodies_here="誰かが倒れている。")
+            _texts(**{field: "誰かが倒れている。"})
 
-    @pytest.mark.parametrize("field", ["waking", "darkening"])
-    def test_notices_cannot_name_people(self, field: str) -> None:
-        """waking・darkening に人の穴を書くと PersonInSurroundingsNoticeException を投げる。"""
+    def test_waking_cannot_name_people(self) -> None:
+        """waking に人の穴を書くと PersonInSurroundingsNoticeException を投げる。"""
         with pytest.raises(PersonInSurroundingsNoticeException):
-            _texts(**{field: "{people}の目が覚めた。"})
+            _texts(waking="{people}の目が覚めた。")
 
     @pytest.mark.parametrize("joiner", ["", " ", "、\n"])
     def test_joiner_must_be_a_non_blank_single_line(self, joiner: str) -> None:

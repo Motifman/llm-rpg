@@ -55,7 +55,6 @@ _MINE_BEAST = """monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4
-    wander_chance: 0
 monster_spawns:
   north_beast: { kind: mine_beast, count: 1, home: north_shaft, territory: [north_shaft, middle_fork] }
   south_beast: { kind: mine_beast, count: 1, home: south_shaft, territory: [south_shaft, middle_fork] }
@@ -63,8 +62,13 @@ monster_spawns:
 """
 
 
+_SHAFT_PASSAGES = """  north_fork: { name: 北の坑道と分岐の道, description: 北の坑道から分岐へ続く道。, ends: [north_shaft, middle_fork], travel_ticks: 1 }
+  south_fork: { name: 南の坑道と分岐の道, description: 南の坑道から分岐へ続く道。, ends: [south_shaft, middle_fork], travel_ticks: 1 }
+"""
+
+
 def _with_beasts(beasts: str = _MINE_BEAST) -> str:
-    return _LIFT_LANDING.replace("passages:\n", _SHAFTS + "passages:\n", 1) + beasts
+    return _LIFT_LANDING.replace("passages:\n", _SHAFTS + "passages:\n" + _SHAFT_PASSAGES, 1) + beasts
 
 
 def _spawn_flaw_locations(tmp_path: Path, old: str, new: str) -> list[DesignLocation]:
@@ -90,7 +94,6 @@ class TestReadingTheMineBeast:
             temperament=Hostile(),
             flees_below=NeverFlees(),
             gives_up_after=Ticks(4),
-            wander_chance=Probability(0.0),
             drops=(),
         )
 
@@ -125,8 +128,8 @@ class TestReadingTheMineBeast:
     def test_flee_ratio_and_drops_are_read_with_drop_chance_defaulting_to_one(self, tmp_path: Path) -> None:
         """flees_below に 0.3 と書けばその割合で逃げ、chance を書かない落とす物は必ず落とす (1) として読む。"""
         beasts = _MINE_BEAST.replace("    flees_below: never\n", "    flees_below: 0.3\n", 1).replace(
-            "    wander_chance: 0\n",
-            "    wander_chance: 0\n    drops:\n      - { item_spec: lift_key, count: 1 }\n"
+            "    gives_up_after: 4\n",
+            "    gives_up_after: 4\n    drops:\n      - { item_spec: lift_key, count: 1 }\n"
             "      - { item_spec: lift_key, count: 2, chance: 0.5 }\n",
             1,
         )
@@ -149,6 +152,18 @@ class TestReadingTheMineBeast:
 class TestMonsterDeclarationFlaws:
     """獣の種類と湧きの宣言の誤りが、誤りごとにその欄の DesignFlaw になることを保証する。"""
 
+    def test_wander_chance_is_no_longer_a_field_and_says_to_delete_it(self, tmp_path: Path) -> None:
+        """獣の種類に wander_chance を書くと、mine_beast の wander_chance に DesignFlaw が 1 件だけ出て、理由は獣がまだ歩き回らないので行を消すよう言う (#2504)。"""
+        beasts = _MINE_BEAST.replace("    gives_up_after: 4\n", "    gives_up_after: 4\n    wander_chance: 0\n", 1)
+
+        (flaw,) = _flaws(tmp_path, _with_beasts(beasts))
+
+        assert (flaw.location, "do not wander" in flaw.reason, "Delete the line" in flaw.reason) == (
+            _mine("monster_kind", "mine_beast", "wander_chance"),
+            True,
+            True,
+        )
+
     def test_home_outside_the_territory_is_a_flaw_at_home(self, tmp_path: Path) -> None:
         """north_beast のねぐらを縄張りに無い south_shaft にすると、north_beast の home の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(tmp_path, "home: north_shaft", "home: south_shaft")
@@ -167,6 +182,52 @@ class TestMonsterDeclarationFlaws:
 
         assert locations == [_mine("monster_spawn", "north_beast", "territory[1]")]
 
+    def test_territory_spot_not_joined_to_home_by_passages_inside_it_is_a_flaw_at_that_spot(
+        self, tmp_path: Path
+    ) -> None:
+        """north_beast の縄張りに、north_shaft と通路でつながらない lift_landing を足すと、territory[2] の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(
+            tmp_path, "[north_shaft, middle_fork]", "[north_shaft, middle_fork, lift_landing]"
+        )
+
+        assert locations == [_mine("monster_spawn", "north_beast", "territory[2]")]
+
+    def test_territory_reached_only_through_a_spot_outside_it_is_a_flaw(self, tmp_path: Path) -> None:
+        """south_beast の縄張りを south_shaft と north_shaft にすると、2 つは縄張りの外の middle_fork を通らないとつながらないので、territory[1] の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, "[south_shaft, middle_fork]", "[south_shaft, north_shaft]")
+
+        assert locations == [_mine("monster_spawn", "south_beast", "territory[1]")]
+
+    def test_territory_spot_left_only_one_way_is_a_flaw_for_each_beast_that_cannot_go_and_come_back(
+        self, tmp_path: Path
+    ) -> None:
+        """北の坑道から分岐への通路を一方通行にすると、ねぐらへ戻れない分岐を縄張りに持つ north_beast の territory[1] と、ねぐらの分岐から行けない北の坑道を縄張りに持つ deep_beast の territory[1] が DesignFlaw になる。"""
+        one_way = _with_beasts().replace(
+            "ends: [north_shaft, middle_fork], travel_ticks: 1 }",
+            "ends: [north_shaft, middle_fork], travel_ticks: 1, two_way: false }",
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, one_way)]
+
+        assert locations == [
+            _mine("monster_spawn", "north_beast", "territory[1]"),
+            _mine("monster_spawn", "deep_beast", "territory[1]"),
+        ]
+
+    def test_territory_joined_only_by_a_passage_for_people_is_a_flaw(self, tmp_path: Path) -> None:
+        """北の坑道と分岐をつなぐ通路に、鍵を持つ人だけが通れる条件を付けると、獣はそこを通れないので、north_beast と deep_beast の territory[1] が DesignFlaw になる。"""
+        people_only = _with_beasts().replace(
+            "ends: [north_shaft, middle_fork], travel_ticks: 1 }",
+            "ends: [north_shaft, middle_fork], travel_ticks: 1, condition: { has_item: { who: actor, item_spec: lift_key, count: 1 }, failure_text: 鍵が無かった。 } }",
+        )
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, people_only)]
+
+        assert locations == [
+            _mine("monster_spawn", "north_beast", "territory[1]"),
+            _mine("monster_spawn", "deep_beast", "territory[1]"),
+        ]
+
     def test_undeclared_kind_is_a_flaw_at_kind(self, tmp_path: Path) -> None:
         """north_beast の種類を宣言に無い cave_bear にすると、north_beast の kind の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(tmp_path, "kind: mine_beast", "kind: cave_bear")
@@ -177,11 +238,21 @@ class TestMonsterDeclarationFlaws:
         """坑道の獣が宣言に無い品物 beast_fang を落とすと書くと、drops[0].item_spec の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(
             tmp_path,
-            "    wander_chance: 0\n",
-            "    wander_chance: 0\n    drops: [{ item_spec: beast_fang, count: 1 }]\n",
+            "    gives_up_after: 4\n",
+            "    gives_up_after: 4\n    drops: [{ item_spec: beast_fang, count: 1 }]\n",
         )
 
         assert locations == [_mine("monster_kind", "mine_beast", "drops[0].item_spec")]
+
+    def test_second_kind_named_the_same_is_a_flaw_at_its_name(self, tmp_path: Path) -> None:
+        """坑道の獣と同じ呼び名「坑道の獣」の種類 cave_beast を足すと、あとに書いた cave_beast の name の DesignFlaw になる。"""
+        kinds, spawns = _MINE_BEAST.split("monster_spawns:")
+        cave_beast = kinds.removeprefix("monster_kinds:\n").replace("  mine_beast:", "  cave_beast:", 1)
+        beasts = kinds + cave_beast + "monster_spawns:" + spawns
+
+        locations = [flaw.location for flaw in _flaws(tmp_path, _with_beasts(beasts))]
+
+        assert locations == [_mine("monster_kind", "cave_beast", "name")]
 
     @pytest.mark.parametrize(
         ("old", "new", "field"),
@@ -202,8 +273,8 @@ class TestMonsterDeclarationFlaws:
         """坑道の獣が鍵を 0 個落とすと書くと、落とす物の無い行として drops[0] の DesignFlaw になる。"""
         locations = _spawn_flaw_locations(
             tmp_path,
-            "    wander_chance: 0\n",
-            "    wander_chance: 0\n    drops: [{ item_spec: lift_key, count: 0 }]\n",
+            "    gives_up_after: 4\n",
+            "    gives_up_after: 4\n    drops: [{ item_spec: lift_key, count: 0 }]\n",
         )
 
         assert locations == [_mine("monster_kind", "mine_beast", "drops[0]")]
@@ -211,7 +282,7 @@ class TestMonsterDeclarationFlaws:
     def test_kind_dropping_an_unreadable_item_adds_no_flaw_of_its_own(self, tmp_path: Path) -> None:
         """落とす物の鍵が読めない宣言のとき、誤りは鍵の欄の 1 件だけで、それを落とす坑道の獣の誤りは重ねない。"""
         beasts = _MINE_BEAST.replace(
-            "    wander_chance: 0\n", "    wander_chance: 0\n    drops: [{ item_spec: lift_key, count: 1 }]\n", 1
+            "    gives_up_after: 4\n", "    gives_up_after: 4\n    drops: [{ item_spec: lift_key, count: 1 }]\n", 1
         )
         text = _with_beasts(beasts).replace(
             "  lift_key: { name: 昇降機の鍵, description: 小さな真鍮の鍵。 }",

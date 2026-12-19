@@ -6,7 +6,9 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -16,10 +18,21 @@ sys.path.insert(0, str(_REPO_ROOT))
 from scripts.run_scenario_experiment import main  # noqa: E402
 
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession  # noqa: E402
+from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # noqa: E402
+from ai_rpg_world.being.application.handlers.write_episodes_handler import WriteEpisodesHandler  # noqa: E402
+from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingDefect  # noqa: E402
+from ai_rpg_world.being.domain import short_term_memory  # noqa: E402
+from ai_rpg_world.being.domain.backstory_writer import WrittenBackstory  # noqa: E402
 from ai_rpg_world.being.domain.being_id import BeingId  # noqa: E402
+from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWritingGotNoUsableReply  # noqa: E402
+from ai_rpg_world.being.domain.persona import Persona  # noqa: E402
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore  # noqa: E402
+from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter  # noqa: E402
+from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import game_world_run  # noqa: E402
-from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult, GameWorldWriters  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick  # noqa: E402
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import connect_world_file  # noqa: E402
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, PlayStopped, WorldEnded  # noqa: E402
@@ -110,6 +123,18 @@ class TestGameWorldSmokeRun:
         assert resolved["scenario_sha256"] == hashlib.sha256(_MINE_VILLAGE_V2.read_bytes()).hexdigest()
         assert resolved["runtime_config"]["wake_waiting_after_rounds"] == 3
 
+    def test_scenario_without_day_and_night_plays_to_the_round_limit(self, tmp_path: Path) -> None:
+        """昼夜を宣言していない廃坑の山村を smoke_stub_game_world で 3 tick 回すと、入口で止まらずに 4 人が毎巡りターンを終え (12 ターン)、決めた巡りの数で止まったと run_end に残る (#2473)。"""
+        out = tmp_path / "run"
+
+        code = main(
+            ["--profile", "smoke_stub_game_world", "--scenario", str(_without_day_night(tmp_path)), "--out", str(out)]
+        )
+
+        assert code == 0
+        end = _run_end(out)
+        assert (end["outcome"], end["last_tick"], end["finished_turns"]) == ("ROUND_LIMIT_REACHED", 3, 12)
+
 
 class TestGameWorldThroughMake:
     """make experiment が付ける引数のまま、新しい世界の smoke が回ることを保証する。"""
@@ -139,28 +164,6 @@ class TestGameWorldThroughMake:
 
 class TestGameWorldStopsAtTheEntrance:
     """run の入口が、新しい世界で回せない条件を、世界を開く前に止めて知らせることを保証する。"""
-
-    def test_scenario_without_day_and_night_is_stopped_before_anything_is_written(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """昼夜を宣言していないシナリオを渡すと、昼夜が要ると知らせて終了し、出力の場所に何も作らない。"""
-        out = tmp_path / "run"
-
-        with pytest.raises(SystemExit) as stopped:
-            main(
-                [
-                    "--profile",
-                    "smoke_stub_game_world",
-                    "--scenario",
-                    str(_without_day_night(tmp_path)),
-                    "--out",
-                    str(out),
-                ]
-            )
-
-        assert stopped.value.code == 2
-        assert not out.exists()
-        assert "declares no day and night" in capsys.readouterr().err
 
     def test_key_the_game_world_does_not_read_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -233,8 +236,18 @@ class TestGameWorldStopsAtTheEntrance:
 
 
 class _PlayStoppingWith:
-    def __init__(self, stopped: PlayStopped | Exception) -> None:
+    def __init__(
+        self,
+        stopped: PlayStopped | Exception,
+        refused_handlers: dict[tuple[str, str], int] | None = None,
+        *,
+        refused_actions: dict[tuple[str, str], int] | None = None,
+        misfit_choices: dict[str, int] | None = None,
+    ) -> None:
         self._stopped = stopped
+        self._refused_handlers = refused_handlers or {}
+        self._refused_actions = refused_actions or {}
+        self._misfit_choices = misfit_choices or {}
 
     def forward_aux_calls(self, forward: object) -> None:
         pass
@@ -243,7 +256,14 @@ class _PlayStoppingWith:
         if isinstance(self._stopped, Exception):
             raise self._stopped
         return GameWorldPlayResult(
-            stopped=self._stopped, last_tick=WorldTick(4), finished_turns=9, failed_choices=(), writing_failures={}
+            stopped=self._stopped,
+            last_tick=WorldTick(4),
+            finished_turns=9,
+            failed_choices=(),
+            writing_failures={},
+            refused_handlers=self._refused_handlers,
+            refused_actions=self._refused_actions,
+            misfit_choices=self._misfit_choices,
         )
 
 
@@ -311,6 +331,129 @@ class TestGameWorldRunResult:
 
         end = _run_end(out)
         assert (end["outcome"], end["stop_reasons"], end["discarded_choices"]) == expected
+
+
+class TestRefusedHandlersInTheRunRecord:
+    """run の入口が、世界に断られたハンドラの数を、run_end と report.md にハンドラの名前と error_code ごとに残すことを保証する。"""
+
+    def test_refused_handlers_are_listed_by_name_and_error_code(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """遊びの結果に ApplyGroupDecisionReachedHandler が OUTCOME_ALREADY_DECIDED で 2 回、NoteMonsterKillHandler が別の error_code で 1 回断られたとあると、run_end には合計 3 と名前の順に並んだ 2 行が、report.md には合計と内訳の 1 行が残る。"""
+        refused = {
+            ("NoteMonsterKillHandler", "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED"): 1,
+            ("ApplyGroupDecisionReachedHandler", "GAME_WORLD.OUTCOME_ALREADY_DECIDED"): 2,
+        }
+        monkeypatch.setattr(
+            game_world_run,
+            "prepare_game_world_play",
+            lambda **_: _PlayStoppingWith(PlayStopped(RoundLimitReached()), refused),
+        )
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert _run_end(out)["refused_handlers"] == {
+            "total": 3,
+            "counts": [
+                {
+                    "handler": "ApplyGroupDecisionReachedHandler",
+                    "error_code": "GAME_WORLD.OUTCOME_ALREADY_DECIDED",
+                    "count": 2,
+                },
+                {
+                    "handler": "NoteMonsterKillHandler",
+                    "error_code": "GAME_WORLD.MONSTER_KILL_ALREADY_NOTED",
+                    "count": 1,
+                },
+            ],
+        }
+        assert (
+            "- handlers refused by the world: 3 (ApplyGroupDecisionReachedHandler GAME_WORLD.OUTCOME_ALREADY_DECIDED: 2, "
+            "NoteMonsterKillHandler GAME_WORLD.MONSTER_KILL_ALREADY_NOTED: 1)\n"
+        ) in (out / "report.md").read_text()
+
+    def test_run_without_refusals_records_zero(self, tmp_path: Path) -> None:
+        """smoke_stub_game_world で 1 tick 回してハンドラがどれも断られないと、run_end には合計 0 と空の内訳が、report.md には 0 の 1 行が残る。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out), "--max-world-ticks", "1"])
+
+        assert _run_end(out)["refused_handlers"] == {"total": 0, "counts": []}
+        assert "- handlers refused by the world: 0\n" in (out / "report.md").read_text()
+
+    def test_resumed_run_records_its_own_count(self, tmp_path: Path) -> None:
+        """止めた run から続けた run の run_end と report.md にも、断られたハンドラの欄が 0 件で残る。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first), "--max-world-ticks", "1"])
+
+        main(
+            ["--profile", "smoke_stub_game_world", "--out", str(resumed), "--max-world-ticks", "1"]
+            + ["--resume-from", str(first)]
+        )
+
+        assert _run_end(resumed)["refused_handlers"] == {"total": 0, "counts": []}
+        assert "- handlers refused by the world: 0\n" in (resumed / "report.md").read_text()
+
+
+class TestRefusedActionsInTheRunRecord:
+    """run の入口が、世界に断られた行為を行為の種類と理由ごとに、選べなかった選択をツールの名前ごとに、run_end と report.md に別々の欄で残すことを保証する。"""
+
+    def test_refused_actions_and_misfit_choices_are_listed_apart(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """遊びの結果に、移動が NOT_TOGETHER で 3 回・NO_ROUTE で 1 回、持ち物への操作が前提条件で 2 回断られ、travel_to が 2 回・fly が 1 回選べなかったとあると、run_end の 2 つの欄に合計と行為の種類・理由 (ツールの名前) の順に並んだ内訳が、report.md に 1 行ずつが残る。"""
+        refused = {
+            ("TRAVEL", "NOT_TOGETHER"): 3,
+            ("INTERACT_WITH_CARRIED_ITEM", "PRECONDITION"): 2,
+            ("TRAVEL", "GAME_WORLD.WHEREABOUTS.NO_ROUTE"): 1,
+        }
+        misfits = {"travel_to": 2, "fly": 1}
+        monkeypatch.setattr(
+            game_world_run,
+            "prepare_game_world_play",
+            lambda **_: _PlayStoppingWith(
+                PlayStopped(RoundLimitReached()), refused_actions=refused, misfit_choices=misfits
+            ),
+        )
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        end = _run_end(out)
+        assert end["refused_actions"] == {
+            "total": 6,
+            "counts": [
+                {"action": "INTERACT_WITH_CARRIED_ITEM", "reason": "PRECONDITION", "count": 2},
+                {"action": "TRAVEL", "reason": "GAME_WORLD.WHEREABOUTS.NO_ROUTE", "count": 1},
+                {"action": "TRAVEL", "reason": "NOT_TOGETHER", "count": 3},
+            ],
+        }
+        assert end["misfit_choices"] == {
+            "total": 3,
+            "counts": [{"tool": "fly", "count": 1}, {"tool": "travel_to", "count": 2}],
+        }
+        report = (out / "report.md").read_text()
+        assert (
+            "- actions refused by the world: 6 (INTERACT_WITH_CARRIED_ITEM PRECONDITION: 2, "
+            "TRAVEL GAME_WORLD.WHEREABOUTS.NO_ROUTE: 1, TRAVEL NOT_TOGETHER: 3)\n"
+        ) in report
+        assert "- choices that fit no offered action: 3 (fly: 1, travel_to: 2)\n" in report
+
+    def test_run_without_refusals_records_zero_in_both(self, tmp_path: Path) -> None:
+        """smoke_stub_game_world で 1 tick 回して行為が断られず選び損ねも無いと、run_end の 2 つの欄に合計 0 と空の内訳が、report.md に 0 の行が 1 行ずつ残る。"""
+        out = tmp_path / "run"
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(out), "--max-world-ticks", "1"])
+
+        end = _run_end(out)
+        assert (end["refused_actions"], end["misfit_choices"]) == (
+            {"total": 0, "counts": []},
+            {"total": 0, "counts": []},
+        )
+        report = (out / "report.md").read_text()
+        assert "- actions refused by the world: 0\n" in report
+        assert "- choices that fit no offered action: 0\n" in report
 
 
 class TestMemoSourcesInTheGameWorld:
@@ -643,3 +786,136 @@ class TestResumingAGameWorldRun:
 
         assert stopped.value.code == 2
         assert "Pass the OUT of a stopped game world run" in capsys.readouterr().err
+
+
+class _GenCannotBeWritten(ScriptedEpisodeWriter):
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        if persona.name == "ゲン":
+            raise EpisodeWritingGotNoUsableReply(
+                "LlmApiCallException: Missing message content from aux JSON completion"
+            )
+        return super().write(persona=persona, persona_text=persona_text, events_text=events_text)
+
+
+def _writers_where_gen_cannot_be_written(settings: Any, capture: Any) -> GameWorldWriters:
+    return GameWorldWriters(
+        action_choosing=MurmuringActionChoosing(),
+        episode_writer=_GenCannotBeWritten(),
+        backstory_writer=ScriptedBackstoryWriter(),
+    )
+
+
+class TestLeavingWhenTheWritingCallFails:
+    """離れるときの書き起こしの呼び出しが失敗しても、run が残りの人を離れさせて report まで作ることを保証する (#2560)。"""
+
+    def test_run_counts_the_failure_and_writes_the_report(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ゲンの書き起こしだけ呼び出しが失敗すると、run は 0 で終わり、run_end と report.md に leaving_writing_failed: 1 が残り、ゲンの印だけ進まず、ほかの 3 人は書けている。"""
+        monkeypatch.setattr(game_world_run, "game_world_writers", _writers_where_gen_cannot_be_written)
+        out = tmp_path / "run"
+
+        code = main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert code == 0
+        end = _run_end(out)
+        assert (end["outcome"], end["memory_writing_failures"]) == (
+            "ROUND_LIMIT_REACHED",
+            {"leaving_writing_failed": 1},
+        )
+        assert "memory writing failures: {'leaving_writing_failed': 1}" in (out / "report.md").read_text()
+        left = {entry["person"]: entry for entry in end["left_environment"]}  # type: ignore[union-attr]
+        assert left["gen"]["written_in_episodes_until"] is None
+        assert "Missing message content" in left["gen"]["episodes_not_written_because"]
+        assert [left[p]["written_in_episodes_until"] for p in ("haru", "mio", "sayo")] == [4, 4, 4]
+        assert [left[p]["episodes_not_written_because"] for p in ("haru", "mio", "sayo")] == [None, None, None]
+
+    def test_events_left_unwritten_are_written_when_leaving_next_time(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """ゲンの書き起こしが失敗した run を開き直して回すと、次に離れるとき、ゲンは前の 6 つと新しい 6 つの出来事をまとめて書き、ほかの 3 人は新しい 6 つだけを書く。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        with monkeypatch.context() as failing:
+            failing.setattr(game_world_run, "game_world_writers", _writers_where_gen_cannot_be_written)
+            main(["--profile", "smoke_stub_game_world", "--out", str(first)])
+
+        main(["--profile", "smoke_stub_game_world", "--out", str(resumed), "--resume-from", str(first)])
+
+        end = _run_end(resumed)
+        assert end["memory_writing_failures"] == {}
+        counts = {entry["person"]: entry["experience_count"] for entry in end["left_environment"]}  # type: ignore[union-attr]
+        assert counts == {"gen": 12, "haru": 6, "mio": 6, "sayo": 6}
+
+
+class _ReleasingInTheThirdRound(MurmuringActionChoosing):
+    def __init__(self, release: threading.Event) -> None:
+        super().__init__()
+        self._release = release
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        label = current_label()
+        if label is not None and label.tick == 2:
+            self._release.set()
+        return super().choose_action(messages, tools, reasoning_off=reasoning_off)
+
+
+class _BackstoryHeldUntilTheThirdRound(ScriptedBackstoryWriter):
+    def __init__(self, release: threading.Event) -> None:
+        super().__init__()
+        self._release = release
+
+    def write(self, **kwargs: Any) -> WrittenBackstory:
+        assert self._release.wait(5)
+        return super().write(**kwargs)
+
+
+class TestMemoryWritingInTheRunOutput:
+    """裏の書き起こしで起きたことが、数えて続けるものは report に、止めるものは run_end に、見分けられる名前で残ることを保証する (#2563)。"""
+
+    @pytest.fixture(autouse=True)
+    def _range_filled_every_two_turns(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(short_term_memory, "RECENT_TURNS", 2)
+        monkeypatch.setattr(short_term_memory, "FOLD_TURNS", 1)
+        monkeypatch.setattr(short_term_memory, "BACKSTORY_OVERDUE_TURNS", 1)
+
+    def test_second_backstory_of_the_same_range_is_named_in_the_report(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """4 人のいきさつが遅れて同じ範囲が 2 つずつ届いても run は 0 で終わり、run_end と report.md に stale_backstory: 4 と、ほかの失敗と別の名前で残る。"""
+        release = threading.Event()
+        monkeypatch.setattr(
+            game_world_run,
+            "game_world_writers",
+            lambda settings, capture: GameWorldWriters(
+                action_choosing=_ReleasingInTheThirdRound(release),
+                episode_writer=ScriptedEpisodeWriter(),
+                backstory_writer=_BackstoryHeldUntilTheThirdRound(release),
+            ),
+        )
+        out = tmp_path / "run"
+
+        code = main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        assert (code, _run_end(out)["memory_writing_failures"]) == (0, {"stale_backstory": 4})
+        assert "memory writing failures: {'stale_backstory': 4}" in (out / "report.md").read_text()
+
+    def test_defect_is_named_in_the_run_end(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """書いたエピソードを記憶に入れる所が不具合で落ちると、run は例外で止まり、run_end は ERROR で、どのハンドラのどの段かと元の例外が残り、report.md は作られない。"""
+
+        def broken(self: object, result: object) -> None:
+            raise KeyError("a bug in our code")
+
+        monkeypatch.setattr(WriteEpisodesHandler, "apply", broken)
+        out = tmp_path / "run"
+
+        with pytest.raises(MemoryWritingDefect):
+            main(["--profile", "smoke_stub_game_world", "--out", str(out)])
+
+        end = _run_end(out)
+        assert end["outcome"] == "ERROR"
+        assert "MemoryWritingDefect" in str(end["error"])
+        assert "WriteEpisodesHandler application_failed" in str(end["error"])
+        assert "KeyError: 'a bug in our code'" in str(end["error"])
+        assert not (out / "report.md").exists()

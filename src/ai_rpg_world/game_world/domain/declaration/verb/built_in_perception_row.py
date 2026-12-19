@@ -84,6 +84,7 @@ _ROW_OF_KIND: Mapping[ActionKind, BuiltInPerceptionRow] = {
         (ActionKind.SEARCH, False, set()),
         (ActionKind.CAST_BALLOT, False, set()),
         (ActionKind.INTRODUCE_SELF, False, set()),
+        (ActionKind.ATTACK_MONSTER, False, {"monster"}),
     )
 }
 _INTRODUCTION_WITH_WORDS = BuiltInPerceptionRow(

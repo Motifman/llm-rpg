@@ -24,9 +24,21 @@ class TestTextArgumentValue:
         """「開けゴマ」を渡すと text にそのまま持つ。"""
         assert TextArgumentValue("開けゴマ").text == "開けゴマ"
 
-    @pytest.mark.parametrize("raw", ["", "  \n"])
+    @pytest.mark.parametrize("raw", [" 1907 ", "\u30001907\u3000", "\n1907\n", "\t 1907\r\n"])
+    def test_strips_surrounding_whitespace(self, raw: str) -> None:
+        """前後に半角・全角の空白、改行、タブが付いた「1907」を渡すと、text は前後を削った「1907」になり、付けずに渡した値と等しい。"""
+        value = TextArgumentValue(raw)
+
+        assert value.text == "1907"
+        assert value == TextArgumentValue("1907")
+
+    def test_keeps_whitespace_inside_the_text(self) -> None:
+        """「 サイラム・ドゥエ 　ラス 」を渡すと、前後だけを削り、途中の半角と全角の空白は残して「サイラム・ドゥエ 　ラス」を持つ。"""
+        assert TextArgumentValue(" サイラム・ドゥエ \u3000ラス ").text == "サイラム・ドゥエ \u3000ラス"
+
+    @pytest.mark.parametrize("raw", ["", "  \n", "\u3000\u3000"])
     def test_blank_text_raises_domain_exception(self, raw: str) -> None:
-        """空の文や空白だけの文を渡すと BlankTextArgumentException を投げる。"""
+        """空の文や、半角・全角の空白と改行だけの文を渡すと BlankTextArgumentException を投げる。"""
         with pytest.raises(BlankTextArgumentException):
             TextArgumentValue(raw)
 

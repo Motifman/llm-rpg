@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.being.contract import ContractViolation, PersonInText, TextWithPeople, UnidentifiedPerson
+from ai_rpg_world.being.contract import (
+    ContractViolation,
+    PersonInText,
+    ReaderInText,
+    TextWithPeople,
+    UnidentifiedPerson,
+)
 
 
 def _stranger(handle: int = 3) -> PersonInText:
@@ -48,6 +54,14 @@ class TestTextWithPeople:
         )
 
         assert text.people == {"actor": _stranger(), "target": UnidentifiedPerson()}
+
+    def test_reader_can_be_put_in_a_placeholder(self) -> None:
+        """{target} に、その文を読む本人を当てて作れる (#2584)。"""
+        text = TextWithPeople(
+            template="{actor}が{target}を呼んだ", people={"actor": _stranger(), "target": ReaderInText()}
+        )
+
+        assert text.people == {"actor": _stranger(), "target": ReaderInText()}
 
     def test_people_cannot_be_changed_after_construction(self) -> None:
         """作ったあとに people へ人を足そうとすると TypeError になり、渡した dict を変えても中身は変わらない。"""

@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.application.describe_action_taken import (
     DescribeActionTaken,
     DescribeActionTakenCommand,
 )
+from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.settle_world_conditions import SettleWorldConditions
@@ -68,13 +69,13 @@ class _MineVillage:
         self._observations: list[tuple[PersonId, Observation]] = []
         deliver = DeliverPerception(
             self._scope,
-            ObservationExit(_WORLD, design.day_night_declaration(), design.clock_wording, self),
+            ObservationExit(_WORLD, design.day_night.declared(), design.clock_wording, self),
             PerceptionReportsReceived(),
         )
         self._scope.run(self._place)
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(self._scope, design, deliver))
         self._take = TakeChosenAction(self._scope, design, SettleWorldConditions(self._scope, design))
-        self._describe = DescribeActionTaken(_WORLD, self._scope, design, design.day_night_declaration())
+        self._describe = DescribeActionTaken(_WORLD, self._scope, design, design.day_night.declared())
 
     def receive(self, person: PersonId, observation: Observation) -> None:
         self._observations.append((person, observation))
@@ -107,6 +108,15 @@ class _MineVillage:
 
     def handle_of(self, person: PersonId) -> int:
         return self._scope.run(lambda session: session.facts().people_register().handle_of(person).value)
+
+    def let_time_pass(self, ticks: int) -> None:
+        for _ in range(ticks):
+            self._scope.run(lambda session: session.clock().advance(self._design.day_night))
+
+    def scene_of(self, person: PersonId) -> list[str]:
+        scene = DescribeScene(self._scope, self._design)(DescribeSceneCommand(person))
+        assert scene.here is not None
+        return _read(scene.here.text).splitlines()
 
     def what_reads(self, person: PersonId) -> list[str]:
         return [_read(observation.body) for receiver, observation in self._observations if receiver == person]
@@ -230,14 +240,43 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
 
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
 
+    def test_an_extra_argument_beside_a_listener_not_found_is_warned(self, mine_village: WorldDesign) -> None:
+        """to に世界にいない人の印 (999) と、話すが取らない reason を書いてふつうの声で話すと、to を外して話が通り、reason を使わなかった警告も付く (#2456)。"""
+        village = _MineVillage(mine_village, {_HARU: _OFFICE, _SAYO: _OFFICE})
+
+        reply = village.chooses(
+            _SAYO, "speak", reach="ふつうの声で話す", to={"person": 999}, content="誰かいるの", reason="心細い"
+        )
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == ("「話す」では「reason」を指定できないので、使わなかった。",)
+
     def test_a_name_of_someone_who_can_be_chosen_is_still_refused(self, mine_village: WorldDesign) -> None:
-        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに今までどおり断り、相手に選べるのはゲンだと案内する。"""
+        """ゲンが事務所にいて選べるのに、サヨが to に印ではなく「ゲン」と文字で書くと、to を外さずに断り、相手に選べるのはゲンで、to を省けば誰にも向けずに話せることを案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
 
         reply = village.chooses(_SAYO, "speak", reach="ふつうの声で話す", to="ゲン", content="お父さん")
 
         assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
-        assert text_naming_people(reply.text) == "「相手」に選んだ人は選べなかった。「相手」に選べるのは「ゲン」。"
+        assert text_naming_people(reply.text) == (
+            "「相手」に選んだ人は選べなかった。「相手」に選べるのは「ゲン」 (to を省くと誰にも向けない)。"
+        )
+
+    def test_whispering_to_someone_lying_in_view_does_not_tell_that_the_listener_may_be_left_out(
+        self, mine_village: WorldDesign
+    ) -> None:
+        """明るい事務所で倒れているゲンへ、ハルもいるところでサヨがささやこうとすると、相手に選べるのはハル (見た目で呼ぶ) だとだけ案内する。ささやきは相手を省けないので、省けるとは言わない。"""
+        village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE, _HARU: _OFFICE})
+        village.knock_down(_GEN)
+
+        reply = village.chooses(
+            _SAYO, "speak", reach="ささやく", to={"person": village.handle_of(_GEN)}, content="お父さん"
+        )
+
+        assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
+        assert text_naming_people(reply.text) == (
+            "「相手」に選んだ人は選べなかった。「相手」に選べるのは「測量具を背負った年かさの男」。"
+        )
 
     def test_a_handle_of_no_one_in_the_world_is_not_written_back(self, mine_village: WorldDesign) -> None:
         """to に世界にいない人の印 (999) を書いてふつうの声で話すと、番号を文に出さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
@@ -248,7 +287,7 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
 
     def test_someone_lying_in_view_is_not_left_out_and_still_refused(self, mine_village: WorldDesign) -> None:
-        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに断り、相手に選べる人がいないことを案内する。"""
+        """明るい事務所で倒れているゲンを、サヨが印で to に書くと、場面に見えている人なので外さずに断り、相手に選べる人がいないことと、to を省けば誰にも向けずに話せることを案内する。"""
         village = _MineVillage(mine_village, {_GEN: _OFFICE, _SAYO: _OFFICE})
         village.knock_down(_GEN)
 
@@ -257,7 +296,7 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         )
 
         assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「相手」に選べるのは (なし)。"
+        assert reply.text == "「相手」に選べるのは (なし) (to を省くと誰にも向けない)。"
 
     def test_a_handle_of_the_speaker_herself_is_not_taken_as_the_listener(self, mine_village: WorldDesign) -> None:
         """サヨが自分の印を to に書いても、自分を相手として名指さず「相手は見当たらなかったので、その場に向けて言った。」が届く。"""
@@ -268,3 +307,48 @@ class TestSpeakingAloudTowardSomeoneNotFoundInTheLight:
         )
 
         assert noticed == "相手は見当たらなかったので、その場に向けて言った。"
+
+
+class TestSpeakingTowardSomeoneSeenNextDoor:
+    """to の相手が、見通せる通路の向こうに見えている人のとき、話し手に「去っていた」ではなく、どこにいるかが届くことを保証する (#2040)。"""
+
+    def test_sayo_is_told_gen_is_in_the_smithy(self, mine_village: WorldDesign) -> None:
+        """事務所のサヨが、開いた道の向こうの明るい鍛冶場に見えるゲンを to に選んで話すと、「ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
+
+        noticed = village.speaks(
+            _SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="金庫は空だった"
+        )
+
+        assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。"
+
+    def test_whisper_to_gen_next_door_is_refused_with_where_he_is(self, mine_village: WorldDesign) -> None:
+        """事務所のサヨが、鍛冶場に見えるゲンにささやこうとすると断られ、「ゲンは鍛冶場にいて、ここにはいないので、ささやけなかった。」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
+
+        noticed = village.speaks(_SAYO, reach="ささやく", to={"person": village.handle_of(_GEN)}, content="鍵が無い")
+
+        assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、ささやけなかった。"
+
+    def test_haru_in_the_dark_shaft_is_told_gen_is_at_the_shaft_head(self, mine_village: WorldDesign) -> None:
+        """朝 (12 tick) に、暗い竪坑の底のハルが、梯子の向こうの明るい竪坑口に見分けて見えるゲンを to に選ぶと、「暗くて見えなかった」ではなく、ゲンが北の竪坑口にいることが届く。ハルはゲンの名前を知らないので見た目で呼ぶ。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("north_shaft_head"), _HARU: _DARK_SHAFT_BOTTOM})
+        village.let_time_pass(12)
+
+        noticed = village.speaks(
+            _HARU, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="下にいる"
+        )
+
+        assert noticed == "煤けた坑夫の上着を着た初老の男は北の竪坑口にいて、ここにはいないので、その場に向けて言った。"
+
+    def test_sayo_is_told_where_gen_lies_when_he_has_fallen_next_door(self, mine_village: WorldDesign) -> None:
+        """鍛冶場で倒れたゲンも、事務所のサヨの場面に「鍛冶場に、倒れているゲンが見える」と出て、話しかけると「ゲンは鍛冶場にいて、ここにはいない」が届く。"""
+        village = _MineVillage(mine_village, {_GEN: SpotId("smithy"), _SAYO: _OFFICE})
+        village.knock_down(_GEN)
+
+        noticed = village.speaks(
+            _SAYO, reach="ふつうの声で話す", to={"person": village.handle_of(_GEN)}, content="大丈夫か"
+        )
+
+        assert noticed == "ゲンは鍛冶場にいて、ここにはいないので、その場に向けて言った。"
+        assert any("鍛冶場に、倒れているゲンが見える" in line for line in village.scene_of(_SAYO))

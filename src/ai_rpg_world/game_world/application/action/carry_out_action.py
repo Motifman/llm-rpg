@@ -6,6 +6,7 @@ from ai_rpg_world.game_world.application.action.action_reply import ActionDone, 
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
+from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor
 from ai_rpg_world.game_world.domain.action.action_prerequisite_check import ActionPrecondition, ActionPrerequisiteCheck
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
@@ -45,7 +46,10 @@ class CarryOutAction:
             session.ending().admit_change()
             facts = session.facts()
             aimed = self._check.cleared(attempt, steps, facts, self._texts)
-            return self._carry_out_aimed(aimed, steps, session, facts)
+            done = self._carry_out_aimed(aimed, steps, session, facts)
+            # 落ち着かせは別の確定なので、行為が締めた票や変えた段階の効果は、行為と同じ確定で当てる (#2534)
+            self._design.take_effect_of_world_progress(session.facts(), session.aggregates())
+            return done
 
         try:
             done = self._scope.run(carry_out)
@@ -70,7 +74,7 @@ class CarryOutAction:
         )
         session.latest_actions().note(attempt, fixed.situation, fixed.present, now)
         session.scenario_progress().note_joint_action_part_done(attempt, self._joint_actions, now)
-        return ActionDone(attempt, fixed.outcome)
+        return ActionDone(attempt, ActionOutcomeForActor.of_done(attempt, self._design, fixed.situation, facts))
 
     def _note_refusal(self, refusal: ActionRefusal) -> ActionRefused:
         return self._scope.run(lambda session: self._note_failed_attempt(refusal, session))

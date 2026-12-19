@@ -1,4 +1,5 @@
 from ai_rpg_world.game_world.domain.declaration.spot.passage_declaration import (
+    NoPassageDescription,
     PassageDeclaration,
     PassageStateDeclaration,
 )
@@ -11,6 +12,7 @@ from ai_rpg_world.game_world.domain.declaration.spot.unchanged import Unchanged
 __all__ = [
     "NoAmbientSound",
     "NoCapacity",
+    "NoPassageDescription",
     "NoSmell",
     "PassageDeclaration",
     "PassageStateDeclaration",

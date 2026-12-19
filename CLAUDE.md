@@ -31,7 +31,7 @@
 - tick 数: profile 既定を使うか、`MAX_WORLD_TICKS=...` で短くするか
 - 見たい trace: 発火、効果判断に必要な値、未発火理由を確認できるか
 
-高コスト run の前には、必要に応じて `smoke_stub` や短い `MAX_WORLD_TICKS` で、profile 読み込み・fail-fast・trace 観測点だけを先に確認します。新しいシナリオや仕掛けの組み合わせを初めて回す前は、`make fuzz-scenario SCENARIO=...` で、でたらめに行動するスタブを多数のシードで回し、例外と内部番号の漏れが無いことを先に見ます (`docs/design_decisions.md` の D1557)。新しい実験機能を追加した PR では [docs/trace_observability_review.md](docs/trace_observability_review.md) を参照してください。
+高コスト run の前には、必要に応じて `smoke_stub` や短い `MAX_WORLD_TICKS` で、profile 読み込み・fail-fast・trace 観測点だけを先に確認します。新しいシナリオや仕掛けの組み合わせを初めて回す前は、`make fuzz-scenario SCENARIO=data/scenarios/<シナリオ>.yaml` で、でたらめに行動するスタブを多数のシードで回し、例外と内部番号の漏れが無いことを先に見ます (`docs/design_decisions.md` の D1557)。YAML のシナリオは新しい世界で回り、`FUZZ_PROFILE` は要りません。`SCENARIO` を省くと `mine_village_v2.yaml` を回します。JSON のシナリオを渡したときだけ古い世界で回ります (D2431)。新しい実験機能を追加した PR では [docs/trace_observability_review.md](docs/trace_observability_review.md) を参照してください。
 
 ### 標準コマンド
 
@@ -138,7 +138,7 @@ infrastructure/ ← リポジトリ実装 (インメモリ + SQLite)、LLM ア�
 
 ### Bounded Context
 
-Bounded Context として境界を守れているのは Being だけです。経験を持つ主体の記憶の本体は、`domain/` の外のトップレベルのパッケージ `src/ai_rpg_world/being/` にあります。知り合い・目次つきのエピソード・メモ帳・短期記憶を持ち、環境 (ゲーム) とやりとりするときは `being/contract` の型だけを使います。ゲームのパッケージを import しないことは `tests/architecture/test_being_package_import_boundary.py` が見張ります (移し替え #1469 が終わるまでは、`domain/being` のうちまだ移していない例外のモジュールだけを一時的に許す)。Being 集約・人柄 (`Persona`)・`BeingId`・居場所 (`BeingAttachment`。環境の識別子と表示の名前、D1928-2) は `being/domain` にあります。誰がどのプレイヤーを動かしているかは、ゲームの側の対応表 (`PlayerBeings`) が持ちます。
+Bounded Context として境界を守れているのは Being だけです。経験を持つ主体の記憶の本体は、`domain/` の外のトップレベルのパッケージ `src/ai_rpg_world/being/` にあります。知り合い・目次つきのエピソード・メモ帳・短期記憶を持ち、環境 (ゲーム) とやりとりするときは `being/contract` の型だけを使います。ゲームのパッケージを import しないことは `tests/architecture/test_being_package_import_boundary.py` が見張ります。Being 集約・人柄 (`Persona`)・`BeingId`・居場所 (`BeingAttachment`。環境の識別子と表示の名前、D1928-2) は `being/domain` にあります。誰がどのプレイヤーを動かしているかは、ゲームの側の対応表 (`PlayerBeings`) が持ちます。
 
 `BeingId` をキーに持つ保存先を足すときは、同じ PR で Being の snapshot (`BeingMemorySnapshotService`) まで配線します。配線を忘れると、run を止めて再開したときに記憶が静かに途切れます。キーを足すところまでやって読み書きを忘れた場合は起動時に止まりますが、キーごと忘れた場合はどの検査も気づきません (`docs/design_decisions.md` の #27)。足す前に保存した snapshot も読めるようにするなら、`ADDED_PAYLOAD_KEYS` にも足します (D1824-6)。
 
@@ -152,6 +152,7 @@ Bounded Context として境界を守れているのは Being だけです。経
 - テストはパッケージ構造を `tests/` 配下に鏡写しで配置する (例: `tests/domain/shop/value_object/test_shop_id.py`)
 - 秘密情報は `.env` のみに置く (`.env.example` からコピー)。コミット禁止
 - LLM クライアントは `litellm` 抽象を経由する
+- 宣言の欄を足すときは、それを使う処理と、効くこと (届く・変わる) を見る試験を同じ PR に入れる。読み込むだけで世界の何も変えない欄を作らない。配線済みで、まだ使うシナリオが無いだけの欄はよい
 
 ### コメントは書かない
 
@@ -199,6 +200,9 @@ Bounded Context として境界を守れているのは Being だけです。経
 - ハンドラは、元の変更が確定したあとに、自分の巻き戻しの範囲で動く。原因と同時に確定しなければならない反応は、ハンドラにしない。同じ集約の操作か、同じユースケースの手順に入れる。確定の前にハンドラを動かしたくなったら、1 つの事実が別々の集約に分かれていないかを疑う (#1964)
 - 同じイベントを受けるハンドラは、互いの順番に頼らない。順番が要るなら 1 つにまとめるか、前のハンドラが出すイベントを次が受ける
 - ハンドラは `eventing` の `EventHandler` を継承し、`handlers/` に置く (ゲームは `application/<領域>/handlers/`、Being は `being/application/handlers/`)
+- ハンドラは、作った PR で run の配線 (`src/ai_rpg_world/experiment/infrastructure/game_world_play.py` の `GameWorldPlay`) に登録する。登録しないハンドラは作らない。登録は `tests/experiment/infrastructure/test_game_world_play_registers_every_handler.py` が見張る (D2440)
+- 外から呼ぶユースケースは、作った PR で run から使う。試験からしか呼ばないユースケースは作らない。game_world・being・play_session の application で同じファイルに `X` と `XCommand` があるクラス `X` は、`src` の自分のモジュールの外のコードに名前が出ることを `tests/architecture/test_every_use_case_is_used_outside_its_module.py` が見張る (D2449)
+- 確定した出来事の受け手 (`CommittedEventsReceiver` の形の `receive` を持つクラス) は、作った PR で `GameWorldPlay` の `CommittedEventsDistributor.register_receiver` に渡す。`tests/experiment/infrastructure/test_game_world_play_registers_every_receiver.py` が見張る (D2449)
 
 ### ドメイン層では組み込み例外ではなくドメイン例外を投げる
 
@@ -267,6 +271,7 @@ t_wada さんの研修で紹介されている手順を基本にします。「�
 - 目安: 200〜400 行、10 ファイル前後。レビュアーが 30 分で読み切れるサイズ
 - リファクタリングと機能追加、DB スキーマ変更とアプリコード変更は分けて積む
 - 本文にはテストの実施根拠 (通ったテスト名や件数) を載せる
+- ゲームやエージェントの振る舞いを変える PR は、決まりを 1 文と別のシナリオの例を本文に書き、[docs/scenario_free_rule_review.md](docs/scenario_free_rule_review.md) の文面で、条件に特定のシナリオの語や場面が入っていないかをサブエージェントに確かめさせる。結果は本文に残す
 - 記憶まわりを並行して作るときは `docs/memory_system/memory_feature_workflow.md` の手順に従う (git worktree で並行作業)
 
 ### タイトル・本文の書き方

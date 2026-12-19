@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.not_perceived_reason import NotPerceivedReason
 from ai_rpg_world.game_world.domain.perception.perception_outcome import NoticedLater, NotPerceived, Perceived
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import Noise, NotWhispered, SoundStimulus, Voice
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
 from ai_rpg_world.game_world.domain.sound import (
     HearingValues,
@@ -60,6 +61,7 @@ def _speech(
         source=source if source is not None else Voice(whispered_to=NotWhispered()),
         involved=involved,
         salience=Notable(),
+        kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         at=WorldTick(9),
     )
 

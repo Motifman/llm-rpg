@@ -10,7 +10,15 @@ from ai_rpg_world.game_world.domain.lighting import SeesClearly, SeesNothing, Se
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.oneself import NotDoingAnything, Oneself
-from ai_rpg_world.game_world.domain.perception.surroundings import Dead, Down, Up, VisibleSurroundings
+from ai_rpg_world.game_world.domain.perception.surroundings import (
+    Dead,
+    Down,
+    NeighborContents,
+    PresentMonster,
+    SeenMonster,
+    Up,
+    VisibleSurroundings,
+)
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
 from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
@@ -18,9 +26,19 @@ from ai_rpg_world.game_world.domain.value_object import (
     FatigueAmount,
     HitPoints,
     HungerAmount,
+    MonsterId,
+    MonsterNumber,
     SpotId,
 )
-from tests.game_world.domain.perception._surroundings_builders import conditions, contents, item, passage, person, thing
+from tests.game_world.domain.perception._surroundings_builders import (
+    conditions,
+    contents,
+    distant_view,
+    item,
+    passage,
+    person,
+    thing,
+)
 from tests.game_world.support.world_design_for_tests import clock_wording, surroundings_texts, world_words
 
 _ITEM_NAMES = {"oil_1": "ランプの油", "oil_2": "ランプの油", "rope": "縄"}
@@ -259,6 +277,252 @@ class TestInTheDark:
                 _BODY,
             )
         )
+
+
+_ROOFS = distant_view("谷の向こうに村の屋根が見える")
+_SMOKE = distant_view("村の方角から黒い煙が上がっている")
+_FIRE = distant_view("村の方角に火の手が上がっている", seen_in_dark=True)
+
+
+class TestDistantViews:
+    """いまの遠景が「遠くに見えるもの:」の節に書いた順で出て、真っ暗なときは暗くても見える印のある遠景だけが出ることを保証する。"""
+
+    def test_views_are_listed_after_destinations_in_order(self) -> None:
+        """明るいとき、遠景は接続先の後に「遠くに見えるもの:」の見出しで、1 つ 1 行、渡された順に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"),), distant_views=(_ROOFS, _SMOKE)),
+            conditions(),
+        )
+
+        assert _text(surroundings) == "\n".join(
+            (
+                _TOP,
+                "接続先:",
+                '  - "to_well の通路" → "well の名前"（通行可）',
+                "遠くに見えるもの:",
+                "  - 谷の向こうに村の屋根が見える",
+                "  - 村の方角から黒い煙が上がっている",
+                _NO_OBJECTS,
+                _NO_PEOPLE,
+                _BODY,
+            )
+        )
+
+    def test_no_views_writes_no_section(self) -> None:
+        """遠景が 1 つも無いとき、「遠くに見えるもの:」の見出しも出さない。遠景を書いていない世界のプロンプトを変えないため。"""
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(), conditions())
+
+        assert "遠くに見えるもの" not in str(_text(surroundings))
+
+    def test_views_are_seen_in_shapes(self) -> None:
+        """暗い (人影しか見分けられない) ときも、場所の説明と同じく、印の無い遠景が出る。遠景を隠すのは真っ暗のときだけ。"""
+        surroundings = VisibleSurroundings.seen_with(SeesShapes(), contents(distant_views=(_ROOFS,)), conditions())
+
+        assert "遠くに見えるもの:\n  - 谷の向こうに村の屋根が見える" in str(_text(surroundings))
+
+    def test_pitch_dark_hides_views_without_the_mark(self) -> None:
+        """真っ暗なとき、暗くても見える印の無い遠景だけなら、「何も見えない」と書く場面に遠景も見出しも出ない。"""
+        surroundings = VisibleSurroundings.seen_with(SeesNothing(), contents(distant_views=(_ROOFS,)), conditions())
+
+        assert "遠くに見えるもの" not in str(_text(surroundings))
+
+    def test_pitch_dark_shows_only_views_seen_in_dark(self) -> None:
+        """真っ暗なとき、屋根 (印なし) と火の手 (暗くても見える) を書くと、火の手だけが出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(distant_views=(_ROOFS, _FIRE)), conditions()
+        )
+
+        assert surroundings.distant_views == (DescriptionText("村の方角に火の手が上がっている"),)
+
+    def test_pitch_dark_scene_lists_views_seen_in_dark_after_saying_nothing_is_seen(self) -> None:
+        """真っ暗で印のある遠景があると、「真っ暗で、何も見えない。」の場面にも「遠くに見えるもの:」の節が出て、火の手だけが並ぶ。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(distant_views=(_ROOFS, _FIRE)), conditions()
+        )
+
+        assert _text(surroundings) == "\n".join(
+            (
+                "  真っ暗で、何も見えない。",
+                "雰囲気: 明るさ: 明るい / 気温: 過ごしやすい",
+                "遠くに見えるもの:",
+                "  - 村の方角に火の手が上がっている",
+                "オブジェクト: (暗くて何も見えない。灯りが要る)",
+                _NO_PEOPLE,
+                _BODY,
+            )
+        )
+
+    def test_clear_sight_shows_views_with_and_without_the_mark(self) -> None:
+        """明るいとき、屋根 (印なし) と火の手 (暗くても見える) の両方が、書いた順に出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(distant_views=(_ROOFS, _FIRE)), conditions()
+        )
+
+        assert surroundings.distant_views == (
+            DescriptionText("谷の向こうに村の屋根が見える"),
+            DescriptionText("村の方角に火の手が上がっている"),
+        )
+
+    def test_views_come_after_the_people_seen_next_door_and_before_objects(self) -> None:
+        """隣 (井戸) に人が見えて遠景もあるとき、隣の人を添えた接続先の行の後に「遠くに見えるもの:」の節が、その後にオブジェクトが並ぶ。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("to_well", to="well"),), distant_views=(_ROOFS,)),
+            conditions(),
+            neighbors=(NeighborContents(spot=SpotId("well"), people=(person(1),), bodies=()).seen_with(SeesClearly()),),
+        )
+
+        assert _text(surroundings) == TextWithPeople(
+            template="\n".join(
+                (
+                    _TOP,
+                    "接続先:",
+                    '  - "to_well の通路" → "well の名前"（通行可）  well の名前に、{person_1}の姿が見える',
+                    "遠くに見えるもの:",
+                    "  - 谷の向こうに村の屋根が見える",
+                    _NO_OBJECTS,
+                    _NO_PEOPLE,
+                    _BODY,
+                )
+            ),
+            people={"person_1": PersonInText(handle=1, appearance="1 番の見た目", visible_name=None)},
+        )
+
+    def test_braces_in_a_view_stay_as_letters(self) -> None:
+        """遠景の文に括弧があっても、人の穴にはならず、文字のまま出る。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(distant_views=(distant_view("{旗}が見える"),)), conditions()
+        )
+
+        assert (
+            _text(surroundings)
+            == f"{_TOP}\n遠くに見えるもの:\n  - {{旗}}が見える\n{_NO_OBJECTS}\n{_NO_PEOPLE}\n{_BODY}"
+        )
+
+
+_FIRE_DOOR = DescriptionText("北の坑道と南の坑道を仕切る重い鉄の防火扉。")
+
+
+class TestPassageDescriptions:
+    """説明を書いた通路だけ、接続先の行の後ろに「— 説明」が付き、場所の説明が見えない暗さでは付かないことを保証する。"""
+
+    def test_described_passage_ends_its_line_with_the_description(self) -> None:
+        """説明のある通路の行は、物の行と同じく「 — 説明」で終わる。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(passages=(passage("fire_door", to="well", description=_FIRE_DOOR),)), conditions()
+        )
+
+        assert (
+            '  - "fire_door の通路" → "well の名前"（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。'
+            in str(_text(surroundings)).splitlines()
+        )
+
+    def test_undescribed_passage_keeps_the_line_without_a_dash(self) -> None:
+        """説明の無い通路の行は、名前・行き先・通れるかだけで終わり、「 — 」を付けない。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(
+                passages=(passage("to_well", to="well"), passage("fire_door", to="smithy", description=_FIRE_DOOR))
+            ),
+            conditions(),
+        )
+
+        assert str(_text(surroundings)).splitlines()[2:5] == [
+            "接続先:",
+            '  - "to_well の通路" → "well の名前"（通行可）',
+            '  - "fire_door の通路" → "smithy の名前"（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。',
+        ]
+
+    def test_closed_described_passage_says_why_before_the_description(self) -> None:
+        """通れない状態の説明つきの通路は、「通行不可 — 状態の名前」の後ろに説明が付く。"""
+        closed = passage("fire_door", to="well", state="closed", description=_FIRE_DOOR)
+
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(passages=(closed,)), conditions())
+
+        assert (
+            '  - "fire_door の通路" → "well の名前"（通行不可 — 閉じている） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。'
+            in str(_text(surroundings)).splitlines()
+        )
+
+    def test_description_is_shown_in_shapes_like_the_spot_description(self) -> None:
+        """薄暗くて場所の説明が見えるときは、通路の説明も付く。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesShapes(), contents(passages=(passage("fire_door", to="well", description=_FIRE_DOOR),)), conditions()
+        )
+
+        assert "（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。" in str(_text(surroundings))
+
+    def test_pitch_dark_shows_the_way_but_not_its_description(self) -> None:
+        """真っ暗なとき、場所の説明と同じく通路の説明も出さず、接続先の行は名前・行き先・通れるかだけになる。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesNothing(), contents(passages=(passage("fire_door", to="well", description=_FIRE_DOOR),)), conditions()
+        )
+
+        assert '  - "fire_door の通路" → "well の名前"（通行可）' in str(_text(surroundings)).splitlines()
+        assert "防火扉。" not in str(_text(surroundings))
+
+    def test_description_comes_before_the_people_seen_beyond(self) -> None:
+        """説明つきの通路の向こうに人が見えるとき、説明の後ろに「{隣の場所}に、〜の姿が見える」が付く。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(),
+            contents(passages=(passage("fire_door", to="well", description=_FIRE_DOOR),)),
+            conditions(),
+            neighbors=(NeighborContents(spot=SpotId("well"), people=(person(1),), bodies=()).seen_with(SeesClearly()),),
+        )
+
+        text = _text(surroundings)
+        assert isinstance(text, TextWithPeople)
+        assert (
+            '  - "fire_door の通路" → "well の名前"（通行可） — 北の坑道と南の坑道を仕切る重い鉄の防火扉。  well の名前に、{person_1}の姿が見える'
+            in text.template.splitlines()
+        )
+
+
+def _beast(*, dead: bool = False) -> PresentMonster:
+    return PresentMonster(
+        SeenMonster(
+            monster=MonsterId("beast_1"),
+            called=DisplayName("坑道の獣 (1)"),
+            description=DescriptionText("坑道の闇に棲みついた、熊ほどの大きさの獣。"),
+            health=DescriptionText("無傷"),
+            doing=DescriptionText("眠っている"),
+            dead=dead,
+        ),
+        MonsterNumber(1),
+    )
+
+
+class TestMonsterDescriptions:
+    """獣の行に獣の種類の説明が「— 説明」で付くのは、獣を見分けられる明るさのときだけであることを保証する。"""
+
+    def test_clearly_seen_monster_line_ends_with_its_description(self) -> None:
+        """明るいとき、獣の行は呼び名・傷の具合・していることの後ろに「 — 説明」が付く。"""
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(monsters=(_beast(),)), conditions())
+
+        assert (
+            '  - "坑道の獣 (1)" (無傷、眠っている) — 坑道の闇に棲みついた、熊ほどの大きさの獣。'
+            in str(_text(surroundings)).splitlines()
+        )
+
+    def test_dead_monster_line_ends_with_its_description(self) -> None:
+        """死んだ獣の行にも、何の死骸かが分かるように説明が付く。"""
+        surroundings = VisibleSurroundings.seen_with(
+            SeesClearly(), contents(monsters=(_beast(dead=True),)), conditions()
+        )
+
+        assert (
+            '  - "坑道の獣 (1)" (死んでいる) — 坑道の闇に棲みついた、熊ほどの大きさの獣。'
+            in str(_text(surroundings)).splitlines()
+        )
+
+    def test_monster_in_shapes_does_not_leak_what_it_is(self) -> None:
+        """薄暗くて獣を見分けられないとき、行は「暗がりに何かがいる」だけで、呼び名も説明も出ない。"""
+        surroundings = VisibleSurroundings.seen_with(SeesShapes(), contents(monsters=(_beast(),)), conditions())
+
+        text = str(_text(surroundings))
+        assert "  - 暗がりに何かがいる" in text.splitlines()
+        assert "熊ほどの大きさ" not in text
 
 
 class TestNothingInView:

@@ -2,16 +2,22 @@ from __future__ import annotations
 
 import pytest
 
+from ai_rpg_world.eventing import DomainEvent, EventHandler
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.exception.game_world_exception import CountBelowZeroException
+from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.exception.world_progress_exception import WorldAlreadyEndedException
 from ai_rpg_world.game_world.domain.objects_and_items import Item, ItemInstanceId, ItemLeftWorldEvent
-from ai_rpg_world.game_world.domain.value_object import WorldTick
-from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding
+from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonOutcomes
+from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
+from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding, WorldStage
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.changes_recorded import ChangesRecorded
+from tests.game_world.application.world_for_handler_tests import WORLD as HANDLER_WORLD
+from tests.game_world.application.world_for_handler_tests import WiredWorld, falls_and_dies, healthy
+from tests.game_world.application.world_for_handler_tests import rules as handler_world_rules
 from tests.game_world.application.world_for_scope_tests import (
     BELL,
     DOOR,
@@ -25,6 +31,7 @@ from tests.game_world.application.world_for_scope_tests import (
     raised,
     store_holding,
 )
+from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot, world_stage
 
 
 def _raise_bell_then_end_world(session: WorldSession) -> None:
@@ -52,18 +59,8 @@ class TestCommandScopeRefusal:
         assert receiver.batches == []
         assert handler.handled == 0
 
-    def test_refused_scope_is_counted(self) -> None:
-        """集約が断った範囲は、refusals に断った例外の error_code ごとに 1 つ数えられる。"""
-        store = store_holding(WorldEnding(WORLD, True))
-        scope = CommandScope(store, CommittedEventsDistributor())
-
-        with pytest.raises(WorldAlreadyEndedException):
-            scope.run(end_world)
-
-        assert scope.refusals == {"GAME_WORLD.WORLD_ALREADY_ENDED": 1}
-
-    def test_domain_exception_without_world_refusal_mark_is_not_counted(self) -> None:
-        """世界の断りの印の無いドメイン例外 (CountBelowZeroException) は、範囲を巻き戻して呼び出し元に届き、refusals には数えない。"""
+    def test_domain_exception_without_world_refusal_mark_rolls_back_and_reaches_caller(self) -> None:
+        """世界の断りの印の無いドメイン例外 (CountBelowZeroException) も、範囲を巻き戻して呼び出し元に届く。"""
         store = store_holding(WorldFlags.start(WORLD))
         scope = CommandScope(store, CommittedEventsDistributor())
 
@@ -75,10 +72,9 @@ class TestCommandScopeRefusal:
             scope.run(raise_bell_then_break)
 
         assert raised(store, BELL) is False
-        assert scope.refusals == {}
 
-    def test_non_domain_exception_rolls_back_reaches_caller_and_is_not_counted_as_refusal(self) -> None:
-        """ドメイン例外でない例外は、範囲を巻き戻して呼び出し元に届くが、refusals には数えない。"""
+    def test_non_domain_exception_rolls_back_and_reaches_caller(self) -> None:
+        """ドメイン例外でない例外は、範囲を巻き戻して呼び出し元に届く。"""
         store = store_holding(WorldFlags.start(WORLD))
         scope = CommandScope(store, CommittedEventsDistributor())
 
@@ -90,7 +86,6 @@ class TestCommandScopeRefusal:
             scope.run(raise_bell_then_fail)
 
         assert raised(store, BELL) is False
-        assert scope.refusals == {}
 
 
 class TestCommandScopeCommit:
@@ -194,6 +189,37 @@ class TestCommandScopeInParts:
             [WorldFlagRaisedEvent, WorldFlagRaisedEvent, WorldEndedEvent]
         ]
 
+    @pytest.mark.parametrize(
+        ("ends_part_before_attempt", "expected_batches"),
+        [
+            pytest.param(False, [[WorldFlagRaisedEvent, WorldEndedEvent]], id="no-earlier-boundary"),
+            pytest.param(True, [[WorldFlagRaisedEvent], [WorldEndedEvent]], id="earlier-boundary-at-same-position"),
+        ],
+    )
+    def test_empty_end_of_a_part_is_discarded_when_attempt_is_refused(
+        self, ends_part_before_attempt: bool, expected_batches: list[list[type[DomainEvent]]]
+    ) -> None:
+        """出来事を足さずに区切った試みを断ったら、その区切りだけが消え、同じ位置に先に置いた区切りは残る。"""
+        store = store_holding(WorldFlags.start(WORLD), WorldEnding.start(WORLD))
+        distributor = CommittedEventsDistributor()
+        receiver = BatchesReceived()
+        distributor.register_receiver(receiver)
+
+        def refused_attempt(session: WorldSession) -> None:
+            session.end_part()
+            raise WorldAlreadyEndedException("refused for the test")
+
+        def work(session: WorldSession) -> None:
+            raise_flag(BELL)(session)
+            if ends_part_before_attempt:
+                session.end_part()
+            session.attempt_apart(lambda: refused_attempt(session))
+            end_world(session)
+
+        CommandScope(store, distributor).run(work)
+
+        assert [[type(event) for event in batch] for batch in receiver.batches] == expected_batches
+
 
 class TestChangesCommittedWithTheWorld:
     """CommandScope.run が、世界と一緒に確定する変更を、世界の確定に合わせて書き・配り・捨てることを保証する (#2346)。"""
@@ -235,3 +261,74 @@ class TestChangesCommittedWithTheWorld:
 
         assert raised(store, BELL) is False
         assert changes.calls == ["write", "discard"]
+
+
+_NATSU = PersonId("natsu")
+
+
+def _world_of_natsu() -> WiredWorld:
+    design = compose_world(
+        nouns(spots=[spot("cave")], characters=[character("natsu", "cave")]),
+        world_rules=handler_world_rules(departed_persons_act=False),
+    )
+    return WiredWorld(design, PersonOutcomes.start(HANDLER_WORLD, (_NATSU,)), healthy(_NATSU))
+
+
+def _natsu_dies_with_outcome(session: WorldSession) -> None:
+    falls_and_dies(_NATSU)(session)
+    session.aggregates().outcomes().decide(_NATSU, Died(), WorldTick(0))
+
+
+class _OnPersonDied(EventHandler[PersonDiedEvent]):
+    def __init__(self) -> None:
+        self.handled = 0
+
+    def handle(self, event: PersonDiedEvent) -> None:
+        self.handled += 1
+
+
+class TestCommandScopeRequiresConsistentWorld:
+    """CommandScope.run が、確定しようとする世界の辻褄が合わないとき、確定せずに巻き戻して止めることを保証する。"""
+
+    def test_inconsistent_world_is_rolled_back_before_commit_and_delivers_nothing(self) -> None:
+        """ナツが死んで結末を決めないまま確定しようとすると、WorldInconsistentException が呼び出し元に届き、範囲は巻き戻ってナツは生きたままで、受け口にもハンドラにも何も配られない。"""
+        world = _world_of_natsu()
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+        handler = _OnPersonDied()
+        world.distributor.register_handler(PersonDiedEvent, handler)
+
+        with pytest.raises(WorldInconsistentException, match="natsu is dead but has no outcome"):
+            world.scope.run(falls_and_dies(_NATSU))
+
+        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is False
+        assert receiver.batches == []
+        assert handler.handled == 0
+
+    def test_consistent_commit_reaches_receivers_and_handlers(self) -> None:
+        """ナツが死んだ同じ確定で結末も決めれば、死は確定し、受け口に 1 つの束が届き、死んだことのハンドラが 1 回動く。"""
+        world = _world_of_natsu()
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+        handler = _OnPersonDied()
+        world.distributor.register_handler(PersonDiedEvent, handler)
+
+        world.scope.run(_natsu_dies_with_outcome)
+
+        assert world.read(lambda session: session.facts().vitals(_NATSU).is_dead()) is True
+        assert len(receiver.batches) == 1
+        assert handler.handled == 1
+
+    def test_stage_entered_without_its_effects_is_rolled_back_before_commit(self) -> None:
+        """夜明けに入って効果を当てないまま確定しようとすると、WorldInconsistentException が呼び出し元に届き、範囲は巻き戻って夜のままで、受け口には何も配られない (#2534)。"""
+        night, dawn = world_stage("night"), world_stage("dawn")
+        design = compose_world(nouns(world_stages=[night, dawn]), initial_stage=night)
+        world = WiredWorld(design, WorldStage.from_initial_stage(HANDLER_WORLD, night, WorldTick(0)))
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+
+        with pytest.raises(WorldInconsistentException, match="world stage dawn is entered but"):
+            world.scope.run(lambda session: session.aggregates().world_stage().enter(dawn, WorldTick(0)))
+
+        assert world.read(lambda session: session.aggregates().world_stage().current().value) == "night"
+        assert receiver.batches == []

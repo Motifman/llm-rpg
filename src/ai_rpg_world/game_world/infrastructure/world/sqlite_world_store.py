@@ -21,6 +21,8 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     ItemReading,
     LatestActionsReading,
     MissedNoticesReading,
+    MonsterReading,
+    MonsterSpawnRecordsReading,
     NamesKnownReading,
     ObjectStateReading,
     PassageStatesReading,
@@ -89,6 +91,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonVitalsMemento,
 )
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
+from ai_rpg_world.game_world.domain.sound import NoMonsterListening, SoundsThisTick, SoundsThisTickMemento
 from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import (
     PassageStates,
@@ -374,6 +377,7 @@ _ONE_PER_WORLD: frozenset[type] = frozenset(
         WorldStageMemento,
         ItemSerialCounterMemento,
         MonsterSpawnRecordsMemento,
+        SoundsThisTickMemento,
     }
 )
 
@@ -437,6 +441,7 @@ class SqliteWorldSession(WorldSession):
         self._require_in_scope()
         self._write_held()
         events_before = len(self._written_events)
+        part_ends_before = len(self._part_ends)
         self._connection.execute("SAVEPOINT apart")
         try:
             work()
@@ -446,7 +451,7 @@ class SqliteWorldSession(WorldSession):
             self._held.clear()
             self._taken_out.clear()
             del self._written_events[events_before:]
-            self._part_ends = [end for end in self._part_ends if end <= events_before]
+            del self._part_ends[part_ends_before:]
             if isinstance(failure, WorldRefusal):
                 return RefusalCode.of(failure)
             raise
@@ -638,6 +643,12 @@ class _SqliteWorldFacts(WorldFacts):
     def missed_notices(self, person: PersonId) -> MissedNoticesReading:
         return self._aggregates.missed_notices(person)
 
+    def monster(self, monster: MonsterId) -> MonsterReading:
+        return self._aggregates.monster(monster)
+
+    def monster_spawn_records(self) -> MonsterSpawnRecordsReading:
+        return self._aggregates.monster_spawn_records()
+
     def names_known_by(self, person: PersonId) -> NamesKnownReading:
         return self._aggregates.names_known_by(person)
 
@@ -737,6 +748,12 @@ class _SqliteWorldAggregates(WorldAggregates):
     def monster_spawn_records(self) -> MonsterSpawnRecords:
         return self._session.held_aggregate(
             MonsterSpawnRecordsMemento, self._world.key, self._world.with_nouns(MonsterSpawnRecords.from_memento)
+        )
+
+    def sounds_heard_by_monsters(self) -> SoundsThisTick | NoMonsterListening:
+        return SoundsThisTick.kept_in(
+            self._world.design.nouns,
+            lambda: self._session.held_aggregate(SoundsThisTickMemento, self._world.key, SoundsThisTick.from_memento),
         )
 
     def bring_item_into_world(self, spec: ItemSpecDeclaration, now: WorldTick) -> ItemInstanceId:

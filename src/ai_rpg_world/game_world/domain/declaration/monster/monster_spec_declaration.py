@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterAttackIntervalBelowOneException,
     MonsterDropCountBelowOneException,
 )
+from ai_rpg_world.game_world.domain.lighting.lighting import Lighting
+from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesNothing
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
@@ -18,8 +20,13 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterSpecId,
     Probability,
     Rate,
+    SpotId,
     Ticks,
 )
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+    from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
 
 
 @final
@@ -39,29 +46,85 @@ class MonsterSenses:
     sees_in_dark: bool
     hears_from: Loudness
 
+    def sees_people_in(self, lighting: Lighting) -> bool:
+        seen_as = lighting.one_step_brighter() if self.sees_in_dark else lighting
+        return seen_as.sight() != SeesNothing()
+
 
 @final
 @dataclass(frozen=True)
 class Hostile:
-    pass
+    def chases_on_sight(self, in_territory: bool) -> bool:
+        return True
+
+    def flees_on_sight(self) -> bool:
+        return False
+
+    def keeps_chasing_into(self, in_territory: bool) -> bool:
+        return True
+
+    def searches_for_lost_prey(self) -> bool:
+        return True
+
+    def flees_when_struck(self) -> bool:
+        return False
 
 
 @final
 @dataclass(frozen=True)
 class Territorial:
-    pass
+    def chases_on_sight(self, in_territory: bool) -> bool:
+        return in_territory
+
+    def flees_on_sight(self) -> bool:
+        return False
+
+    def keeps_chasing_into(self, in_territory: bool) -> bool:
+        return in_territory
+
+    def searches_for_lost_prey(self) -> bool:
+        return False
+
+    def flees_when_struck(self) -> bool:
+        return False
 
 
 @final
 @dataclass(frozen=True)
 class Retaliating:
-    pass
+    def chases_on_sight(self, in_territory: bool) -> bool:
+        return False
+
+    def flees_on_sight(self) -> bool:
+        return False
+
+    def keeps_chasing_into(self, in_territory: bool) -> bool:
+        return True
+
+    def searches_for_lost_prey(self) -> bool:
+        return True
+
+    def flees_when_struck(self) -> bool:
+        return False
 
 
 @final
 @dataclass(frozen=True)
 class Timid:
-    pass
+    def chases_on_sight(self, in_territory: bool) -> bool:
+        return False
+
+    def flees_on_sight(self) -> bool:
+        return True
+
+    def keeps_chasing_into(self, in_territory: bool) -> bool:
+        return True
+
+    def searches_for_lost_prey(self) -> bool:
+        return True
+
+    def flees_when_struck(self) -> bool:
+        return True
 
 
 Temperament = Hostile | Territorial | Retaliating | Timid
@@ -80,6 +143,13 @@ class MonsterDrop:
     count: Count
     chance: Probability
 
+    def fall_at(self, spot: SpotId, facts: WorldFacts, world: WorldAggregates) -> None:
+        if facts.random().next_fraction() >= self.chance.value:
+            return
+        spec = facts.nouns().item_spec_of(self.item_spec)
+        for _ in range(self.count.value):
+            world.ground_items(spot).place(world.bring_item_into_world(spec, facts.now()))
+
     def __post_init__(self) -> None:
         if self.count.value < 1:
             raise MonsterDropCountBelowOneException(f"MonsterDrop.count must be >= 1, got {self.count.value}")
@@ -97,5 +167,11 @@ class MonsterSpecDeclaration:
     temperament: Temperament
     flees_below: Rate | NeverFlees
     gives_up_after: Ticks
-    wander_chance: Probability
     drops: tuple[MonsterDrop, ...]
+
+    def flees_at(self, hp: HitPoints) -> bool:
+        return not isinstance(self.flees_below, NeverFlees) and hp.is_below(self.flees_below)
+
+    def leave_loot_at(self, spot: SpotId, facts: WorldFacts, world: WorldAggregates) -> None:
+        for drop in self.drops:
+            drop.fall_at(spot, facts, world)

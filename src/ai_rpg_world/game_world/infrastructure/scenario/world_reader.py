@@ -13,6 +13,8 @@ from ai_rpg_world.game_world.domain.declaration.belongings_texts import Belongin
 from ai_rpg_world.game_world.domain.declaration.body_tiers import HitPointsTier, HitPointsTiers, NeedTier, NeedTiers
 from ai_rpg_world.game_world.domain.declaration.briefing_headings import BriefingHeadings
 from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions
+from ai_rpg_world.game_world.domain.declaration.group_decision_texts import GroupDecisionTexts
+from ai_rpg_world.game_world.domain.declaration.monster import MonsterDoingTexts, MonsterHealthTexts, MonsterHealthTier
 from ai_rpg_world.game_world.domain.declaration.name_learning_texts import NameLearningTexts
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
@@ -74,6 +76,7 @@ from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel, SoundLo
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Damage,
+    DescriptionText,
     DisplayName,
     FatigueAmount,
     HitPoints,
@@ -82,6 +85,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     Probability,
     Rate,
 )
+from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
 from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import PerceptionReader
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_defaults import ScenarioDefaults
@@ -100,6 +104,7 @@ _RULE_FIELDS = (
     "action_durations",
     "person_max_hp",
     "pack_capacity",
+    "person_attack_damage",
 )
 _SIGHT_QUALITIES: dict[str, SightQuality] = {
     "sees_clearly": SeesClearly(),
@@ -130,6 +135,7 @@ def world_rules(node: YamlNode) -> WorldRules:
             action_durations=_by_enum(fields.required("action_durations"), ActionKind, ticks),
             person_max_hp=_full_hp(fields.required("person_max_hp")),
             pack_capacity=_capacity(fields.required("pack_capacity")),
+            person_attack_damage=_damage(fields.required("person_attack_damage")),
         )
     )
 
@@ -228,6 +234,30 @@ def belongings_texts(node: YamlNode) -> BelongingsTexts:
     return node.build(lambda: BelongingsTexts(received=people_text(fields.required("received"))))
 
 
+def group_decision_texts(node: YamlNode) -> GroupDecisionTexts:
+    fields = node.fields(*_GROUP_DECISION_TEXTS, "separator", "name_separator")
+    texts = {name: people_text(fields.required(name)) for name in _GROUP_DECISION_TEXTS}
+    return node.build(
+        lambda: GroupDecisionTexts(
+            **texts,
+            separator=fields.required("separator").text(),
+            name_separator=fields.required("name_separator").text(),
+        )
+    )
+
+
+_GROUP_DECISION_TEXTS = (
+    "ballot_cast",
+    "choice_withdrawn",
+    "votes_for",
+    "abstentions",
+    "no_ballots",
+    "ballot",
+    "abstainers",
+    "breakdown",
+)
+
+
 def search_texts(node: YamlNode) -> SearchTexts:
     fields = node.fields("nothing_found")
     return node.build(lambda: SearchTexts(nothing_found=people_text(fields.required("nothing_found"))))
@@ -239,12 +269,13 @@ def name_learning_texts(node: YamlNode) -> NameLearningTexts:
 
 
 def clock_wording(node: YamlNode) -> ClockWording:
-    fields = node.fields("day", "late_night", "late_night_before_hour")
+    fields = node.fields("day", "late_night", "late_night_before_hour", "turn")
     return node.build(
         lambda: ClockWording(
             day=fields.required("day").text(),
             late_night=fields.required("late_night").text(),
             late_night_before_hour=fields.required("late_night_before_hour").integer(),
+            turn=fields.required("turn").text(),
         )
     )
 
@@ -302,16 +333,45 @@ def world_map_wording(node: YamlNode) -> WorldMapWording:
 
 
 def surroundings_texts(node: YamlNode) -> SurroundingsTexts:
-    fields = node.fields("people_here", "bodies_here", "joiner", "waking", "darkening", "scene")
+    fields = node.fields(
+        "people_here",
+        "down_here",
+        "dead_here",
+        "joiner",
+        "waking",
+        "scene",
+        retired=retired_fields.SURROUNDINGS_TEXTS,
+    )
     return node.build(
         lambda: SurroundingsTexts(
             people_here=people_text(fields.required("people_here")),
-            bodies_here=people_text(fields.required("bodies_here")),
+            down_here=people_text(fields.required("down_here")),
+            dead_here=people_text(fields.required("dead_here")),
             joiner=fields.required("joiner").text(),
             waking=people_text(fields.required("waking")),
-            darkening=people_text(fields.required("darkening")),
             scene=scene_texts(fields.required("scene")),
         )
+    )
+
+
+def monster_health(node: YamlNode) -> MonsterHealthTexts:
+    tiers = tuple(_monster_health_tier(tier) for tier in node.items())
+    return node.build(lambda: MonsterHealthTexts(tiers))
+
+
+def _monster_health_tier(node: YamlNode) -> MonsterHealthTier:
+    fields = node.fields("at_least", "text")
+    at_least, text = fields.required("at_least"), fields.required("text")
+    return node.build(lambda: MonsterHealthTier(Rate(at_least.number()), DescriptionText(text.text())))
+
+
+_MONSTER_DOING = ("resting", "investigating", "chasing", "searching", "returning", "fleeing")
+
+
+def monster_doing(node: YamlNode) -> MonsterDoingTexts:
+    fields = node.fields(*_MONSTER_DOING)
+    return node.build(
+        lambda: MonsterDoingTexts(**{state: DescriptionText(fields.required(state).text()) for state in _MONSTER_DOING})
     )
 
 
@@ -425,13 +485,12 @@ def day_night(
 def weather(node: YamlNode, defaults: ScenarioDefaults) -> WeatherDeclaration | NoWeather:
     if node.is_null():
         return NoWeather()
-    fields = defaults.fill("weather", node).fields("initial", "changes", "announce_changes", "obscuring")
+    fields = defaults.fill("weather", node).fields("initial", "changes", "obscuring", retired=retired_fields.WEATHER)
     changes = fields.required("changes")
     return node.build(
         lambda: WeatherDeclaration(
             initial=fields.required("initial").enum(WeatherType),
             changes=NoChange() if changes.is_null() else _changes_every(changes),
-            announce_changes=fields.required("announce_changes").boolean(),
             obscuring=frozenset(item.enum(WeatherType) for item in fields.required("obscuring").items()),
         )
     )
@@ -594,6 +653,10 @@ def _time_of_day(node: YamlNode) -> TimeOfDay:
 
 def _full_hp(node: YamlNode) -> HitPoints:
     return node.build(lambda: HitPoints(node.integer(), node.integer()))
+
+
+def _damage(node: YamlNode) -> Damage:
+    return node.build(lambda: Damage(node.integer()))
 
 
 def _capacity(node: YamlNode) -> Capacity:

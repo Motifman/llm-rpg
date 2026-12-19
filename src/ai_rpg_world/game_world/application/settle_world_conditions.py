@@ -55,6 +55,8 @@ class _Settling:
 
     def settle(self) -> None:
         self._session.ending().admit_change()
+        # 時間の経過や行為が締めた票・変えた段階の効果を、それを読む出来事・反応・終わりの判定より先に当てる (#2534)
+        self._take_effect_of_world_progress()
         # 出来事は 1 tick に 1 回、反応と二人で合わせる操作は 1 回の落ち着かせに 1 回までなので、発火のある回は宣言の数を超えない。
         # 超えたら帳簿か発火の記録の誤りで、上限が無いとイベントをためながら回り続ける
         round_limit = (
@@ -77,7 +79,12 @@ class _Settling:
             self._fire_reaction(reaction, truth, now)
         for joint, settlement in joints:
             self._settle_joint_action(joint, settlement, now)
+        # 発火が締めた票や変えた段階の効果を、次の回の条件を確かめる前に当てる。発火のある回でだけ当たるので、回数の上限は変わらない
+        self._take_effect_of_world_progress()
         return bool(happenings or reactions or joints)
+
+    def _take_effect_of_world_progress(self) -> None:
+        self._design.take_effect_of_world_progress(self._session.facts(), self._session.aggregates())
 
     def _happenings_that_hold(self, now: WorldTick) -> list[HappeningDeclaration]:
         facts = self._session.facts()
@@ -128,7 +135,7 @@ class _Settling:
     def _settle_joint_action(
         self, joint: JointActionDeclaration, settlement: JointActionSettlement, now: WorldTick
     ) -> None:
-        trigger = settlement.trigger_for(joint)
+        trigger = self._session.scenario_progress().joint_action_trigger(joint, now)
         reach = settlement.notice_in(joint).reach_before_the_effect(self._session.facts(), trigger)
         refusal = self._session.attempt_apart(
             lambda: settlement.effect_in(joint).apply(self._session.facts(), self._session.aggregates(), trigger)

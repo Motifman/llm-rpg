@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Protocol, TypeVar
 if TYPE_CHECKING:
     from ai_rpg_world.being.contract import TextWithPeople
     from ai_rpg_world.game_world.domain.action.built_in_attempts import (
+        AttackMonsterAttempt,
         EnterSectionAttempt,
         GroundItemPickupAttempt,
         GroupDecisionBallotAttempt,
@@ -69,5 +70,7 @@ class ActionEntrances(Protocol[_Reply]):
     def interact_with_carried_item(self, attempt: CarriedItemInteractionAttempt) -> _Reply: ...
 
     def interact_with_person(self, attempt: PersonInteractionAttempt) -> _Reply: ...
+
+    def attack_monster(self, attempt: AttackMonsterAttempt) -> _Reply: ...
 
     def misfit(self, text: str | TextWithPeople, summary: str) -> _Reply: ...

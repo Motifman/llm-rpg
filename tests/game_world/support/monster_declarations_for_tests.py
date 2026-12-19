@@ -17,7 +17,6 @@ from ai_rpg_world.game_world.domain.value_object import (
     HitPoints,
     MonsterSpawnId,
     MonsterSpecId,
-    Probability,
     SpotId,
     Ticks,
 )
@@ -34,16 +33,17 @@ def monster_spec(name: str = "mine_beast", max_hp: int = 60) -> MonsterSpecDecla
         temperament=Hostile(),
         flees_below=NeverFlees(),
         gives_up_after=Ticks(4),
-        wander_chance=Probability(0.0),
         drops=(),
     )
 
 
-def monster_spawn(name: str, home: str, spec: str = "mine_beast", count: int = 1) -> MonsterSpawnDeclaration:
+def monster_spawn(
+    name: str, home: str, spec: str = "mine_beast", count: int = 1, territory: tuple[str, ...] | None = None
+) -> MonsterSpawnDeclaration:
     return MonsterSpawnDeclaration(
         spawn_id=MonsterSpawnId(name),
         spec=MonsterSpecId(spec),
         count=Count(count),
         home=SpotId(home),
-        territory=(SpotId(home),),
+        territory=tuple(SpotId(spot) for spot in territory or (home,)),
     )

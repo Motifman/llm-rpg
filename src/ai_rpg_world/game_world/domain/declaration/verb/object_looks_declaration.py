@@ -5,6 +5,7 @@ from typing import final
 
 from ai_rpg_world.game_world.domain.action.trigger import LookingAround
 from ai_rpg_world.game_world.domain.condition.condition import Condition
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, ObjectId
 
@@ -19,7 +20,7 @@ class NoLook:
 @dataclass(frozen=True)
 class ObjectLook:
     when: Condition
-    text: DescriptionText
+    text: TextWithWorldValues
 
 
 @final
@@ -32,5 +33,5 @@ class ObjectLooksDeclaration:
         looking_around = LookingAround(facts.now())
         for look in self.looks:
             if look.when.holds(facts, looking_around):
-                return look.text
+                return DescriptionText(look.text.read_as_letters(facts, looking_around))
         return NoLook()

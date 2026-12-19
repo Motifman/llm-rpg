@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
@@ -12,8 +14,12 @@ from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclarati
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseDeclaration, TimeOfDay
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_phase_name import DayPhaseName
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
+from ai_rpg_world.game_world.domain.exception.time_and_weather_exception import (
+    PersonInDayPhaseAnnouncementException,
+)
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import AnnouncementStimulus, Background
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.person import DeclaredOutcome, PersonVitals
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
@@ -39,7 +45,6 @@ _TUNNEL = spot("deep_tunnel")
 _PASS = passage("snow_pass", ("village_square", "deep_tunnel"), travel_ticks=3)
 _RESCUED = OutcomeDeclaration(
     outcome_id=OutcomeId("rescued"),
-    name=DisplayName("救出"),
     announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
 )
 _MORNING = TextWithUnassignedPeople("空が白み、朝になった。")
@@ -117,9 +122,17 @@ class TestDayPhaseAnnouncement:
             audience=frozenset({_HARU, _TOMO}),
             text=_MORNING.about({}),
             salience=Background(),
+            kind=StimulusKindInDeliveryOrder.TIME_OF_DAY_CHANGED,
             at=_AT,
             kept_while_fainted=False,
         )
+
+    def test_announcement_naming_a_person_is_refused(self) -> None:
+        """時間帯の知らせに {each_person} のような人の穴を書くと、当てる人がいないので PersonInDayPhaseAnnouncementException を投げ、理由に穴を消す直し方が出る。"""
+        with pytest.raises(PersonInDayPhaseAnnouncementException) as raised:
+            replace(_morning(EveryoneAwake()), announcement=TextWithUnassignedPeople("{each_person}は朝を迎えた。"))
+
+        assert "remove" in str(raised.value)
 
     def test_phase_without_announcement_makes_no_stimulus(self) -> None:
         """知らせの文を書いていない時間帯に入っても、刺激を作らない。"""

@@ -11,14 +11,14 @@ from typing import final
 
 from ai_rpg_world.being.contract import EnvironmentEntry
 from ai_rpg_world.being.domain.being_attachment import BeingAttachment
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     BeingAlreadyAttachedException,
     BeingIntroducedToItselfException,
     BeingNotAttachedException,
     BeingValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
+from ai_rpg_world.being.domain.persona import Persona
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 
 

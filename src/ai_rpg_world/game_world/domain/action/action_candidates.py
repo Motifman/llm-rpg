@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.action.action_arguments import ArgumentsNotChosen, ChosenArguments
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
+    AttackMonsterAttempt,
     EnterSectionAttempt,
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
@@ -35,7 +36,7 @@ from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, Spo
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PersonRef
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
-from ai_rpg_world.game_world.domain.perception.surroundings import SeenPerson, VisibleSurroundings
+from ai_rpg_world.game_world.domain.perception.surroundings import SeenMonster, SeenPerson, VisibleSurroundings
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotSectionId
 from ai_rpg_world.game_world.domain.whereabouts.location import OpenArea
 
@@ -55,10 +56,11 @@ class _InView:
     awake: tuple[PersonId, ...]
     down: tuple[PersonId, ...]
     someone_unidentified: bool
+    monsters: tuple[SeenMonster, ...]
     current_section: SpotSectionId | OpenArea
 
 
-_NOTHING_IN_VIEW = _InView((), (), (), (), (), (), someone_unidentified=False, current_section=OpenArea())
+_NOTHING_IN_VIEW = _InView((), (), (), (), (), (), someone_unidentified=False, monsters=(), current_section=OpenArea())
 
 
 @final
@@ -117,6 +119,9 @@ class ActionCandidates:
         if not self._facts.rules().tend.allows_tending():
             return ()
         return tuple(TendAttempt(self._actor, person) for person in self._in_view.down)
+
+    def monster_attacks(self) -> tuple[AttackMonsterAttempt, ...]:
+        return tuple(AttackMonsterAttempt(self._actor, seen.monster, seen.called) for seen in self._in_view.monsters)
 
     def hand_overs(self) -> tuple[ItemHandOverAttempt, ...]:
         return tuple(
@@ -193,6 +198,7 @@ def _in_view(actor: PersonId, seen: VisibleSurroundings, facts: WorldFacts) -> _
         awake=_identified(seen.people, facts),
         down=_identified(seen.bodies, facts),
         someone_unidentified=any(not isinstance(shown.person, PersonRef) for shown in people),
+        monsters=tuple(shown for shown in seen.monsters if isinstance(shown, SeenMonster) and not shown.dead),
         current_section=facts.whereabouts().sections_of_occupants_at(seen.spot).get(occupant, OpenArea()),
     )
 

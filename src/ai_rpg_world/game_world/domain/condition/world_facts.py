@@ -9,6 +9,8 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     ItemReading,
     LatestActionsReading,
     MissedNoticesReading,
+    MonsterReading,
+    MonsterSpawnRecordsReading,
     NamesKnownReading,
     ObjectStateReading,
     PassageStatesReading,
@@ -37,7 +39,7 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
-from ai_rpg_world.game_world.domain.value_object import ObjectId, PersonId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldTick
 
 
 class WorldFacts(Protocol):
@@ -90,6 +92,10 @@ class WorldFacts(Protocol):
     def ground_items(self, spot: SpotId) -> GroundItemsReading: ...
 
     def search_progress(self, spot: SpotId) -> SpotSearchProgressReading: ...
+
+    def monster(self, monster: MonsterId) -> MonsterReading: ...
+
+    def monster_spawn_records(self) -> MonsterSpawnRecordsReading: ...
 
     def missed_notices(self, person: PersonId) -> MissedNoticesReading: ...
 

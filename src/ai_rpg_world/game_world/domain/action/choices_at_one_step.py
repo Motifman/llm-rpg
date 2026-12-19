@@ -6,7 +6,8 @@ from typing import final
 
 from ai_rpg_world.being.contract import TextWithPeople
 from ai_rpg_world.game_world.domain.action.offered_action import OfferedStep, OfferedValue
-from ai_rpg_world.game_world.domain.people import PersonRef
+from ai_rpg_world.game_world.domain.people import PersonAssignedInText, PersonRef
+from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.people.text_with_unassigned_people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName
 
@@ -16,15 +17,22 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName
 class ChoicesAtOneStep:
     value: OfferedValue
     candidates: tuple[DisplayName | PersonRef, ...]
+    left_out_means: DisplayName | None = None
 
     @classmethod
-    def among(cls, value: OfferedValue, steps: Iterable[OfferedStep]) -> ChoicesAtOneStep:
-        return cls(value, tuple(dict.fromkeys(step.candidate for step in steps)))
+    def among(
+        cls, value: OfferedValue, steps: Iterable[OfferedStep], left_out_means: DisplayName | None = None
+    ) -> ChoicesAtOneStep:
+        return cls(value, tuple(dict.fromkeys(step.candidate for step in steps)), left_out_means)
 
-    def told_after(self, opening: str) -> str | TextWithPeople:
+    def told_after(self, opening: str | TextWithAssignedPeople) -> str | TextWithPeople:
         # 書き違えた値は LLM が書いた文字なので、波括弧を人の置き場所と読まないよう文字として入れる
-        text = TextWithUnassignedPeople.literal(f"{opening}「{self.value.label}」{self.value.listing_note}に選べるのは")
-        people: dict[str, PersonRef] = {}
+        if isinstance(opening, str):
+            opening = TextWithUnassignedPeople.literal(opening).assign({})
+        text = TextWithUnassignedPeople(opening.template).followed_by(
+            TextWithUnassignedPeople.literal(f"「{self.value.label}」{self.value.listing_note}に選べるのは")
+        )
+        people: dict[str, PersonAssignedInText] = dict(opening.people)
         for index, candidate in enumerate(self.candidates):
             if isinstance(candidate, PersonRef):
                 key = f"choice{index}"
@@ -34,4 +42,7 @@ class ChoicesAtOneStep:
                 text = text.followed_by(TextWithUnassignedPeople.literal(f"「{candidate.text}」"))
         if not self.candidates:
             text = text.followed_by(TextWithUnassignedPeople.literal(" (なし)"))
+        if self.left_out_means is not None:
+            left_out = self.value.told_left_out(self.left_out_means)
+            text = text.followed_by(TextWithUnassignedPeople.literal(f" ({left_out})"))
         return text.followed_by(TextWithUnassignedPeople.literal("。")).assign(people).for_being()

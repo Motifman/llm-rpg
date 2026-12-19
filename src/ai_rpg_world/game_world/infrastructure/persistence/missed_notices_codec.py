@@ -3,7 +3,13 @@ from __future__ import annotations
 from typing import final
 
 from ai_rpg_world.game_world.domain.people.person_handle import PersonHandle
-from ai_rpg_world.game_world.domain.people.person_ref import NoVisibleName, PersonRef, Unidentified
+from ai_rpg_world.game_world.domain.people.person_ref import (
+    NoVisibleName,
+    PersonAssignedInText,
+    PersonRef,
+    Unidentified,
+    ViewerInText,
+)
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, DisplayName
@@ -42,8 +48,9 @@ def _person_ref_from_json(raw: object) -> PersonRef:
     )
 
 
-_PERSON: JsonUnion[PersonRef | Unidentified] = JsonUnion(
+_PERSON: JsonUnion[PersonAssignedInText] = JsonUnion(
     JsonUnionMember("person_ref", PersonRef, _person_ref_to_json, _person_ref_from_json),
+    JsonUnionMember.fieldless("viewer", ViewerInText()),
     JsonUnionMember.fieldless("unidentified", Unidentified()),
 )
 

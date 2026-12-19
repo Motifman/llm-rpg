@@ -19,15 +19,10 @@ from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     DayNightDeclaration,
     DayPhaseDeclaration,
-    NoWeather,
     TimeOfDay,
-    WeatherDeclaration,
-    WeatherState,
 )
-from ai_rpg_world.game_world.domain.declaration.time_and_weather.changes_every import NoChange
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_phase_name import DayPhaseName
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
-from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.objects_and_items import Item, ItemInstanceId, PersonInventory
 from ai_rpg_world.game_world.domain.people import NoVisibleName, TextWithUnassignedPeople
@@ -52,7 +47,6 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.domain.value_object.hands_needed import HandsNeeded
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, DepartedPerson, OpenArea, PersonBody
-from ai_rpg_world.game_world.domain.world_progress import Weather
 from tests.game_world.domain.whereabouts._builders import door, path
 from tests.game_world.support.world_design_for_tests import character, spot
 from tests.game_world.support.world_in_memory import world_in_memory
@@ -269,7 +263,6 @@ class TestPerceiversInWorld:
 def _leave_by_rescue(world: WorldSession, person: PersonId) -> None:
     rescued = OutcomeDeclaration(
         outcome_id=OutcomeId("rescued"),
-        name=DisplayName("救出"),
         announcement=TextWithUnassignedPeople("{each_person}は昇降機で外へ出た。"),
     )
     world.aggregates().outcomes().decide(person, DeclaredOutcome(rescued), WorldTick(1))

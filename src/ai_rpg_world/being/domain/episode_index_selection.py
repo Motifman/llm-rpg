@@ -5,10 +5,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
-from ai_rpg_world.being.domain.episode import Episode
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     EpisodeValidationException,
 )
+from ai_rpg_world.being.domain.episode import Episode
 
 
 class EpisodeIndexSelection(ABC):

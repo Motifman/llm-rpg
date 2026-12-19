@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -48,7 +49,6 @@ from ai_rpg_world.game_world.domain.declaration.verb.happening_notice import (
 )
 from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration import JointActionDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
-from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.effect.combined_effects import ForEveryoneEffect, NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
@@ -56,7 +56,7 @@ from ai_rpg_world.game_world.domain.effect.item_effects import GiveItemEffect
 from ai_rpg_world.game_world.domain.objects_and_items import ItemCameIntoWorldEvent
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Notable
-from ai_rpg_world.game_world.domain.value_object import Capacity, Count, DescriptionText, FlagId, PersonId, WorldId
+from ai_rpg_world.game_world.domain.value_object import Capacity, Count, FlagId, PersonId, WorldId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.probability import Probability
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
@@ -79,10 +79,11 @@ _WORLD = WorldId("settle_world")
 _ALICE = PersonId("alice")
 _BOB = PersonId("bob")
 _ROPE = item_spec("rope")
-_BELL = FlagDeclaration(FlagId("bell_rang"), DescriptionText("鐘が鳴った"), initially_raised=False)
-_DOOR = FlagDeclaration(FlagId("door_opened"), DescriptionText("扉が開いた"), initially_raised=False)
+_BELL = FlagDeclaration(FlagId("bell_rang"), initially_raised=False)
+_DOOR = FlagDeclaration(FlagId("door_opened"), initially_raised=False)
 _BOB_WITH_FULL_PACK = replace(character("bob", "cave"), initial_items=(_ROPE.item_spec_id,), pack_capacity=Capacity(1))
-_ROCK_MOVED = FlagDeclaration(FlagId("rock_moved"), DescriptionText("岩が動いた"), initially_raised=False)
+_ROCK_MOVED = FlagDeclaration(FlagId("rock_moved"), initially_raised=False)
+_GATE_SHUT = FlagDeclaration(FlagId("gate_shut"), initially_raised=True)
 _LEVERS = levers_at("cave")
 _LEFT, _RIGHT = _LEVERS
 _AFTER_TIME = SettleWorldConditionsCommand(SettlingOccasion.AFTER_WORLD_TIME_PASSED)
@@ -134,12 +135,13 @@ class _SettledWorld:
         ending: WorldEndingDeclaration | None = None,
         bob_pack_full: bool = False,
         declares_never_firing_happening: bool = True,
+        path: Path | str = ":memory:",
     ) -> None:
         bob = _BOB_WITH_FULL_PACK if bob_pack_full else character("bob", "cave")
         never_firing = (_NEVER_RINGS_ANYTHING,) if declares_never_firing_happening else ()
         design = compose_world(
             nouns(
-                flags=[_BELL, _DOOR, _ROCK_MOVED],
+                flags=[_BELL, _DOOR, _ROCK_MOVED, _GATE_SHUT],
                 spots=[spot("cave")],
                 objects=_LEVERS,
                 characters=[character("alice", "cave"), bob],
@@ -157,7 +159,7 @@ class _SettledWorld:
             ),
         )
         self.store = SqliteWorldStore.create(
-            ":memory:",
+            path,
             world_id=_WORLD,
             scenario="settle.yaml",
             scenario_hash="hash",
@@ -165,11 +167,23 @@ class _SettledWorld:
             random=SeedableRandomSource(1),
         )
         OpenWorld(self.store)(OpenWorldCommand(_WORLD, design))
+        self._path = path
         self._design = design
         self.events: list[DomainEvent] = []
+        self._use(self.store)
+
+    def reopen(self) -> None:
+        self.store.close()
+        self.store = SqliteWorldStore.open(
+            self._path, scenario_hash="hash", design=self._design, random=SeedableRandomSource(1)
+        )
+        self._use(self.store)
+
+    def _use(self, store: SqliteWorldStore) -> None:
+        design = self._design
         distributor = CommittedEventsDistributor()
         distributor.register_receiver(self)
-        self.scope = CommandScope(self.store, distributor)
+        self.scope = CommandScope(store, distributor)
         self.settle = SettleWorldConditions(self.scope, design)
         self._carry_out = CarryOutAction(self.scope, design)
 
@@ -319,6 +333,43 @@ class TestSettleWorldConditionsReactions:
         assert fired_at_first == []
         assert [(event.reaction_id, event.became) for event in world.fired_reactions()] == [(ReactionId("door"), True)]
         assert world.read(_DOOR) is True
+
+    def test_reaction_fires_when_the_first_command_of_the_world_makes_it_true(self) -> None:
+        """世界が始まってから一度も落ち着かせないうちに、最初の一手で鐘が鳴ると、その落ち着かせで反応が 1 回発火して扉を開く。"""
+        world = _SettledWorld(reactions=(_reaction("door", _raised(_BELL), RaiseFlagEffect(_DOOR)),))
+
+        world.raise_flag(_BELL)
+        world.settle(_AFTER_COMMAND)
+
+        assert [(event.reaction_id, event.became) for event in world.fired_reactions()] == [(ReactionId("door"), True)]
+        assert world.read(_DOOR) is True
+
+    def test_reaction_already_true_at_world_start_does_not_fire(self) -> None:
+        """門が閉じた状態で始まる世界では、門が閉じていることへの反応は、最初の落ち着かせでも発火しない。"""
+        world = _SettledWorld(reactions=(_reaction("alarm", _raised(_GATE_SHUT), RaiseFlagEffect(_BELL)),))
+
+        world.settle(_AFTER_COMMAND)
+        world.settle(_AFTER_TIME)
+
+        assert world.fired_reactions() == []
+        assert world.read(_BELL) is False
+
+    def test_reaction_made_true_before_a_resume_fires_once_after_it(self, tmp_path: Path) -> None:
+        """最初の一手で鐘が鳴ったまま落ち着かせずに止めた世界を開き直すと、始まりの真偽を書き直さないので反応が 1 回発火し、もう一度開き直しても二度は起きない。"""
+        world = _SettledWorld(
+            reactions=(_reaction("door", _raised(_BELL), RaiseFlagEffect(_DOOR)),), path=tmp_path / "world.sqlite"
+        )
+        world.raise_flag(_BELL)
+
+        world.reopen()
+        world.settle(_AFTER_COMMAND)
+        world.reopen()
+        world.settle(_AFTER_COMMAND)
+        world.settle(_AFTER_TIME)
+
+        assert [(event.reaction_id, event.became) for event in world.fired_reactions()] == [(ReactionId("door"), True)]
+        assert world.read(_DOOR) is True
+        world.store.close()
 
     def test_reaction_that_undoes_its_own_condition_fires_once_per_settling(self) -> None:
         """鐘が鳴ったら止め、止んだら鳴らす反応は、1 回の落ち着かせでは 1 回だけ発火して止まり、次の落ち着かせで逆向きに 1 回発火する。"""
@@ -500,7 +551,7 @@ class TestSettleWorldConditionsRoundLimit:
     """SettleWorldConditions が、宣言の数 (出来事 + 反応 + 二人で合わせる操作) + 1 回を超えて回ったら、コードの誤りとして止まることを保証する。"""
 
     def test_settling_that_never_ends_stops_and_leaves_no_change(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """帳簿が「同じ tick にもう一度起きてよい」と答え続ける誤りがあると、常に真の鐘の出来事で落ち着かせると WorldConditionsDidNotSettleError を投げ、鐘は鳴らず、断りとしても数えない。"""
+        """帳簿が「同じ tick にもう一度起きてよい」と答え続ける誤りがあると、常に真の鐘の出来事で落ち着かせると WorldConditionsDidNotSettleError を投げ、鐘は鳴らない。"""
         world = _SettledWorld(happenings=(_happening("bell", AlwaysHolds(), RaiseFlagEffect(_BELL)),))
         monkeypatch.setattr(ScenarioProgress, "may_fire", lambda self, happening, now: True)
 
@@ -509,7 +560,6 @@ class TestSettleWorldConditionsRoundLimit:
 
         assert world.read(_BELL) is False
         assert world.fired_happenings() == []
-        assert world.scope.refusals == {}
 
 
 def _everyone_hears(text: str) -> AnnouncementTo:

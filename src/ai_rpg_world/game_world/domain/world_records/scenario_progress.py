@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
+from ai_rpg_world.game_world.domain.action.trigger import ReactionFired
 from ai_rpg_world.game_world.domain.exception.game_world_exception import require_distinct_memento_keys
 from ai_rpg_world.game_world.domain.exception.world_records_exception import (
     JointActionNotSettlingException,
@@ -25,6 +26,8 @@ from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
+    from ai_rpg_world.game_world.domain.action.trigger import JointActionCompleted, JointActionTimedOut
+    from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
     from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration import JointActionDeclaration
     from ai_rpg_world.game_world.domain.declaration.verb.reaction_declaration import ReactionDeclaration
@@ -175,6 +178,13 @@ class ScenarioProgress(AggregateRoot[ScenarioProgressEvent]):
             )
         )
 
+    def note_reaction_truths_at_world_start(self, reactions: Iterable[ReactionDeclaration], facts: WorldFacts) -> None:
+        for reaction in reactions:
+            # 始まりにくじを引くと乱数の並びが変わる。偶然の反応は、最初に時間が進んだときの真偽を書き留める
+            if reaction.condition.requirements().uses_chance:
+                continue
+            self._reaction_truths[reaction.reaction_id] = reaction.condition.holds(facts, ReactionFired(reaction))
+
     def note_reaction_truth(self, reaction: ReactionDeclaration, truth: bool) -> None:
         self._reaction_truths[reaction.reaction_id] = truth
 
@@ -218,6 +228,14 @@ class ScenarioProgress(AggregateRoot[ScenarioProgressEvent]):
         if held is None:
             return JointActionSettlement.UNDECIDED
         return held.settlement(joint, now)
+
+    def joint_action_trigger(
+        self, joint: JointActionDeclaration, now: WorldTick
+    ) -> JointActionCompleted | JointActionTimedOut:
+        held = self._joint_actions.get(joint.joint_id)
+        if held is None:
+            raise JointActionNotSettlingException(f"{joint.joint_id.value} has not begun at tick {now.value}")
+        return held.trigger_when_settled(joint, now)
 
     def note_joint_action_settled(
         self,

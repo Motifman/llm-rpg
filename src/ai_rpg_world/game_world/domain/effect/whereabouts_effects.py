@@ -6,8 +6,9 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.value_object import PersonId
-from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, PersonOccupant
+from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, NotSeenArriving, PersonBody, PersonOccupant
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
@@ -24,9 +25,12 @@ def _occupant_of(person: PersonId, facts: WorldFacts) -> PersonOccupant:
 class TeleportEffect:
     who: Subject
     to: SpotDeclaration
+    seen_arriving: SeenArriving | NotSeenArriving
 
     def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
-        world.whereabouts().teleport(_occupant_of(self.who.person_in(trigger), facts), self.to, facts.now())
+        world.whereabouts().teleport(
+            _occupant_of(self.who.person_in(trigger), facts), self.to, facts.now(), self.seen_arriving
+        )
 
     def requirements(self) -> Requirements:
         return self.who.requirements()

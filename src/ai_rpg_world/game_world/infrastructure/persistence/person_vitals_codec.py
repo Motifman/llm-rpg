@@ -10,13 +10,14 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     FallCause,
     LifeState,
     Starvation,
+    StruckByMonster,
     StruckByPerson,
     WorldHappening,
 )
 from ai_rpg_world.game_world.domain.person.person_vitals import Busy, NotBusy, PersonVitalsMemento
 from ai_rpg_world.game_world.domain.person.shown_body import LastShownBody, NothingShownYet, ShownBody
 from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect, StatusEffectType
-from ai_rpg_world.game_world.domain.value_object import FatigueAmount, HitPoints, HungerAmount, WorldTick
+from ai_rpg_world.game_world.domain.value_object import FatigueAmount, HitPoints, HungerAmount, MonsterId, WorldTick
 from ai_rpg_world.game_world.infrastructure.persistence.json_parts import (
     hit_points_from_json,
     hit_points_to_json,
@@ -41,6 +42,12 @@ def _struck_by_person_from_json(raw: object) -> StruckByPerson:
 _FALL_CAUSE: JsonUnion[FallCause] = JsonUnion(
     JsonUnionMember(
         "struck_by_person", StruckByPerson, lambda cause: {"person": cause.person.value}, _struck_by_person_from_json
+    ),
+    JsonUnionMember(
+        "struck_by_monster",
+        StruckByMonster,
+        lambda cause: {"monster": cause.monster.value},
+        lambda raw: StruckByMonster(MonsterId(json_str(exact_fields(raw, ("monster",))["monster"]))),
     ),
     JsonUnionMember.fieldless("starvation", Starvation()),
     JsonUnionMember.fieldless("world_happening", WorldHappening()),

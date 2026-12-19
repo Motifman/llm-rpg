@@ -22,13 +22,13 @@ from ai_rpg_world.being.contract import (
     OwnAction,
     TextWithPeople,
 )
-from ai_rpg_world.being.domain.being_id import BeingId
-from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
-from ai_rpg_world.domain.being.exception.being_exceptions import (
+from ai_rpg_world.being.domain.being_exceptions import (
     ShortTermMemoryStaleBackstoryException,
     ShortTermMemoryUnpairedResultException,
     ShortTermMemoryValidationException,
 )
+from ai_rpg_world.being.domain.being_id import BeingId
+from ai_rpg_world.being.domain.turns_written_in_episodes import TurnSpan, TurnsWrittenInEpisodes
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 
 if TYPE_CHECKING:

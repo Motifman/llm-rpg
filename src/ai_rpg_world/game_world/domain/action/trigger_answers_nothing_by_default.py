@@ -7,6 +7,7 @@ from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
 from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     ArgumentNotInTriggerException,
     ItemNotInTriggerException,
+    JointActionNotInTriggerException,
     SubjectNotInTriggerException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
@@ -29,3 +30,6 @@ class TriggerAnswersNothingByDefault:
 
     def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count:
         return facts.search_progress(spot).search_count(person)
+
+    def took_part_in_joint_action(self, person: PersonId) -> bool:
+        raise JointActionNotInTriggerException(f"{self!r} does not answer who took part in a joint action")

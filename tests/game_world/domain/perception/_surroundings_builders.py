@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition
 from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declaration import (
     ObjectAppearance,
     ObjectDeclaration,
@@ -7,6 +9,7 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item.object_declarati
 from ai_rpg_world.game_world.domain.declaration.spot import (
     NoAmbientSound,
     NoCapacity,
+    NoPassageDescription,
     NoSmell,
     PassageDeclaration,
     SpotAtmosphere,
@@ -18,7 +21,7 @@ from ai_rpg_world.game_world.domain.declaration.spot.passage_declaration import 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_time import DayAndClockTime
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_phase_declaration import DayPhaseDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
-from ai_rpg_world.game_world.domain.declaration.verb import NoLook
+from ai_rpg_world.game_world.domain.declaration.verb import DistantView, NoLook
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import NoVisibleName, PersonHandle, PersonRef
@@ -27,6 +30,7 @@ from ai_rpg_world.game_world.domain.perception.surroundings import (
     ContainedObject,
     ContainedPassage,
     PersonCondition,
+    PresentMonster,
     PresentPerson,
     SeenObject,
     SpotContents,
@@ -74,11 +78,12 @@ def passage(
     revealed: bool = True,
     state: str = "open",
     two_way: bool = True,
+    description: DescriptionText | NoPassageDescription = NoPassageDescription(),
 ) -> ContainedPassage:
     declaration = PassageDeclaration(
         passage_id=PassageId(name),
         name=DisplayName(f"{name} の通路"),
-        description=DescriptionText(f"{name} の様子"),
+        description=description,
         ends=(SpotId(at), SpotId(to)),
         two_way=two_way,
         travel_ticks=Ticks(1),
@@ -89,6 +94,7 @@ def passage(
                 display_name=DisplayName("閉じている"),
                 traversable=False,
                 sound_loss=SoundLoss(0),
+                see_through=False,
             ),
         ),
         initial_state=OPEN_STATE,
@@ -163,6 +169,8 @@ def contents(
     ground_items: tuple[ItemInstanceId, ...] = (),
     people: tuple[PresentPerson, ...] = (),
     bodies: tuple[PresentPerson, ...] = (),
+    monsters: tuple[PresentMonster, ...] = (),
+    distant_views: tuple[DistantView, ...] = (),
 ) -> SpotContents:
     return SpotContents(
         spot=spot(),
@@ -172,6 +180,14 @@ def contents(
         ground_items=ground_items,
         people=people,
         bodies=bodies,
+        monsters=monsters,
+        distant_views=distant_views,
+    )
+
+
+def distant_view(text: str, *, seen_in_dark: bool = False) -> DistantView:
+    return DistantView(
+        when=AllOfCondition(children=(), failure_text=NoText()), text=DescriptionText(text), seen_in_dark=seen_in_dark
     )
 
 

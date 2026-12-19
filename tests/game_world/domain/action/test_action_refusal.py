@@ -5,11 +5,14 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import ActionOutcomeForActor, UnsummarizedAction
-from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal
+from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, PreconditionRefusal, WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemDropAttempt, TravelAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotCarrying, TooTired
 from ai_rpg_world.game_world.domain.action.manner import Openly
+from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
+from ai_rpg_world.game_world.domain.condition.condition import HiddenFailure
+from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
@@ -52,6 +55,34 @@ class TestOutcomeForActorOfRefusal:
         outcome = _REFUSAL.outcome_for_actor(_DESIGN, _situation({}))
 
         assert outcome == ActionOutcomeForActor(noticed=_REFUSAL.text, summary=UnsummarizedAction())
+
+
+class TestReasonCodeOfRefusal:
+    """ActionRefusal.reason_code が、断りの理由の 3 種類を、run の集計で読める 1 つの文字列にすることを保証する。"""
+
+    def test_common_rule_refusal_is_named_by_its_kind(self) -> None:
+        """持っていない品物を置こうとして共通の規則 (NotCarrying) で断られると、理由は NOT_CARRYING になる。"""
+        assert _REFUSAL.reason_code() == "NOT_CARRYING"
+
+    def test_precondition_refusal_is_put_together_as_precondition(self) -> None:
+        """前提条件で断られると、どの条件が満たされなかったかによらず、理由は PRECONDITION になる。"""
+        refusal = ActionRefusal(
+            attempt=_REFUSAL.attempt,
+            reason=PreconditionRefusal(HiddenFailure(ConditionPath.root())),
+            text=_REFUSAL.text,
+        )
+
+        assert refusal.reason_code() == "PRECONDITION"
+
+    def test_world_state_refusal_is_named_by_its_error_code(self) -> None:
+        """世界の状態で断られると、理由はその断りの error_code になる。"""
+        refusal = ActionRefusal(
+            attempt=_REFUSAL.attempt,
+            reason=WorldStateRefusal(RefusalCode("GAME_WORLD.ITEM_NOT_FOUND")),
+            text=_REFUSAL.text,
+        )
+
+        assert refusal.reason_code() == "GAME_WORLD.ITEM_NOT_FOUND"
 
 
 _MINE_VILLAGE = Path(__file__).parents[4] / "data" / "scenarios" / "mine_village_v2.yaml"

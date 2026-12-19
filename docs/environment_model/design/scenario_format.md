@@ -40,12 +40,12 @@ person_interactions: { ... }          # 殴る、盗むなど、人への操作
 ending: { ends_when: ... }            # 省くと勝ち負けの無い世界 (NoEnding)。巡りの上限で止まるまで続く (D2293)
 refusal_texts: { ... }                # RefusalTexts。ふつうは includes から取り込み、行を書き換える
 built_in_action_perceptions: { ... }  # 組み込みの行為ごとの知覚 (行為は travel、hand_over などの snake_case)
-surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、bodies_here、joiner、scene) と、waking・darkening の知らせの文
+surroundings_texts: { ... }           # SurroundingsTexts。場面 (people_here、down_here、dead_here、joiner、scene) と、waking の知らせの文
 briefing_headings: { ... }            # BriefingHeadings。入るときの案内の見出し (introduction、premises、known_facts)。ふつうは includes から取り込む
 shop_texts: { ... }                   # ShopTexts。店の呼び名と、持ち主への知らせの文。ふつうは includes から取り込む (D2224)
-monster_perceptions: { ... }          # モンスターのしたこと (現れた、去った、襲った、逃げた、死んだ) の知覚の既定。ふつうは includes から取り込む (まだ書けない。書くと DesignFlaw。#2420 か #2421)
-monster_health: [ ... ]               # 傷の具合の境と文 ({ at_least, text } の並び) (まだ書けない。書くと DesignFlaw。#2420)
-monster_doing: { ... }                # 状態ごとの、いましていることの文 (まだ書けない。書くと DesignFlaw。#2420)
+monster_perceptions: { ... }          # モンスターのしたことの知覚の既定。現れた (appeared、{origin})・去った (left、{destination})・襲った (attacked、{target} は襲われた人。target に本人への文が要る)・逃げた (fled)・死んだ (died、{actor} は倒した人)。どれも {monster} に呼び名。ふつうは includes から取り込む (D2420-3、D2421-2、D2421-3)
+monster_health: [ ... ]               # 獣の傷の具合の境と文 ({ at_least, text } を高い順に。最後は at_least: 0)。ふつうは includes から取り込む (D2420)
+monster_doing: { ... }                # 獣の状態ごとの、いましていることの文 (resting・investigating・chasing・searching・returning・fleeing)。ふつうは includes から取り込む (D2420)
 defaults: { ... }                     # 書かなかった欄の既定。下の「書かなかった欄」
 perception_defaults: { ... }          # 書かなかった知覚の文の既定。下の「書かなかった欄」
 ```
@@ -71,31 +71,33 @@ precondition:
 
 ## 宣言ごとの欄
 
-欄の名前は、宣言の型の欄の名前と同じ。名詞の中に書く動詞の欄 (物の `interactions` と `looks`、区画の `access`、通路の `condition`、品物の `use` と `interactions`、段階の `when_entered` と `when_left`、集団の決定の `voters` から `when_undecided`) は、読み込む側が動詞の宣言に分ける。
+欄の名前は、宣言の型の欄の名前と同じ。名詞の中に書く動詞の欄 (場所の `distant_views`、物の `interactions` と `looks`、区画の `access`、通路の `condition`、品物の `use` と `interactions`、段階の `when_entered` と `when_left`、集団の決定の `voters` から `when_undecided`) は、読み込む側が動詞の宣言に分ける。
 
 | 書く場所 | 欄 |
 |---|---|
-| `flags.<名前>` | `meaning`, `initially_raised` |
-| `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `sections`, `objects`, `discoverables` |
+| `flags.<名前>` | `initially_raised`。旗の意味は YAML のコメント (`#`) に書く |
+| `spots.<名前>` | `name`, `description`, `atmosphere` (`lighting`, `outdoor`, `temperature`, `ambient_sound`, `smell`), `allows_shops` (人が店を出せるか。書かなければ偽), `distant_views` (遠景。`- { when, text, seen_in_dark }` の並び。`when` を書かなければいつも見える。`seen_in_dark` を書かなければ偽。書かなければ空), `sections`, `objects`, `discoverables` |
 | `spots.<場所>.sections.<名前>` | `name`, `capacity` (`null` は定員なし), `reachable_objects`, `access` (`enter_label`, `leave_label`, `enter_text`, `leave_text`, `exertion`, `duration`, `entry_condition`, `perceived_as`) |
-| `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。書かなければ空) |
+| `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。`text` には世界の値を差し込める。書かなければ空) |
 | `spots.<場所>.discoverables.<名前>` | `found_text` (見つけた本人が知ったことになる。書ける名前は `{actor}` だけで、「。」で終える。1 回で複数見つかると宣言の順につなぐ), `condition`, `when_found`, `finding` (`once_in_world` / `once_per_person`) |
-| 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `shows_on_success`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
-| `passages.<名前>` | `name`, `description`, `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss }`), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
+| 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
+| `passages.<名前>` | `name`, `description` (書かなくてよい。書けば場面の接続先の行の後ろに「 — 説明」で出る。共通の部品の既定は `null` で、説明なし。名前と行き先の言い換え (「AからBへ続く道。」) は書かない。見た目・状態・通りにくさなど、名前から分からないことだけを書く。D2504), `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss, see_through }`。`see_through` はその状態で向こうの場所を見通せるか (#2040)。状態を書いた通路は `see_through` も書き、書かなければ `DesignFlaw`。共通の部品は `passage_state` の既定を持たない), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
-| `groupings.<名前>` | `name`, `visibility`, `changes`, `groups` (`<集まり>: { name, members_know_each_other, shared_description }`) |
-| `monster_kinds.<名前>` | `name`, `description`, `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `wander_chance`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし) |
-| `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない)。獣は世界の始まりからねぐらにいる |
+| `groupings.<名前>` | `visibility`, `changes`, `groups` (`<集まり>: { members_know_each_other }`) |
+| `monster_kinds.<名前>` | `name`, `description` (場面の獣の行の後ろに「 — 説明」で出る。D2504), `max_hp`, `attack` (`{ damage, every }`。`every` は 1 以上), `senses` (`{ sees_in_dark, hears_from }`。`hears_from` は音の大きさの名前 `whisper` / `normal` / `loud` / `very_loud`), `temperament` (`hostile` / `territorial` / `retaliating` / `timid`), `flees_below` (`never` か 0 から 1 の割合), `gives_up_after`, `drops` (`- { item_spec, count, chance }`。`count` は 1 以上。`chance` を書かなければ必ず落とす。`drops` を書かなければ落とす物なし), `perceptions` (`{ appeared, left, attacked, fled, died }` のうち書きたい行だけ。書いた行だけ、その種類で共通の部品の `monster_perceptions` を書き換え、書かなかった行は共通の部品のまま。D2420-3、D2421-2) |
+| `monster_spawns.<名前>` | `kind` (`monster_kinds` の名前), `count` (1 以上), `home` (ねぐら。`territory` の中), `territory` (場所の一覧。空にしない。ねぐらと縄張りの中の通路で行き来できる場所だけ)。獣は世界の始まりからねぐらにいて、縄張りの外へは出ない |
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
-| `world_stages.<名前>` | `name`, `description`, `allowed_actions` (`all` か一覧), `when_entered`, `when_left` |
-| `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots`, `voters`, `choices`, `when_decided`, `when_undecided` |
-| `outcomes.<名前>` | `name`, `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人) |
+| `world_stages.<名前>` | `allowed_actions` (`all` か一覧。一覧には組み込みの行為の名前と `{ interaction: <名前> }` を並べる。作者の操作は、種類 `interact_with_object` (物への操作)・`interact_with_carried_item` (持ち物への操作)・`interact_with_person` (人への操作) を書くとその種類の操作を全部許し、`{ interaction: <名前> }` で書くとその操作だけを許す。両方書けば、どちらかに当たる操作を許す。操作を足しても書き忘れないよう、全部許す段階は種類で書き、絞る段階だけ名前で並べる、#2509), `told_when_not_allowed` (`allowed_actions` を一覧で書いたときは必須、`all` のときは書かない。許さない行為を選んだとき、`refusal_texts.common_rules.not_allowed_in_this_stage` に続けて言う、今できること。許さない行為は【選べる操作】に並ばない。空は書けない。人の穴 `{actor}` は書けず、文字のまま出る、#2511), `when_entered`, `when_left` |
+| `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots` (真なら結果の知らせのあとに誰が誰に入れたかを続ける), `voters`, `choices`, `when_started` (`{ announcement, announcement_without_caller }`。`announcement` に書ける人は始めた人の `{called_by}` だけ。`announcement_without_caller` は出来事から始めたときの名前なしの文で、書かなくてよい。書かずに `announcement` が `{called_by}` を書くと、出来事から始めれば `DesignFlaw`。`gathering: { missing, some_missing, none_missing, only_listener_missing }` を書くと、始めたときに `missing` (`{ where: ... }`) で選んだ人の名前を、文の `{gathering}` に `some_missing` (`{missing}` だけを書く) で並べ、選んだ人がいなければ `none_missing` (人を書けない) を入れる。聞く本人の名前は本人には並べず、外して誰も残らなければ本人には `only_listener_missing` (人を書けない) を入れる。gathering を書いたら文は `{gathering}` を書く (D2569)。効果 `start_group_decision: { decision, when_started }` で、始め方ごとに文を書き換えられる。書き換えた文も決定の gathering を使い、そこには gathering を書けない), `when_decided` (`{ announcement, effect }`。文に書けるのは集計の `{tally}` と選ばれた人の `{chosen}`), `when_undecided` (`{ announcement, effect }`。文に書けるのは `{tally}`)。始まりと結果の知らせは世界にいる全員 (去った人を含む) に、票を入れたときの残りの人数は投票する人に届く (D2503) |
+| `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人。`{each_person}` を書かない文はそのまま届く。ほかの人の穴を書けば、直し方を言って読み込みが止まる、#2510) |
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
 | `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
-| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, announce_changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
+| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
 | `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger`, `death`, `departed_persons_act`, `name_tags`, `hearing`, `stealth`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
+
+書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。書くと、その欄の場所で、直し方を言って読み込みが止まる。
 
 値の書き方:
 
@@ -105,7 +107,23 @@ precondition:
 - 状態の鍵は `<名前>: { kind, initial }`。`kind` は `flag` / `count` / `written_text` / `{ choice: [...] }` / `{ stock: { capacity, refills_every } }` (`refills_every: null` は補充しない)。`initial` は種類に合わせて真偽・数・選択肢の名前で、書いた文の鍵は `null`
 - 状態の鍵を指すときは `<物か品物>.<鍵>` (`lift_panel.power`、`lamp.lit`)
 - 行為は組み込みの行為の名前か `{ interaction: <名前> }`。人の結末は結末の名前か `died`
-- `exertion` は `uses_body` / `does_not_use_body`、`actor_requirement` は `living_only` / `living_or_departed`、`salience` は `notable` / `background`、`duration` は tick の数か `default`、操作の引数は `<名前>: { text: <何を書くか> }` / `<名前>: item`。自分で書く値は、何を書くか (例: 金庫の番号) を【現在選べる対象引数】で案内するので、`text` とだけは書けない
+- `exertion` は `uses_body` / `does_not_use_body`、`actor_requirement` は `living_only` / `living_or_departed`、`salience` は `notable` / `background`、`duration` は tick の数か `default`、操作の引数は `<名前>: { text: <何を書くか> }` / `<名前>: item`。自分で書く値は、何を書くか (例: 金庫の番号) を【現在選べる対象引数】で案内するので、`text` とだけは書けない。何を書くかは【選べる操作】の行で半角の括弧に入れて出るので、半角の `(` `)` は書けず、読み込みで断る (#2476)。断りの文は引数を何を書くかの言葉で呼ぶので、1 つの操作の中で 2 つの引数に同じ言葉を書くと (`text` と `item` の間でも)、読み込みで断る。別の操作の引数となら同じ言葉でよい (#2482)
+- 操作の `success_text` と物の見え方 (`looks`) の `text` には、世界の今の値を差し込める。文を `{ text, reads }` と書き、`text` の `{名前}` の穴に、`reads` の同じ名前の読み方で読んだ値が入る (D2485)。`success_text` は効果を当てた後、`looks` は場面を組むときに読む
+  - 読み方は `{ people_count: { where: <条件> } }` (選んだ人の数。`people_count_at_least` の `people` と同じ書き方) と `{ object_value: <物>.<鍵>, when_empty: <文> }` (数・在庫は数字、書いた文は本文)
+  - 書いた文の鍵は空になりうるので `when_empty` が必須。数・在庫・人数には `when_empty` を書けない。旗と選択肢は値に言葉が無いので読めず、値ごとに `looks` を並べて書く
+  - `reads` に無く人の名前でもない穴、穴の無い読み方、`actor` などの人の名前を付けた読み方は、読み込みで断る。`looks` には人の穴を書けない
+  - `looks` の `text` も穴を持つ文として読むので、文字としての `{` `}` は `{{` `}}` と書く (`success_text` と同じ)
+  - 計算はしない。「あと何分」のような値は、値ごとに `looks` を並べて書く
+- 「灯りがあれば見える」は、場所の今の明るさを読む条件 `spot_is_lit: <場所>` で書く。照明・屋外の時間帯と天候・その場所の人が手に持った灯りをまとめた明るさが、場面に物が見える段 (明るい・薄暗い) なら真。停電の旗などで代えると、ランタンで照らした部屋でも見えないままになる (#2515)
+
+```yaml
+success_text:
+  text: 位置表示盤には、食堂に {hall} 人、機関室に {engine} 人と出ている。
+  reads:
+    hall: { people_count: { where: { is_at_spot: { who: each_person, spot: hall } } } }
+    engine: { people_count: { where: { is_at_spot: { who: each_person, spot: machine_room } } } }
+```
+
 - 知らせ (`notice`) は `sight_at: { spot, texts, salience }` / `sound_from: { spot, sound, salience }` / `announcement_to: { audience, text, salience }`
 - 作者の店の「尽きない」は `unlimited` と書く (`UnlimitedSupply`)
 - 体力 `max_hp` と荷 `pack_capacity` を書かない登場人物は、`rules` の `person_max_hp` と `pack_capacity` で始まる (#2055)
@@ -117,19 +135,39 @@ precondition:
 ```yaml
 defaults:
   flag: { initially_raised: false }
+  distant_view: { when: { all_of: [] }, seen_in_dark: false }
   atmosphere: { outdoor: false, temperature: normal, ambient_sound: null, smell: null }
   passage:
     two_way: true
-    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0 } }
+    states: { open: { display_name: 開いている, traversable: true, sound_loss: 0, see_through: true } }
     initial_state: open
     hidden_until_revealed: false
 ```
 
 `includes:` の重ね方は地図を全階層で重ねるので、シナリオで `defaults.passage.states` を書くと、共通の部品の状態に足される。状態を置き換えたいときは、通路の `states` に直接書く。
 
-種類は `flag` `spot` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `joint_action` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
+種類は `flag` `spot` `distant_view` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `joint_action` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
+
+操作の知覚の文に書ける人の穴は、物・持ち物への操作では `{actor}`、人への操作では `{actor}` と `{target}`、区画の出入りでは `{actor}` と区画の呼び名 `{section}` だけ。ほかの穴 (書き違いを含む) は、その `perceived_as` を場所とする `DesignFlaw` で止める (#2510)。
+
+知覚の宣言に知らせ (`announcement`) の欄は無い。知らせの相手は行為の前の世界で選ぶもので、操作や行為の知覚には選ぶ人がいないため。物・持ち物・人への操作 (`perceived_as`)・区画の出入り (`access.perceived_as`)・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方・`defaults.perception` のどれに `announcement` を書いても、`null` でも、その欄を場所とする `DesignFlaw` で止め、出来事か反応の `notice` に書くよう言う (D2495、D2497)。操作の結果をほかの人に知らせるときは、操作が上げた旗などで起きる出来事・反応の `notice` に `announcement_to` を書く。
+
+物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: `allows_stealth: true` と一緒に書く (こっそりは見ていた人が気づくかもしれない行為で、見ていた人がいない)、失敗の目撃の文 `on_failure` と一緒に書く、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`)・組み込みの行為 (`built_in_action_perceptions`)・獣の知覚 (`monster_perceptions`)・瞬間移動の着いたところの見え方 (`teleport` の `seen_arriving`、D2487) に書く、`defaults.perception` や `perception_defaults` に書く (書き忘れた操作が黙って見えなくなるので、操作ごとに書く)。
+
+```yaml
+item_specs:
+  control_terminal:
+    interactions:
+      cut_power:
+        display_label: 配電を落とす
+        success_text: 端末から主配電盤を落とした。
+        perceived_as:
+          witness: unseen          # 同じ場所にいる人にも、操作したところは見えない
+          sound: null
+        effect: { change_atmosphere: { spot: engine_room, lighting: dark } }
+```
 
 ```yaml
 perception_defaults:
@@ -145,7 +183,7 @@ perception_defaults:
 - `rules` の値は [world_design.md](world_design.md) の `WorldRules` に書いた既定。介抱 (`tend`) のある世界にしてあり、介抱の無い世界は `tend: null` と書く
 - `refusal_texts.world_state` には、遊んでいる最中に世界の状態が変わって起きうる集約の断り (拾おうとした品物がもう無い、籠が満員など) の `error_code` を載せる。宣言を作るときの検査や、実装の誤りでしか起きない `error_code` は載せない。断りの文の人のプレースホルダーは `{actor}` だけ
 - `built_in_action_perceptions` の文には、人のほかに、行為が扱う物・行き先・話した中身の呼び名を書ける。刺激に変える役が埋める (#2058)
-- `surroundings_texts` の `people_here`・`bodies_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking`・`darkening` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)
+- `surroundings_texts` の `people_here`・`down_here`・`dead_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)。同じ場所の獣は `monsters` の見出しの下に、`monster` (`{monster}`・`{health}`・`{doing}`)、死んでいれば `monster_dead` (`{monster}`)、暗くて形しか見えなければ `monster_in_the_dark` (穴なし) の行で出る。獣のいない場所には見出しも出さない (D2420)
 - `briefing_headings` は、入るときの案内で導入・前提・地図に付ける見出し。共通の部品では「この世界について」「この世界の前提」「この場所の造り」。3 つは違う見出しにする (#2229)。その人の立場は案内に入れず、Being が【ペルソナ】に出す (D2267)
 
 | 行為 | 書ける呼び名 | 人 |
@@ -170,7 +208,36 @@ perception_defaults:
 - `hand_over` でお金も渡すときは、`gold_label` (共通の部品では `"{amount}G"`) で呼び名にし、品物の後ろに `item_joiner` でつないで `{item}` に入れる。「ミナがパンと10Gをトムに渡した。」(D2224)
 - 店の行為の行は、店を出せる場所か作者の店がある世界でだけ求める。店の文には持ち主を書けない (店の持ち主は行為の相手ではないため)。「{actor}が店でパンを3つ買った。」
 - `travel` の文は、出ていくところを見た人に届く。着いた先にいた人には `arrival` の文が届く。着いた本人には届けない (#2061)
+- 効果 `teleport` で着いたときは `arrival` の文は届かない。着いた先にいた人に見せたいときは、効果に `seen_arriving` を書く (下の「瞬間移動の着いたところの見え方」)
 - 話す文は、声の大きさごとに `whisper` (ささやく)、`speak` (ふつう)、`shout` (叫ぶ) に書く。音の大きさは、それぞれの `loudness` を使う。共通の部品は `whisper`、`normal`、`very_loud` にしてある (#2061)
+
+## 瞬間移動の着いたところの見え方
+
+効果 `teleport` には、任意で `seen_arriving` を書ける。書き方は操作の `perceived_as` と同じ知覚の宣言 (目撃の文 `witness`、音 `sound`、`seen_in_dark`、`salience`) で、着いた場所にいた人に届く (D2487)。
+
+```yaml
+interactions:
+  use_vent:
+    display_label: 通気口に潜る
+    success_text: 通気口を這って、機関室の通気口から出た。
+    perceived_as:
+      witness: { clear: "{actor}が通気口に潜り込んだ。", dim: 暗がりで、通気口の蓋が動いた。 }
+    effect:
+      teleport:
+        who: actor
+        to: machine_room
+        seen_arriving:
+          witness: { clear: "{actor}が通気口から這い出してきた。", dim: 通気口のあたりで、何かが這い出してきた。 }
+          sound: { loudness: whisper, clear: 金属の擦れる音がした。, muffled: どこかで金属が擦れた。 }
+```
+
+- 書かなければ、着いた先には何も届かない。共通の部品に既定の見え方は無い。会議で全員を集める `for_everyone` + `teleport` に書かなければ、「現れた」が全員分出ることは無い。招集は知らせ (`announcement_to`) で書く
+- 書ける名前は `{actor}` (瞬間移動した人) と `{destination}` (着いた場所) だけ。相手の文 (`target`)、失敗の文 (`on_failure`)、`witness: unseen` は書けない。書けば `DesignFlaw`。知らせ (`announcement`) はほかの知覚と同じく欄が無い
+- `sound` を書かなければ、`perceived_as` と同じく `perception_defaults` の音が警告つきで入る。音を出さないときは `sound: null`
+- 見え方は、ふつうの目撃と同じ決まりで届く。明るければ誰か分かる文 (`clear`)、暗ければ人影の文 (`dim`)、真っ暗なら見えない (音は聞こえる)。見えた人には、同じことを伝える音を重ねない (D2268-20)。着いた本人には届かない
+- `for_everyone` で何人も移すと、着いた人 1 人ごとに、ほかの知覚と重なっても届く。音は何人来ても 1 つにまとまる。同じ行為をほかに見ていた人 (鐘を鳴らすところを見た人) には、真っ暗だと着いたことは届かない (D2487)
+- 倒れている人・死んだ人・去った人が移されたときは、書いてあっても届かない。本人が動いて出てくる姿は嘘になるため (D2487)
+- 移動の途中の人を移しても、移動は終わって行き先に着くので、着いた先ではふつうの瞬間移動と同じに見える
 
 ## 例: 廃坑の山村の昇降機
 
@@ -267,7 +334,7 @@ time:
 
 ## 例: 獣を出来事に置き換える
 
-今の廃坑の山村では、北の坑道で物音が積もると「坑道の獣」が現れる (モンスター)。モンスターは #1971 で設計するので、ここでは出来事に置き換える。
+#2422 より前の廃坑の山村では、北の坑道で物音が積もると「坑道の獣」が現れるのを、出来事で書いていた。いまは獣の種類と湧き (下の「例: 坑道の獣」) に置き換えた (D2422)。出来事で毎 tick 痛手を与える書き方の例として残す。
 
 ```yaml
 happenings:
@@ -303,12 +370,11 @@ monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4                            # 調べに行く・探すを 4 tick でやめて、ねぐらへ帰る
-    wander_chance: 0                             # ねぐらで眠っている
 monster_spawns:
   north_beast: { kind: mine_beast, count: 1, home: north_shaft, territory: [north_shaft, middle_fork] }
 ```
 
-- ねぐらが縄張りに無い、縄張りが空、縄張りの場所・湧きの種類・落とす物の品物の種類が宣言に無い、は `DesignFlaw`
+- ねぐらが縄張りに無い、縄張りが空、縄張りの場所・湧きの種類・落とす物の品物の種類が宣言に無い、縄張りの場所がねぐらと縄張りの中の通路で行き来できない、は `DesignFlaw`。例では北の坑道と中層の分岐をつなぐ通路が要る
 - 湧く・消える条件 (`present_while`) と、種類ごとの知覚の文 (`perceptions`) はまだ書けない (D2418)
 
 ## 例: 登場人物
@@ -416,6 +482,22 @@ shop_texts:                                       # ふつうは共通の部品�
 2. 作者が持ち主の店は、一番上の `shops:` に書く。在庫とお金は数か `unlimited`
 3. 初めの所持金は、登場人物の `initial_gold` に書く。書かなければ 0
 4. 店の呼び名と、持ち主への知らせの文は `shop_texts:` に書く。共通の部品に既定を置く
+
+## 決めたこと (#2040 遠くの風景)
+
+1. 場所の遠景は、作者が `distant_views` に文で書く。座標・方角・目立ち方から計算しない
+2. 条件 (`when`) は、物の見え方 (`looks`) と同じく、世界の状態だけで決まるものに限る。行う人・相手・引数・偶然を読むと `DesignFlaw`。夜や霧で見えなくするのも、作者が時間帯や天候の条件で書く
+3. 条件の満たされた文を、書いた順に全部出す (物の見え方のように 1 つに絞らない)。1 つも無ければ【現在地と周囲】に「遠くに見えるもの:」の節を出さない
+4. 見る人が真っ暗でなければ (明るい・薄暗い・暗い) 遠景を全部出す。真っ暗なときは、`seen_in_dark: true` の遠景 (夜の火の手、灯台の光) だけを出す。物の `appearance.seen_in_dark` と同じ考え方。出す遠景が無ければ節ごと出さない
+5. 欄の書き間違い (知らない欄、空の文、真偽でない印、宣言に無い名前) は読み込みで止まる (D2040-2)
+
+```yaml
+spots:
+  mountain_path:
+    distant_views:
+      - { text: 谷の向こうに村の屋根が見える }
+      - { when: { flag_is_raised: village_on_fire }, text: 村の方角に火の手が上がっている, seen_in_dark: true }
+```
 
 ## 決めたこと (#2418)
 
