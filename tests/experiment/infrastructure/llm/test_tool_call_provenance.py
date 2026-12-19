@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 
 
 @pytest.mark.parametrize("provider_id", ["provider-real-id", None])

@@ -6,15 +6,17 @@ from typing import Any
 import pytest
 
 from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply, ToolCallReply
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
-from ai_rpg_world.infrastructure.llm.litellm_client import LiteLLMClient
 
 
 @pytest.fixture(autouse=True)
 def isolate_litellm_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("OPENAI_API_BASE", "OPENROUTER_PROVIDER", "OPENROUTER_QUANTIZATION", "LLM_REASONING_EFFORT"):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr("ai_rpg_world.infrastructure.llm.litellm_client._load_dotenv_if_available", lambda: None)
+    monkeypatch.setattr(
+        "ai_rpg_world.experiment.infrastructure.llm.litellm_client._load_dotenv_if_available", lambda: None
+    )
 
 
 class _Invoke:
