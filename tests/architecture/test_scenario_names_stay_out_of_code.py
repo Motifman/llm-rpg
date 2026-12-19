@@ -1,6 +1,6 @@
 """シナリオだけが持つ名前を、新しい世界のコードに書かないよう見張る (#2585)。
 
-data/scenarios/*_v2.yaml を読み込み、宣言の中の id (型の名前が Id・Name で終わる値) と、表示名・人物の名前を集める。
+data/scenarios/*.yaml を読み込み、宣言の中の id (型の名前が Id・Name で終わる値) と、表示名・人物の名前を集める。
 名前の一覧は手で持たない。シナリオや宣言の種類を足すと、ひとりでに対象になる。
 どのシナリオも使う common/ の文にある語は、シナリオだけの名前ではないので外す。
 
@@ -39,7 +39,7 @@ _SOURCE_ROOT = _REPO_ROOT / "src/ai_rpg_world"
 _WATCHED_PACKAGES = ("game_world", "being", "play_session")
 _SCENARIO_FOLDER = _REPO_ROOT / "data/scenarios"
 _KINDS_OF_COMMON_WORDS = frozenset({"ArgumentName", "DisplayName"})
-_SCENARIOS = tuple(sorted(_SCENARIO_FOLDER.glob("*_v2.yaml")))
+_SCENARIOS = tuple(sorted(_SCENARIO_FOLDER.glob("*.yaml")))
 
 
 @dataclass(frozen=True)
