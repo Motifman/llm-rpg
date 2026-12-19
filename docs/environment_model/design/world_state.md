@@ -69,32 +69,33 @@ class Dead:
 
 LifeState = Alive | Down | Dead
 
-FallCause = StruckByPerson | StruckByMonster | Starvation | WorldHappening
-# StruckByPerson(person: PersonId) / StruckByMonster(monster: MonsterId) / Starvation: 飢えの痛手 / WorldHappening: 出来事 (どの出来事かは、出来事の宣言ができたら持たせる)
+FallCause = StruckByPerson | StruckByMonster | Starvation | SufferedStatusEffect | WorldHappening
+# StruckByPerson(person: PersonId) / StruckByMonster(monster: MonsterId) / Starvation: 飢えの痛手 / SufferedStatusEffect(kind: StatusEffectType): 状態の痛手 / WorldHappening: 出来事 (どの出来事かは、出来事の宣言ができたら持たせる)
 
 @final
 @dataclass(frozen=True)
 class StatusEffect:
-    kind: StatusEffectType                  # 空でない種類の名前。毎 tick 何をするかはまだ決めていない
-    expires_at: WorldTick                   # この tick に達したら外れる
+    declaration: StatusEffectDeclaration    # 名前、毎 tick の痛手、感じている文、始まりと終わりの文 (D2014)。保存するのは種類の名前と期限だけ
+    expires_at: WorldTick                   # この tick の痛手を受けたら外れる
 
 
 class PersonVitals:                                 # 人ごと。体力 (HP) を持ち、0 になると Down
     @classmethod
     def start(cls, person: PersonId, hp: HitPoints) -> "PersonVitals": ...
         # Alive、空腹と疲れは 0 で始まる。HP 0 では始められない。最大 HP をどの宣言に書くかはまだ決めていない
-    # 状態を変える操作は Alive の人だけ受ける (Down・Dead ならドメイン例外)。revive と die_where_fallen だけは Down の人だけ受ける
+    # 状態を変える操作は Alive の人だけ受ける (Down・Dead ならドメイン例外)。revive と die_where_fallen は Down の人だけ、add_status_effect は Down の人も受ける
     def take_damage(self, amount: Damage, now: WorldTick, cause: FallCause) -> None: ...   # FallCause: 殴られた、飢え、出来事 など
     def heal(self, amount: HealAmount) -> None: ...
     def revive(self, hp_rate: Rate, now: WorldTick) -> None: ...   # HP は最大 × hp_rate を切り捨て、1 は戻す
     def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None: ...
         # 倒れてから death.grace が過ぎたら Dead (Down.fell_at から数える。別のタイマーは持たない)
+        # 順は 空腹と飢えの痛手 → 状態の痛手 (種類の名前の順。倒れたら残りは受けない) → 期限の来た状態を外す → 猶予切れの死 (D2014)
         # 起きているあいだだけ空腹を進め、限界のあいだは飢えの痛手 (PersonDamagedEvent)。段階が変わったら HungerLevelChangedEvent
         # 世界から外れた人には呼ばない (pass_one_tick が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
     def die_on_the_spot(self, now: WorldTick) -> None: ...   # 倒れずにその場で Dead。HP は 0。効果 kill が呼ぶ (D2556)
     def die_where_fallen(self, now: WorldTick) -> None: ...   # Down の人だけ受け、その場で Dead。同じ効果の途中で倒れた人への kill が呼ぶ (D2604)
-    def add_status_effect(self, effect: StatusEffect) -> None: ...
-    def remove_expired_status_effects(self, now: WorldTick) -> None: ...
+    def add_status_effect(self, effect: StatusEffect) -> None: ...   # 倒れた人にも付く。死んだ人は断る。同じ種類は期限の遅いほうを残す (D2014)
+    def felt_status_effects(self) -> tuple[StatusEffect, ...]: ...   # 本人が感じている状態。動けない人は空
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
     def exert(self, rule: FatigueRule) -> None: ...      # 段階が変わったら FatigueLevelChangedEvent
     def rest(self, amount: FatigueAmount, rule: FatigueRule) -> None: ...   # 段階が変わったら FatigueLevelChangedEvent

@@ -152,7 +152,10 @@ class RandomItemOf:                         # 見えない荷の中から世界�
 
 空腹で倒れる (`Starvation`) のは `PersonVitals.pass_time` が決めるので、ここには出てこない。
 
+## 状態を付ける
+
+`AddStatusEffectEffect(who, status_effect, ticks)` は、宣言した状態 (毒、煙など) を `ticks` の長さで付ける。付けた tick の次から毎 tick、宣言の痛手を `ticks` 回受けて終わる。もうかかっている人には、期限の遅いほうを残す。倒れた人にも付く。1 つの効果の途中で死んだ人の分は飛ばす (D2014)。
+
 ## 作らないもの
 
 - `GiveFromLootTableEffect`: `LootTableDeclaration` を設計するときに足す
-- 状態効果を付ける効果: 何をする効果かを #2014 で決めてから足す

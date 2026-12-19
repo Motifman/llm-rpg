@@ -19,6 +19,7 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     Starvation,
     StruckByMonster,
     StruckByPerson,
+    SufferedStatusEffect,
     WorldHappening,
 )
 from ai_rpg_world.game_world.domain.person.person_outcomes import (
@@ -51,7 +52,7 @@ from ai_rpg_world.game_world.domain.person.shown_body import BodyChange, Nothing
 from ai_rpg_world.game_world.domain.person.status_effect import (
     NoPreviousStatusEffect,
     StatusEffect,
-    StatusEffectType,
+    StatusEffectMemento,
 )
 
 __all__ = [
@@ -100,9 +101,10 @@ __all__ = [
     "StatusEffect",
     "StatusEffectAddedEvent",
     "StatusEffectExpiredEvent",
-    "StatusEffectType",
+    "StatusEffectMemento",
     "StruckByMonster",
     "StruckByPerson",
+    "SufferedStatusEffect",
     "Undecided",
     "WorldHappening",
 ]

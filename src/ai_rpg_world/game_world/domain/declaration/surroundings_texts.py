@@ -83,6 +83,7 @@ SCENE_LINE_NAMES = {
     "fatigue": ("tier", "amount", "limit", "change"),
     "body_change": ("change",),
     "fatigue_felt": ("feel",),
+    "status_effect": ("name", "feels"),
     "doing": ("doing", "until"),
     "doing_until": ("time",),
 }
@@ -149,6 +150,7 @@ class SceneTexts:
     hunger: str
     fatigue: str
     fatigue_felt: str
+    status_effect: str
     doing: str
     doing_until: str
     body_change: str

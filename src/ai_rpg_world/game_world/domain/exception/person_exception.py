@@ -13,10 +13,6 @@ class PersonNotDownException(WorldRefusal):
     error_code = "GAME_WORLD.PERSON_NOT_DOWN"
 
 
-class BlankStatusEffectTypeException(GameWorldDomainException):
-    error_code = "GAME_WORLD.BLANK_STATUS_EFFECT_TYPE"
-
-
 class PersonNotInWorldException(GameWorldDomainException):
     error_code = "GAME_WORLD.PERSON_NOT_IN_WORLD"
 

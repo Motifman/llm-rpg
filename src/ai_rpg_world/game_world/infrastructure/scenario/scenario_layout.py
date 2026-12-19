@@ -23,6 +23,7 @@ _NAMED_AT_TOP = {
     "person_interactions": "person_interaction",
     "monster_kinds": "monster_kind",
     "monster_spawns": "monster_spawn",
+    "status_effects": "status_effect",
 }
 
 _NAMED_INSIDE = {

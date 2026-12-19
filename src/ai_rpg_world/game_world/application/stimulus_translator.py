@@ -216,6 +216,16 @@ def _person_died(event: PersonDiedEvent, design: WorldDesign, facts: WorldFacts)
     return design.person_died_stimuli(event, facts)
 
 
+def _status_effect_began(event: StatusEffectAddedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.status_effect_began_stimuli(event, facts)
+
+
+def _status_effect_ended(
+    event: StatusEffectExpiredEvent, design: WorldDesign, facts: WorldFacts
+) -> tuple[Stimulus, ...]:
+    return design.status_effect_ended_stimuli(event, facts)
+
+
 def _monster_attacked(
     event: MonsterAttackedPersonEvent, design: WorldDesign, facts: WorldFacts
 ) -> tuple[Stimulus, ...]:
@@ -255,6 +265,8 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     MonsterDiedEvent: _monster_died,
     PersonFellEvent: _person_fell,
     PersonDiedEvent: _person_died,
+    StatusEffectAddedEvent: _status_effect_began,
+    StatusEffectExpiredEvent: _status_effect_ended,
     MonsterAttackedPersonEvent: _monster_attacked,
     MonsterStateChangedEvent: _monster_state_changed,
     OccupantEnteredSpotEvent: _arrival,
@@ -308,8 +320,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         SpotAtmosphereChangedEvent,
         SpotSearchedEvent,
         SpotSearchFoundNothingEvent,
-        StatusEffectAddedEvent,
-        StatusEffectExpiredEvent,
         TextWrittenEvent,
         TravelBlockedEvent,
         TravelCancelledEvent,

@@ -95,9 +95,13 @@ from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order i
 from ai_rpg_world.game_world.domain.person import (
     DeclaredOutcome,
     Died,
+    NoPreviousStatusEffect,
     Outcome,
     PersonOutcomeDecidedEvent,
     PersonVitals,
+    StatusEffect,
+    StatusEffectAddedEvent,
+    StatusEffectExpiredEvent,
 )
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -143,6 +147,7 @@ from ai_rpg_world.game_world.domain.world_records import (
 from tests.game_world.domain.effect._builders import vitals
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
 from tests.game_world.support.joint_actions_for_tests import both_levers, levers_at, pushing
+from tests.game_world.support.status_effects_for_tests import status_effect
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds, ChangesNothing
 from tests.game_world.support.world_design_for_tests import (
@@ -280,6 +285,63 @@ class TestStimulusTranslatorTeleportedArrival:
         event = replace(_entered(Teleported(_CRAWLED_OUT)), occupant=DepartedPerson(_HAL))
 
         assert _translated(event, _design(), _facts_with_hal("dead")) == ()
+
+
+def _bitten(
+    replaced: StatusEffect | NoPreviousStatusEffect = NoPreviousStatusEffect(), felt: bool = True
+) -> StatusEffectAddedEvent:
+    return StatusEffectAddedEvent(
+        **new_event_stamp(),
+        person=_HAL,
+        effect=status_effect("venom", expires_at=9),
+        replaced=replaced,
+        felt=felt,
+    )
+
+
+def _healed_by_time(felt: bool = True) -> StatusEffectExpiredEvent:
+    return StatusEffectExpiredEvent(
+        **new_event_stamp(), person=_HAL, effect=status_effect("venom", expires_at=9), felt=felt
+    )
+
+
+class TestStimulusTranslatorStatusEffects:
+    """StimulusTranslator が、状態の始まりと終わりを、自分の具合を感じられる本人だけの体の刺激に変えることを保証する (D2014)。"""
+
+    def test_beginning_is_a_notable_bodily_stimulus(self) -> None:
+        """動けるハルに毒が付くと、始まりの文の目立つ体の刺激がハルに 1 つできる。"""
+        [began] = _translated(_bitten(), _design(), _facts_with_hal("alive"))
+
+        assert isinstance(began, BodilyStimulus)
+        assert (began.person, began.text.template.template, began.salience, began.kind) == (
+            _HAL,
+            "venom が始まった。",
+            Notable(),
+            StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
+        )
+
+    def test_end_is_a_background_bodily_stimulus(self) -> None:
+        """動けるハルの毒が期限で終わると、終わりの文の目立たない体の刺激がハルに 1 つできる。"""
+        [ended] = _translated(_healed_by_time(), _design(), _facts_with_hal("alive"))
+
+        assert isinstance(ended, BodilyStimulus)
+        assert (ended.person, ended.text.template.template, ended.salience, ended.kind) == (
+            _HAL,
+            "venom が終わった。",
+            Background(),
+            StimulusKindInDeliveryOrder.STATUS_EFFECT_ENDED,
+        )
+
+    def test_extending_it_makes_no_stimulus(self) -> None:
+        """もうかかっている毒の期限が延びただけなら、始まりの文を繰り返さない。"""
+        extended = _bitten(replaced=status_effect("venom", expires_at=5))
+
+        assert _translated(extended, _design()) == ()
+
+    def test_what_was_not_felt_when_it_happened_makes_no_stimulus(self) -> None:
+        """起きたときにハルが感じられなかった始まりと終わりは、刺激にならない。"""
+        assert _translated(_bitten(felt=False), _design()) == ()
+        assert _translated(_healed_by_time(felt=False), _design()) == ()
 
 
 class TestStimulusTranslatorItemRanOut:

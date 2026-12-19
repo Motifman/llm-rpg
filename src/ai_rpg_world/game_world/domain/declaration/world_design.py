@@ -79,6 +79,7 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import (
     WorldDesignFlawsException,
 )
 from ai_rpg_world.game_world.domain.perception.own_action_completion import OwnActionCompletion
+from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
     GroupDecisionId,
@@ -111,7 +112,12 @@ if TYPE_CHECKING:
     )
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
     from ai_rpg_world.game_world.domain.perception.stimulus import Stimulus
-    from ai_rpg_world.game_world.domain.person.person_vitals_events import PersonDiedEvent, PersonFellEvent
+    from ai_rpg_world.game_world.domain.person.person_vitals_events import (
+        PersonDiedEvent,
+        PersonFellEvent,
+        StatusEffectAddedEvent,
+        StatusEffectExpiredEvent,
+    )
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
     from ai_rpg_world.game_world.domain.world_progress.group_decision import (
         BallotCastEvent,
@@ -669,6 +675,16 @@ class WorldDesign:
     def person_died_stimuli(self, died: PersonDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_of(PersonBody(died.person))
         return self._person_perceptions.died_at(where, died.person, died.died_at, died.how)
+
+    def status_effect_began_stimuli(self, added: StatusEffectAddedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        if isinstance(added.replaced, StatusEffect) or not added.felt:
+            return ()
+        return (added.effect.declaration.began_in(added.person, facts.now()),)
+
+    def status_effect_ended_stimuli(self, ended: StatusEffectExpiredEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        if not ended.felt:
+            return ()
+        return (ended.effect.declaration.ended_in(ended.person, facts.now()),)
 
     def monster_attacked_stimuli(self, attacked: MonsterAttackedPersonEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(attacked.monster))

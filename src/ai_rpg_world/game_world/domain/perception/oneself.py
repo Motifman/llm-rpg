@@ -53,6 +53,13 @@ class CarriedKind:
 
 @final
 @dataclass(frozen=True)
+class FeltStatusEffect:
+    name: DisplayName
+    feels: str
+
+
+@final
+@dataclass(frozen=True)
 class DoingNow:
     """``until`` が None なのは、昼夜の無い世界で時刻を書けないとき。"""
 
@@ -77,6 +84,7 @@ class Oneself:
     fatigue_limit: FatigueAmount
     fatigue_felt: DisplayName | None
     change: BodyChange
+    status_effects: tuple[FeltStatusEffect, ...]
     doing: DoingNow | NotDoingAnything
 
     @classmethod
@@ -113,6 +121,10 @@ class Oneself:
             fatigue_limit=rules.fatigue.limit,
             fatigue_felt=rules.fatigue.level_of(vitals.fatigue()).felt_as,
             change=vitals.change_since_shown(),
+            status_effects=tuple(
+                FeltStatusEffect(effect.declaration.name, effect.declaration.felt_as())
+                for effect in vitals.felt_status_effects()
+            ),
             doing=_doing_now(person, facts, action_texts),
         )
 
@@ -158,6 +170,10 @@ class Oneself:
                 change=_change(self.change.fatigue, wording),
             ),
             *([] if self.fatigue_felt is None else [wording.fatigue_felt.format(feel=self.fatigue_felt.text)]),
+            *(
+                wording.status_effect.format(name=effect.name.text, feels=effect.feels)
+                for effect in self.status_effects
+            ),
         ]
 
     def doing_lines(

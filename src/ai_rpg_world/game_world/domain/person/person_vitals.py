@@ -25,6 +25,7 @@ from ai_rpg_world.game_world.domain.person.life_state import (
     LifeState,
     Starvation,
     StruckByPerson,
+    SufferedStatusEffect,
 )
 from ai_rpg_world.game_world.domain.person.person_vitals_events import (
     FatigueLevelChangedEvent,
@@ -45,7 +46,7 @@ from ai_rpg_world.game_world.domain.person.shown_body import BodyChange, LastSho
 from ai_rpg_world.game_world.domain.person.status_effect import (
     NoPreviousStatusEffect,
     StatusEffect,
-    StatusEffectType,
+    StatusEffectMemento,
 )
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueRule
@@ -102,7 +103,7 @@ class PersonVitalsMemento:
     life_state: LifeState
     hunger: HungerAmount
     fatigue: FatigueAmount
-    status_effects: frozenset[StatusEffect]
+    status_effects: frozenset[StatusEffectMemento]
     busy: Busy | NotBusy
     last_shown: LastShownBody
 
@@ -146,15 +147,18 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     @classmethod
     def from_memento(cls, memento: PersonVitalsMemento, nouns: DeclaredNouns) -> PersonVitals:
         nouns.require_declared_character(memento.person)
-        if isinstance(memento.life_state, Down) and isinstance(memento.life_state.cause, StruckByPerson):
-            nouns.require_declared_character(memento.life_state.cause.person)
+        if isinstance(memento.life_state, Down):
+            memento.life_state.cause.require_declared_in(nouns)
         return cls(
             memento.person,
             memento.hp,
             memento.life_state,
             memento.hunger,
             memento.fatigue,
-            memento.status_effects,
+            frozenset(
+                StatusEffect(nouns.status_effect_of(effect.kind), effect.expires_at)
+                for effect in memento.status_effects
+            ),
             memento.busy,
             memento.last_shown,
         )
@@ -166,7 +170,9 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
             life_state=self._life_state,
             hunger=self._hunger,
             fatigue=self._fatigue,
-            status_effects=frozenset(self._status_effects.values()),
+            status_effects=frozenset(
+                StatusEffectMemento(effect.kind, effect.expires_at) for effect in self._status_effects.values()
+            ),
             busy=self._busy,
             last_shown=self._last_shown,
         )
@@ -204,6 +210,9 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None:
         if isinstance(self._life_state, Alive):
             self._grow_hungry(now, hunger)
+        # 痛手を先にするので、期限の tick にも 1 回受け、書いた tick の数だけ痛む
+        self._suffer_status_effects(now)
+        self._end_expired_status_effects(now)
         if isinstance(self._life_state, Down) and now >= self._life_state.fell_at + death.grace:
             self._life_state = Dead(died_at=now)
             self._add(PersonDiedEvent, died_at=now, how=DiedAfterFalling())
@@ -221,16 +230,14 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
 
     def add_status_effect(self, effect: StatusEffect) -> None:
-        self._require_alive("receive a status effect")
+        # 倒れた人にも付ける。断ると、相手を倒した痛手に続けて付ける行為が丸ごと巻き戻る (#2601)
+        if self.is_dead():
+            raise PersonNotAliveException(f"{self._person.value} cannot receive a status effect after dying")
         replaced = self._status_effects.get(effect.kind, NoPreviousStatusEffect())
+        if isinstance(replaced, StatusEffect) and not effect.outlasts(replaced):
+            return
         self._status_effects[effect.kind] = effect
-        self._add(StatusEffectAddedEvent, effect=effect, replaced=replaced)
-
-    def remove_expired_status_effects(self, now: WorldTick) -> None:
-        for kind, effect in list(self._status_effects.items()):
-            if effect.has_expired(now):
-                del self._status_effects[kind]
-                self._add(StatusEffectExpiredEvent, effect=effect)
+        self._add(StatusEffectAddedEvent, effect=effect, replaced=replaced, felt=self.can_act())
 
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None:
         self._require_alive("eat")
@@ -281,6 +288,9 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
 
     def fatigue(self) -> FatigueAmount:
         return self._fatigue
+
+    def felt_status_effects(self) -> tuple[StatusEffect, ...]:
+        return self._status_effects_in_order() if self.can_act() else ()
 
     def can_act(self) -> bool:
         return isinstance(self._life_state, Alive)
@@ -340,6 +350,22 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._change_hunger(min(self._hunger + rule.per_tick, rule.limit), rule)
         if self._hunger >= rule.limit and isinstance(rule.starvation_damage, Damage):
             self.take_damage(rule.starvation_damage, now, Starvation())
+
+    def _suffer_status_effects(self, now: WorldTick) -> None:
+        for effect in self._status_effects_in_order():
+            if not self.can_act():
+                return
+            self.take_damage(effect.declaration.damage_per_tick, now, SufferedStatusEffect(effect.kind))
+
+    def _end_expired_status_effects(self, now: WorldTick) -> None:
+        for effect in self._status_effects_in_order():
+            if effect.has_expired(now):
+                del self._status_effects[effect.kind]
+                self._add(StatusEffectExpiredEvent, effect=effect, felt=self.can_act())
+
+    def _status_effects_in_order(self) -> tuple[StatusEffect, ...]:
+        # 保存から読むと集合の順になるので、run をまたいで同じ順になるよう名前で並べる
+        return tuple(sorted(self._status_effects.values(), key=lambda effect: effect.kind.value))
 
     def _change_hunger(self, after: HungerAmount, rule: HungerRule) -> None:
         level_before = rule.level_of(self._hunger)
