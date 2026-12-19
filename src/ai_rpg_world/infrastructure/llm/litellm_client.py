@@ -26,14 +26,9 @@ from litellm import InternalServerError as LitellmInternalServerError
 from litellm import RateLimitError as LitellmRateLimitError
 from litellm import ServiceUnavailableError as LitellmServiceUnavailableError
 
-from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.llm.ports.llm_client_port import ILLMClient, ToolChoice
 from ai_rpg_world.application.llm.ports.short_term_memory_completion_ports import (
     IShortTermMemorySummaryCompletionPort,
-)
-from ai_rpg_world.application.llm.services.world_llm_turn.truncated_output_retry import (
-    RETRY_REASONING_EFFORT,
-    CallOutcomeWatch,
 )
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
@@ -47,6 +42,8 @@ from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import (
     AuxLlmCallSink,
     AuxLlmComponent,
 )
+from ai_rpg_world.experiment.infrastructure.llm.call_outcome_watch import RETRY_REASONING_EFFORT, CallOutcomeWatch
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
     LlmCallMetrics,
     LlmCallMetricsSink,

@@ -9,7 +9,6 @@ from ai_rpg_world.application.being.player_episode_writing import (
     TRIGGER_LEAVING,
     PlayerEpisodeWriting,
 )
-from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.application.trace import TraceEventKind
 from ai_rpg_world.application.trace.recorder import NullTraceRecorder
 from ai_rpg_world.being.application.episode_writing import AddEpisodesToMemory
@@ -32,6 +31,7 @@ from ai_rpg_world.being.infrastructure.llm_episode_writer import (
     LlmEpisodeWriter,
 )
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 
 ADA = PlayerId(1)
 ADA_BEING = BeingId("being_p1")

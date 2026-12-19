@@ -166,7 +166,7 @@ class TestPhaseAMetricsSink:
         pid = PlayerId(int(state.runtime.scenario.player_spawns[0].player_id))
         state.llm_wiring.run_phase_a(pid)
 
-        from ai_rpg_world.application.llm.services.world_llm_turn.truncated_output_retry import CallOutcomeWatch
+        from ai_rpg_world.experiment.infrastructure.llm.call_outcome_watch import CallOutcomeWatch
         from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import LlmCallMetrics
 
         assert isinstance(client.last_sink, CallOutcomeWatch)

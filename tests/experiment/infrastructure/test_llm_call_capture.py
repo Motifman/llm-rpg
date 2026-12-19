@@ -11,7 +11,6 @@ from typing import Any, cast
 
 import pytest
 
-from ai_rpg_world.application.llm.exceptions import LlmApiCallException
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
     ActionChoosingReply,
@@ -40,6 +39,7 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import game_world_writers
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCaptureSink,
     reconstruct_request,
