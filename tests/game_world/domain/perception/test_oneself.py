@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_time import DayAndClockTime
 from ai_rpg_world.game_world.domain.people import PersonRef, TextWithAssignedPeople, Unidentified
-from ai_rpg_world.game_world.domain.perception.oneself import DoingNow, NotDoingAnything, Oneself
+from ai_rpg_world.game_world.domain.perception.oneself import DoingNow, FeltStatusEffect, NotDoingAnything, Oneself
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
 from ai_rpg_world.game_world.domain.value_object import DisplayName, FatigueAmount, HitPoints, HungerAmount
 from tests.game_world.domain.perception._builders import ref
@@ -22,6 +24,7 @@ def test_hunger_and_fatigue_each_use_their_own_amount_and_limit() -> None:
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=None,
         change=BodyChange(hp=0, hunger=0, fatigue=0),
+        status_effects=(),
         doing=NotDoingAnything(),
     )
 
@@ -38,6 +41,7 @@ def _tired(felt: DisplayName | None) -> Oneself:
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=felt,
         change=BodyChange(hp=0, hunger=0, fatigue=0),
+        status_effects=(),
         doing=NotDoingAnything(),
     )
 
@@ -52,6 +56,23 @@ def test_felt_fatigue_follows_the_fatigue_line() -> None:
 def test_no_felt_fatigue_adds_no_line() -> None:
     """疲れの段階に一言が無いと、疲労の行で終わる。"""
     assert _tired(None).lines(scene_texts())[-1] == "  疲労: 危険（100/100）"
+
+
+def test_each_status_effect_is_written_by_its_name_and_how_it_feels() -> None:
+    """毒と寒気にかかっていると、疲労の行の下に「  毒: 体が熱い。」「  寒気: 震えが止まらない。」と 1 行ずつ出て、残りの長さは出ない。"""
+    sick = replace(
+        _tired(None),
+        status_effects=(
+            FeltStatusEffect(DisplayName("毒"), "体が熱い。"),
+            FeltStatusEffect(DisplayName("寒気"), "震えが止まらない。"),
+        ),
+    )
+
+    assert sick.lines(scene_texts())[-3:] == [
+        "  疲労: 危険（100/100）",
+        "  毒: 体が熱い。",
+        "  寒気: 震えが止まらない。",
+    ]
 
 
 def test_carrying_nothing_leaves_out_the_belongings_section() -> None:
@@ -73,6 +94,7 @@ def test_change_since_shown_is_written_with_its_sign_and_zero_is_left_out() -> N
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=None,
         change=BodyChange(hp=5, hunger=0, fatigue=-2),
+        status_effects=(),
         doing=NotDoingAnything(),
     )
 
@@ -93,6 +115,7 @@ def _doing(doing: DoingNow | NotDoingAnything) -> Oneself:
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=None,
         change=BodyChange(hp=0, hunger=0, fatigue=0),
+        status_effects=(),
         doing=doing,
     )
 

@@ -16,6 +16,7 @@ class StimulusKindInDeliveryOrder(IntEnum):
     PERSON_DIED_AFTER_FALLING = auto()
     PERSON_DIED_ON_THE_SPOT = auto()
     ITEM_RECEIVED = auto()
+    STATUS_EFFECT_BEGAN = auto()
     BALLOT_CAST = auto()
     BALLOT_RETURNED = auto()
     GROUP_DECISION_ENDED = auto()
@@ -26,10 +27,11 @@ class StimulusKindInDeliveryOrder(IntEnum):
     MONSTER_LEFT = auto()
     MONSTER_ATTACKED = auto()
     ITEM_RAN_OUT = auto()
+    STATUS_EFFECT_ENDED = auto()
     TIME_OF_DAY_CHANGED = auto()
     PERSON_WOKE_UP = auto()
 
-    def is_seen_even_with_others(self) -> bool:
+    def is_perceived_even_with_others(self) -> bool:
         # 同じまとまりに並ぶ作者の文や打ちかかった文、ほかの人の着いた文は、このことを言うとは限らない
         return self in (
             StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,
@@ -37,4 +39,5 @@ class StimulusKindInDeliveryOrder(IntEnum):
             StimulusKindInDeliveryOrder.MONSTER_DIED,
             StimulusKindInDeliveryOrder.PERSON_FELL,
             StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
+            StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
         )

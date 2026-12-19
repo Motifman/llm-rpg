@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.declaration.spot import (
     SpotDeclaration,
     SpotSectionDeclaration,
 )
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_origins import ScenarioOrigins
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_node import ReferencesUnreadable, YamlNode
@@ -88,6 +89,9 @@ class DeclaredNames:
 
     def monster_spawn(self, node: YamlNode) -> MonsterSpawnDeclaration:
         return self.nouns.monster_spawn(self._name("monster_spawn", node), self._at(node))
+
+    def status_effect(self, node: YamlNode) -> StatusEffectDeclaration:
+        return self.nouns.status_effect(self._name("status_effect", node), self._at(node))
 
     def _name(self, kind: str, node: YamlNode) -> str:
         name = node.text()

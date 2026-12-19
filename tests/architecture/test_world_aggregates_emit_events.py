@@ -33,6 +33,7 @@ from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTe
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
+from tests.game_world.support.status_effects_for_tests import status_effect
 from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 from tests.game_world.support.world_design_for_tests import lasting
 from tests.game_world.support.world_in_memory import FractionsInOrder
@@ -112,8 +113,6 @@ from ai_rpg_world.game_world.domain.person import (
     GroupMembership,
     PersonOutcomes,
     PersonVitals,
-    StatusEffect,
-    StatusEffectType,
     StruckByPerson,
 )
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
@@ -347,16 +346,6 @@ def _tired() -> PersonVitals:
     return vitals
 
 
-_BLEEDING = StatusEffectType("bleeding")
-
-
-def _bleeding_until(tick: int) -> PersonVitals:
-    vitals = _vitals()
-    vitals.add_status_effect(StatusEffect(kind=_BLEEDING, expires_at=WorldTick(tick)))
-    _cleared(vitals)
-    return vitals
-
-
 _TEAMS = GroupingDeclaration(
     grouping_id=GroupingId("teams"),
     visibility=MembershipVisibility.EVERYONE,
@@ -570,6 +559,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
     ),
     "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW)),
+    "PersonVitals.die_where_fallen": lambda: _with(_fallen(), lambda v: v.die_where_fallen(WorldTick(1))),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。
@@ -577,10 +567,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _vitals(), lambda v: v.pass_time(WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule())
     ),
     "PersonVitals.add_status_effect": lambda: _with(
-        _vitals(), lambda v: v.add_status_effect(StatusEffect(kind=_BLEEDING, expires_at=WorldTick(10)))
-    ),
-    "PersonVitals.remove_expired_status_effects": lambda: _with(
-        _bleeding_until(3), lambda v: v.remove_expired_status_effects(WorldTick(3))
+        _vitals(), lambda v: v.add_status_effect(status_effect("bleeding", expires_at=10))
     ),
     "PersonVitals.satisfy_hunger": lambda: _with(
         _hungry(), lambda v: v.satisfy_hunger(HungerAmount(2), _hunger_rule())

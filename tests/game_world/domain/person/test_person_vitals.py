@@ -43,11 +43,11 @@ from ai_rpg_world.game_world.domain.person import (
     PersonVitalsMemento,
     ShownBody,
     Starvation,
-    StatusEffect,
     StatusEffectAddedEvent,
     StatusEffectExpiredEvent,
-    StatusEffectType,
+    StatusEffectMemento,
     StruckByPerson,
+    SufferedStatusEffect,
     WorldHappening,
 )
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
@@ -67,6 +67,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     PersonId,
     Rate,
     SpotId,
+    StatusEffectType,
     Ticks,
     WorldTick,
 )
@@ -79,6 +80,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, DepartedPerson, OpenArea, PersonBody
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
+from tests.game_world.support.status_effects_for_tests import status_effect, status_effect_declaration
 from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot
 
 _ALICE = PersonId("alice")
@@ -211,6 +213,28 @@ class TestTakeDamage:
         """Dead の人への痛手は PersonNotAliveException を投げる。"""
         with pytest.raises(PersonNotAliveException):
             _dead().take_damage(Damage(1), WorldTick(9), _STRUCK)
+
+
+class TestDieWhereFallen:
+    """die_where_fallen が、倒れている人だけをその場で死なせることを保証する (#2604)。"""
+
+    def test_fallen_person_dies_on_the_spot(self) -> None:
+        """tick 5 に倒れた人は、tick 6 に Dead(died_at=6) になり、死に方が DiedOnTheSpot の PersonDiedEvent を 1 件ためる。"""
+        vitals = _fallen(at=5)
+
+        vitals.die_where_fallen(WorldTick(6))
+
+        assert vitals.memento().life_state == Dead(died_at=WorldTick(6))
+        [event] = vitals.get_events()
+        assert isinstance(event, PersonDiedEvent)
+        assert (event.died_at, event.how) == (WorldTick(6), DiedOnTheSpot())
+
+    @pytest.mark.parametrize("body", [_vitals(), _dead()], ids=["alive", "dead"])
+    def test_person_who_is_not_down_raises_domain_exception(self, body: PersonVitals) -> None:
+        """起きている人と死んだ人には PersonNotDownException を投げ、イベントをためない。"""
+        with pytest.raises(PersonNotDownException):
+            body.die_where_fallen(WorldTick(9))
+        assert body.get_events() == []
 
 
 class TestHeal:
@@ -714,105 +738,192 @@ class TestStartActing:
         assert vitals.get_events() == []
 
 
-class TestStatusEffects:
-    """状態効果が種類ごとに 1 つで、期限が来たら外れることを保証する。"""
+class TestAddingStatusEffects:
+    """状態を付けると、種類ごとに 1 つだけ持ち、遅いほうの期限が残ることを保証する。"""
 
-    _BLEEDING = StatusEffectType("bleeding")
-
-    def test_adding_an_effect_raises_event_without_previous(self) -> None:
-        """かかっていない種類を付けると、前の効果が無いことを示す StatusEffectAddedEvent をためる。"""
+    def test_first_one_raises_event_without_previous(self) -> None:
+        """かかっていない種類を付けると、前の状態が無いことを示す StatusEffectAddedEvent をためる。"""
         vitals = _vitals()
-        effect = StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(10))
+        bleeding = status_effect("bleeding", expires_at=10)
 
-        vitals.add_status_effect(effect)
+        vitals.add_status_effect(bleeding)
 
         [event] = vitals.get_events()
         assert isinstance(event, StatusEffectAddedEvent)
-        assert (event.person, event.effect, event.replaced) == (_ALICE, effect, NoPreviousStatusEffect())
+        assert (event.person, event.effect, event.replaced, event.felt) == (
+            _ALICE,
+            bleeding,
+            NoPreviousStatusEffect(),
+            True,
+        )
 
-    def test_adding_the_same_kind_replaces_the_expiry(self) -> None:
-        """同じ種類をもう一度付けると期限を置き換え、イベントに置き換えた前の効果を持つ。前の期限では外れない。"""
+    def test_later_expiry_replaces_the_earlier(self) -> None:
+        """tick 5 までの出血に tick 10 までの出血を付けると tick 10 までになり、イベントは前の状態を持つ。"""
         vitals = _vitals()
-        first = StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(5))
-        second = StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(10))
+        first, second = status_effect("bleeding", expires_at=5), status_effect("bleeding", expires_at=10)
         vitals.add_status_effect(first)
         vitals.clear_events()
 
         vitals.add_status_effect(second)
-        [added] = vitals.get_events()
-        vitals.clear_events()
-        vitals.remove_expired_status_effects(WorldTick(5))
 
-        assert isinstance(added, StatusEffectAddedEvent)
-        assert added.replaced == first
+        [event] = vitals.get_events()
+        assert isinstance(event, StatusEffectAddedEvent)
+        assert (event.effect, event.replaced) == (second, first)
+        assert vitals.felt_status_effects() == (second,)
+
+    @pytest.mark.parametrize("again", [8, 12])
+    def test_expiry_not_later_changes_nothing(self, again: int) -> None:
+        """tick 12 までの出血に tick 8 や同じ tick 12 までの出血を付けても、tick 12 までのままで、イベントもためない。"""
+        vitals = _vitals()
+        longer = status_effect("bleeding", expires_at=12)
+        vitals.add_status_effect(longer)
+        vitals.clear_events()
+
+        vitals.add_status_effect(status_effect("bleeding", expires_at=again))
+
+        assert vitals.felt_status_effects() == (longer,)
         assert vitals.get_events() == []
 
-    def test_expired_effects_are_removed_with_event(self) -> None:
-        """期限の tick に達した効果は外れて StatusEffectExpiredEvent をため、期限前の効果は残る。"""
-        vitals = _vitals()
-        expiring = StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(5))
-        lasting = StatusEffect(kind=StatusEffectType("poison"), expires_at=WorldTick(9))
-        vitals.add_status_effect(expiring)
-        vitals.add_status_effect(lasting)
+    def test_fallen_person_receives_it_without_feeling_it(self) -> None:
+        """倒れた人にも状態は付くが、感じなかった始まりになり、本人が感じている状態には並ばない。起こされると並ぶ。"""
+        vitals = _fallen()
+        vitals.clear_events()
+        bleeding = status_effect("bleeding", expires_at=30)
+
+        vitals.add_status_effect(bleeding)
+
+        assert [event.felt for event in vitals.get_events()] == [False]
+        assert vitals.felt_status_effects() == ()
+        vitals.revive(Rate(0.5), WorldTick(6))
+        assert vitals.felt_status_effects() == (bleeding,)
+
+    def test_dead_person_is_refused(self) -> None:
+        """死んだ人に付けると PersonNotAliveException を投げ、イベントをためない。"""
+        vitals = _dead()
         vitals.clear_events()
 
-        vitals.remove_expired_status_effects(WorldTick(5))
-
-        [event] = vitals.get_events()
-        assert isinstance(event, StatusEffectExpiredEvent)
-        assert (event.person, event.effect) == (_ALICE, expiring)
-
-    def test_removed_effect_does_not_expire_again(self) -> None:
-        """一度外れた効果は、あとの tick でもう一度外れたことにならず、期限前の効果も残る。"""
-        vitals = _vitals()
-        vitals.add_status_effect(StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(5)))
-        vitals.add_status_effect(StatusEffect(kind=StatusEffectType("poison"), expires_at=WorldTick(9)))
-        vitals.remove_expired_status_effects(WorldTick(5))
-        vitals.clear_events()
-
-        vitals.remove_expired_status_effects(WorldTick(8))
-
-        assert vitals.get_events() == []
-
-    def test_effects_expire_on_a_fallen_person(self) -> None:
-        """期限で外すのは時の経過なので、倒れた人の効果も期限の tick に外れて StatusEffectExpiredEvent をためる。"""
-        vitals = _vitals()
-        effect = StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(8))
-        vitals.add_status_effect(effect)
-        vitals.take_damage(Damage(10), WorldTick(6), _STRUCK)
-        vitals.clear_events()
-
-        vitals.remove_expired_status_effects(WorldTick(8))
-
-        [event] = vitals.get_events()
-        assert isinstance(event, StatusEffectExpiredEvent)
-        assert event.effect == effect
-
-    def test_effects_expire_on_a_dead_person(self) -> None:
-        """死んだ人の効果も期限の tick に外れ、StatusEffectExpiredEvent をためる。"""
-        vitals = _vitals()
-        effect = StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(20))
-        vitals.add_status_effect(effect)
-        vitals.take_damage(Damage(10), WorldTick(5), _STRUCK)
-        vitals.pass_time(WorldTick(7), _death(grace=2), _no_hunger())
-        vitals.clear_events()
-
-        vitals.remove_expired_status_effects(WorldTick(20))
-
-        [event] = vitals.get_events()
-        assert isinstance(event, StatusEffectExpiredEvent)
-        assert event.effect == effect
-
-    @pytest.mark.parametrize("make", [_fallen, _dead])
-    def test_adding_to_a_person_not_alive_raises_domain_exception(self, make) -> None:
-        """Down・Dead の人には状態効果を付けられず、PersonNotAliveException を投げる。"""
         with pytest.raises(PersonNotAliveException):
-            make().add_status_effect(StatusEffect(kind=self._BLEEDING, expires_at=WorldTick(30)))
+            vitals.add_status_effect(status_effect("bleeding", expires_at=30))
 
-    def test_blank_status_effect_type_raises_domain_exception(self) -> None:
-        """空の種類名の StatusEffectType は GameWorldDomainException を投げる。"""
-        with pytest.raises(GameWorldDomainException):
-            StatusEffectType(" ")
+        assert vitals.get_events() == []
+
+
+class TestTimePassingWithStatusEffects:
+    """時間が進むと、かかっている状態が宣言された痛手を与え、期限で終わることを保証する。"""
+
+    def test_hurts_every_tick_through_the_tick_it_ends(self) -> None:
+        """tick 3 まで毎 tick 2 の毒は、tick 1・2・3 に 2 ずつ痛手を与え、tick 3 の痛手のあとに終わる。tick 4 には何も起きない。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("venom", expires_at=3, damage_per_tick=2))
+
+        hp = []
+        for tick in (1, 2, 3, 4):
+            vitals.clear_events()
+            vitals.pass_time(WorldTick(tick), _death(), _no_hunger())
+            hp.append(vitals.hp().current)
+            if tick == 3:
+                at_the_end = vitals.get_events()
+
+        assert hp == [8, 6, 4, 4]
+        assert [type(event) for event in at_the_end] == [PersonDamagedEvent, StatusEffectExpiredEvent]
+        assert at_the_end[0].cause == SufferedStatusEffect(StatusEffectType("venom"))
+        assert at_the_end[1].felt is True
+        assert vitals.felt_status_effects() == ()
+        assert vitals.get_events() == []
+
+    def test_different_kinds_hurt_together_in_name_order_and_end_apart(self) -> None:
+        """tick 1 までの venom (2) と tick 2 までの bleeding (1) は、付けた順でなく名前の順に痛手を与え、別々に終わる。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("venom", expires_at=1, damage_per_tick=2))
+        bleeding = status_effect("bleeding", expires_at=2)
+        vitals.add_status_effect(bleeding)
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger())
+
+        hurts = [event for event in vitals.get_events() if isinstance(event, PersonDamagedEvent)]
+        assert [hurt.cause for hurt in hurts] == [
+            SufferedStatusEffect(StatusEffectType("bleeding")),
+            SufferedStatusEffect(StatusEffectType("venom")),
+        ]
+        assert vitals.hp().current == 7
+        assert vitals.felt_status_effects() == (bleeding,)
+
+    def test_person_felled_by_it_is_down_by_that_cause_and_the_next_one_does_not_hurt(self) -> None:
+        """HP 1 の人は bleeding の痛手で倒れ、倒れた理由は bleeding。続く venom は痛手を与えず、倒れてからの tick にも痛手は無い。"""
+        vitals = _vitals()
+        vitals.take_damage(Damage(9), WorldTick(0), _STRUCK)
+        vitals.add_status_effect(status_effect("bleeding", expires_at=9))
+        vitals.add_status_effect(status_effect("venom", expires_at=9))
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger())
+        vitals.pass_time(WorldTick(2), _death(), _no_hunger())
+
+        assert vitals.life_state() == Down(
+            fell_at=WorldTick(1), cause=SufferedStatusEffect(StatusEffectType("bleeding"))
+        )
+        assert [type(event) for event in vitals.get_events()] == [PersonDamagedEvent, PersonFellEvent]
+
+    def test_no_grace_means_dying_at_the_same_tick(self) -> None:
+        """倒れてからの猶予が 0 の世界では、状態の痛手で倒れた人は同じ tick に死ぬ。"""
+        vitals = _vitals()
+        vitals.take_damage(Damage(9), WorldTick(0), _STRUCK)
+        vitals.add_status_effect(status_effect("bleeding", expires_at=9))
+
+        vitals.pass_time(WorldTick(1), _death(grace=0), _no_hunger())
+
+        assert vitals.life_state() == Dead(died_at=WorldTick(1))
+
+    def test_starving_person_falls_by_hunger_before_the_status_effect_hurts(self) -> None:
+        """飢えの痛手と状態の痛手のどちらでも倒れる tick には、飢えで倒れ、状態の痛手は受けない。"""
+        vitals = _vitals()
+        vitals.take_damage(Damage(9), WorldTick(0), _STRUCK)
+        vitals.add_status_effect(status_effect("bleeding", expires_at=9))
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(1), _death(), _hunger(per_tick=100, limit=100, starvation=1))
+
+        assert vitals.life_state() == Down(fell_at=WorldTick(1), cause=Starvation())
+
+    def test_expiry_passes_while_down_and_the_rest_hurts_after_waking(self) -> None:
+        """倒れているあいだも期限は進む。tick 4 までの出血は tick 3 に起こされると tick 4 に 1 回だけ痛手を与えて終わる。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=4))
+        vitals.take_damage(Damage(10), WorldTick(1), _STRUCK)
+        vitals.pass_time(WorldTick(2), _death(grace=9), _no_hunger())
+        vitals.pass_time(WorldTick(3), _death(grace=9), _no_hunger())
+        vitals.revive(Rate(0.5), WorldTick(3))
+
+        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger())
+
+        assert vitals.hp().current == 4
+        assert vitals.felt_status_effects() == ()
+
+    def test_end_while_down_stays_unfelt_even_when_woken_at_the_same_tick(self) -> None:
+        """倒れているあいだに期限が来た状態の終わりは、同じ tick にそのあと起こされても、感じなかった終わりのまま。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=4))
+        vitals.take_damage(Damage(10), WorldTick(1), _STRUCK)
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger())
+        vitals.revive(Rate(0.5), WorldTick(4))
+
+        ended, _ = vitals.get_events()
+        assert isinstance(ended, StatusEffectExpiredEvent)
+        assert ended.felt is False
+
+    def test_it_ends_on_time_on_a_dead_person(self) -> None:
+        """死んだ人の状態も、期限の tick に痛手を与えずに終わる。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=7))
+        vitals.die_on_the_spot(WorldTick(5))
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(7), _death(grace=99), _no_hunger())
+
+        assert [type(event) for event in vitals.get_events()] == [StatusEffectExpiredEvent]
 
 
 class TestRefusalsLeaveStateUnchanged:
@@ -915,16 +1026,20 @@ class TestOccupantInWorld:
 
 
 _DESIGN = compose_world(
-    nouns(spots=(spot("beach"),), characters=(character("alice", "beach"), character("bob", "beach")))
+    nouns(
+        spots=(spot("beach"),),
+        characters=(character("alice", "beach"), character("bob", "beach")),
+        status_effects=(status_effect_declaration("poisoned"),),
+    )
 )
-_POISONED = StatusEffectType("毒")
+_POISONED = StatusEffectType("poisoned")
 
 
 def _memento(
     person: PersonId = _ALICE,
     hp: int = 10,
     life_state: Alive | Down | Dead = Alive(),
-    status_effects: frozenset[StatusEffect] = frozenset(),
+    status_effects: frozenset[StatusEffectMemento] = frozenset(),
 ) -> PersonVitalsMemento:
     return PersonVitalsMemento(
         person=person,
@@ -960,7 +1075,7 @@ class TestPersonVitalsMemento:
         vitals.take_damage(Damage(3), WorldTick(1), _STRUCK)
         vitals.pass_time(WorldTick(2), _death(), _hunger())
         vitals.exert(_fatigue())
-        vitals.add_status_effect(StatusEffect(_POISONED, expires_at=WorldTick(4)))
+        vitals.add_status_effect(status_effect("poisoned", expires_at=4))
         vitals.start_action(busy_until(WorldTick(9)))
 
         rebuilt = rebuilt_from_memento(vitals, _DESIGN.nouns)
@@ -975,16 +1090,16 @@ class TestPersonVitalsMemento:
         assert not rebuilt.is_busy(WorldTick(9))
 
     def test_rebuilt_status_effect_expires_at_the_same_tick(self) -> None:
-        """tick 4 に切れる毒にかかった alice を作り直してから tick 4 で切れたものを外すと、同じ毒の切れたイベントが出る。"""
+        """tick 4 に切れる毒にかかった alice を作り直してから tick 4 まで進めると、痛手のあとに同じ毒の切れたイベントが出る。"""
         vitals = _vitals()
-        poison = StatusEffect(_POISONED, expires_at=WorldTick(4))
+        poison = status_effect("poisoned", expires_at=4)
         vitals.add_status_effect(poison)
         rebuilt = rebuilt_from_memento(vitals, _DESIGN.nouns)
 
-        rebuilt.remove_expired_status_effects(WorldTick(4))
+        rebuilt.pass_time(WorldTick(4), _death(), _no_hunger())
 
-        assert [type(e) for e in rebuilt.get_events()] == [StatusEffectExpiredEvent]
-        assert rebuilt.get_events()[0].effect == poison
+        assert [type(e) for e in rebuilt.get_events()] == [PersonDamagedEvent, StatusEffectExpiredEvent]
+        assert rebuilt.get_events()[1].effect == poison
 
     def test_rebuilding_records_no_event(self) -> None:
         """傷を負って倒れたあとの memento から作り直しても、作り直したものはイベントをためていない。"""
@@ -1009,6 +1124,20 @@ class TestPersonVitalsMementoRefusals:
         with pytest.raises(UndeclaredNounException):
             PersonVitals.from_memento(_memento(hp=0, life_state=fallen), _DESIGN.nouns)
 
+    def test_undeclared_status_effect_is_refused(self) -> None:
+        """宣言に無い状態にかかっている memento から作り直すと、黙って消さずに UndeclaredNounException を投げる。"""
+        chilled = StatusEffectMemento(StatusEffectType("chilled"), expires_at=WorldTick(4))
+
+        with pytest.raises(UndeclaredNounException):
+            PersonVitals.from_memento(_memento(status_effects=frozenset({chilled})), _DESIGN.nouns)
+
+    def test_fall_cause_by_undeclared_status_effect_is_refused(self) -> None:
+        """宣言に無い状態で倒れている memento から作り直すと、UndeclaredNounException を投げる。"""
+        fallen = Down(fell_at=WorldTick(1), cause=SufferedStatusEffect(StatusEffectType("chilled")))
+
+        with pytest.raises(UndeclaredNounException):
+            PersonVitals.from_memento(_memento(hp=0, life_state=fallen), _DESIGN.nouns)
+
     def test_alive_with_zero_hit_points_is_refused(self) -> None:
         """HP 0 で起きている alice の memento から作り直すと、HitPointsDoNotMatchLifeStateException を投げる。"""
         with pytest.raises(HitPointsDoNotMatchLifeStateException):
@@ -1028,9 +1157,7 @@ class TestPersonVitalsMementoRefusals:
 
     def test_constructing_with_same_status_effect_kind_twice_is_refused(self) -> None:
         """切れる tick だけが違う毒を 2 つ渡して PersonVitals を作ると、StatusEffectKindRepeatedException を投げる。"""
-        poisons = frozenset(
-            {StatusEffect(_POISONED, expires_at=WorldTick(4)), StatusEffect(_POISONED, expires_at=WorldTick(6))}
-        )
+        poisons = frozenset({status_effect("poisoned", expires_at=4), status_effect("poisoned", expires_at=6)})
 
         with pytest.raises(StatusEffectKindRepeatedException):
             PersonVitals(
@@ -1048,7 +1175,10 @@ class TestPersonVitalsMementoRefusals:
         """切れる tick だけが違う毒を 2 つ持つ memento から作り直すと、操作が断るのと同じ StatusEffectKindRepeatedException を投げる。"""
         memento = _memento(
             status_effects=frozenset(
-                {StatusEffect(_POISONED, expires_at=WorldTick(4)), StatusEffect(_POISONED, expires_at=WorldTick(6))}
+                {
+                    StatusEffectMemento(_POISONED, expires_at=WorldTick(4)),
+                    StatusEffectMemento(_POISONED, expires_at=WorldTick(6)),
+                }
             )
         )
 

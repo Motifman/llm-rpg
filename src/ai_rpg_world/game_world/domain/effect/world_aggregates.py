@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Protocol
 
+from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration
 from ai_rpg_world.game_world.domain.monster import Monster, MonsterSpawnRecords
@@ -69,3 +70,7 @@ class WorldAggregates(Protocol):
     def take_item_out_of_world(self, item: ItemInstanceId) -> None: ...
 
     def attempt_apart(self, work: Callable[[], None]) -> None: ...
+
+    def for_one_effect(self) -> WorldAggregates: ...
+
+    def events_in_this_effect(self) -> tuple[DomainEvent, ...]: ...
