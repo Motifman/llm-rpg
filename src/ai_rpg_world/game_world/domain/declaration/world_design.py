@@ -241,7 +241,7 @@ class WorldDesign:
             declared.spec: declared.over(monster_perceptions) for declared in monster_perceptions_by_spec
         }
         self._person_perceptions = person_perceptions
-        self._monster_presences = {declared.spawn: declared.present_while for declared in monster_presences}
+        self._monster_presences = {declared.spawn: declared for declared in monster_presences}
         self._warnings = warnings
 
     @classmethod
@@ -416,9 +416,9 @@ class WorldDesign:
                     view.when,
                 )
         for presence in monster_presences:
-            review.condition(
+            review.requirements(
                 RulePlacement.in_monster_presence(_monster_spawn_location(presence.spawn, "present_while")),
-                presence.present_while,
+                presence.present_while.requirements(),
             )
 
         review.flaws += world_rules.design_flaws(replace(_WORLD_LOCATION, field="world_rules"))
@@ -674,8 +674,8 @@ class WorldDesign:
             ),
         )
 
-    def monster_present_while(self, spawn: MonsterSpawnId) -> Condition | AlwaysPresent:
-        return self._monster_presences.get(spawn, AlwaysPresent())
+    def presence_of(self, spawn: MonsterSpawnId) -> MonsterPresenceDeclaration:
+        return self._monster_presences.get(spawn, MonsterPresenceDeclaration(spawn, AlwaysPresent()))
 
     def monster_spawned_stimuli(self, spawned: MonsterSpawnedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         home = self._nouns.monster_spawn_of(spawned.spawn).home

@@ -18,7 +18,8 @@ class MonstersComeAndGo:
     def settle(cls, design: WorldDesign, facts: WorldFacts, world: WorldAggregates) -> None:
         records = world.monster_spawn_records()
         for spawn in facts.nouns().all_monster_spawns():
-            present = design.monster_present_while(spawn.spawn_id).holds(facts, WorldTimePassing(facts.now()))
+            present_while = design.presence_of(spawn.spawn_id).present_while
+            present = present_while.holds(facts, WorldTimePassing(facts.now()))
             if present and not records.is_in_world(spawn.spawn_id):
                 cls._let_in(spawn, facts, world)
             elif not present and records.is_in_world(spawn.spawn_id):

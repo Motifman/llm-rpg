@@ -331,10 +331,10 @@ class TestReadingPresentWhile:
 
         design = _load(tmp_path, _with_beasts(beasts)).design
 
-        written = design.monster_present_while(MonsterSpawnId("north_beast"))
+        written = design.presence_of(MonsterSpawnId("north_beast")).present_while
         assert isinstance(written, FlagIsRaisedCondition)
         assert written.flag.flag_id.value == "generator_running"
-        assert design.monster_present_while(MonsterSpawnId("south_beast")) == AlwaysPresent()
+        assert design.presence_of(MonsterSpawnId("south_beast")).present_while == AlwaysPresent()
 
     @pytest.mark.parametrize(
         "condition",

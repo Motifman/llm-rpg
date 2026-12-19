@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.condition.condition import Condition
+from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.value_object import MonsterSpawnId
 
 if TYPE_CHECKING:
@@ -17,9 +18,12 @@ class AlwaysPresent:
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
         return True
 
+    def requirements(self) -> Requirements:
+        return Requirements.nothing()
+
 
 @final
 @dataclass(frozen=True)
 class MonsterPresenceDeclaration:
     spawn: MonsterSpawnId
-    present_while: Condition
+    present_while: Condition | AlwaysPresent
