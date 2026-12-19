@@ -113,6 +113,7 @@ golden の試験を消すと、CI の `quality-goldens` の job で回る試験�
 | `tests/scripts/test_the_game_world_mine_profile_matches_the_old_run.py` | 古い profile の JSON と比べている。期待値を試験に書き写す | 順 2 |
 | `tests/scripts/test_run_index_keeps_what_the_artifacts_forget.py` | `jev_action_name_rescue_demo` | 順 2 |
 | `tests/architecture/test_new_packages_do_not_use_the_old_ones.py` | fuzz と run の入口 | 順 2 |
+| `tests/scripts/test_run_scenario_experiment.py`、`test_experiment_progress_reporter.py` | ほとんどが古い世界の試験。`experiment_run_records` の部品 (秘密の値を伏せる、時間の表示) の試験だけが混ざっているので、先に取り出す | 順 2 |
 | `tests/experiment/infrastructure/llm/test_litellm_client.py`、`test_litellm_client_max_output_tokens.py`、`tests/experiment/infrastructure/test_llm_requests_and_records_stay_the_same.py` | 古い port の型 (`ILLMClient`)、古い client の組み立て、`ResolvedLlmRuntimeConfig` | 順 4 |
 | `tests/being/infrastructure/test_in_memory_episode_repository.py` | `application/being` の変換 | 順 5 |
 | `tests/being/domain/test_being.py` | `PlayerId`、`WorldId` (取り違えないことを見るため) | 順 7 |
@@ -161,7 +162,7 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 
 - 残った `src` の全モジュールを import して、失敗は 7 つとも 0 件
 - mypy は 7 つとも 0 件 (空になったフォルダを `files` から外したうえで)
-- 順 7 まで消した写しで、新しい側と `tests/architecture`、`docs`、`scripts` を回すと、7,665 件が通った。落ちた 14 件と読み込めなかった 24 件は、すべて `tests/architecture`、`docs`、`scripts` にあり、`tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment` には無い
+- 順 7 まで消した写しで、新しい側と `tests/architecture`、`docs`、`scripts` を回すと、7,665 件が通った。落ちた 14 件と読み込めなかった 24 件は、すべて `tests/architecture`、`docs`、`scripts` にあり、`tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment` には無い。落ちたうちの 1 件 (`test_ci_workflow.py`) は、写しに `.test_durations` を入れなかったためで、消したこととは関係が無い
 - 同じ写しで `tests/domain/sns`、`tests/application/social`、`tests/infrastructure/repository` を回すと、1,016 件が通り、1 件が落ち、4 ファイルが読み込めなかった。SNS の試験の一部は、順 1〜7 で消えるものを借りている
 
 この写しでは、消すものを import している試験を、中身を見ずに全部外した。このため次のことは確かめていない:
