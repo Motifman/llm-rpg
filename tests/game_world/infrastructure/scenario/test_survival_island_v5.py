@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -86,5 +87,5 @@ class TestSurvivalIslandWeather:
             (WeatherType.CLOUDY, WeatherType.RAIN, WeatherType.STORM, _DOWNPOUR, _CLEAR)
         }
         assert {weather for run in later for weather in run} == {_CLEAR, _DOWNPOUR}
-        assert all(after is _CLEAR for run in later for now, after in zip(run, run[1:]) if now is _DOWNPOUR)
+        assert all(after is _CLEAR for run in later for now, after in pairwise(run) if now is _DOWNPOUR)
         assert 0 < sum(_DOWNPOUR in run for run in later) < len(runs)
