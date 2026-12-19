@@ -1,0 +1,485 @@
+includes: [common/ja_default.yaml]
+
+introduction:
+  title: 無人島
+  text: |-
+    嵐で観光ツアー船が難破し、四人だけが救命ボートで近くの無人島に流れ着いた。救命ボートは沖に流された。
+
+    島の天候は荒れやすい。一緒に流れ着いた三人は、今朝までの他人だ。誰が何を知り、何を持っているかは、話さなければ互いに分からない。
+
+rules:
+  hunger: { starvation_damage: 2 }
+
+# 始まる時刻、天候の順と間隔は、互いに合わせて決めている。変えたら、出来事の storm_* と tide_* の時刻と文も見直す。
+time:
+  day_night:
+    ticks_per_day: 48
+    starts_at: 12
+    phases:
+      predawn:
+        display: 未明
+        begins_at: 0
+        dark: true
+        announcement: 夜が更け、あたりがいちばん暗くなった。
+        audience: &outdoors
+          where:
+            any_of:
+              - is_at_spot: { who: each_person, spot: shipwreck_beach }
+              - is_at_spot: { who: each_person, spot: campsite }
+              - is_at_spot: { who: each_person, spot: tidal_pools }
+              - is_at_spot: { who: each_person, spot: rocky_shore }
+              - is_at_spot: { who: each_person, spot: hidden_cove }
+              - is_at_spot: { who: each_person, spot: forest_edge }
+              - is_at_spot: { who: each_person, spot: forest_clearing }
+              - is_at_spot: { who: each_person, spot: berry_grove }
+              - is_at_spot: { who: each_person, spot: deep_forest }
+              - is_at_spot: { who: each_person, spot: forest_stream }
+              - is_at_spot: { who: each_person, spot: tall_oak }
+              - is_at_spot: { who: each_person, spot: river_mouth }
+              - is_at_spot: { who: each_person, spot: river_upper }
+              - is_at_spot: { who: each_person, spot: highland_spring }
+              - is_at_spot: { who: each_person, spot: foothills }
+              - is_at_spot: { who: each_person, spot: cliff_lookout }
+              - is_at_spot: { who: each_person, spot: mountain_path }
+              - is_at_spot: { who: each_person, spot: summit }
+              - is_at_spot: { who: each_person, spot: swamp }
+              - is_at_spot: { who: each_person, spot: outpost_overgrown_path }
+      morning: { display: 朝, begins_at: 12, dark: false, announcement: 空が白み、朝になった。, audience: *outdoors }
+      noon: { display: 昼, begins_at: 24, dark: false, announcement: 昼になった。, audience: *outdoors }
+      night: { display: 夜, begins_at: 36, dark: true, announcement: 日が落ち、夜になった。, audience: *outdoors }
+  weather:
+    initial: cloudy
+    changes:
+      ticks: 24
+      transitions:
+        cloudy: { rain: 1 }
+        rain: { storm: 1 }
+        storm: { heavy_rain: 1 }
+        heavy_rain: { clear: 1 }
+        clear: { clear: 3, heavy_rain: 1 }  # 曇りと雨へ戻さない。戻すと嵐がもう一度来る
+    obscuring: [storm]
+
+flags:
+  high_tide: {}  # 潮が満ちている
+  downpour_told: {}  # 大雨が降っていることを、もう知らせた
+
+spots:
+  shipwreck_beach:
+    name: 難破船の浜
+    description: 嵐で打ち上げられた木造船の残骸が転がる、白い砂の浜辺。島の奥から流れてきた川が、浜の近くで海に注いでいる。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 寄せては返す波の音 }
+    distant_views:
+      - when: &clear_view
+          all_of:
+            - not: { time_of_day_is: night }
+            - not: { time_of_day_is: predawn }
+            - not: { weather_is: storm }
+        text: 北東の遠くに、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。
+      - { when: *clear_view, text: 浜の北に、森の緑が広がっている。 }
+
+  campsite:
+    name: 拠点
+    description: 浜辺と森の境にある平らな砂地。四人で身を寄せて眠れるくらいの広さがある。脇の川をさかのぼれば、島の奥へ入れそうだ。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 遠い波音と森のざわめき }
+    distant_views:
+      - { when: *clear_view, text: 北東に、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。 }
+
+  tidal_pools:
+    name: 干潟
+    description: 岩と海水溜まりの広がり。潮が満ちると、低い岩から水に隠れていく。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩の間に海水の寄せる音 }
+    distant_views:
+      - { when: *clear_view, text: 北の空に、切り立った山の影が見える。 }
+
+  rocky_shore:
+    name: 岩礁海岸
+    description: 黒い岩が海に突き出した荒い海岸。沖は深い。嵐のあいだは、浜へ戻る道が高波に洗われる。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩を砕く波音 }
+    distant_views:
+      - { when: *clear_view, text: 北東の遠くに、切り立った山の影が見える。 }
+
+  hidden_cove:
+    name: 隠し入江
+    description: 干潟の奥、岩陰に隠れた小さな入江。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩肌に当たる波の音 }
+
+  forest_edge:
+    name: 森の入口
+    description: 浜辺と森の境目。背の高い椰子の木が並び、下生えに見慣れない植物が茂る。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 葉ずれの音 }
+    distant_views:
+      - { when: *clear_view, text: 北東に、切り立った山がそびえている。 }
+
+  forest_clearing:
+    name: 森の広場
+    description: 木々が円く開けた広場。獣道がいくつかの方向に伸びている。
+    atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 風に揺れる葉のざわめき }
+    distant_views:
+      - { when: *clear_view, text: 木々の切れ間から、北東の空に切り立った山が見える。 }
+
+  berry_grove:
+    name: ベリーの茂み
+    description: 野いちごの茂みが斜面一面に広がっている。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 茂みの葉が擦れ合う音 }
+    distant_views:
+      - { when: *clear_view, text: 北東の空に、切り立った山が見える。 }
+
+  deep_forest:
+    name: 深い森
+    description: 木々が密集した、昼でも薄暗い森の奥。倒木がいくつも横たわっている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 湿った落ち葉の崩れる音と、枝のきしむ音 }
+
+  forest_stream:
+    name: 森の小川
+    description: 苔むした岩の間を細い小川が流れている。岸辺に腰を下ろせる場所がある。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩の間を流れる水の音 }
+
+  tall_oak:
+    name: 大樫の樹
+    description: 森の中でいちばん高くそびえる大樫。根元には蔓が絡みついている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 風に揺れる大樹のきしみ }
+
+  river_mouth:
+    name: 河口
+    description: 森から流れ出た川が、海へ向かってゆるやかに広がる場所。水にはわずかに塩気が混ざる。
+    atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 川と海が交わる水音 }
+    distant_views:
+      - { when: *clear_view, text: 川の上手、北東に、切り立った山がそびえている。 }
+
+  river_upper:
+    name: 川の上流
+    description: 森の奥から流れ落ちる清流の上流。水は澄み切っている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 勢いよく流れる清流の音 }
+
+  highland_spring:
+    name: 高地の泉
+    description: 山の中腹に湧く泉。冷たく澄んだ水が、岩の間から絶え間なく湧き出ている。
+    atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 湧水の音と山風 }
+    distant_views:
+      - { when: *clear_view, text: 北東に山頂がそびえている。頂に石を積んだ台が見える。 }
+      - { when: *clear_view, text: 南西の低いところに、森と白い砂浜が見える。 }
+
+  foothills:
+    name: 山麓
+    description: 森を抜けた先の岩がちな斜面。道が二手に分かれ、一方は山の上へ、もう一方は洞窟へ続いている。
+    atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 山風と、小石の転がる音 }
+    distant_views:
+      - { when: *clear_view, text: 北東の上のほうに、石を積んだ台のある山頂が見える。 }
+
+  cliff_lookout:
+    name: 崖の見張り台
+    description: 切り立った崖の上の、海を見渡せる場所。嵐のあいだは、山道へも山頂へも戻れないほどの突風が吹く。
+    atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 強い海風 }
+    distant_views:
+      - { when: *clear_view, text: 北のすぐ上に、石を積んだ台のある山頂が見える。 }
+      - { when: *clear_view, text: 南西の低いところに、湿地と、白い砂浜が見える。 }
+
+  mountain_path:
+    name: 山道
+    description: 崩れかけた石段が、山の上へ続いている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 風のうなる音 }
+
+  cave_entry:
+    name: 洞窟の入口
+    description: 山麓の岩肌にぽっかり空いた穴。岩の裂け目の下から、潮の匂いが上がってくる。奥は光が届かず、暗い。
+    atmosphere: { lighting: dusky, outdoor: false, temperature: normal, ambient_sound: 風の通る低いうなり }
+
+  cave_inner:
+    name: 洞窟の内部
+    description: 湿った石灰岩の洞窟。
+    atmosphere: { lighting: dark, outdoor: false, temperature: cold, ambient_sound: 水滴の落ちる音 }
+
+  summit:
+    name: 山頂
+    description: 島のいちばん高い場所。風が強く、雲が手の届くほど近い。古い石組みの台がある。
+    atmosphere: { lighting: bright, outdoor: true, temperature: cold, ambient_sound: 強い山風 }
+    distant_views:
+      - { when: *clear_view, text: 四方に海が広がっている。 }
+      - { when: *clear_view, text: 南西のふもとに、森と、川の流れと、湿地と、白い砂浜が見える。 }
+
+  swamp:
+    name: 沼地
+    description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: warm, ambient_sound: 泥の泡のはじける音 }
+
+  plane_wreck:
+    name: 墜落機の残骸
+    description: 木々に半分埋もれた、古い小型機の残骸。錆びた金属が苔に覆われている。
+    atmosphere: { lighting: dusky, outdoor: false, temperature: normal, ambient_sound: 金属のきしむ音 }
+
+  outpost_overgrown_path:
+    name: 蔓に覆われた小道
+    description: 沼地の奥の、人の手が入った跡のある古い小道。両側から蔓と倒木が迫り、足元に石組みが残っている。
+    atmosphere: { lighting: dusky, outdoor: true, temperature: cold, ambient_sound: 朽ちた木の間を抜ける風の音 }
+
+  observation_outpost_ruins:
+    name: 観測拠点跡
+    description: 蔓に覆われた一階建ての廃屋。窓は割れ、屋根は半分崩れている。長いあいだ、誰も住んでいないようだ。
+    atmosphere: { lighting: dusky, outdoor: false, temperature: cold, ambient_sound: 梁の軋む音と、遠くで揺れる金属の音 }
+
+  lone_hut:
+    name: 湿地奥の小屋
+    description: 沼地のさらに奥に隠れるように建つ、ひとり用の小屋。天井に雨漏りの跡が残る。
+    atmosphere: { lighting: dusky, outdoor: false, temperature: cold, ambient_sound: 床板の鳴る音 }
+
+passages:
+  beach_to_campsite: { name: 浜と拠点の砂道, ends: [shipwreck_beach, campsite], travel_ticks: 1 }
+  beach_to_tidal: { name: 波打ち際の岩道, ends: [shipwreck_beach, tidal_pools], travel_ticks: 1 }
+  beach_to_rocky:
+    name: 岩礁沿いの小道
+    description: 海へ突き出した低い岩伝いの道。嵐のあいだは高波に洗われる。
+    ends: [shipwreck_beach, rocky_shore]
+    travel_ticks: 1
+    states:
+      open: { display_name: 波が低く、渡れる, traversable: true, sound_loss: 0, see_through: true }
+      closed_by_storm: { display_name: 高波に洗われている, traversable: false, sound_loss: 20, see_through: true }
+  tidal_to_cove: { name: 岩陰の細道, ends: [tidal_pools, hidden_cove], travel_ticks: 1 }
+  campsite_to_forest_edge: { name: 拠点の裏の森道, ends: [campsite, forest_edge], travel_ticks: 1 }
+  campsite_to_river_mouth: { name: 川沿いの砂道, ends: [campsite, river_mouth], travel_ticks: 1 }
+  forest_edge_to_clearing: { name: 森の小道, ends: [forest_edge, forest_clearing], travel_ticks: 1 }
+  clearing_to_berry: { name: 茂みの斜面の道, ends: [forest_clearing, berry_grove], travel_ticks: 1 }
+  clearing_to_deep:
+    name: 暗い獣道
+    description: 木々が深く、足元の見えにくい道。
+    ends: [forest_clearing, deep_forest]
+    travel_ticks: 2
+    states: &sound_fades
+      open: { display_name: 開いている, traversable: true, sound_loss: 10, see_through: true }
+  clearing_to_oak: { name: 大樫の小道, ends: [forest_clearing, tall_oak], travel_ticks: 1 }
+  berry_to_stream: { name: 小川へ下りる斜面の道, description: 野いちごの斜面と小川をつなぐ坂道。, ends: [berry_grove, forest_stream], travel_ticks: 2 }
+  deep_to_stream: { name: 苔の小道, ends: [deep_forest, forest_stream], travel_ticks: 1 }
+  stream_to_upper: { name: 小川沿いの岩道, ends: [forest_stream, river_upper], travel_ticks: 1 }
+  river_mouth_to_upper: { name: 河岸の道, ends: [river_mouth, river_upper], travel_ticks: 2 }
+  upper_to_spring: { name: 滝の脇の坂道, description: 川の上流と高地の泉をつなぐ、湿った岩の坂道。, ends: [river_upper, highland_spring], travel_ticks: 1 }
+  spring_to_foothills: { name: 高地の岩道, ends: [highland_spring, foothills], travel_ticks: 1 }
+  foothills_to_path: { name: 崩れかけた石段, ends: [foothills, mountain_path], travel_ticks: 2 }
+  foothills_to_cave_entry:
+    name: 洞窟への岩道
+    ends: [foothills, cave_entry]
+    travel_ticks: 1
+    states: *sound_fades
+  cave_entry_to_inner:
+    name: 洞窟の通路
+    description: 低く下ってから奥へ続く狭い通路。満潮のあいだは海水に沈む。
+    ends: [cave_entry, cave_inner]
+    travel_ticks: 1
+    states:
+      open: { display_name: 潮が引いていて、通れる, traversable: true, sound_loss: 10, see_through: true }
+      flooded: { display_name: 海水に沈んでいる, traversable: false, sound_loss: 30, see_through: false }
+  path_to_lookout:
+    name: 崖沿いの小道
+    description: 片側が海へ落ちこむ道。嵐のあいだは突風で歩けない。
+    ends: [mountain_path, cliff_lookout]
+    travel_ticks: 1
+    states: &gusty
+      open: { display_name: 歩ける, traversable: true, sound_loss: 0, see_through: true }
+      closed_by_storm: { display_name: 突風が吹き荒れている, traversable: false, sound_loss: 20, see_through: true }
+  path_to_summit:
+    name: 山頂の急斜面
+    description: 手をつきながら登り下りする、急な岩の斜面。
+    ends: [mountain_path, summit]
+    travel_ticks: 2
+    states: *sound_fades
+  deep_to_swamp: { name: 湿った坂道, description: 深い森と沼地をつなぐ、ぬかるんだ坂道。, ends: [deep_forest, swamp], travel_ticks: 1 }
+  swamp_to_wreck:
+    name: 草の踏み分け道
+    ends: [swamp, plane_wreck]
+    travel_ticks: 2
+    states: *sound_fades
+  swamp_to_overgrown:
+    name: 蔓の垂れる古道
+    description: 蔓をかき分けながら進む道。
+    ends: [swamp, outpost_overgrown_path]
+    travel_ticks: 1
+    states: *sound_fades
+  overgrown_to_ruins:
+    name: 石組みの道
+    ends: [outpost_overgrown_path, observation_outpost_ruins]
+    travel_ticks: 1
+    states: *sound_fades
+  ruins_to_lone_hut:
+    name: 廃屋の裏の細道
+    ends: [observation_outpost_ruins, lone_hut]
+    travel_ticks: 1
+    states: *sound_fades
+  campsite_to_swamp: { name: ぬかるんだ獣道, ends: [campsite, swamp], travel_ticks: 1 }
+  cove_to_ruins: { name: 海沿いの岩の小径, ends: [hidden_cove, observation_outpost_ruins], travel_ticks: 1 }
+  river_mouth_to_swamp: { name: 湿地の縁の道, ends: [river_mouth, swamp], travel_ticks: 1 }
+  summit_to_cliff:
+    name: 稜線の道
+    description: 両側が切れ落ちた、風の強い稜線。嵐のあいだは突風で歩けない。
+    ends: [summit, cliff_lookout]
+    travel_ticks: 2
+    states: *gusty
+  wreck_to_spring: { name: 斜面の踏み跡, description: 手をつきながら登り下りする急な斜面。, ends: [plane_wreck, highland_spring], travel_ticks: 2 }
+  river_upper_to_deep_forest: { name: 川辺の茂みの道, ends: [river_upper, deep_forest], travel_ticks: 1 }
+  berry_to_oak: { name: 木立の間道, ends: [berry_grove, tall_oak], travel_ticks: 1 }
+
+characters:
+  ada:
+    appearance: 肩掛け鞄を提げた、落ち着いた物腰の四十代の人
+    spawn_spot: shipwreck_beach
+    known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    being:
+      name: エイダ
+      first_person: 私
+      speech: 落ち着いた敬体。動揺を見せない
+      traits: [冷静で、状況の見きわめが早い, 弱った人を見ると、考えるより先に体が動く]
+      background: 医師。
+  noah:
+    appearance: 背筋の伸びた、体格のいい二十代の人
+    spawn_spot: shipwreck_beach
+    known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    being:
+      name: ノア
+      first_person: 俺
+      speech: きびきびした常体。弱音は吐かない
+      traits: [体力と判断力に自信がある, 先頭に立ちたがる]
+      background: 元自衛官。
+  rio:
+    appearance: 日に焼けた手をした、寡黙そうな三十代の人
+    spawn_spot: shipwreck_beach
+    known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    being:
+      name: リオ
+      first_person: 俺
+      speech: 短い常体。必要以上に話さない
+      traits: [寡黙で実直, 手が早く、工作と釣りが得意, 一人で先に動きがち]
+      background: 建築技師。災害の現場で働いたことがある。
+  kai:
+    appearance: 派手な上着を着た、十代の人
+    spawn_spot: shipwreck_beach
+    known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    being:
+      name: カイ
+      first_person: 僕
+      speech: 軽い口調。年上には適度に敬語を混ぜる
+      traits: [陽気で動きが速い, よく気がつく, 沈黙が苦手]
+      background: 留学生。
+
+reactions:
+  storm_closes_exposed_paths:
+    condition: { weather_is: storm }
+    when_becomes_true:
+      sequence:
+        steps:
+          - change_passage_state: { passage: beach_to_rocky, state: closed_by_storm }
+          - change_passage_state: { passage: path_to_lookout, state: closed_by_storm }
+          - change_passage_state: { passage: summit_to_cliff, state: closed_by_storm }
+    when_becomes_false:
+      sequence:
+        steps:
+          - change_passage_state: { passage: beach_to_rocky, state: open }
+          - change_passage_state: { passage: path_to_lookout, state: open }
+          - change_passage_state: { passage: summit_to_cliff, state: open }
+  tide_floods_cave_passage:
+    condition: { flag_is_raised: high_tide }
+    when_becomes_true: { change_passage_state: { passage: cave_entry_to_inner, state: flooded } }
+    when_becomes_false: { change_passage_state: { passage: cave_entry_to_inner, state: open } }
+
+happenings:
+  rain_begins:
+    condition: { weather_is: rain }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 雨が降りはじめた。
+  storm_nears:
+    condition: { tick_at_least: 44 }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 雨に混じる風が、急に強くなってきた。嵐が近い。
+  storm_breaks:
+    condition: { weather_is: storm }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 嵐になった。叩きつける風と雨で、昼でもあたりが暗い。
+  storm_passes:
+    condition: { weather_is: heavy_rain }
+    once: true
+    effect: { raise_flag: downpour_told }
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 風が弱まり、嵐が過ぎた。雨はまだ激しく降っている。
+  downpour_begins:
+    condition:
+      all_of:
+        - happening_has_fired: storm_passes  # 嵐の直後の大雨は、storm_passes が知らせる
+        - weather_is: heavy_rain
+        - not: { flag_is_raised: downpour_told }
+    once: false
+    effect: { raise_flag: downpour_told }
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 激しい雨が降りはじめた。
+  sky_clears:
+    condition:
+      all_of:
+        - weather_is: clear
+        - flag_is_raised: downpour_told
+    once: false
+    effect: { lower_flag: downpour_told }
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 雨がやみ、空が晴れた。
+  tide_nears_cave:
+    condition: { tick_at_least: 86 }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: &in_cave
+          where:
+            any_of:
+              - is_at_spot: { who: each_person, spot: cave_entry }
+              - is_at_spot: { who: each_person, spot: cave_inner }
+        text: 岩の下から波の音が近づき、洞窟の通路の低いところに海水が溜まりはじめた。
+  tide_rises:
+    condition: { tick_at_least: 90 }
+    once: true
+    effect: { raise_flag: high_tide }
+    notice:
+      announcement_to:
+        audience: &on_shore
+          where:
+            any_of:
+              - is_at_spot: { who: each_person, spot: shipwreck_beach }
+              - is_at_spot: { who: each_person, spot: tidal_pools }
+              - is_at_spot: { who: each_person, spot: rocky_shore }
+              - is_at_spot: { who: each_person, spot: hidden_cove }
+        text: 潮が満ち、波打ち際の低い岩が水に隠れた。
+  tide_floods_cave:
+    condition: { tick_at_least: 90 }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *in_cave
+        text: 海水が押し寄せ、洞窟の通路が水に沈んだ。
+  tide_falls:
+    condition: { tick_at_least: 150 }
+    once: true
+    effect: { lower_flag: high_tide }
+    notice:
+      announcement_to:
+        audience: *on_shore
+        text: 潮が引き、波打ち際の低い岩がまた現れた。
+  tide_leaves_cave:
+    condition: { tick_at_least: 150 }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *in_cave
+        text: 海水が引き、洞窟の通路がまた通れるようになった。
