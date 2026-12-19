@@ -6,6 +6,7 @@ from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNo
 from ai_rpg_world.game_world.domain.exception.game_world_exception import RepeatedMementoKeyException
 from ai_rpg_world.game_world.domain.exception.monster_exception import (
     MonsterKillAlreadyNotedException,
+    MonsterNeverSpawnedException,
     MonsterSpawnAlreadyInWorldException,
 )
 from ai_rpg_world.game_world.domain.monster import (
@@ -14,13 +15,27 @@ from ai_rpg_world.game_world.domain.monster import (
     MonsterSpawnRecordsMemento,
     SpawnedMonster,
 )
-from ai_rpg_world.game_world.domain.value_object import MonsterId, MonsterSpawnId, PersonId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    MonsterId,
+    MonsterNumber,
+    MonsterSpawnId,
+    PersonId,
+    WorldId,
+    WorldTick,
+)
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.world_design_for_tests import nouns, spot
 
 _WORLD = WorldId("world")
 _NORTH = MonsterSpawnId("north_beast")
 _SOUTH = MonsterSpawnId("south_beast")
+
+
+def _with_the_north_beast() -> MonsterSpawnRecords:
+    records = MonsterSpawnRecords.start(_WORLD)
+    north = monster_spawn("north_beast", "den", spec="beast")
+    records.note_spawned(north)
+    return records
 
 
 class TestMonsterSpawnRecords:
@@ -34,7 +49,7 @@ class TestMonsterSpawnRecords:
 
     def test_kill_marks_only_its_own_spawn(self) -> None:
         """北の湧きの個体が haru に倒されたと書くと、北の湧きは倒された、南の湧きは倒されていない、と答える。"""
-        records = MonsterSpawnRecords.start(_WORLD)
+        records = _with_the_north_beast()
 
         records.note_kill(MonsterId("north_beast_1"), _NORTH, PersonId("haru"), WorldTick(5))
 
@@ -42,7 +57,7 @@ class TestMonsterSpawnRecords:
 
     def test_kill_keeps_who_killed_and_when(self) -> None:
         """書いた倒された記録は、個体・湧き・倒した人・時刻のまま memento に残る。"""
-        records = MonsterSpawnRecords.start(_WORLD)
+        records = _with_the_north_beast()
 
         records.note_kill(MonsterId("north_beast_1"), _NORTH, PersonId("haru"), WorldTick(5))
 
@@ -52,7 +67,7 @@ class TestMonsterSpawnRecords:
 
     def test_same_monster_cannot_be_killed_twice(self) -> None:
         """同じ個体の倒された記録を 2 回書こうとすると MonsterKillAlreadyNotedException を投げ、記録は 1 件のまま。"""
-        records = MonsterSpawnRecords.start(_WORLD)
+        records = _with_the_north_beast()
         records.note_kill(MonsterId("north_beast_1"), _NORTH, PersonId("haru"), WorldTick(5))
 
         with pytest.raises(MonsterKillAlreadyNotedException):
@@ -66,6 +81,26 @@ class TestMonsterSpawnRecords:
 
         with pytest.raises(RepeatedMementoKeyException):
             MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=(), kills=(kill, kill))
+
+    def test_monster_that_never_spawned_cannot_be_noted_killed(self) -> None:
+        """一度も湧いていない個体の倒された記録を書こうとすると MonsterNeverSpawnedException を投げ、記録は増えない。"""
+        records = _with_the_north_beast()
+
+        with pytest.raises(MonsterNeverSpawnedException):
+            records.note_kill(MonsterId("south_beast_1"), _SOUTH, PersonId("haru"), WorldTick(5))
+
+        assert records.memento().kills == ()
+
+    @pytest.mark.parametrize(("monster", "spawn"), [("south_beast_1", _SOUTH), ("north_beast_1", _SOUTH)])
+    def test_memento_listing_a_kill_of_one_that_never_spawned_is_refused(
+        self, monster: str, spawn: MonsterSpawnId
+    ) -> None:
+        """湧いていない個体や、別の湧きから湧いたことになっている個体の倒された記録を持つ memento は作れず、MonsterNeverSpawnedException を投げる。"""
+        spawned = _with_the_north_beast().memento().spawned
+        kill = MonsterKill(MonsterId(monster), spawn, PersonId("haru"), WorldTick(5))
+
+        with pytest.raises(MonsterNeverSpawnedException):
+            MonsterSpawnRecordsMemento(world_id=_WORLD, spawned=spawned, kills=(kill,))
 
 
 _DOGS = monster_spawn("night_dogs", "forest", spec="wild_dog", count=2)

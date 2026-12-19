@@ -56,6 +56,12 @@ class MonsterSpawnRecordsMemento:
         require_distinct_memento_keys(
             [kill.monster for kill in self.kills], f"world {self.world_id.value} notes a monster killed twice"
         )
+        came = {(spawned.monster, spawned.spawn) for spawned in self.spawned}
+        for kill in self.kills:
+            if (kill.monster, kill.spawn) not in came:
+                raise MonsterNeverSpawnedException(
+                    f"{kill.monster.value} is noted as killed, but never spawned from {kill.spawn.value}"
+                )
 
 
 @final
@@ -123,6 +129,8 @@ class MonsterSpawnRecords:
         return MonsterNumber(same_kind.index(monster) + 1)
 
     def note_kill(self, monster: MonsterId, spawn: MonsterSpawnId, killed_by: PersonId, at: WorldTick) -> None:
+        if not any(spawned.monster == monster and spawned.spawn == spawn for spawned in self._spawned):
+            raise MonsterNeverSpawnedException(f"{monster.value} never spawned from {spawn.value}")
         if any(kill.monster == monster for kill in self._kills):
             raise MonsterKillAlreadyNotedException(f"{monster.value} is already noted as killed")
         self._kills.append(MonsterKill(monster=monster, spawn=spawn, killed_by=killed_by, at=at))

@@ -787,6 +787,30 @@ class TestResumingAGameWorldRun:
         assert message in capsys.readouterr().err
         assert not (tmp_path / "resumed" / "world.sqlite").exists()
 
+    @pytest.mark.parametrize("scenario", ["mine_village_v2.yaml", "station_drill_v2.yaml"])
+    def test_run_stopped_before_spawned_monsters_were_noted_is_refused_before_any_call(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str], scenario: str
+    ) -> None:
+        """湧いた獣を帳簿に書く前の版で止めた run は、獣のいる世界でもいない世界でも、保存の版の違いを出して断る。LLM は呼ばれず、新しい OUT には何も残らず、前の OUT の 2 つのファイルは 1 バイトも変わらない (#2602)。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        told = ["--profile", "smoke_stub_game_world", "--scenario", str(_SCENARIOS / scenario)]
+        main([*told, "--out", str(first), "--max-world-ticks", "1"])
+        with sqlite3.connect(first / "world.sqlite") as world:
+            world.execute("UPDATE world SET storage_version = 3")
+            world.execute(
+                "UPDATE world_state SET version = 1, state = json_remove(state, '$.spawned')"
+                " WHERE kind = 'monster_spawn_records'"
+            )
+        kept = [(first / name).read_bytes() for name in ("world.sqlite", "beings.sqlite")]
+
+        with pytest.raises(SystemExit) as stopped:
+            main([*told, "--out", str(resumed), "--resume-from", str(first)])
+
+        assert stopped.value.code == 2
+        assert "written in storage version 3, but this code reads 4" in capsys.readouterr().err
+        assert list(resumed.iterdir()) == []
+        assert [(first / name).read_bytes() for name in ("world.sqlite", "beings.sqlite")] == kept
+
     def test_out_without_the_two_files_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """world.sqlite の無い OUT を続きの元に渡すと、止めた run の OUT を渡すよう断る。"""
         (tmp_path / "empty").mkdir()
