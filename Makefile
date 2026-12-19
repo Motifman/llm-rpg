@@ -22,7 +22,7 @@ help:
 	@echo "                                - 止めた run を、別の OUT で続きから回す"
 	@echo "  make fuzz-scenario [SCENARIO=...] [SEEDS=0-19] [FUZZ_TICKS=<既定はシナリオごと>]"
 	@echo "                                - でたらめに行動するスタブで回し、例外と内部番号の漏れを探す (実 LLM なし)"
-	@echo "  古い世界だけ (profile を省くと実 LLM で回り、費用がかかる):"
+	@echo "  古い世界だけ (EXPERIMENT_PROFILE=<古い世界の profile> も書く。省くと止まる):"
 	@echo "  make experiment-publish ...   - experiment + 自動 gist publish"
 	@echo "  make experiment-with-snapshot OUT=..."
 	@echo "                                - snapshot を OUT/snapshots に残す"
@@ -97,8 +97,11 @@ clean:
 MAX_WORLD_TICKS ?=
 EXPERIMENT_PROFILE ?= smoke_stub_game_world
 EXPERIMENT_CONFIG ?=
-# 古い世界だけのターゲットが使う profile。EXPERIMENT_PROFILE を渡したときは、それを使う。
-OLD_WORLD_EXPERIMENT_PROFILE = $(if $(filter file,$(origin EXPERIMENT_PROFILE)),memory_jev_mine_v1_v41_thinking_capped_being_memory,$(EXPERIMENT_PROFILE))
+# 打った人が書いた EXPERIMENT_PROFILE。上の既定のままなら空になる。
+WRITTEN_EXPERIMENT_PROFILE = $(if $(filter file,$(origin EXPERIMENT_PROFILE)),,$(EXPERIMENT_PROFILE))
+# 設定が書かれていなければ、run を始めずに止める。引数は、何を書けばよいかの案内。
+stop_unless_profile_is_written = $(if $(WRITTEN_EXPERIMENT_PROFILE)$(EXPERIMENT_CONFIG),,$(error EXPERIMENT_PROFILE か EXPERIMENT_CONFIG を書いてください。$(1)))
+OLD_WORLD_PROFILE_HINT = 古い世界の本命は EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory です (実 LLM で回り、費用がかかります)
 experiment:
 	@if [ -n "$(EXPERIMENT_PROFILE)" ] && [ -n "$(EXPERIMENT_CONFIG)" ]; then \
 		echo "EXPERIMENT_PROFILE and EXPERIMENT_CONFIG are mutually exclusive"; \
@@ -120,15 +123,16 @@ experiment:
 # 古い世界だけ。Phase 6 (Issue #470): 実験 run の Being snapshot を OUT 配下の snapshots/ に
 # 自動保存する shortcut。次回 run-resume で読み込める。
 # 使い方:
-#   make experiment-with-snapshot SCENARIO=... OUT=var/runs/foo
+#   make experiment-with-snapshot EXPERIMENT_PROFILE=... SCENARIO=... OUT=var/runs/foo
 #   # OUT/snapshots/being_w1_p1.json などが書き出される
 experiment-with-snapshot:
+	$(call stop_unless_profile_is_written,$(OLD_WORLD_PROFILE_HINT))
 	@if [ -z "$(OUT)" ]; then \
 		echo "OUT is required for experiment-with-snapshot. e.g. make experiment-with-snapshot SCENARIO=... OUT=var/runs/foo"; \
 		exit 2; \
 	fi
 	$(MAKE) experiment \
-		EXPERIMENT_PROFILE=$(OLD_WORLD_EXPERIMENT_PROFILE) \
+		EXPERIMENT_PROFILE=$(WRITTEN_EXPERIMENT_PROFILE) \
 		SCENARIO=$(SCENARIO) \
 		MAX_WORLD_TICKS=$(MAX_WORLD_TICKS) \
 		OUT=$(OUT) \
@@ -137,15 +141,16 @@ experiment-with-snapshot:
 
 # 古い世界だけ。Phase 6: 別の OUT で同じ scenario を再開する shortcut。
 # 使い方:
-#   make experiment-resume SCENARIO=... OUT=var/runs/foo_resume \
+#   make experiment-resume EXPERIMENT_PROFILE=... SCENARIO=... OUT=var/runs/foo_resume \
 #     SNAPSHOT_LOAD_DIR=var/runs/foo/snapshots
 experiment-resume:
+	$(call stop_unless_profile_is_written,$(OLD_WORLD_PROFILE_HINT))
 	@if [ -z "$(SNAPSHOT_LOAD_DIR)" ]; then \
 		echo "SNAPSHOT_LOAD_DIR is required. e.g. make experiment-resume SCENARIO=... OUT=... SNAPSHOT_LOAD_DIR=var/runs/prev/snapshots"; \
 		exit 2; \
 	fi
 	$(MAKE) experiment \
-		EXPERIMENT_PROFILE=$(OLD_WORLD_EXPERIMENT_PROFILE) \
+		EXPERIMENT_PROFILE=$(WRITTEN_EXPERIMENT_PROFILE) \
 		SCENARIO=$(SCENARIO) \
 		MAX_WORLD_TICKS=$(MAX_WORLD_TICKS) \
 		OUT=$(OUT) \
@@ -158,12 +163,13 @@ experiment-resume:
 # 使い方:
 #   make experiment-resume-game-world EXPERIMENT_PROFILE=... OUT=var/runs/foo_resume RESUME_FROM=var/runs/foo
 experiment-resume-game-world:
+	$(call stop_unless_profile_is_written,前の run と同じ profile を書きます。前の run の設定は $(RESUME_FROM)/experiment.config.resolved.json にあります)
 	@if [ -z "$(RESUME_FROM)" ] || [ -z "$(OUT)" ]; then \
 		echo "RESUME_FROM and OUT are required. e.g. make experiment-resume-game-world EXPERIMENT_PROFILE=... OUT=var/runs/foo_resume RESUME_FROM=var/runs/foo"; \
 		exit 2; \
 	fi
 	$(MAKE) experiment \
-		EXPERIMENT_PROFILE=$(EXPERIMENT_PROFILE) \
+		EXPERIMENT_PROFILE=$(WRITTEN_EXPERIMENT_PROFILE) \
 		EXPERIMENT_CONFIG=$(EXPERIMENT_CONFIG) \
 		SCENARIO=$(SCENARIO) \
 		MAX_WORLD_TICKS=$(MAX_WORLD_TICKS) \
@@ -172,8 +178,9 @@ experiment-resume-game-world:
 
 # 古い世界だけ。experiment + secret gist 自動 publish (PUBLISH=1 と同等)
 experiment-publish:
+	$(call stop_unless_profile_is_written,$(OLD_WORLD_PROFILE_HINT))
 	$(MAKE) experiment \
-		EXPERIMENT_PROFILE=$(OLD_WORLD_EXPERIMENT_PROFILE) \
+		EXPERIMENT_PROFILE=$(WRITTEN_EXPERIMENT_PROFILE) \
 		SCENARIO=$(SCENARIO) MAX_WORLD_TICKS=$(MAX_WORLD_TICKS) OUT=$(OUT) \
 		PUBLISH=1
 
@@ -182,15 +189,16 @@ experiment-publish:
 # デフォルトに固定して、何度も同じパラメータを打ち直す煩雑さを解消する。
 #
 # 使い方:
-#   make experiment-survival OUT=var/runs/issue390_exp27_off_r1
+#   make experiment-survival EXPERIMENT_PROFILE=... OUT=var/runs/issue390_exp27_off_r1
 #
 # 上書き可能な変数 (省略時の survival 既定値):
 #   MAX_WORLD_TICKS=140  PUBLISH=1
 SURVIVAL_MAX_WORLD_TICKS ?= 140
 SURVIVAL_PUBLISH ?= 1
 experiment-survival:
+	$(call stop_unless_profile_is_written,$(OLD_WORLD_PROFILE_HINT))
 	$(MAKE) experiment \
-		EXPERIMENT_PROFILE=$(OLD_WORLD_EXPERIMENT_PROFILE) \
+		EXPERIMENT_PROFILE=$(WRITTEN_EXPERIMENT_PROFILE) \
 		SCENARIO=data/scenarios/survival_island_v2.json \
 		MAX_WORLD_TICKS=$(SURVIVAL_MAX_WORLD_TICKS) \
 		OUT=$(OUT) \
@@ -205,15 +213,16 @@ experiment-survival:
 # 他シナリオ (survival_island_v2 / decay_demo 等) の既定値には影響しない。
 #
 # 使い方:
-#   make experiment-survival-coop OUT=var/runs/m7_coop_r1
+#   make experiment-survival-coop EXPERIMENT_PROFILE=... OUT=var/runs/m7_coop_r1
 #
 # 上書き可能な変数 (省略時の coop 既定値):
 #   MAX_WORLD_TICKS=240 (= stranded_at_tick)  PUBLISH=1
 COOP_MAX_WORLD_TICKS ?= 240
 COOP_PUBLISH ?= 1
 experiment-survival-coop:
+	$(call stop_unless_profile_is_written,$(OLD_WORLD_PROFILE_HINT))
 	$(MAKE) experiment \
-		EXPERIMENT_PROFILE=$(OLD_WORLD_EXPERIMENT_PROFILE) \
+		EXPERIMENT_PROFILE=$(WRITTEN_EXPERIMENT_PROFILE) \
 		SCENARIO=data/scenarios/survival_island_v3_coop.json \
 		MAX_WORLD_TICKS=$(COOP_MAX_WORLD_TICKS) \
 		OUT=$(OUT) \

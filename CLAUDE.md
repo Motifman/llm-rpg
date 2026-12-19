@@ -21,7 +21,7 @@
 
 実験は `make experiment` を入口にします。実験条件を後から復元できるように、実験に意味を持つ設定は `data/experiment_profiles/*.json` または `EXPERIMENT_CONFIG` で渡す JSON に集約します。環境変数で実験フラグを直接渡さないでください。例外は `OPENAI_API_KEY` などの秘密情報だけです。
 
-profile を指定せずに回した run は、新しい世界 (`game_world`) を、費用のかからないスタブで回します。実 LLM の run は、profile の名前を付けて回します (D2599)。
+profile を指定せずに回した run は、新しい世界 (`game_world`) を、費用のかからないスタブで回します。実 LLM の run は、profile の名前を付けて回します (D2599)。費用がかかるので、1 本ごとにユーザーの承認を取ってから回します。1 本の承認は、次の 1 本の承認ではありません。
 
 ### run 前に決めること
 
@@ -50,7 +50,7 @@ make experiment EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped OUT=va
 # scenario だけ一時的に変える。profile ファイル自体は書き換えない。
 make experiment SCENARIO=data/scenarios/station_drill_v2.yaml OUT=var/runs/<run_id>
 
-# 巡りの数だけ短くする。
+# 巡りの数だけ短くする。この例も実 LLM を呼ぶ。
 make experiment EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped \
     MAX_WORLD_TICKS=5 \
     OUT=var/runs/<run_id>
@@ -59,7 +59,7 @@ make experiment EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped \
 make experiment EXPERIMENT_PROFILE= EXPERIMENT_CONFIG=path/to/experiment.json \
     OUT=var/runs/<run_id>
 
-# 止めた run を、別の OUT で続きから回す。EXPERIMENT_PROFILE には前の run と同じ profile を書く。省くとスタブで続く。
+# 止めた run を、別の OUT で続きから回す。EXPERIMENT_PROFILE には前の run と同じ profile を書く。省くと、run を始めずに止まる。
 # MAX_WORLD_TICKS は、この run で回す巡りの数。
 # 前の OUT の world.sqlite と beings.sqlite を写して開く。巡りの途中で落ちた run は開き直さない (#2346)。
 make experiment-resume-game-world EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped \
@@ -92,7 +92,7 @@ make experiment EXPERIMENT_PROFILE=smoke_stub OUT=/tmp/llm-rpg-smoke
 make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory OUT=var/runs/<run_id>
 ```
 
-snapshot からの再開、gist の公開、古い世界のコードを変えるときの決まりは [docs/old_world_runs.md](docs/old_world_runs.md) にあります。`experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop` は古い世界だけのもので、profile を省くと実 LLM で回り、費用がかかります。
+snapshot からの再開、gist の公開、古い世界のコードを変えるときの決まりは [docs/old_world_runs.md](docs/old_world_runs.md) にあります。`experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop` は古い世界だけのものです。profile を省くと、run を始めずに止まります。
 
 ## セットアップとテスト実行
 

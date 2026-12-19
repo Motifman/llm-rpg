@@ -2,7 +2,7 @@
 
 古い世界 (`world_graph`) の run を回すときと、古い世界のコードを変えるときの決まり。古い世界のコードと一緒に消す (#2236)。新しい世界の手順は CLAUDE.md の「実験の進め方」にある。
 
-古い世界は、`"world"` を書かない profile で回る。シナリオは JSON。
+古い世界は、`"world"` を書かない profile で回る。シナリオは JSON。`make` を通さず、`scripts/run_scenario_experiment.py` を `--profile` も `--experiment-config` も無しで直接呼んだときも、古い世界のスタブで回る。
 
 ## コマンド
 
@@ -22,7 +22,7 @@ make experiment-resume EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped
     SNAPSHOT_LOAD_DIR=var/runs/<run_id>/snapshots
 ```
 
-`experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop` は古い世界だけのもの。`EXPERIMENT_PROFILE` を省くと `memory_jev_mine_v1_v41_thinking_capped_being_memory` (実 LLM) で回り、費用がかかる。
+`experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop` は古い世界だけのもの。`EXPERIMENT_PROFILE` を省くと、run を始めずに止まる。古い世界の本命は `memory_jev_mine_v1_v41_thinking_capped_being_memory` で、実 LLM を呼ぶ。費用がかかるので、1 本ごとにユーザーの承認を取ってから回す。
 
 `make fuzz-scenario` は、JSON のシナリオを渡したときだけ古い世界で回る (D2431)。
 
@@ -38,7 +38,8 @@ stranded 判定が発火する前に実験が打ち切られ、協調が破綻�
 `--max-world-ticks 200` を指定してしまい、この失敗が起きた）。
 
 ```bash
-make experiment-survival-coop OUT=var/runs/m7_coop_r1
+make experiment-survival-coop EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory \
+                OUT=var/runs/m7_coop_r1
 # 等価 (make experiment 直接):
 make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory \
                 SCENARIO=data/scenarios/survival_island_v3_coop.json \
@@ -69,7 +70,7 @@ make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_
 
 ```bash
 # make 経由 (推奨)
-make experiment-publish SCENARIO=data/scenarios/forbidden_library_demo.json
+make experiment-publish EXPERIMENT_PROFILE=<古い世界の profile> SCENARIO=data/scenarios/forbidden_library_demo.json
 
 # 等価
 make experiment EXPERIMENT_PROFILE=<古い世界の profile> SCENARIO=... PUBLISH=1
