@@ -21,34 +21,37 @@
 
 実験は `make experiment` を入口にします。実験条件を後から復元できるように、実験に意味を持つ設定は `data/experiment_profiles/*.json` または `EXPERIMENT_CONFIG` で渡す JSON に集約します。環境変数で実験フラグを直接渡さないでください。例外は `OPENAI_API_KEY` などの秘密情報だけです。
 
+profile を指定せずに回した run は、新しい世界 (`game_world`) を、費用のかからないスタブで回します。実 LLM の run は、profile の名前を付けて回します (D2599)。費用がかかるので、1 本ごとにユーザーの承認を取ってから回します。1 本の承認は、次の 1 本の承認ではありません。
+
 ### run 前に決めること
 
 - run id: `var/runs/...` に使う名前
 - run の型: 探索 / 観察 / 比較
-- profile: `memory_jev_mine_v1_v41_thinking_capped_being_memory` / `smoke_stub`。新しい世界 (`game_world`) は profile に `"world": "game_world"` を書き、スタブで確かめるときは `smoke_stub_game_world` を使う (D2234)
+- profile: どの世界で回すかは、profile の `"world"` で決まる (D2234)
+  - 廃坑の山村の本命: `game_world_mine_v2_v41_thinking_capped` (実 LLM)
+  - 観測所の点検の本命: `game_world_station_v2_v41_thinking_capped` (実 LLM)
+  - スタブ: `smoke_stub_game_world` (既定)
 - モデルと provider: 新しい profile を作るときや前回の run から日が空いたときは、[docs/llm_provider_selection.md](docs/llm_provider_selection.md) の手順で `tool_choice=required` が通るかなどを使う直前に確かめる。provider の対応状況は予告なく変わる
 - scenario: profile 既定を使うか、`SCENARIO=...` で一時上書きするか
-- tick 数: profile 既定を使うか、`MAX_WORLD_TICKS=...` で短くするか
-- 見たい trace: 発火、効果判断に必要な値、未発火理由を確認できるか
+- 巡りの数: profile 既定を使うか、`MAX_WORLD_TICKS=...` で短くするか
+- 見たい記録: 発火、効果判断に必要な値、未発火理由を、どのファイルで確認できるか
 
-高コスト run の前には、必要に応じて `smoke_stub` や短い `MAX_WORLD_TICKS` で、profile 読み込み・fail-fast・trace 観測点だけを先に確認します。新しいシナリオや仕掛けの組み合わせを初めて回す前は、`make fuzz-scenario SCENARIO=data/scenarios/<シナリオ>.yaml` で、でたらめに行動するスタブを多数のシードで回し、例外と内部番号の漏れが無いことを先に見ます (`docs/design_decisions.md` の D1557)。YAML のシナリオは新しい世界で回り、`FUZZ_PROFILE` は要りません。`SCENARIO` を省くと `mine_village_v2.yaml` を回します。JSON のシナリオを渡したときだけ古い世界で回ります (D2431)。新しい実験機能を追加した PR では [docs/trace_observability_review.md](docs/trace_observability_review.md) を参照してください。
+高コスト run の前には、スタブや短い `MAX_WORLD_TICKS` で、profile の読み込みと配線だけを先に確認します。新しいシナリオや仕掛けの組み合わせを初めて回す前は、`make fuzz-scenario SCENARIO=data/scenarios/<シナリオ>.yaml` で、でたらめに行動するスタブを多数のシードで回し、例外と内部番号の漏れが無いことを先に見ます (`docs/design_decisions.md` の D1557)。`SCENARIO` を省くと `mine_village_v2.yaml` を回します。新しい実験機能を追加した PR では [docs/trace_observability_review.md](docs/trace_observability_review.md) を参照してください。
 
 ### 標準コマンド
 
 ```bash
-# 普段の本命観察 run。profile 内の scenario / max_world_ticks を使う。
-make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory OUT=var/runs/<run_id>
+# 実 LLM を呼ばず、profile の読み込みと配線を確かめる (廃坑の山村、スタブ、3 巡り)。
+make experiment
 
-# 実 LLM を呼ばず、低コストで profile / fail-fast / trace 配線を確認する。
-make experiment EXPERIMENT_PROFILE=smoke_stub OUT=/tmp/llm-rpg-smoke
+# 普段の本命観察 run。実 LLM を呼ぶ。profile 内の scenario / max_world_ticks を使う。
+make experiment EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped OUT=var/runs/<run_id>
 
 # scenario だけ一時的に変える。profile ファイル自体は書き換えない。
-make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory \
-    SCENARIO=data/scenarios/survival_island_v3_coop.json \
-    OUT=var/runs/<run_id>
+make experiment SCENARIO=data/scenarios/station_drill_v2.yaml OUT=var/runs/<run_id>
 
-# tick 数だけ短くして低コスト確認する。
-make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory \
+# 巡りの数だけ短くする。この例も実 LLM を呼ぶ。
+make experiment EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped \
     MAX_WORLD_TICKS=5 \
     OUT=var/runs/<run_id>
 
@@ -56,15 +59,12 @@ make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_
 make experiment EXPERIMENT_PROFILE= EXPERIMENT_CONFIG=path/to/experiment.json \
     OUT=var/runs/<run_id>
 
-# 新しい世界 (game_world) で止めた run を、別の OUT で続きから回す。MAX_WORLD_TICKS は、この run で回す巡りの数。
+# 止めた run を、別の OUT で続きから回す。EXPERIMENT_PROFILE には前の run と同じ profile を書く。省くと、run を始めずに止まる。
+# MAX_WORLD_TICKS は、この run で回す巡りの数。
 # 前の OUT の world.sqlite と beings.sqlite を写して開く。巡りの途中で落ちた run は開き直さない (#2346)。
-make experiment-resume-game-world EXPERIMENT_PROFILE=<profile> OUT=var/runs/<run_id>_resume RESUME_FROM=var/runs/<run_id>
-
-# snapshot を保存して、別 run で再開する。
-make experiment-with-snapshot EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory OUT=var/runs/<run_id>
-make experiment-resume EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory \
+make experiment-resume-game-world EXPERIMENT_PROFILE=game_world_mine_v2_v41_thinking_capped \
     OUT=var/runs/<run_id>_resume \
-    SNAPSHOT_LOAD_DIR=var/runs/<run_id>/snapshots
+    RESUME_FROM=var/runs/<run_id>
 ```
 
 ### run 後に確認すること
@@ -73,26 +73,26 @@ make experiment-resume EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped
 
 - `experiment.config.source.json`: 入力した profile/config
 - `experiment.config.resolved.json`: 解決済み設定、起動引数、scenario hash、git 情報
-- `trace.jsonl`: 分析対象の trace
 - `report.md`: run の概要
-- `trace.html`: trace の閲覧用 HTML
+- `prompt_dataset/calls.jsonl`: エージェントに見せたプロンプトと、返ってきた行動の全文
+- `world.sqlite` / `beings.sqlite`: 終わりの世界と記憶。読み方は [docs/environment_model/design/persistence.md](docs/environment_model/design/persistence.md)
+- `trace.jsonl`: run の始まりと終わり、書き起こしの呼び出しの費用
 
-run 後はまず `experiment.config.resolved.json` を見て、意図した profile、scenario、tick 数、git commit で動いたことを確認します。次に、run 前に決めた「見たい trace」が `trace.jsonl` に出ているかを確認します。観測点が出ていない run は、効果測定に使わず原因を切り分けます。
+run 後はまず `experiment.config.resolved.json` を見て、意図した profile、scenario、巡りの数、git commit で動いたことを確認します。次に、run 前に決めた「見たい記録」が残っているかを確認します。残っていない run は、効果測定に使わず原因を切り分けます。プロンプトは `uv run python scripts/build_prompt_viewer.py <OUT>` で HTML にして読めます。
 
-### Snapshot と途中再開 (Issue #470)
+### 古い世界の run
 
-- snapshot は 1 ファイル 1 Being (`being_w{world_id}_p{player_id}.json`)
-- `_metadata.source_scenario` が埋め込まれ、別シナリオへ読み込むと警告と trace イベント (`snapshot_load`) で見える
-- 保存・読み込みは `TraceEventKind.SNAPSHOT_SAVE` / `SNAPSHOT_LOAD` に必ず 1 件残る
-- 保存失敗は警告のみで実験は成功扱い (実験データを守る)。読み込み失敗は開始前に即終了 (壊れた状態で始めない)
-- 記憶の部品を消して snapshot のキーが無くなったら、`src/ai_rpg_world/application/being/removed_memory_payload_keys.py` の表に足す。古い snapshot に残るそのキーは読み込みで捨て、件数が `snapshot_load` の `removed_memory_keys` に残る (`docs/design_decisions.md` の D1631-5)
-- 世界の保存項目とBeingの記憶本文は別の入口で扱う。廃止した旧追跡の世界キーは世界snapshot側で除き、`snapshot_load.removed_world_subsystems`に件数を残す。Beingは記憶の種類の所有宣言を持たないので、古いsnapshotに残る宣言はどの文字列も読み捨て、種類別の件数を`removed_declared_memory_kinds`に記録する (D1469-1)。`persona`の無い古いsnapshotの仮の名前と一人称は読み捨て、`removed_legacy_identities`に残す (D1469-2)。未知キーや現役キー欠落を一律に無視しない（D1893 / D1893-5）。
-- 誰がどのプレイヤーを動かしているか (`PlayerBeings`) は世界の snapshot の `player_beings` に入る。欄の無い古い snapshot は Being の snapshot の番号から作り直し、読んだ先を `snapshot_load.player_beings_source` に残す (D1928)
-- 詳細は `docs/design_decisions.md` の #15-#18
+古い世界のコードを消すまでのあいだ (#2236) だけ使います。消すときは、この節と [docs/old_world_runs.md](docs/old_world_runs.md) を一緒に消します。
 
-### プロンプトの本文にツールの名前を書くとき
+```bash
+# スタブ (無人島、2 tick)。
+make experiment EXPERIMENT_PROFILE=smoke_stub OUT=/tmp/llm-rpg-smoke
 
-そのツールがこの世界で使えるかを `ToolExposure.is_exposed` (`src/ai_rpg_world/application/llm/tool_exposure.py`) で確かめ、使えるときだけ書く。ツールの一覧から消したのに本文が勧め続けると、エージェントは無いツールを呼ぶ。`tests/demos/test_disabled_tools_vanish_from_the_prompt.py` が、ツールを 1 つずつ無効にして、プロンプトに名前が残らないことを総当たりで見張る。
+# 古い世界の本命。実 LLM を呼ぶ。
+make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory OUT=var/runs/<run_id>
+```
+
+snapshot からの再開、gist の公開、古い世界のコードを変えるときの決まりは [docs/old_world_runs.md](docs/old_world_runs.md) にあります。`experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop` は古い世界だけのものです。profile を省くと、run を始めずに止まります。
 
 ## セットアップとテスト実行
 

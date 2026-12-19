@@ -27,7 +27,7 @@ body:
     id: profile
     attributes:
       label: 実験 profile
-      placeholder: memory_jev_mine_v1_v41_thinking_capped_being_memory
+      placeholder: game_world_mine_v2_v41_thinking_capped
     validations:
       required: true
 
@@ -70,7 +70,7 @@ body:
       label: 低コスト確認
       description: 本命 run 前に profile 読み込み、fail-fast、trace 配線を確認するコマンドを書いてください。
       render: shell
-      placeholder: make experiment EXPERIMENT_PROFILE=smoke_stub OUT=/tmp/llm-rpg-smoke
+      placeholder: make experiment OUT=/tmp/llm-rpg-smoke
     validations:
       required: true
 

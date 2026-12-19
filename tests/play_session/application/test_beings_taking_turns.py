@@ -22,7 +22,7 @@ from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
 from ai_rpg_world.being.domain.short_term_memory import Attempt, AttemptTaken, Perception
 from ai_rpg_world.being.infrastructure.scripted_action_choosing import ScriptedActionChoosing
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerceptionCommand
-from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
+from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded, WorldHasEndedCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.trigger import WorldConditionsSettling
 from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
@@ -1209,13 +1209,18 @@ class _SlowAfterTheFirst(ActionChoosingCompletion):
         return _murmur(f"murmur_{call}")
 
 
-class _FirstReturnsThenTheRestFail(ActionChoosingCompletion):
-    """最初の呼び出しはすぐ一言つぶやき、それより後の呼び出しは少し待ってから決めた例外で落ちる。"""
+class _RestFailAfterTheFirstTurn(ActionChoosingCompletion):
+    """4 人とも考え始めてから、最初の呼び出しが一言つぶやく。残りの 3 人は、最初の人のターンが終わったあとで、決めた例外で落ちる。"""
+
+    _LONGEST_WAIT_SECONDS = 5.0
 
     def __init__(self, error: Exception) -> None:
         self._error = error
         self._lock = threading.Lock()
         self._calls = 0
+        # 考え始める前の呼び出しは取り消されて理由を残さないので、全員が考え始めるまで誰も答えない
+        self._everyone_is_thinking = threading.Barrier(4)
+        self.first_turn_has_finished = threading.Event()
 
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
@@ -1223,20 +1228,27 @@ class _FirstReturnsThenTheRestFail(ActionChoosingCompletion):
         with self._lock:
             self._calls += 1
             call = self._calls
+        self._everyone_is_thinking.wait(self._LONGEST_WAIT_SECONDS)
         if call == 1:
             return _murmur("murmur_1")
-        time.sleep(0.05)
+        assert self.first_turn_has_finished.wait(self._LONGEST_WAIT_SECONDS), "the first turn did not finish"
         raise self._error
 
 
-def _play_ending_after_the_first_turn(completion: ActionChoosingCompletion) -> PlayStopped:
+def _play_ending_after_the_first_turn(error: Exception) -> PlayStopped:
     session = MineVillageSession(round_limit=1).started()
-    ended_after_the_first = cast(
-        WorldHasEnded,
-        lambda command: any(isinstance(e, TurnFinishedEvent) for e in session.turn_round_events),
-    )
+    completion = _RestFailAfterTheFirstTurn(error)
+
+    def ended_after_the_first(command: WorldHasEndedCommand) -> bool:
+        if not _finished_turns(session):
+            return False
+        completion.first_turn_has_finished.set()
+        return True
+
     takers = BeingsTakingTurnsAtOnce(session.turn_steps(completion))
-    return session.play_rounds(takers, world_has_ended=ended_after_the_first)(PlayRoundsCommand(WORLD))
+    return session.play_rounds(takers, world_has_ended=cast(WorldHasEnded, ended_after_the_first))(
+        PlayRoundsCommand(WORLD)
+    )
 
 
 class TestLettingGoWhileCallsFail:
@@ -1245,7 +1257,7 @@ class TestLettingGoWhileCallsFail:
     def test_failed_llm_calls_are_kept_as_the_reasons_of_the_discarded_choices(self) -> None:
         """最初の人のターンのあとで世界が終わり、考え中の 3 人の呼び出しが LLM の呼び出しの失敗で落ちると、3 人の捨てた選択にその文が残る。"""
         stopped = _play_ending_after_the_first_turn(
-            _FirstReturnsThenTheRestFail(ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds"))
+            ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds")
         )
 
         assert [d.failure for d in stopped.discarded] == ["LlmApiCallException: no reply in 95 seconds"] * 3
@@ -1253,7 +1265,7 @@ class TestLettingGoWhileCallsFail:
     def test_exception_other_than_a_failed_llm_call_is_raised_while_letting_go(self) -> None:
         """最初の人のターンのあとで世界が終わり、考え中の呼び出しが LLM の呼び出しの失敗でない例外 (KeyError) で落ちると、捨てた選択に紛れさせず、遊びの外まで上がる。"""
         with pytest.raises(KeyError):
-            _play_ending_after_the_first_turn(_FirstReturnsThenTheRestFail(KeyError("tool_call_id")))
+            _play_ending_after_the_first_turn(KeyError("tool_call_id"))
 
 
 class TestLettingGoUnderTheCap:
