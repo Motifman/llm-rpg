@@ -41,7 +41,7 @@ description: 短期記憶からエピソードといきさつを裏で書き起�
 - `src/ai_rpg_world/play_session/application/resume_play_session.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`play` で止める所)
 
-sync commit: 6f76505692ff91f89e09e4e6444b5c7aae44714e
+sync commit: c7b4276df28492cb864c073c98947dc4593b5d05
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。PR は squash でマージされ、ブランチのコミットは `main` に残らない。sync commit には、マージしたあとの `main` のコミットを書く。
 
