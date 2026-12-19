@@ -72,6 +72,41 @@ MUTANTS = [
         "held_when_giving_up.cfg",
         "OnlyTheWorldEndingLeavesObservationsHeld",
     ),
+    (
+        "TurnRounds.finish_turn が、預かった観測を渡さずに捨てる",
+        "              /\\ passedOn' = [x \\in Observations |-> IF x \\in mine THEN passed1[x] + 1 ELSE passed1[x]]\n",
+        "              /\\ passedOn' = passed1\n",
+        "at_once.cfg",
+        "EveryObservationIsPassedOrHeld",
+    ),
+    (
+        "ObservationsHeldWhileChoosing.hold が、観測を預からずに捨てる",
+        "               held1 == IF isHeld THEN [held EXCEPT ![q] = @ \\cup {o}] ELSE held\n",
+        "               held1 == held\n",
+        "at_once.cfg",
+        "EveryObservationIsPassedOrHeld",
+    ),
+    (
+        "TurnRounds.finish_turn が、預かった目立つ出来事を渡したあとで、待つのを始める",
+        "              /\\ waiting' = IF mineWakes THEN [waiting2 EXCEPT ![p] = NotWaiting] ELSE waiting2\n",
+        "              /\\ waiting' = waiting2\n",
+        "at_once.cfg",
+        "WakingGivesTheNextTurn",
+    ),
+    (
+        "TurnRounds._pass_on が、すぐ渡した目立つ出来事で待つ人を起こさない",
+        "               waiting1 == IF passedNow /\\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting\n",
+        "               waiting1 == waiting\n",
+        "one_by_one.cfg",
+        "WakingGivesTheNextTurn",
+    ),
+    (
+        "TurnRounds._pass_on が、時間を進めたときの目立つ出来事で待つ人を起こさない",
+        "              /\\ waiting' = IF emit /\\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting\n",
+        "              /\\ waiting' = waiting\n",
+        "one_by_one.cfg",
+        "WakingGivesTheNextTurn",
+    ),
 ]
 
 

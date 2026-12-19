@@ -12,11 +12,11 @@ NotWaiting == 0
 VARIABLES
     phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
     givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-    calledPending, callMissed, skippedFree, promptBuilt, uncalledTurn
+    calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn
 
 vars == <<phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
           givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-          calledPending, callMissed, skippedFree, promptBuilt, uncalledTurn>>
+          calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn>>
 
 Current == closed + 1
 Order == CHOOSE f \in [1..Cardinality(People) -> People] : \A i, j \in DOMAIN f : i # j => f[i] # f[j]
@@ -44,6 +44,8 @@ Init ==
     /\ passedOn = [o \in Observations |-> 0]
     /\ calledPending = {}
     /\ callMissed = FALSE
+    /\ wokenPending = {}
+    /\ wakeMissed = FALSE
     /\ skippedFree = [p \in People |-> 0]
     /\ promptBuilt = {}
     /\ uncalledTurn = FALSE
@@ -54,7 +56,7 @@ StopBetweenRounds ==
     /\ phase' = "stopped"
     /\ UNCHANGED <<closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
                    givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-                   calledPending, callMissed, skippedFree, promptBuilt, uncalledTurn>>
+                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn>>
 
 OpenRound ==
     /\ phase = "between"
@@ -69,11 +71,13 @@ OpenRound ==
            /\ promptBuilt' = IF AtOnce THEN d ELSE {}
            /\ addressed' = addressed \cap d
            /\ callMissed' = (callMissed \/ \E p \in calledPending : r[p] = "middle" /\ p \notin d)
+           /\ wakeMissed' = (wakeMissed \/ \E p \in wokenPending : r[p] = "free" /\ p \notin d)
            /\ uncalledTurn' = (uncalledTurn \/ \E p \in d : r[p] = "middle" /\ p \notin calledPending)
            /\ skippedFree' = [p \in People |-> IF r[p] = "free" /\ p \notin d THEN skippedFree[p] + 1 ELSE 0]
     /\ finished' = {}
     /\ held' = [p \in People |-> {}]
     /\ calledPending' = {}
+    /\ wokenPending' = {}
     /\ phase' = "open"
     /\ UNCHANGED <<closed, failures, streak, streakRounds, givenUp, worldEnded, nextObservation,
                    wakes, calls, passedOn>>
@@ -87,7 +91,7 @@ BeginChoosingAlone ==
     /\ promptBuilt' = promptBuilt \cup {FirstRemaining}
     /\ UNCHANGED <<phase, closed, due, finished, held, waiting, failures, streak, streakRounds,
                    givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-                   calledPending, callMissed, skippedFree, uncalledTurn>>
+                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn>>
 
 TakeTurn ==
     /\ phase = "open"
@@ -106,8 +110,7 @@ TakeTurn ==
                passed1 == IF passedNow THEN [passedOn EXCEPT ![o] = 1] ELSE passedOn
                waiting1 == IF passedNow /\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting
                addressed1 == IF passedNow /\ cl THEN addressed \cup {q} ELSE addressed
-               pending1 == IF passedNow /\ cl /\ q # p /\ (q \in promptBuilt \/ q \notin due)
-                           THEN calledPending \cup {q} ELSE calledPending
+               tooLateForThisTurn == emit /\ q # p /\ (q \in promptBuilt \/ q \notin due)
                failedCount == IF outcome = "failed" THEN failures[p] + 1 ELSE 0
                waitsAfterFailing == outcome = "failed" /\ failedCount >= FailuresBeforeWaiting
                waiting2 == IF outcome = "waited" \/ waitsAfterFailing THEN [waiting1 EXCEPT ![p] = Current]
@@ -128,14 +131,15 @@ TakeTurn ==
               /\ passedOn' = [x \in Observations |-> IF x \in mine THEN passed1[x] + 1 ELSE passed1[x]]
               /\ waiting' = IF mineWakes THEN [waiting2 EXCEPT ![p] = NotWaiting] ELSE waiting2
               /\ addressed' = IF mineCalls THEN (addressed1 \ {p}) \cup {p} ELSE addressed1 \ {p}
-              /\ calledPending' = IF mineCalls THEN pending1 \cup {p} ELSE pending1
+              /\ calledPending' = IF tooLateForThisTurn /\ cl THEN calledPending \cup {q} ELSE calledPending
+              /\ wokenPending' = IF tooLateForThisTurn /\ wk THEN wokenPending \cup {q} ELSE wokenPending
               /\ failures' = [failures EXCEPT ![p] = IF waitsAfterFailing THEN 0 ELSE failedCount]
               /\ streak' = streak1
               /\ streakRounds' = rounds1
               /\ givenUp' = givenUp1
               /\ worldEnded' = (worldEnded \/ ended)
               /\ phase' = IF StopsMidRound /\ (givenUp1 \/ worldEnded \/ ended) THEN "stopped" ELSE "open"
-    /\ UNCHANGED <<closed, due, callMissed, skippedFree, promptBuilt, uncalledTurn>>
+    /\ UNCHANGED <<closed, due, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn>>
 
 CloseRound ==
     /\ phase = "open"
@@ -151,11 +155,12 @@ CloseRound ==
               /\ waiting' = IF emit /\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting
               /\ addressed' = IF emit /\ cl THEN addressed \cup {q} ELSE addressed
               /\ calledPending' = IF emit /\ cl THEN calledPending \cup {q} ELSE calledPending
+              /\ wokenPending' = IF emit /\ wk THEN wokenPending \cup {q} ELSE wokenPending
               /\ worldEnded' = (worldEnded \/ ended)
     /\ closed' = closed + 1
     /\ phase' = "between"
     /\ UNCHANGED <<due, finished, choosing, held, failures, streak, streakRounds,
-                   givenUp, callMissed, skippedFree, promptBuilt, uncalledTurn>>
+                   givenUp, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn>>
 
 Done ==
     /\ phase = "stopped"
@@ -173,11 +178,16 @@ TypeOK ==
 
 NoObservationPassedTwice == \A o \in Observations : passedOn[o] <= 1
 
+EveryObservationIsPassedOrHeld ==
+    \A o \in 1..(nextObservation - 1) : passedOn[o] >= 1 \/ \E p \in People : o \in held[p]
+
 NothingHeldBetweenRounds == phase = "between" => \A p \in People : held[p] = {}
 
 WaitingIsBounded == \A p \in People : skippedFree[p] <= WakeAfter
 
 CallGivesTheNextTurn == ~callMissed
+
+WakingGivesTheNextTurn == ~wakeMissed
 
 MiddleTurnOnlyWhenCalled == ~uncalledTurn
 

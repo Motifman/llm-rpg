@@ -17,6 +17,9 @@ COVERED=(
   src/ai_rpg_world/play_session/application/beings_taking_turns.py
   src/ai_rpg_world/play_session/application/play_rounds.py
   src/ai_rpg_world/play_session/application/hand_observation_to_being.py
+  src/ai_rpg_world/play_session/application/end_play_session.py
+  src/ai_rpg_world/play_session/application/resume_play_session.py
+  src/ai_rpg_world/play_session/infrastructure/persistence/turn_rounds_codec.py
   src/ai_rpg_world/game_world/application/accept_world_time_passage.py
   src/ai_rpg_world/experiment/infrastructure/game_world_play.py
 )
@@ -55,8 +58,8 @@ check() {
   fi
 }
 
-check at_once.cfg           holds    five-safety-properties
-check one_by_one.cfg        holds    five-safety-properties
+check at_once.cfg           holds    seven-safety-properties
+check one_by_one.cfg        holds    seven-safety-properties
 check held_when_stopped.cfg violated NothingHeldWhenStopped
 check held_when_stopped_at_round_end.cfg holds NothingHeldWhenStopped
 check held_when_giving_up.cfg holds OnlyTheWorldEndingLeavesObservationsHeld
