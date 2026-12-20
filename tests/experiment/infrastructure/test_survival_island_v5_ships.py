@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path
+
 import pytest
 
 from tests.support.survival_island_play import (
-    CLEAR_AFTER_THE_STORM,
-    RAIN_STARTS_AT_THE_FIRST_SHIP,
-    RAIN_STOPS_AT_THE_FIRST_SHIP,
+    CLEAR_ALL_ALONG,
+    CLEARS_EVERY_OTHER_HALF_DAY,
+    RAINS_EVERY_OTHER_HALF_DAY,
     IslandRun,
     Standing,
     Step,
@@ -25,6 +28,14 @@ _RESCUED, _STRANDED = "あなたは迎えに拾われ、島を離れた。", "�
 _ALONE = "風を塞ぐ人がもう一人要りそうだった"
 _RAINED_OUT, _BURNED_OUT = "雨に打たれ続け、狼煙が消えた。", "流木が燃え尽き、狼煙が消えた。"
 _SUMMIT_FROM_THE_BEACH = ("拠点", "河口", "川の上流", "高地の泉", "山麓", "山道", "山頂")
+_LIT, _POISONED = "流木に火が回り、煙が空へ上がった。", "軸の赤みがかったキノコ"
+_PASSING, _COMING = "沖を、船が一隻ゆっくりと横切っている。", "島の近くの沖に、船が一隻いる。"
+
+
+def _island_whose_ships_come_on_day_two_and_three(
+    folder: Path, people: Mapping[str, Standing], weather: tuple[str, str]
+) -> Path:
+    return write_arranged_island(folder, people, weather, days_before_the_ships=1)
 
 
 def _stack(tick: int) -> list[Step]:
@@ -36,29 +47,29 @@ def _light(tick: int) -> Step:
 
 
 class TestOnlySomeAreRescuedByTheFirstShip:
-    """1 回目の船で一部の人だけが助かったとき、残った人が、翌朝の迎えのことを知り、煙が無くても助かることを、本物の run の配線で保証する。"""
+    """1 回目の船で一部の人だけが助かったとき、残った人が、翌朝の迎えのことを知り、煙が無くても助かることを、本物の run の配線で保証する。船は 2 日早く、Day 2 と Day 3 に来る。"""
 
     @pytest.fixture(scope="class")
     def run(self, tmp_path_factory: pytest.TempPathFactory) -> IslandRun:
         people = {"ada": Standing("summit", _KIT), "rio": Standing("summit"), "noah": Standing("shipwreck_beach", _KIT)}
-        island = write_arranged_island(tmp_path_factory.mktemp("some"), people, CLEAR_AFTER_THE_STORM)
+        island = _island_whose_ships_come_on_day_two_and_three(tmp_path_factory.mktemp("some"), people, CLEAR_ALL_ALONG)
         plans = {
-            "エイダ": [*_stack(118), _light(121), do(130, _PLATFORM, "燃えている火に流木をくべる")],
+            "エイダ": [*_stack(20), _light(25), do(32, _PLATFORM, "燃えている火に流木をくべる")],
             "リオ": [],
-            "ノア": [*walk(149, *_SUMMIT_FROM_THE_BEACH), *_stack(170), _light(170)],
+            "ノア": [*walk(53, *_SUMMIT_FROM_THE_BEACH), *_stack(70), _light(70)],
         }
-        return play_island(island, plans, wake_after=3)
+        return play_island(island, plans, wake_after=2)
 
     def test_smoke_seen_at_dawn_brings_the_rescue_four_ticks_later(self, run: IslandRun) -> None:
-        """Day 3 の 18:30 に上げ、流木を 1 本くべた狼煙は Day 4 の 6:00 にも燃えていて、船が気付き、8:00 に山頂の 2 人が助かる。"""
+        """前の晩に上げ、流木を 1 本くべた狼煙は Day 2 の 6:00 にも燃えていて、船が気付き、8:00 に山頂の 2 人が助かる。"""
         for name in ("エイダ", "リオ"):
-            assert run.told(name, _SEEN) == run.told(name, _NOTICED) == ["Day 4 6:00"]
-            assert run.told(name, _RESCUED) == ["Day 4 8:00"]
+            assert run.told(name, _SEEN) == run.told(name, _NOTICED) == ["Day 2 6:00"]
+            assert run.told(name, _RESCUED) == ["Day 2 8:00"]
 
     def test_signal_is_seen_from_the_beach_as_a_light_by_night_and_as_smoke_by_day(self, run: IslandRun) -> None:
         """浜にいる人の遠くの眺めに、狼煙は、点火の前には何も無く、夜は火の明かり、朝は煙として出る。"""
-        assert "火の明かり" not in run.scene("ノア", 117)
-        by_night, by_day = run.scene("ノア", 140), run.scene("ノア", 145)
+        assert "火の明かり" not in run.scene("ノア", 18)
+        by_night, by_day = run.scene("ノア", 42), run.scene("ノア", 48)
 
         assert "山の頂に、火の明かりが見える。" in by_night
         assert "煙" not in by_night
@@ -67,74 +78,117 @@ class TestOnlySomeAreRescuedByTheFirstShip:
 
     def test_promise_to_return_reaches_only_those_left_behind(self, run: IslandRun) -> None:
         """迎えが去るとき、浜に残った人には、人を乗せて去ったことと、明日の昼までに山頂へ来れば迎えに来ることが届き、助かった人にはどちらも届かない。"""
-        assert run.told("ノア", _TOOK)[0] == "Day 4 8:00"
-        assert run.told("ノア", _PROMISE) == ["Day 4 8:00"]
+        assert run.told("ノア", _TOOK)[0] == "Day 2 8:00"
+        assert run.told("ノア", _PROMISE) == ["Day 2 8:00"]
         for name in ("エイダ", "リオ"):
             assert run.told(name, _TOOK) == run.told(name, _PROMISE) == []
 
     def test_last_person_is_rescued_the_next_day_without_any_smoke(self, run: IslandRun) -> None:
-        """1 人で山頂に着いた人は狼煙を上げられないが、Day 5 の 6:00 に船が戻り、6 時間後の 12:00 に助かり、そこで run が終わる。"""
+        """1 人で山頂に着いた人は狼煙を上げられないが、Day 3 の 6:00 に船が戻り、6 時間後の 12:00 に助かり、そこで run が終わる。"""
         assert run.told("ノア", _ALONE)
-        assert run.told("ノア", _CAME_BACK) == ["Day 5 6:00"]
-        assert run.told("ノア", _SEEN) == ["Day 4 6:00"]
-        assert run.told("ノア", _RESCUED) == ["Day 5 12:00"]
-        assert run.last_tick == 204
+        assert run.told("ノア", _CAME_BACK) == ["Day 3 6:00"]
+        assert run.told("ノア", _SEEN) == ["Day 2 6:00"]
+        assert run.told("ノア", _RESCUED) == ["Day 3 12:00"]
+        assert run.last_tick == 108
+
+    def test_ship_that_came_for_people_stays_in_view_until_they_are_taken(self, run: IslandRun) -> None:
+        """煙に気付いた船は迎えが済むまで浜から見え、迎えのあとは見えず、翌日に戻った船も、迎えを待つあいだ山頂から見える。"""
+        assert _COMING in run.scene("ノア", 49)
+        assert not any(_COMING in prompt for tick, prompt in run.prompts["ノア"] if 52 <= tick < 96)
+        assert _COMING in run.scene("ノア", 100)
+        assert not any(_PASSING in prompt for _, prompt in run.prompts["ノア"])
+
+
+class TestShipInView:
+    """船が沖にいるあいだだけ、海の見える場所の眺めに船が出ることを、本物の run の配線で保証する。"""
+
+    def test_ship_is_in_view_from_every_shore_until_it_leaves(self, tmp_path_factory: pytest.TempPathFactory) -> None:
+        """船が来る前は誰にも見えず、来ているあいだは、干潟・岩礁・入江の人にも、船が現れたあとに山頂へ着いた人にも見え、去ったあとは見えない。"""
+        people = {
+            "ada": Standing("tidal_pools"),
+            "rio": Standing("rocky_shore"),
+            "kai": Standing("hidden_cove"),
+            "noah": Standing("cliff_lookout"),
+        }
+        island = _island_whose_ships_come_on_day_two_and_three(tmp_path_factory.mktemp("view"), people, CLEAR_ALL_ALONG)
+
+        run = play_island(
+            island, {"エイダ": [], "リオ": [], "カイ": [], "ノア": walk(47, "山頂")}, rounds=58, wake_after=2
+        )
+
+        for name in run.prompts:
+            assert not any(_PASSING in prompt for tick, prompt in run.prompts[name] if not 48 <= tick < 54)
+            assert _PASSING in run.scene(name, 49)
+            assert run.prompts[name][-1][0] >= 54
+        assert "現在地: 山頂" in run.scene("ノア", 49)
+        assert run.told("ノア", _SEEN) == []
 
 
 class TestNoSmokeForEitherShip:
-    """船が沖にいるあいだに煙が無ければ、2 回目の船も迎えを出さず、Day 5 の 18:00 に取り残されることを、本物の run の配線で保証する。"""
+    """船が沖にいるあいだに煙が無ければ、2 回目の船も迎えを出さず、Day 3 の 18:00 に取り残されることを、本物の run の配線で保証する。船は 2 日早く来る。"""
 
     @pytest.fixture(scope="class")
     def run(self, tmp_path_factory: pytest.TempPathFactory) -> IslandRun:
-        people = {"ada": Standing("summit", _KIT), "noah": Standing("summit")}
-        island = write_arranged_island(tmp_path_factory.mktemp("no_smoke"), people, CLEAR_AFTER_THE_STORM)
-        return play_island(island, {"エイダ": [*_stack(112), _light(120)], "ノア": []}, wake_after=3)
+        kit = ("flint", *["driftwood"] * 9, *["dry_leaves"] * 6)
+        people = {"ada": Standing("summit", kit), "noah": Standing("summit")}
+        island = _island_whose_ships_come_on_day_two_and_three(
+            tmp_path_factory.mktemp("no_smoke"), people, CLEAR_ALL_ALONG
+        )
+        plans = {"エイダ": [*_stack(18), _light(22), *_stack(24), _light(56), _light(104)], "ノア": []}
+        return play_island(island, plans, wake_after=2)
 
     def test_signal_lit_the_evening_before_burns_out_just_before_the_ship(self, run: IslandRun) -> None:
-        """Day 3 の 18:00 に上げ、何もくべない狼煙は、点けた tick を含めて 24 tick 燃え、Day 4 の 5:30 に燃え尽きる。"""
-        assert run.told("ノア", _BURNED_OUT) == ["Day 4 深夜 5:30"]
+        """Day 1 の 17:00 に上げ、何もくべない狼煙は、点けた tick を含めて 24 tick 燃え、Day 2 の 4:30 に燃え尽きる。"""
+        assert run.told("エイダ", _LIT)[0] == "Day 1 17:00"
+        assert run.told("ノア", _BURNED_OUT)[0] == "Day 2 深夜 4:30"
 
     def test_both_ships_pass_by_and_everyone_is_left_on_the_island(self, run: IslandRun) -> None:
-        """どちらの船も 6 tick 沖に見えたあと去り、迎えも、戻るという約束も無く、山頂にいた 2 人は tick 216 に取り残される。"""
+        """どちらの船も 6 tick 沖に見えたあと去り、迎えも、戻るという約束も無く、山頂にいた 2 人は、去った船のあと 18 tick で取り残される。"""
         for name in ("エイダ", "ノア"):
-            assert run.told(name, _SEEN) == ["Day 4 6:00", "Day 5 6:00"]
-            assert run.told(name, _PASSED_BY) == ["Day 4 9:00", "Day 5 9:00"]
-            assert run.told(name, _NOTICED) == run.told(name, _PROMISE) == run.told(name, _CAME_BACK) == []
-            assert run.told(name, _STRANDED) == ["Day 5 18:00"]
-        assert run.last_tick == 216
+            assert run.told(name, _SEEN) == ["Day 2 6:00", "Day 3 6:00"]
+            assert run.told(name, _PASSED_BY) == ["Day 2 9:00", "Day 3 9:00"]
+            assert run.told(name, _PROMISE) == run.told(name, _CAME_BACK) == []
+            assert run.told(name, _STRANDED) == ["Day 3 18:00"]
+        assert run.last_tick == 120
+
+    def test_smoke_raised_after_a_ship_has_left_is_not_noticed(self, run: IslandRun) -> None:
+        """1 回目と 2 回目の船が去った 9:00 のあとにそれぞれ狼煙を上げても、船は気付かず、迎えも来ない。"""
+        assert run.told("エイダ", _LIT)[1:] == ["Day 2 10:30", "Day 3 10:30"]
+        assert run.told("ノア", _NOTICED) == run.told("ノア", _TOOK) == run.told("ノア", _FOUND_NO_ONE) == []
 
 
 class TestEveryoneIsRescuedByTheFirstShip:
-    """船の朝に雨が降り出しても、気付かれたあとなら迎えが来て、倒れている人も含めて全員が助かればそこで終わることを、本物の run の配線で保証する。"""
+    """船の朝に雨が降り出しても、気付かれたあとなら迎えが来て、倒れている人も含めて全員が助かればそこで終わることを、本物の run の配線で保証する。船は 2 日早く来る。"""
 
     @pytest.fixture(scope="class")
     def run(self, tmp_path_factory: pytest.TempPathFactory) -> IslandRun:
         people = {
-            "ada": Standing("summit", _KIT, max_hp=1000),
-            "rio": Standing("summit", max_hp=1000),
-            "noah": Standing("summit", max_hp=70),
+            "ada": Standing("summit", _KIT),
+            "rio": Standing("summit"),
+            "noah": Standing("summit", ("reddish_stemmed_mushroom",), max_hp=10),
         }
-        island = write_arranged_island(
-            tmp_path_factory.mktemp("everyone"), people, RAIN_STARTS_AT_THE_FIRST_SHIP, starving=True
+        island = _island_whose_ships_come_on_day_two_and_three(
+            tmp_path_factory.mktemp("everyone"), people, CLEARS_EVERY_OTHER_HALF_DAY
         )
-        return play_island(island, {"エイダ": [*_stack(132), _light(138)], "リオ": [], "ノア": []}, wake_after=2)
+        plans = {"エイダ": [*_stack(36), _light(42)], "リオ": [], "ノア": [do(30, _POISONED, "食べる")]}
+        return play_island(island, plans)
 
     def test_rain_puts_the_signal_out_after_the_ship_has_noticed_it(self, run: IslandRun) -> None:
         """船が来た 6:00 に大雨が降り出すと、船は煙に気付き、狼煙は弱って見えたあと 7:30 に消える。"""
-        assert run.told("エイダ", "激しい雨が降りはじめた")[-1:] == run.told("エイダ", _NOTICED) == ["Day 4 6:00"]
+        assert run.told("エイダ", "激しい雨が降りはじめた") == run.told("エイダ", _NOTICED) == ["Day 2 6:00"]
         assert any("雨を浴びて、火が弱っている" in prompt for _, prompt in run.prompts["エイダ"])
-        assert run.told("エイダ", _RAINED_OUT) == ["Day 4 7:30"]
-        assert "火は付いていない。流木が 3 本、枯れ葉が 2 束積まれている" in run.scene("エイダ", 147)
+        assert run.told("エイダ", _RAINED_OUT) == ["Day 2 7:30"]
+        assert "火は付いていない。流木が 3 本、枯れ葉が 2 束積まれている" in run.scene("エイダ", 51)
 
     def test_person_lying_unconscious_on_the_summit_is_rescued_too(self, run: IslandRun) -> None:
-        """飢えて山頂で倒れ、起こされていない人も、立っている人と同じ 8:00 に助かる。"""
-        assert '"背筋の伸びた、体格のいい二十代の人" (倒れて動かない)' in run.scene("エイダ", 147)
+        """毒のキノコで山頂に倒れ、起こされていない人も、立っている人と同じ 8:00 に助かる。"""
+        assert '"背筋の伸びた、体格のいい二十代の人" (倒れて動かない)' in run.scene("エイダ", 51)
         for name in ("エイダ", "リオ", "ノア"):
-            assert run.told(name, _RESCUED) == ["Day 4 8:00"]
+            assert run.told(name, _RESCUED) == ["Day 2 8:00"]
 
     def test_run_ends_there_and_no_one_hears_of_another_ship(self, run: IslandRun) -> None:
-        """全員が助かった tick 148 で run が終わり、戻ってくるという呼びかけも、翌日の船の知らせも誰にも届かない。"""
-        assert run.last_tick == 148
+        """全員が助かった tick 52 で run が終わり、戻ってくるという呼びかけも、翌日の船の知らせも誰にも届かない。"""
+        assert run.last_tick == 52
         for name in ("エイダ", "リオ", "ノア"):
             assert run.told(name, _PROMISE) == run.told(name, _CAME_BACK) == []
             assert len(run.told(name, _SEEN)) == 1
@@ -148,47 +202,77 @@ class TestRainStopsWhenTheFirstShipComes:
     ) -> None:
         """大雨の 4:00 には火が移らず、晴れた 6:00 のあと 7:00 に上げた狼煙に船が気付き、4 tick 後の 9:00 に助かる。"""
         people = {"ada": Standing("summit", _KIT), "noah": Standing("summit")}
-        island = write_arranged_island(tmp_path_factory.mktemp("clears"), people, RAIN_STOPS_AT_THE_FIRST_SHIP)
+        island = _island_whose_ships_come_on_day_two_and_three(
+            tmp_path_factory.mktemp("clears"), people, RAINS_EVERY_OTHER_HALF_DAY
+        )
 
-        run = play_island(island, {"エイダ": [*_stack(136), _light(140), _light(146)], "ノア": []})
+        run = play_island(island, {"エイダ": [*_stack(36), _light(44), _light(50)], "ノア": []})
 
-        assert run.told("エイダ", "雨で枯れ葉が湿り、何度打っても火は移らなかった。") == ["Day 4 深夜 4:00"]
-        assert run.told("エイダ", "雨がやみ、空が晴れた")[-1] == "Day 4 6:00"
-        assert run.told("エイダ", _NOTICED) == ["Day 4 7:00"]
-        assert run.told("エイダ", _RESCUED) == ["Day 4 9:00"]
+        assert run.told("エイダ", "雨で枯れ葉が湿り、何度打っても火は移らなかった。") == ["Day 2 深夜 4:00"]
+        assert run.told("エイダ", "雨がやみ、空が晴れた") == ["Day 2 6:00"]
+        assert run.told("エイダ", _NOTICED) == ["Day 2 7:00"]
+        assert run.told("エイダ", _RESCUED) == ["Day 2 9:00"]
 
 
 class TestNoOneWaitsOnTheSummit:
-    """迎えが来たときに山頂が無人だった run で、誰も助からず、2 回目の船にも改めて煙が要ることと、付け直した狼煙が前の火を引き継がないことを保証する。"""
+    """迎えが来たときに山頂が無人だった run で、誰も助からず、2 回目の船にも改めて煙が要ることと、付け直した狼煙が前の火を引き継がないことを保証する。船は 2 日早く来る。"""
 
     @pytest.fixture(scope="class")
     def run(self, tmp_path_factory: pytest.TempPathFactory) -> IslandRun:
         people = {"ada": Standing("summit", _KIT), "noah": Standing("summit")}
-        island = write_arranged_island(tmp_path_factory.mktemp("no_one"), people, RAIN_STARTS_AT_THE_FIRST_SHIP)
+        island = _island_whose_ships_come_on_day_two_and_three(
+            tmp_path_factory.mktemp("no_one"), people, CLEARS_EVERY_OTHER_HALF_DAY
+        )
         plans = {
-            "エイダ": [*_stack(120), _light(122), *walk(140, "崖の見張り台"), *walk(170, "山頂"), _light(184)],
-            "ノア": [*walk(140, "崖の見張り台"), *walk(170, "山頂")],
+            "エイダ": [*_stack(20), _light(26), *walk(44, "崖の見張り台"), *walk(74, "山頂"), _light(88)],
+            "ノア": [*walk(44, "崖の見張り台"), *walk(74, "山頂")],
         }
-        return play_island(island, plans, wake_after=2)
+        return play_island(island, plans)
 
     def test_helicopter_leaves_without_anyone_and_makes_no_promise(self, run: IslandRun) -> None:
-        """煙を見た船のヘリコプターは無人の山頂から去り、見張り台にいる人にそれが届く。人を乗せた知らせも、戻るという呼びかけも無い。"""
-        assert run.told("ノア", _FOUND_NO_ONE) == ["Day 4 8:00"]
+        """煙を見た船のヘリコプターは無人の山頂から去り、見張り台にいる人にそれが届く。人を乗せた知らせも、戻るという呼びかけも無く、船は見えなくなる。"""
+        assert run.told("ノア", _FOUND_NO_ONE) == ["Day 2 8:00"]
         assert run.told("ノア", _TOOK) == run.told("ノア", _PROMISE) == run.told("ノア", _CAME_BACK) == []
+        assert _COMING in run.scene("ノア", 50)
+        assert not any(_COMING in prompt for tick, prompt in run.prompts["ノア"] if 52 <= tick < 96)
 
     def test_relit_signal_burns_anew_and_lasts_four_ticks_of_rain(self, run: IslandRun) -> None:
         """2 tick 雨に打たれて燃え尽きた台に、雨のやんだあと付け直した火は、弱っておらず、次の雨に 4 tick 打たれてから消える。"""
-        assert "火は付いていない。流木が 3 本、枯れ葉が 2 束積まれている" in run.scene("エイダ", 180)
-        assert "(火が燃え、煙が空へ上がっている)" in run.scene("エイダ", 188)
-        assert run.told("エイダ", _RAINED_OUT) == ["Day 5 7:30"]
+        assert "火は付いていない。流木が 3 本、枯れ葉が 2 束積まれている" in run.scene("エイダ", 82)
+        assert "(火が燃え、煙が空へ上がっている)" in run.scene("エイダ", 92)
+        assert run.told("エイダ", _RAINED_OUT) == ["Day 3 7:30"]
         assert run.told("エイダ", _BURNED_OUT) == []
 
     def test_second_ship_needs_smoke_and_rescues_those_who_relit_it(self, run: IslandRun) -> None:
         """2 回目の船は戻ってきた船ではなく新しく現れた船として見え、付け直した煙に気付き、4 tick 後に山頂の 2 人が助かる。"""
         for name in ("エイダ", "ノア"):
-            assert run.told(name, _SEEN) == ["Day 4 6:00", "Day 5 6:00"]
-            assert run.told(name, _RESCUED) == ["Day 5 8:00"]
-        assert run.last_tick == 196
+            assert run.told(name, _SEEN) == ["Day 2 6:00", "Day 3 6:00"]
+            assert run.told(name, _RESCUED) == ["Day 3 8:00"]
+        assert run.last_tick == 100
+
+
+class TestOnlyTheDeadAreOnTheSummit:
+    """迎えが来たとき、山頂に亡くなった人しかいなければ、誰も乗せずに去ることを、本物の run の配線で保証する。"""
+
+    def test_helicopter_takes_no_one_and_makes_no_promise(self, tmp_path_factory: pytest.TempPathFactory) -> None:
+        """狼煙を上げたあと 1 人が山頂で亡くなり、もう 1 人が見張り台へ下りると、船は煙に気付いても人影を見つけられずに去り、迎えを約束しない。"""
+        people = {
+            "ada": Standing("summit", _KIT),
+            "noah": Standing("summit", ("reddish_stemmed_mushroom",), max_hp=10),
+        }
+        island = _island_whose_ships_come_on_day_two_and_three(tmp_path_factory.mktemp("dead"), people, CLEAR_ALL_ALONG)
+        feed = [do(tick, _PLATFORM, "燃えている火に流木をくべる") for tick in (18, 20)]
+        plans = {
+            "エイダ": [*_stack(0), _light(12), *feed, *walk(48, "崖の見張り台")],
+            "ノア": [do(14, _POISONED, "食べる")],
+        }
+
+        run = play_island(island, plans, rounds=56)
+
+        assert '"背筋の伸びた、体格のいい二十代の人" (死亡している)' in run.scene("エイダ", 48)
+        assert run.told("エイダ", _NOTICED) == ["Day 2 6:00"]
+        assert run.told("エイダ", _FOUND_NO_ONE) == ["Day 2 8:00"]
+        assert run.told("エイダ", _TOOK) == run.told("エイダ", _PROMISE) == []
 
 
 class TestWhoShieldsTheFire:
@@ -196,17 +280,23 @@ class TestWhoShieldsTheFire:
 
     def test_neither_a_fallen_nor_a_dead_companion_counts(self, tmp_path_factory: pytest.TempPathFactory) -> None:
         """そばの人が倒れているときも、死んだあとも、狼煙は「もう一人要る」と断られ、残った 1 人は取り残されて終わる。"""
-        people = {"ada": Standing("summit", _KIT, max_hp=1000), "noah": Standing("summit", max_hp=22)}
-        island = write_arranged_island(tmp_path_factory.mktemp("fallen"), people, CLEAR_AFTER_THE_STORM, starving=True)
+        people = {
+            "ada": Standing("summit", _KIT),
+            "noah": Standing("summit", ("reddish_stemmed_mushroom",), max_hp=10),
+        }
+        island = _island_whose_ships_come_on_day_two_and_three(
+            tmp_path_factory.mktemp("fallen"), people, CLEAR_ALL_ALONG
+        )
+        plans = {"エイダ": [*_stack(0), _light(10), _light(40)], "ノア": [do(0, _POISONED, "食べる")]}
 
-        run = play_island(island, {"エイダ": [*_stack(110), _light(115), _light(150)], "ノア": []}, wake_after=2)
+        run = play_island(island, plans, wake_after=4)
 
-        assert "倒れて動かない" in run.scene("エイダ", 115)
-        assert "倒れて動かない" not in run.scene("エイダ", 150)
+        assert "倒れて動かない" in run.scene("エイダ", 10)
+        assert "死亡している" in run.scene("エイダ", 40)
         assert len(run.told("エイダ", _ALONE)) == 2
-        assert run.told("エイダ", _STRANDED) == ["Day 5 18:00"]
+        assert run.told("エイダ", _STRANDED) == ["Day 3 18:00"]
         assert run.told("ノア", _STRANDED) == []
-        assert run.last_tick == 216
+        assert run.last_tick == 120
 
 
 class TestFromTheShipwreckToTheLastRescue:
@@ -222,7 +312,7 @@ class TestFromTheShipwreckToTheLastRescue:
         to_the_summit = walk(0, "深い森", "川の上流", "高地の泉", "山麓", "山道", "山頂")
         carrying = [*wood, *to_the_palms, *coconut, *walk(0, "森の広場"), *leaves, *to_the_summit, eat]
         plans = {
-            "リオ": [*carrying, *_stack(62), _light(130), _light(134)],
+            "リオ": [*carrying, *_stack(62), _light(130)],
             "ノア": [*carrying, *_stack(66)],
             "カイ": [*carrying, *_stack(70)],
             "エイダ": [
@@ -235,7 +325,7 @@ class TestFromTheShipwreckToTheLastRescue:
             ],
         }
 
-        run = play_island(SURVIVAL_ISLAND, plans, seed=41, wake_after=3)
+        run = play_island(SURVIVAL_ISLAND, plans, seed=41, wake_after=40)
 
         for name in ("リオ", "ノア", "カイ"):
             assert run.told(name, _RESCUED) == ["Day 4 8:00"]
