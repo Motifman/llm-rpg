@@ -86,6 +86,34 @@ spots:
             - not: { weather_is: storm }
             - object_value_is: { key: signal_platform.lit, value: true }
         text: 山の頂に、火の明かりが見える。
+      - &ship_passing_by
+        when:
+          all_of:
+            - *clear_view
+            - any_of:
+                - all_of:
+                    - happening_has_fired: ship1_appears
+                    - not: { happening_has_fired: ship1_sees_smoke }
+                    - not: { happening_has_fired: ship1_leaves }
+                - all_of:
+                    - happening_has_fired: ship2_appears
+                    - not: { happening_has_fired: ship2_sees_smoke }
+                    - not: { happening_has_fired: ship2_leaves }
+        text: 沖を、船が一隻ゆっくりと横切っている。
+      - &ship_coming_for_people
+        when:
+          all_of:
+            - *clear_view
+            - any_of:
+                - all_of:
+                    - happening_has_fired: ship1_sees_smoke
+                    - not: { happening_has_fired: ship1_takes_people }
+                    - not: { happening_has_fired: ship1_finds_no_one }
+                - all_of:
+                    - any_of: [{ happening_has_fired: ship2_sees_smoke }, { happening_has_fired: ship2_returns }]
+                    - not: { happening_has_fired: ship2_takes_people }
+                    - not: { happening_has_fired: ship2_finds_no_one }
+        text: 島の近くの沖に、船が一隻いる。
     objects:
       driftwood_pile:
         name: 流木の山
@@ -344,6 +372,8 @@ spots:
       - { when: *clear_view, text: 北の空に、切り立った山の影が見える。 }
       - *smoke_on_the_mountain
       - *fire_on_the_mountain
+      - *ship_passing_by
+      - *ship_coming_for_people
     objects:
       shellfish_rocks:
         name: 貝の岩棚
@@ -385,6 +415,8 @@ spots:
       - { when: *clear_view, text: 北東の遠くに、切り立った山の影が見える。 }
       - *smoke_on_the_mountain
       - *fire_on_the_mountain
+      - *ship_passing_by
+      - *ship_coming_for_people
     objects:
       deep_fishing_point:
         name: 沖の釣り場
@@ -479,6 +511,9 @@ spots:
     name: 隠し入江
     description: 干潟の奥、岩陰に隠れた小さな入江。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩肌に当たる波の音 }
+    distant_views:
+      - *ship_passing_by
+      - *ship_coming_for_people
     objects:
       buried_chest:
         name: 砂に埋もれた箱
@@ -921,6 +956,8 @@ spots:
       - { when: *clear_view, text: 南西の低いところに、湿地と、白い砂浜が見える。 }
       - *smoke_on_the_mountain
       - *fire_on_the_mountain
+      - *ship_passing_by
+      - *ship_coming_for_people
 
   mountain_path:
     name: 山道
@@ -990,6 +1027,8 @@ spots:
     distant_views:
       - { when: *clear_view, text: 四方に海が広がっている。 }
       - { when: *clear_view, text: 南西のふもとに、森と、川の流れと、湿地と、白い砂浜が見える。 }
+      - *ship_passing_by
+      - *ship_coming_for_people
     objects:
       signal_platform:
         name: 古い石組みの台
@@ -1903,14 +1942,7 @@ happenings:
     effect: { for_everyone: { people: *living_on_the_summit, effect: { set_outcome: { who: each_person, outcome: rescued } } } }
     notice:
       announcement_to:
-        audience: &sea_watchers_below
-          where:
-            any_of:
-              - is_at_spot: { who: each_person, spot: shipwreck_beach }
-              - is_at_spot: { who: each_person, spot: tidal_pools }
-              - is_at_spot: { who: each_person, spot: rocky_shore }
-              - is_at_spot: { who: each_person, spot: hidden_cove }
-              - is_at_spot: { who: each_person, spot: cliff_lookout }
+        audience: *sea_watchers
         text: 船から飛び立ったヘリコプターが山頂に降り、そこにいた人を乗せて去っていった。
   ship1_finds_no_one:
     condition:
@@ -1922,7 +1954,7 @@ happenings:
     effect: no_effect
     notice:
       announcement_to:
-        audience: *sea_watchers_below
+        audience: *sea_watchers
         text: 船から飛び立ったヘリコプターが山頂の上を回り、人影を見つけられずに去っていった。
   ship1_promises_to_return:
     condition: { happening_has_fired: ship1_takes_people }
@@ -1985,7 +2017,7 @@ happenings:
     effect: { for_everyone: { people: *living_on_the_summit, effect: { set_outcome: { who: each_person, outcome: rescued } } } }
     notice:
       announcement_to:
-        audience: *sea_watchers_below
+        audience: *sea_watchers
         text: 船から飛び立ったヘリコプターが山頂に降り、そこにいた人を乗せて去っていった。
   ship2_finds_no_one:
     condition:
@@ -1997,7 +2029,7 @@ happenings:
     effect: no_effect
     notice:
       announcement_to:
-        audience: *sea_watchers_below
+        audience: *sea_watchers
         text: 船から飛び立ったヘリコプターが山頂の上を回り、人影を見つけられずに去っていった。
   hope_runs_out:
     condition: { tick_at_least: 216 }

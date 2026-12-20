@@ -27,8 +27,11 @@ _STARTS_AT = 12
 _PEOPLE = {"ada": "エイダ", "noah": "ノア", "rio": "リオ", "kai": "カイ"}
 
 CLEAR_AFTER_THE_STORM = ("cloudy", "{ clear: 1 }")
-RAIN_STOPS_AT_THE_FIRST_SHIP = ("cloudy", "{ heavy_rain: 1 }")
-RAIN_STARTS_AT_THE_FIRST_SHIP = ("rain", "{ heavy_rain: 1 }")
+CLEAR_ALL_ALONG = ("clear", "{ clear: 1 }")
+RAINS_EVERY_OTHER_HALF_DAY = ("clear", "{ heavy_rain: 1 }")
+CLEARS_EVERY_OTHER_HALF_DAY = ("heavy_rain", "{ heavy_rain: 1 }")
+
+_SHIPS_AND_DEADLINE = re.compile(r"^  (?:ship\d_\w+|hope_runs_out):\n(?:    .*\n)+", re.MULTILINE)
 
 
 @final
@@ -52,7 +55,7 @@ def walk(tick: int, *destinations: str) -> list[Step]:
 @final
 @dataclass(frozen=True)
 class Standing:
-    """写しの中で、その人が始まりにいる場所と、持っている物。``max_hp`` を小さくすると、飢えで先に倒れる。"""
+    """写しの中で、その人が始まりにいる場所と、持っている物。``max_hp`` を小さくすると、少しの痛手で倒れる。"""
 
     spot: str
     carrying: tuple[str, ...] = ()
@@ -60,20 +63,28 @@ class Standing:
 
 
 def write_arranged_island(
-    folder: Path, people: Mapping[str, Standing], weather: tuple[str, str], *, starving: bool = False
+    folder: Path, people: Mapping[str, Standing], weather: tuple[str, str], *, days_before_the_ships: int = 3
 ) -> Path:
+    """``days_before_the_ships`` を 3 より小さくすると、2 回の船と取り残しの時刻だけが、そのぶんまるごと早まる。待つだけの日を省き、試験を短くする。"""
     island = write_survival_island_without(_PEOPLE.keys() - people.keys(), folder)
     written = island.read_text(encoding="utf-8")
     first_weather, after_clear = weather
     replacements = [
         ("    initial: cloudy\n", f"    initial: {first_weather}\n"),
         ("clear: { clear: 3, heavy_rain: 1 }", f"clear: {after_clear}"),
+        ("starvation_damage: 2", "starvation_damage: null"),
     ]
-    if not starving:
-        replacements.append(("starvation_damage: 2", "starvation_damage: null"))
     for before, after in replacements:
         assert written.count(before) == 1, before
         written = written.replace(before, after)
+    earlier = (3 - days_before_the_ships) * _TICKS_PER_DAY
+    written, moved = _SHIPS_AND_DEADLINE.subn(
+        lambda happening: re.sub(
+            r"tick_at_least: (\d+)", lambda tick: f"tick_at_least: {int(tick.group(1)) - earlier}", happening.group()
+        ),
+        written,
+    )
+    assert moved == 13, moved
     for person, standing in people.items():
         written, arranged = re.subn(
             rf"(  {person}:\n    appearance: .*\n)    spawn_spot: .*\n    initial_items: .*\n",
