@@ -25,6 +25,7 @@ class FatigueLevel:
 @dataclass(frozen=True)
 class FatigueRule:
     per_exertion: FatigueAmount
+    recovery_per_tick: FatigueAmount
     limit: FatigueAmount
     levels: tuple[FatigueLevel, ...]
 

@@ -35,7 +35,10 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick  # noqa: E402
-from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import connect_world_file  # noqa: E402
+from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import (  # noqa: E402
+    STORAGE_VERSION,
+    connect_world_file,
+)
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, PlayStopped, WorldEnded  # noqa: E402
 from ai_rpg_world.play_session.application.play_state_store import PlayScope  # noqa: E402
 from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, RoundLimitReached  # noqa: E402
@@ -814,7 +817,31 @@ class TestResumingAGameWorldRun:
             main([*told, "--out", str(resumed), "--resume-from", str(first)])
 
         assert stopped.value.code == 2
-        assert "written in storage version 3, but this code reads 4" in capsys.readouterr().err
+        assert f"written in storage version 3, but this code reads {STORAGE_VERSION}" in capsys.readouterr().err
+        assert list(resumed.iterdir()) == []
+        assert [(first / name).read_bytes() for name in ("world.sqlite", "beings.sqlite")] == kept
+
+    def test_run_stopped_before_busy_people_noted_their_exertion_is_refused_before_any_call(
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """行っている最中の人に、体を使うかを書く前の版で止めた run は、保存の版の違いを出して断る。LLM は呼ばれず、新しい OUT には何も残らず、前の OUT の 2 つのファイルは 1 バイトも変わらない (#2615)。"""
+        first, resumed = tmp_path / "first", tmp_path / "resumed"
+        main(["--profile", "smoke_stub_game_world", "--out", str(first), "--max-world-ticks", "1"])
+        with sqlite3.connect(first / "world.sqlite") as world:
+            world.execute("UPDATE world SET storage_version = 4")
+            changed = world.execute(
+                "UPDATE world_state SET version = 3, state = json_remove(state, '$.busy.busy.exertion')"
+                " WHERE kind = 'person_vitals'"
+            )
+            assert changed.rowcount == 4
+        kept = [(first / name).read_bytes() for name in ("world.sqlite", "beings.sqlite")]
+        capsys.readouterr()
+
+        with pytest.raises(SystemExit) as stopped:
+            main(["--profile", "smoke_stub_game_world", "--out", str(resumed), "--resume-from", str(first)])
+
+        assert stopped.value.code == 2
+        assert f"written in storage version 4, but this code reads {STORAGE_VERSION}" in capsys.readouterr().err
         assert list(resumed.iterdir()) == []
         assert [(first / name).read_bytes() for name in ("world.sqlite", "beings.sqlite")] == kept
 

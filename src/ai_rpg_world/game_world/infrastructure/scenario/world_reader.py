@@ -502,10 +502,11 @@ def _tend(node: YamlNode) -> TendRule:
 
 
 def _fatigue(node: YamlNode) -> FatigueRule:
-    fields = node.fields("per_exertion", "limit", "levels")
+    fields = node.fields("per_exertion", "recovery_per_tick", "limit", "levels")
     return node.build(
         lambda: FatigueRule(
             per_exertion=_amount(fields.required("per_exertion"), FatigueAmount),
+            recovery_per_tick=_amount(fields.required("recovery_per_tick"), FatigueAmount),
             limit=_amount(fields.required("limit"), FatigueAmount),
             levels=tuple(_fatigue_level(level) for level in fields.required("levels").items()),
         )

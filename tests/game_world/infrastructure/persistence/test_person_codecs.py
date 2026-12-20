@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 
+from ai_rpg_world.game_world.domain.action.action_attempt import DoesNotUseBody, Exertion, UsesBody
 from ai_rpg_world.game_world.domain.declaration.character import (
     GroupDeclaration,
     GroupingDeclaration,
@@ -71,7 +72,7 @@ _BOB = PersonId("bob")
 _CAROL = PersonId("carol")
 
 
-def _vitals() -> PersonVitalsMemento:
+def _vitals(exertion: Exertion = UsesBody()) -> PersonVitalsMemento:
     vitals = PersonVitals.start(_ALICE, HitPoints(current=10, maximum=10))
     vitals.add_status_effect(status_effect("poisoned", expires_at=9))
     vitals.add_status_effect(status_effect("chilled", expires_at=4))
@@ -79,6 +80,7 @@ def _vitals() -> PersonVitalsMemento:
         Busy(
             until=WorldTick(12),
             doing=TextAboutPeople(TextWithUnassignedPeople("「{target}」を介抱している"), {"target": PersonId("bob")}),
+            exertion=exertion,
         )
     )
     vitals.take_damage(Damage(10), WorldTick(5), StruckByPerson(_BOB))
@@ -197,22 +199,36 @@ class TestRoundTrip:
 
         assert restored.last_shown == last_shown
 
+    @pytest.mark.parametrize("exertion", [UsesBody(), DoesNotUseBody()])
+    def test_exertion_of_the_ongoing_action_survives_a_round_trip(self, exertion: Exertion) -> None:
+        """行っていることが体を使うかどうかは、読み戻しても変わらない。変わると、続きから回したとき休めるかが変わる。"""
+        memento = _vitals(exertion)
+
+        restored = GAME_WORLD_CODECS.memento(GAME_WORLD_CODECS.stored(memento), PersonVitalsMemento)
+
+        assert isinstance(restored.busy, Busy)
+        assert restored.busy.exertion == exertion
+
     def test_person_vitals_row_of_an_older_version_is_refused(self) -> None:
-        """身体の状態の行は版 3 で書き、していることの文を持たない版 2 以前の行は、変換せずに StoredMementoUnreadableException で断る。"""
+        """身体の状態の行は版 4 で書き、行っていることが体を使うかを持たない版 3 以前の行は、変換せずに StoredMementoUnreadableException で断る。"""
         stored = GAME_WORLD_CODECS.stored(_MEMENTOS["person_vitals"])
 
-        assert stored.version == 3
-        for old in (1, 2):
+        assert stored.version == 4
+        for old in (1, 2, 3):
             with pytest.raises(StoredMementoUnreadableException, match=f"version {old}"):
                 GAME_WORLD_CODECS.memento(replace(stored, version=old), PersonVitalsMemento)
 
     def test_life_state_and_what_the_person_is_doing_are_written_under_their_tags(self) -> None:
-        """倒れた状態は、印 down の中に、倒れた tick と、印で包んだ原因を持つ。していることは、印 busy の中に、終わる tick と、人の穴つきの文を持つ。"""
+        """倒れた状態は、印 down の中に、倒れた tick と、印で包んだ原因を持つ。していることは、印 busy の中に、終わる tick と、人の穴つきの文と、体を使うかの印を持つ。"""
         state = json.loads(GAME_WORLD_CODECS.stored(_MEMENTOS["person_vitals"]).state)
 
         assert state["life_state"] == {"down": {"fell_at": 5, "cause": {"struck_by_person": {"person": "bob"}}}}
         assert state["busy"] == {
-            "busy": {"until": 12, "doing": {"template": "「{target}」を介抱している", "people": {"target": "bob"}}}
+            "busy": {
+                "until": 12,
+                "doing": {"template": "「{target}」を介抱している", "people": {"target": "bob"}},
+                "exertion": {"uses_body": {}},
+            }
         }
 
     def test_outcomes_keep_the_order_of_people(self) -> None:

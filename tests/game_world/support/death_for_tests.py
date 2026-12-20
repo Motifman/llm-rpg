@@ -13,5 +13,5 @@ def die_with_the_world_caught_up(session: WorldSession, person: PersonId) -> Non
     rules = facts.rules()
     vitals = world.vitals(person)
     vitals.take_damage(Damage(999), facts.now(), WorldHappening())
-    vitals.pass_time(facts.now() + rules.death.grace, rules.death, rules.hunger)
+    vitals.pass_time(facts.now() + rules.death.grace, rules.death, rules.hunger, rules.fatigue, travelled=False)
     WorldCatchesUpWithDeaths.catch_up({person: vitals.life_state()}, facts, world)

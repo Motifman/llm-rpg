@@ -29,6 +29,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     DescriptionText,
     DisplayName,
+    FatigueAmount,
     HitPoints,
     InteractionId,
     ObjectId,
@@ -1129,6 +1130,19 @@ class TestFatigueLooks:
         levels = _load(tmp_path, text).design.world_rules.fatigue.levels
 
         assert [level.seen_as for level in levels] == [None, DisplayName("疲れている")]
+
+
+class TestFatigueRecovery:
+    """1 tick に取れる疲れの量 recovery_per_tick が、共通の部品の値か、シナリオの書き換えた値で規則に読み込まれることを保証する。"""
+
+    @pytest.mark.parametrize(("written", "expected"), [("", 1), ("rules:\n  fatigue:\n    recovery_per_tick: 3\n", 3)])
+    def test_recovery_is_read_from_the_common_part_unless_overridden(
+        self, tmp_path: Path, written: str, expected: int
+    ) -> None:
+        """何も書かないシナリオは共通の部品の 1 になり、3 と書き換えたシナリオは 3 になる。"""
+        rule = _load(tmp_path, _LIFT_LANDING + written).design.world_rules.fatigue
+
+        assert rule.recovery_per_tick == FatigueAmount(expected)
 
 
 class TestFlawsNameTheirFile:

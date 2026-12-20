@@ -90,9 +90,14 @@ class Busy:
 
     until: WorldTick
     doing: TextAboutPeople
+    exertion: Exertion
 
     def lasts_beyond(self, now: WorldTick) -> bool:
         return now < self.until
+
+    def kept_body_from_resting(self, now: WorldTick) -> bool:
+        # now は過ぎたばかりの 1 tick の終わりなので、until ちょうどの tick も行為の途中だった
+        return now <= self.until and not self.exertion.lets_body_rest()
 
 
 @final
@@ -207,12 +212,16 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._life_state = Alive()
         self._add(PersonRevivedEvent, revived_at=now, hp_after=self._hp)
 
-    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None:
+    def pass_time(
+        self, now: WorldTick, death: DeathRule, hunger: HungerRule, fatigue: FatigueRule, travelled: bool
+    ) -> None:
         if isinstance(self._life_state, Alive):
             self._grow_hungry(now, hunger)
         # 痛手を先にするので、期限の tick にも 1 回受け、書いた tick の数だけ痛む
         self._suffer_status_effects(now)
         self._end_expired_status_effects(now)
+        if self._rested_through(now, travelled):
+            self.rest(fatigue.recovery_per_tick, fatigue)
         if isinstance(self._life_state, Down) and now >= self._life_state.fell_at + death.grace:
             self._life_state = Dead(died_at=now)
             self._add(PersonDiedEvent, died_at=now, how=DiedAfterFalling())
@@ -257,11 +266,11 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._busy = busy
         self._add(PersonBecameBusyEvent, until=busy.until, previous_until=previous)
 
-    def start_acting(self, exertion: Exertion, busy: Busy, rule: FatigueRule) -> None:
+    def start_acting(self, busy: Busy, rule: FatigueRule) -> None:
         # 去った人と、この行為の効果で気を失った人は、疲れず、行っているあいだも持たない。断ると、起きた行為が無かったことになる
         if not self.can_act():
             return
-        exertion.tire(self, rule)
+        busy.exertion.tire(self, rule)
         # 行っている最中に始めた行為は、いまの行為の終わりを早めず、していることも変えない
         if isinstance(self._busy, Busy) and busy.until < self._busy.until:
             return
@@ -366,6 +375,11 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     def _status_effects_in_order(self) -> tuple[StatusEffect, ...]:
         # 保存から読むと集合の順になるので、run をまたいで同じ順になるよう名前で並べる
         return tuple(sorted(self._status_effects.values(), key=lambda effect: effect.kind.value))
+
+    def _rested_through(self, now: WorldTick, travelled: bool) -> bool:
+        if not self.can_act() or travelled:
+            return False
+        return not (isinstance(self._busy, Busy) and self._busy.kept_body_from_resting(now))
 
     def _change_hunger(self, after: HungerAmount, rule: HungerRule) -> None:
         level_before = rule.level_of(self._hunger)
