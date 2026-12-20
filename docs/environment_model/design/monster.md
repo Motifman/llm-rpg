@@ -74,14 +74,17 @@ class MonsterPerceptionsDeclaration:        # 種類ごとの知覚の文の書�
 class MonsterPerceptions:                   # モンスターのしたことが周りにどう知覚されるか
     appeared: PerceptionDeclaration         # 現れた ({origin})
     left: PerceptionDeclaration             # 去った ({destination})
+    emerged: PerceptionDeclaration          # その場に湧いた (湧きの present_while が真になった)。方角は無い
+    vanished: PerceptionDeclaration         # その場から消えた (偽になった)。行き先は無い
     attacked: PerceptionDeclaration         # 襲った ({target} は襲われた人。本人には target の文)
     fled: PerceptionDeclaration
     died: PerceptionDeclaration
 ```
 
-- `MonsterPresenceDeclaration` (`present_while`) は第 1 段に入れない。第 1 段の獣は世界の始まりからねぐらにいる (`AlwaysPresent`)。無人島を移すときに足す (#1971 の 2026-12-05)
+- `MonsterPresenceDeclaration` (`present_while`) は第 1 段のあと、無人島を移すために足した (D2602)
 - YAML では、`present_while` は `monster_spawns.<名前>` の下に、種類ごとの `perceptions` は `monster_kinds.<名前>` の下に書く。読み込みが動詞として取り出す (`looks:` と同じ)
 - `present_while` が真になったら、HP が満たされた個体が `count` だけ `home` に湧く。偽になったら、死骸も含めて世界から外れる。書かなければ (`AlwaysPresent`) 世界の始まりからいて、死んだら死骸が残る。時間で湧き直す仕組みは持たない
+- 追っている最中でも、襲っている最中でも、通路の途中でも、偽になった tick に、獣が感じて動く前に、いる所から外れる。次に湧くのは別の個体で、HP は満ち、追っていた相手は覚えていない。真のあいだに倒された湧きは、一度偽になるまで湧かない (D2602)
 - `present_while` は、時間が進むとき (`pass_one_tick`) だけ確かめる。行為が確定するたびに確かめると、湧くか消えるかが行為の数に左右されるため (#1978 の D2 と同じ考え)。きっかけは `WorldTimePassing`。真偽が変わったときだけ湧かせ・外す (反応と同じ数え方)。世界の始まりに真なら、`OpenWorld` が湧かせる
 - `present_while` の条件は、物の見え方と同じく世界の状態だけで決まるものに限る。きっかけから人を引く主語・`chance`・引数を読めば `DesignFlaw`
 - `home` が `territory` に無い、`territory` が空、`territory` の場所が宣言に無い、`territory` の場所が縄張りの中の通路で `home` と行き来できない、は `DesignFlaw`
@@ -91,7 +94,7 @@ class MonsterPerceptions:                   # モンスターのしたことが�
 ## 個体 (集約)
 
 ```python
-class Monster:                                    # 個体ごと。MonsterId は湧きと湧きの中の番号から決める (north_beast_1、D2419-2)
+class Monster:                                    # 個体ごと。MonsterId は湧きと、湧きの中で湧いた順の番号から決める (north_beast_1、D2419-2)。湧き直した個体は続きの番号になる (D2602)
     @classmethod
     def spawn(cls, monster_id: MonsterId, spawn: MonsterSpawnDeclaration, spec: MonsterSpecDeclaration, number: MonsterNumber, now: WorldTick) -> "Monster": ...
         # MonsterSpawnedEvent。number は同じ種類の中で湧いた順の番号で、ずっと変わらない (野犬 (2))
@@ -101,7 +104,7 @@ class Monster:                                    # 個体ごと。MonsterId は
         # 攻撃した人を覚える。Hostile と Retaliating は追う、HP が flees_below を下回れば逃げる
     def sense(self, senses: SensedThisTick, now: WorldTick) -> None: ...
         # 見たもの・聞いたものから、覚えていることと状態を書き換える (MonsterStateChangedEvent)
-    def leave_world(self) -> None: ...
+    def leave_world(self, here: SpotId | NotAtSpot, light_before: Lighting | NoLightNoted, now: WorldTick) -> None: ...   # MonsterLeftWorldEvent(monster, spec, spawn, left_from, light_before, was_dead, at)
 
     def next_move(self, facts: WorldFacts, here: SpotId) -> MonsterMove: ...   # 問い合わせ。状態と覚えていることから、この tick にすることを返す
     def health(self) -> HitPoints: ...                                       # 人の傷の具合と同じ形 (D2419-2)
@@ -201,13 +204,14 @@ AttackMonsterAttempt(actor: PersonId, monster: MonsterId)   # 一緒にいるこ
 MonsterKilledCondition(spawn: MonsterSpawnId)   # その湧きの個体が、一度でも人に倒されていれば真
 ```
 
-- 倒された記録は湧きの帳簿 (`MonsterSpawnRecords`) が持つ。湧きの真偽の変わり目と、倒された個体と倒した人と時刻を記録する
+- 倒された記録は湧きの帳簿 (`MonsterSpawnRecords`) が持つ。湧いた個体を湧いた順に、いま世界にいるかとともに持ち、倒された個体と倒した人と時刻を記録する。世界にいる個体のいる場所の明るさも、時間の進みが終わるたびに控える。世界を離れた個体も残すので、番号と呼び名は離れたあとも引ける (D2602)
 - 出来事の条件に書ける (「北の獣を倒したら、北の坑道が安全になる」)。倒した人に褒美を渡したいときは、`MonsterDiedEvent` を受けて知らせるのではなく、作者が出来事で書く
 
 ## 知覚
 
 - モンスターがしたこと (現れた、去った、襲った、逃げた、死んだ) は、それぞれのドメインイベントから、刺激に変える役が刺激を作る。現れた・去ったは `Whereabouts` の `OccupantEnteredSpotEvent` / `OccupantLeftSpotEvent` (居場所は `MonsterBody`) から作る
 - 第 1 段でいま書けるのは、現れた (`appeared`)・去った (`left`)・死んだ (`died`)。死んだは `{actor}` に倒した人を書け、とどめの一撃と重なっても届く (D2420-3)。現れたは `OccupantEnteredSpotEvent`、去ったは行き先が要るので `TravelStartedEvent` から作る (D2421-2)。襲った・逃げたは #2421 の 3/3
+- その場に湧いた (`emerged`) は `MonsterSpawnedEvent`、その場から消えた (`vanished`) は `MonsterLeftWorldEvent` から作る。同じ場所の人にだけ届き、音は立てない。消えたときの文は、直前の時間の進みが終わったときの明るさで選ぶ。死骸が消えたときと、通路の途中で消えたときは何も届けない (D2602)
 - 種類ごとの書き換えは、書いた行だけを差し替え、書かなかった行は世界の既定から補う (D2421-2)
 - 文は世界の既定の `MonsterPerceptions` (共通の部品の `monster_perceptions`) に置き、種類ごとに `MonsterPerceptionsDeclaration` で書き換えられる。文には `{monster}` (呼び名) と、行ごとの呼び名 (`{origin}`、`{destination}`、`{target}` (襲われた人)) を書ける。刺激に変える役が `{monster}` を先に呼び名で埋める
 - 襲われた人には本人の体の刺激が届く (「坑道の獣に襲われた」)。暗くて見えなければ、見える刺激の `dim` の文 (「暗闇から何かに襲われた」)

@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.declaration.monster import (
     Hostile,
     MonsterAttack,
@@ -13,6 +14,7 @@ from ai_rpg_world.game_world.domain.declaration.monster import (
     MonsterSpecDeclaration,
     NeverFlees,
 )
+from ai_rpg_world.game_world.domain.declaration.verb.monster_presence_declaration import AlwaysPresent
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
@@ -313,3 +315,37 @@ class TestMonsterDeclarationFlaws:
         )
 
         assert locations == [_mine("monster_spawn", "north_beast", "")]
+
+
+_NORTH_HOME = "home: north_shaft, territory: [north_shaft, middle_fork]"
+
+
+class TestReadingPresentWhile:
+    """load_scenario が湧きの present_while を、世界の状態だけで決まる条件として設計図に入れることを保証する。"""
+
+    def test_written_condition_belongs_to_its_own_spawn(self, tmp_path: Path) -> None:
+        """north_beast にだけ「発電機が回っているあいだ」と書くと、その条件が north_beast から引け、書かなかった south_beast はいつもいる。"""
+        beasts = _MINE_BEAST.replace(
+            _NORTH_HOME, _NORTH_HOME + ", present_while: { flag_is_raised: generator_running }", 1
+        )
+
+        design = _load(tmp_path, _with_beasts(beasts)).design
+
+        written = design.presence_of(MonsterSpawnId("north_beast")).present_while
+        assert isinstance(written, FlagIsRaisedCondition)
+        assert written.flag.flag_id.value == "generator_running"
+        assert design.presence_of(MonsterSpawnId("south_beast")).present_while == AlwaysPresent()
+
+    @pytest.mark.parametrize(
+        "condition",
+        [
+            "{ chance: 0.5 }",
+            "{ is_at_spot: { who: actor, spot: north_shaft } }",
+            "{ time_of_day_is: night }",
+        ],
+    )
+    def test_condition_not_settled_by_the_world_alone_is_a_flaw(self, tmp_path: Path, condition: str) -> None:
+        """くじ、行為をした人を読む条件、この世界に無い時間帯の条件は、どれも north_beast の present_while の DesignFlaw になる。"""
+        locations = _spawn_flaw_locations(tmp_path, _NORTH_HOME, f"{_NORTH_HOME}, present_while: {condition}")
+
+        assert locations == [_mine("monster_spawn", "north_beast", "present_while")]

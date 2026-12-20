@@ -18,7 +18,7 @@ CREATE TABLE world (                       -- 1 つの DB に 1 つの世界
     world_id TEXT PRIMARY KEY,
     scenario TEXT NOT NULL,                -- 開いたシナリオのパス
     scenario_hash TEXT NOT NULL,           -- 開いたシナリオ (取り込んだ共通の部品を含む) の中身のハッシュ
-    storage_version INTEGER NOT NULL       -- 表の形の版
+    storage_version INTEGER NOT NULL       -- ファイル全体の版。表か行の形を変えたら上げる
 );
 
 CREATE TABLE world_state (                 -- 集約と帳簿。1 つを 1 行
@@ -32,7 +32,7 @@ CREATE TABLE world_state (                 -- 集約と帳簿。1 つを 1 行
 
 - 状態が変わったら、その集約の行を上書きする (行を足さない)。書き出すのは、範囲の中で引いた集約の行だけ。世界に 1 つの集約 (居場所、行為の記録、旗) は、変わるたびに世界全体の分の 1 行を書き直す。今の人数 (4〜20 人) なら数 KB で、重くなったら集約の分け方をドメインの決まりとして見直す
 - 世界を開き直すとき、`scenario_hash` が今のシナリオの中身と違えば止める。集約は宣言を ID で指しているので、宣言が変わった世界を読むと、指す先がずれる
-- `storage_version` が今のコードと違っても止める
+- `storage_version` が今のコードと違っても止める。行の形を変えるときは、行の版と一緒にこれも上げる。行の版は、その行を初めて引くときまで見ないので、行の版だけだと、続きから回した run が LLM を呼んだあとで落ちる (D2602)
 
 ## memento
 

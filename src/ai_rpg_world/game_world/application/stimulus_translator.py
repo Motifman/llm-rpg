@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.monster import (
     MonsterAttackedPersonEvent,
     MonsterDamagedEvent,
     MonsterDiedEvent,
+    MonsterLeftWorldEvent,
     MonsterSpawnedEvent,
     MonsterStateChangedEvent,
 )
@@ -204,6 +205,14 @@ def _group_decision_unresolved(
     return design.group_decision_unresolved_stimuli(event, facts)
 
 
+def _monster_spawned(event: MonsterSpawnedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.monster_spawned_stimuli(event, facts)
+
+
+def _monster_left_world(event: MonsterLeftWorldEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    return design.monster_left_world_stimuli(event, facts)
+
+
 def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
     return design.monster_died_stimuli(event, facts)
 
@@ -262,6 +271,8 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     type[DomainEvent], Callable[[Any, WorldDesign, WorldFacts], tuple[Stimulus, ...]]
 ] = {
     TimeOfDayChangedEvent: _time_of_day_changed,
+    MonsterSpawnedEvent: _monster_spawned,
+    MonsterLeftWorldEvent: _monster_left_world,
     MonsterDiedEvent: _monster_died,
     PersonFellEvent: _person_fell,
     PersonDiedEvent: _person_died,
@@ -296,7 +307,6 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         ItemPutAwayEvent,
         ItemStateChangedEvent,
         MonsterDamagedEvent,
-        MonsterSpawnedEvent,
         ObjectRevealedEvent,
         ObjectStateChangedEvent,
         OccupantEnteredSectionEvent,

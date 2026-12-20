@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.monster import (
     MonsterDamagedEvent,
     MonsterDiedEvent,
     MonsterSpawnedEvent,
+    MonsterSpawnRecords,
     MonsterStateChangedEvent,
     Resting,
 )
@@ -25,6 +26,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     MonsterSpecId,
     PersonId,
     SpotId,
+    WorldId,
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody
@@ -45,6 +47,23 @@ def _beast(max_hp: int = 60) -> Monster:
 
 def _declared(max_hp: int = 60) -> DeclaredNouns:
     return nouns(spots=(spot("north_shaft"),), monster_specs=(monster_spec(max_hp=max_hp),), monster_spawns=(_NORTH,))
+
+
+def _all_spawned(declared: DeclaredNouns) -> tuple[Monster, ...]:
+    records = MonsterSpawnRecords.start(WorldId("world"))
+    for declared_spawn in declared.all_monster_spawns():
+        records.note_spawned(declared_spawn)
+    return tuple(
+        Monster.spawn(
+            monster,
+            declared_spawn,
+            declared.monster_spec_of(declared_spawn.spec),
+            records.number_of(monster, declared),
+            WorldTick(0),
+        )
+        for declared_spawn in declared.all_monster_spawns()
+        for monster in records.in_world_from(declared_spawn.spawn_id)
+    )
 
 
 class TestSpawn:
@@ -133,54 +152,13 @@ class TestTakeDamage:
         assert beast.get_events() == []
 
 
-class TestAllAtWorldStart:
-    """Monster.all_at_world_start が、宣言された湧きの数だけ個体を作り、ID と番号を決めることを保証する。"""
-
-    def test_each_spawn_brings_its_count_with_ids_from_spawn_and_index(self) -> None:
-        """北の湧き 1 匹・南の湧き 2 匹を宣言すると、north_beast_1、south_beast_1、south_beast_2 の 3 匹が、それぞれの湧きのねぐらに湧く。"""
-        declared = nouns(
-            spots=(spot("north_shaft"), spot("south_shaft")),
-            monster_specs=(monster_spec(),),
-            monster_spawns=(_NORTH, monster_spawn("south_beast", "south_shaft", count=2)),
-        )
-
-        monsters = Monster.all_at_world_start(declared, WorldTick(0))
-
-        assert [(monster.monster_id.value, monster.home().value) for monster in monsters] == [
-            ("north_beast_1", "north_shaft"),
-            ("south_beast_1", "south_shaft"),
-            ("south_beast_2", "south_shaft"),
-        ]
-
-    def test_numbers_count_up_within_a_kind_across_spawns(self) -> None:
-        """同じ種類の湧きが 2 つ (1 匹と 2 匹) あれば番号は湧きをまたいで 1・2・3 と続き、別の種類の個体は 1 から数える。"""
-        declared = nouns(
-            spots=(spot("north_shaft"), spot("south_shaft")),
-            monster_specs=(monster_spec(), monster_spec("wild_dog")),
-            monster_spawns=(
-                _NORTH,
-                monster_spawn("dogs", "north_shaft", spec="wild_dog"),
-                monster_spawn("south_beast", "south_shaft", count=2),
-            ),
-        )
-
-        monsters = Monster.all_at_world_start(declared, WorldTick(0))
-
-        assert [(monster.monster_id.value, monster.memento().number.value) for monster in monsters] == [
-            ("north_beast_1", 1),
-            ("dogs_1", 1),
-            ("south_beast_1", 2),
-            ("south_beast_2", 3),
-        ]
-
-
 class TestCalled:
     """Monster.called が、同じ種類の獣が世界に何匹いるかで、呼び名に番号を付けるかを決めることを保証する。"""
 
     def test_only_one_of_its_kind_is_called_by_the_kind_name(self) -> None:
         """種類の獣が世界に 1 匹だけなら、番号を付けず種類の呼び名で呼ぶ。"""
         declared = _declared()
-        (beast,) = Monster.all_at_world_start(declared, WorldTick(0))
+        (beast,) = _all_spawned(declared)
 
         assert beast.called(declared).text == "mine_beast の呼び名"
 
@@ -196,7 +174,7 @@ class TestCalled:
             ),
         )
 
-        monsters = Monster.all_at_world_start(declared, WorldTick(0))
+        monsters = _all_spawned(declared)
 
         assert [monster.called(declared).text for monster in monsters] == [
             "mine_beast の呼び名 (1)",

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.monster import Monster
+from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 from ai_rpg_world.game_world.domain.monster.what_monsters_sense_in_world import WhatMonstersSenseInWorld
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
 from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
@@ -32,9 +32,10 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     for spot in facts.nouns().all_spots():
         items.run_out_lying_at(spot.spot_id, now)
     facts.weather_declaration().pass_time_in(world, now, facts.random())
+    MonstersComeAndGo.settle(design, facts, world)
     sounds = world.sounds_heard_by_monsters()
     sensed = WhatMonstersSenseInWorld(facts, sounds, leaving, design.ways_for_monsters(facts))
-    for monster_id in Monster.ids_in_spawn_order(facts.nouns()):
+    for monster_id in world.monster_spawn_records().in_world():
         monster = world.monster(monster_id)
         here = world.whereabouts().spot_of(monster.body())
         monster.sense(here, sensed, now)

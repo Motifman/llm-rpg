@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
 from ai_rpg_world.game_world.domain.people.text_about_people import TextAboutPeople
 from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
 from ai_rpg_world.game_world.domain.perception.delivery_rank import DeliveryRank, Sense
+from ai_rpg_world.game_world.domain.perception.light_seen_by import LightSeenBy, LightWhenTold
 from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.perception.no_target import NoTarget
 from ai_rpg_world.game_world.domain.perception.not_noticed_later import NotNoticedLater
@@ -84,6 +85,7 @@ class SightStimulus:
     kind: StimulusKindInDeliveryOrder
     at: WorldTick
     present: PeoplePresent = field(default_factory=WhoeverIsThere)
+    light: LightSeenBy = field(default_factory=LightWhenTold)
     withheld_from: frozenset[PersonId] = frozenset()
     addressee: PersonId | NoTarget = field(default_factory=NoTarget)
 
@@ -117,7 +119,7 @@ class SightStimulus:
             return NotPerceived(NotPerceivedReason.OWN_ACT)
         return self.perceived_by(
             self.present.position(perceiver),
-            senses.lighting_at(self.where),
+            self.light.lighting_at(self.where, senses),
             senses.view_for(perceiver.person),
             senses.random(),
             senses.stealth(),

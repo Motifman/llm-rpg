@@ -287,6 +287,7 @@ class _ScenarioLoading:
                 monster_doing=monster_doing,
                 monster_perceptions=monster_perceptions,
                 monster_perceptions_by_spec=verbs.monster_perceptions_by_spec,
+                monster_presences=verbs.monster_presences,
                 person_perceptions=person_perceptions,
             )
         except WorldDesignFlawsException as flawed:

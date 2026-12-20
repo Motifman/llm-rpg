@@ -25,6 +25,8 @@ class StimulusKindInDeliveryOrder(IntEnum):
     # ここから下は時の経過か目覚めで 1 つずつ届き、ほかの種類と並ばないので、順は届く文に効かない
     MONSTER_APPEARED = auto()
     MONSTER_LEFT = auto()
+    MONSTER_EMERGED = auto()
+    MONSTER_VANISHED = auto()
     MONSTER_ATTACKED = auto()
     ITEM_RAN_OUT = auto()
     STATUS_EFFECT_ENDED = auto()

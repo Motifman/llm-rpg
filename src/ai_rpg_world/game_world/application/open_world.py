@@ -6,7 +6,8 @@ from typing import final
 from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldStore
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
-from ai_rpg_world.game_world.domain.monster import Monster, MonsterSpawnRecords
+from ai_rpg_world.game_world.domain.monster import MonsterSpawnRecords
+from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 from ai_rpg_world.game_world.domain.objects_and_items import (
     GroundItems,
     Item,
@@ -42,6 +43,9 @@ class OpenWorld:
         # 反応の真偽は世界の状態を読んで決まるので、置き終えた世界で書き留める。書き留める前の一手で真になると反応が起きない (#2514)
         session = self._store.session()
         try:
+            facts = session.facts()
+            MonstersComeAndGo.settle(command.design, facts, session.aggregates())
+            MonstersComeAndGo.note_light_they_are_in(facts, session.aggregates())
             session.scenario_progress().note_reaction_truths_at_world_start(command.design.reactions(), session.facts())
         except BaseException:
             session.roll_back()
@@ -67,9 +71,6 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
             MissedNotices.start(person.person),
             NamesKnownByPerson.start(person.person, frozenset(person.knows)),
         ]
-    monsters = Monster.all_at_world_start(nouns, now)
-    for monster in monsters:
-        whereabouts.place(monster.body(), nouns.spot_of(monster.home()))
     spots = nouns.all_spots()
     return (
         clock,
@@ -89,7 +90,6 @@ def _aggregates_at_start(world: WorldId, design: WorldDesign) -> tuple[Aggregate
         MonsterSpawnRecords.start(world),
         *SoundsThisTick.at_start(world, nouns),
         *people,
-        *monsters,
         *(ObjectState.from_declaration(declared, now) for declared in nouns.all_objects()),
         *(GroundItems.start(declared.spot_id) for declared in spots),
         *(SpotSearchProgress.start(declared.spot_id) for declared in spots),

@@ -35,12 +35,14 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import Unkn
 from ai_rpg_world.game_world.domain.value_object import (
     HANDS_OF_A_PERSON,
     Capacity,
+    DisplayName,
     GroupDecisionId,
     GroupId,
     GroupingId,
     HandsInUse,
     HitPoints,
     ItemSpecId,
+    MonsterNumber,
     MonsterSpawnId,
     MonsterSpecId,
     ObjectId,
@@ -306,6 +308,12 @@ class DeclaredNouns:
 
     def all_monster_spawns(self) -> tuple[MonsterSpawnDeclaration, ...]:
         return tuple(self._monster_spawns)
+
+    def monster_called(self, spec_id: MonsterSpecId, number: MonsterNumber) -> DisplayName:
+        # 居合わせた数でなく世界の数で決める。場所によって同じ獣の呼び名が変わらないように (D2420)
+        name = self.monster_spec_of(spec_id).name
+        same_kind = sum(spawn.count.value for spawn in self._monster_spawns if spawn.spec == spec_id)
+        return name if same_kind == 1 else DisplayName(f"{name.text} ({number.value})")
 
     def status_effect(self, name: str, at: DesignLocation) -> StatusEffectDeclaration:
         return self._status_effects.get(name, at)

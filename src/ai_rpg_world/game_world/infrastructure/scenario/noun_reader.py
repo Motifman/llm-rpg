@@ -173,7 +173,7 @@ MONSTER_KIND_FIELDS = (
     "drops",
     "perceptions",
 )
-MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory")
+MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory", "present_while")
 STATUS_EFFECT_FIELDS = ("name", "damage_per_tick", "feels", "began_text", "ended_text")
 _TEMPERAMENTS: dict[str, Temperament] = {
     "hostile": Hostile(),

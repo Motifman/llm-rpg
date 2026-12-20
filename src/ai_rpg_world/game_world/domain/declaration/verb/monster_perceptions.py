@@ -8,7 +8,9 @@ from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration impo
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterPerceptionNotFittingException,
 )
+from ai_rpg_world.game_world.domain.lighting import Lighting, NoLightNoted
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
+from ai_rpg_world.game_world.domain.perception.light_seen_by import LightBeforeItHappened, LightWhenTold
 from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import (
@@ -27,6 +29,8 @@ _NAMEABLE: Final = {
     "attacked": frozenset({"monster", "target"}),
     "fled": frozenset({"monster"}),
     "died": frozenset({"actor", "monster"}),
+    "emerged": frozenset({"monster"}),
+    "vanished": frozenset({"monster"}),
 }
 _TELLS_TARGET: Final = frozenset({"attacked"})
 
@@ -52,6 +56,8 @@ class MonsterPerceptions:
     attacked: PerceptionDeclaration
     fled: PerceptionDeclaration
     died: PerceptionDeclaration
+    emerged: PerceptionDeclaration
+    vanished: PerceptionDeclaration
 
     def __post_init__(self) -> None:
         for row in _NAMEABLE:
@@ -73,6 +79,23 @@ class MonsterPerceptions:
             at,
             monster,
             StimulusKindInDeliveryOrder.MONSTER_LEFT,
+        )
+
+    def emerged_at(self, where: SpotId, monster: MonsterId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
+        return self.emerged.seen_without_person_at(
+            where, {"monster": called}, at, monster, StimulusKindInDeliveryOrder.MONSTER_EMERGED
+        )
+
+    def vanished_from(
+        self, where: SpotId, light: Lighting | NoLightNoted, monster: MonsterId, called: DisplayName, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
+        return self.vanished.seen_without_person_at(
+            where,
+            {"monster": called},
+            at,
+            monster,
+            StimulusKindInDeliveryOrder.MONSTER_VANISHED,
+            light=LightWhenTold() if isinstance(light, NoLightNoted) else LightBeforeItHappened(light),
         )
 
     def attacked_at(
@@ -117,6 +140,8 @@ class MonsterPerceptionsDeclaration:
     attacked: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
     fled: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
     died: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
+    emerged: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
+    vanished: PerceptionDeclaration | KeptFromDefault = KeptFromDefault()
 
     def __post_init__(self) -> None:
         for row in _NAMEABLE:

@@ -57,6 +57,10 @@ from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import 
     MonsterPerceptions,
     MonsterPerceptionsDeclaration,
 )
+from ai_rpg_world.game_world.domain.declaration.verb.monster_presence_declaration import (
+    AlwaysPresent,
+    MonsterPresenceDeclaration,
+)
 from ai_rpg_world.game_world.domain.declaration.verb.person_perceptions import PersonPerceptions
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_design_review import (
@@ -97,6 +101,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
+from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody, PersonBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import CameThrough, Teleported
@@ -108,6 +113,8 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.monster.monster import (
         MonsterAttackedPersonEvent,
         MonsterDiedEvent,
+        MonsterLeftWorldEvent,
+        MonsterSpawnedEvent,
         MonsterStateChangedEvent,
     )
     from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
@@ -184,6 +191,7 @@ class WorldDesign:
         monster_perceptions: MonsterPerceptions,
         monster_perceptions_by_spec: tuple[MonsterPerceptionsDeclaration, ...],
         person_perceptions: PersonPerceptions,
+        monster_presences: tuple[MonsterPresenceDeclaration, ...],
         warnings: tuple[DesignWarning, ...],
         distant_views: tuple[DistantViewsDeclaration, ...],
     ) -> None:
@@ -239,6 +247,7 @@ class WorldDesign:
             declared.spec: declared.over(monster_perceptions) for declared in monster_perceptions_by_spec
         }
         self._person_perceptions = person_perceptions
+        self._monster_presences = {declared.spawn: declared for declared in monster_presences}
         self._warnings = warnings
 
     @classmethod
@@ -283,6 +292,7 @@ class WorldDesign:
         monster_perceptions: MonsterPerceptions,
         person_perceptions: PersonPerceptions,
         monster_perceptions_by_spec: Iterable[MonsterPerceptionsDeclaration] = (),
+        monster_presences: Iterable[MonsterPresenceDeclaration] = (),
         distant_views: Iterable[DistantViewsDeclaration] = (),
     ) -> WorldDesign:
         object_interactions = tuple(object_interactions)
@@ -293,6 +303,7 @@ class WorldDesign:
         world_stage_effects = tuple(world_stage_effects)
         object_looks = tuple(object_looks)
         distant_views = tuple(distant_views)
+        monster_presences = tuple(monster_presences)
         group_decision_rules = tuple(group_decision_rules)
         happenings = tuple(happenings)
         reactions = tuple(reactions)
@@ -410,6 +421,11 @@ class WorldDesign:
                     ),
                     view.when,
                 )
+        for presence in monster_presences:
+            review.requirements(
+                RulePlacement.in_monster_presence(_monster_spawn_location(presence.spawn, "present_while")),
+                presence.present_while.requirements(),
+            )
 
         review.flaws += world_rules.design_flaws(replace(_WORLD_LOCATION, field="world_rules"))
         review.flaws += built_in_action_perceptions.flaws_for(
@@ -575,6 +591,7 @@ class WorldDesign:
             monster_perceptions=monster_perceptions,
             monster_perceptions_by_spec=tuple(monster_perceptions_by_spec),
             person_perceptions=person_perceptions,
+            monster_presences=monster_presences,
             warnings=tuple(review.warnings),
             distant_views=distant_views,
         )
@@ -663,6 +680,23 @@ class WorldDesign:
             ),
         )
 
+    def presence_of(self, spawn: MonsterSpawnId) -> MonsterPresenceDeclaration:
+        return self._monster_presences.get(spawn, MonsterPresenceDeclaration(spawn, AlwaysPresent()))
+
+    def monster_spawned_stimuli(self, spawned: MonsterSpawnedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        home = self._nouns.monster_spawn_of(spawned.spawn).home
+        called = facts.monster_spawn_records().called(spawned.monster, self._nouns)
+        return self.monster_perceptions_of(spawned.spec).emerged_at(home, spawned.monster, called, spawned.at)
+
+    def monster_left_world_stimuli(self, left: MonsterLeftWorldEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+        # 死骸に消えた文を使うと、生きて逃げたと読める (#2602)
+        if left.was_dead or isinstance(left.left_from, NotAtSpot):
+            return ()
+        called = facts.monster_spawn_records().called(left.monster, self._nouns)
+        return self.monster_perceptions_of(left.spec).vanished_from(
+            left.left_from, left.light_before, left.monster, called, left.at
+        )
+
     def monster_died_stimuli(self, died: MonsterDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))
         called = facts.monster(died.monster).called(self._nouns)
@@ -733,9 +767,14 @@ class WorldDesign:
     ) -> tuple[Stimulus, ...]:
         if isinstance(origin, Teleported):
             return ()
-        monster = facts.monster(arriving.monster)
-        return self.monster_perceptions_of(monster.spec_id()).appeared_at(
-            where, self._nouns.spot_of(origin.spot).name, arriving.monster, monster.called(self._nouns), at
+        # 着いた tick のうちに条件が外れた獣は、届けるときにはもう個体が無いので、湧きの帳簿に聞く
+        records = facts.monster_spawn_records()
+        return self.monster_perceptions_of(records.spec_of(arriving.monster, self._nouns)).appeared_at(
+            where,
+            self._nouns.spot_of(origin.spot).name,
+            arriving.monster,
+            records.called(arriving.monster, self._nouns),
+            at,
         )
 
     def departure_stimuli(

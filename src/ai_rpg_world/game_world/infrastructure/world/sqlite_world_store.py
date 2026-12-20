@@ -132,7 +132,7 @@ from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import 
 )
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 
-STORAGE_VERSION = 3
+STORAGE_VERSION = 4
 
 _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS world (
@@ -778,6 +778,12 @@ class _SqliteWorldAggregates(WorldAggregates):
     def take_item_out_of_world(self, item: ItemInstanceId) -> None:
         self.item(item).leave_world()
         self._session.take_out_of_world(ItemMemento, item.value)
+
+    def bring_monster_into_world(self, monster: Monster) -> None:
+        self._session.bring_into_world(MonsterMemento, monster.monster_id.value, monster)
+
+    def take_monster_out_of_world(self, monster: MonsterId) -> None:
+        self._session.take_out_of_world(MonsterMemento, monster.value)
 
     def attempt_apart(self, work: Callable[[], None]) -> None:
         self._session.attempt_apart(work)

@@ -64,6 +64,11 @@ class RulePlacement:
         return cls.in_object_look(location)
 
     @classmethod
+    def in_monster_presence(cls, location: DesignLocation) -> RulePlacement:
+        # 獣がいるかどうかは、誰かの行為によらず世界の状態だけで決まる条件に限る
+        return cls.in_object_look(location)
+
+    @classmethod
     def in_joint_action_settlement(cls, location: DesignLocation) -> RulePlacement:
         return replace(cls.in_world(location), knows_who_took_part_in_joint_action=True)
 
