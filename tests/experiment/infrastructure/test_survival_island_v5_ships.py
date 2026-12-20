@@ -196,7 +196,7 @@ class TestWhoShieldsTheFire:
 
     def test_neither_a_fallen_nor_a_dead_companion_counts(self, tmp_path_factory: pytest.TempPathFactory) -> None:
         """そばの人が倒れているときも、死んだあとも、狼煙は「もう一人要る」と断られ、残った 1 人は取り残されて終わる。"""
-        people = {"ada": Standing("summit", _KIT, max_hp=1000), "noah": Standing("summit", max_hp=10)}
+        people = {"ada": Standing("summit", _KIT, max_hp=1000), "noah": Standing("summit", max_hp=22)}
         island = write_arranged_island(tmp_path_factory.mktemp("fallen"), people, CLEAR_AFTER_THE_STORM, starving=True)
 
         run = play_island(island, {"エイダ": [*_stack(110), _light(115), _light(150)], "ノア": []}, wake_after=2)

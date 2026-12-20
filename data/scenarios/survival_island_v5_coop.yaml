@@ -22,7 +22,7 @@ time:
         dark: true
         announcement: 夜が更け、あたりがいちばん暗くなった。
         audience: &outdoors
-          where:
+          where: &at_an_outdoor_spot
             any_of:
               - is_at_spot: { who: each_person, spot: shipwreck_beach }
               - is_at_spot: { who: each_person, spot: campsite }
@@ -282,6 +282,50 @@ spots:
             perceived_as:
               witness: { clear: "{actor}が焚き火で魚を焼いた。" }
               sound: null
+      shelter_frame:
+        name: 避難所
+        description: 岩壁に流木を立てかけた骨組み。奥に、四人が横になれるだけの寝床がある。
+        state_keys:
+          roofed: { kind: flag, initial: false }
+        looks:
+          - { when: { object_value_is: { key: shelter_frame.roofed, value: true } }, text: 屋根が葺かれ、雨風をしのげる }
+          - { when: { all_of: [] }, text: 屋根が無い。流木を二本渡して蔓のロープで縛れば、葺けそうだ }
+        interactions:
+          roof_the_shelter:
+            display_label: 屋根を葺く
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: shelter_frame.roofed, value: true } }
+                  failure_text: 屋根はもう葺かれていた。
+                - has_item: { who: actor, item_spec: driftwood, count: 2 }
+                  failure_text: 屋根に渡す流木が足りなかった。
+                - has_item: { who: actor, item_spec: vine_rope, count: 1 }
+                  failure_text: 縛るための蔓のロープを持っていなかった。
+              failure_text: 屋根は葺けなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: driftwood, count: 2 }
+                  - take_item: { who: actor, item_spec: vine_rope, count: 1 }
+                  - set_object_value: { key: shelter_frame.roofed, value: true }
+            success_text: 流木を渡して蔓で縛り、葉を重ねて、雨風をしのげる屋根を葺いた。
+            perceived_as:
+              witness: { clear: "{actor}が避難所の屋根を葺いた。" }
+              sound: null
+      bedding:
+        name: 葉を敷いた寝床
+        description: 避難所の奥に、乾いた葉を厚く敷いた寝床。
+        interactions:
+          sleep:
+            display_label: 横になって眠る
+            precondition: { all_of: [], failure_text: 眠れなかった。 }
+            effect: { rest: { who: actor, amount: 16 } }  # 眠っている 8 tick に取れる 8 と合わせて 24
+            success_text: 葉の上に横になり、目を閉じた。
+            exertion: does_not_use_body
+            duration: 8
+            perceived_as:
+              witness: { clear: "{actor}が寝床に横になり、眠りはじめた。" }
+              sound: null
       crafting_log:
         name: 加工用の丸太
         description: 平らに削られた丸太。刃物があれば、ここで流木と蔓のロープから釣竿を作れそうだ。
@@ -335,6 +379,22 @@ spots:
             perceived_as:
               witness: { clear: "{actor}が板切れに何かを書き残した。" }
               sound: null
+    sections:
+      shelter:
+        name: 避難所の中
+        capacity: 4
+        reachable_objects: [bedding]
+        access:
+          enter_label: 避難所に入る
+          leave_label: 避難所を出る
+          enter_text: 身をかがめて避難所に入った。
+          leave_text: 避難所を出た。
+          entry_condition:
+            object_value_is: { key: shelter_frame.roofed, value: true }
+            failure_text: 避難所には屋根が無く、入っても雨風はしのげそうになかった。
+          perceived_as:
+            witness: { clear: "{actor}が避難所に出入りした。" }
+            sound: null
 
   tidal_pools:
     name: 干潟
@@ -921,6 +981,26 @@ spots:
       - { when: *clear_view, text: 南西の低いところに、湿地と、白い砂浜が見える。 }
       - *smoke_on_the_mountain
       - *fire_on_the_mountain
+    objects:
+      lookout_rock:
+        name: 見晴らしの岩
+        description: 海原を見下ろせる岩の出っ張り。
+        interactions:
+          scan_the_sea:
+            display_label: 海を見渡す
+            precondition:
+              all_of:
+                - not: { weather_is: storm }
+                  failure_text: 叩きつける雨と波しぶきで、沖は見えなかった。
+                - not: { any_of: [{ time_of_day_is: night }, { time_of_day_is: predawn }] }
+                  failure_text: 海は暗く、沖の様子は見えなかった。
+              failure_text: 沖は見えなかった。
+            success_text: 沖の航路がよく見える。潮の流れと漂流物の筋から読むに、船がこの島の沖を通るのは、四日目の朝と五日目の朝の二度きりだ。遠い沖からは、煙でも上がっていなければ、島に人がいるとは気付かないだろう。
+            exertion: does_not_use_body
+            perceived_as:
+              witness: { clear: "{actor}が岩の上から海を見渡している。" }
+              sound: null
+              salience: background
 
   mountain_path:
     name: 山道
@@ -1572,11 +1652,19 @@ item_specs:
   first_aid:
     name: 救急用品
     description: 古い包帯と薬。一人ぶんしか無い。倒れている人を起こすことも、自分の傷の手当てに使うこともできる。
-    use:
-      sequence:
-        steps:
-          - take_item: { who: actor, item_spec: first_aid, count: 1 }
-          - heal: { who: actor, amount: 30 }
+    interactions:
+      treat_self:
+        display_label: 自分の手当てをする
+        precondition: { all_of: [], failure_text: 手当てはできなかった。 }
+        effect:
+          sequence:
+            steps:
+              - take_item: { who: actor, item_spec: first_aid, count: 1 }
+              - heal: { who: actor, amount: 30 }
+        success_text: 薬を塗り、包帯を巻いた。痛みが引いていく。包帯と薬は使い切った。
+        perceived_as:
+          witness: { clear: "{actor}が自分の体に包帯を巻いた。" }
+          sound: null
   journal_first_half:
     name: 古い手記 (前半)
     description: 表紙に「観測点 S.E.-7 業務日誌 1996年4月-」と記され、気象と潮汐の記録が几帳面な字で書かれている。最後の頁の署名は擦れて「藤……」までしか読めない。
@@ -1665,6 +1753,21 @@ person_interactions:
       witness: { clear: "{actor}が{target}を包帯と薬で手当てした。" }
       target: { clear: "{actor}が包帯と薬で手当てしてくれた。" }
       sound: null
+  take_from_the_fallen:
+    display_label: 倒れている相手の持ち物を取る
+    hidden_while_unmet: true
+    arguments: { item: { item: 取る品の名前 } }
+    precondition:
+      all_of:
+        - is_down: target
+          failure_text: 相手は倒れていなかった。
+      failure_text: 持ち物は取れなかった。
+    effect: { move_item: { from_who: target, to_who: actor, item: { argument: item, place: anywhere } } }
+    success_text: 倒れている相手の持ち物から、品を取り出した。
+    perceived_as:
+      witness: { clear: "{actor}が倒れている{target}の持ち物を探っている。" }
+      target: { clear: "{actor}があなたの持ち物を探った。" }
+      sound: null
 
 outcomes:
   rescued: { announcement: "{each_person}は迎えに拾われ、島を離れた。" }
@@ -1714,7 +1817,18 @@ happenings:
     notice:
       announcement_to:
         audience: *outdoors
-        text: 嵐になった。叩きつける風と雨で、昼でもあたりが暗い。
+        text: 嵐になった。叩きつける風と雨で、昼でもあたりが暗い。吹きさらしにいると、体力が削られていく。
+  storm_wears_people_out:
+    condition: { all_of: [{ weather_is: storm }, { tick_modulo: { divisor: 2, remainder: 0 } }] }
+    once: false
+    effect:
+      for_everyone:
+        people:
+          where:
+            all_of:
+              - *at_an_outdoor_spot
+              - not: { is_in_section: { who: each_person, section: shelter } }
+        effect: { damage: { who: each_person, amount: 1 } }
   storm_passes:
     condition: { weather_is: heavy_rain }
     once: true
@@ -1785,21 +1899,34 @@ happenings:
         audience: *in_cave
         text: 海水が押し寄せ、洞窟の通路が水に沈んだ。
   tide_falls:
-    condition: { tick_at_least: 150 }
+    condition: { tick_at_least: 132 }
     once: true
     effect: { lower_flag: high_tide }
     notice:
       announcement_to:
         audience: *on_shore
-        text: 潮が引き、波打ち際の低い岩がまた現れた。
+        text: 波の音が遠のき、潮が引いた。
   tide_leaves_cave:
-    condition: { tick_at_least: 150 }
+    condition: { tick_at_least: 132 }
     once: true
     effect: no_effect
     notice:
       announcement_to:
         audience: *in_cave
         text: 海水が引き、洞窟の通路がまた通れるようになった。
+  bird_calls:
+    condition:
+      all_of:
+        - any_of: [{ weather_is: clear }, { weather_is: cloudy }]
+        - any_of: [{ time_of_day_is: morning }, { time_of_day_is: noon }]
+        - chance: 0.08
+    once: false
+    effect: no_effect
+    notice:
+      sound_from:
+        spot: deep_forest
+        sound: { loudness: loud, clear: 森の奥で、鳥が鋭く鳴いた。, muffled: 遠くで、鳥の鳴く声がした。 }
+        salience: background
   fire_burns:
     condition: { object_value_is: { key: fire_pit.lit, value: true } }
     once: false
