@@ -23,14 +23,14 @@ class StatusEffectDeclaration:
     feels: TextWithUnassignedPeople
     began_text: TextWithUnassignedPeople
     ended_text: TextWithUnassignedPeople
-    seen_as: TextWithUnassignedPeople | None
+    seen_as: DisplayName | None
 
     def __post_init__(self) -> None:
         for field_name, text in (
             ("feels", self.feels),
             ("began_text", self.began_text),
             ("ended_text", self.ended_text),
-            ("seen_as", self.seen_as),
+            ("seen_as", None if self.seen_as is None else TextWithUnassignedPeople(self.seen_as.text)),
         ):
             if text is None:
                 continue
@@ -46,7 +46,7 @@ class StatusEffectDeclaration:
         return self.feels.template.format()
 
     def looks(self) -> tuple[DisplayName, ...]:
-        return () if self.seen_as is None else (DisplayName(self.seen_as.template.format()),)
+        return () if self.seen_as is None else (self.seen_as,)
 
     def began_in(self, person: PersonId, at: WorldTick) -> BodilyStimulus:
         # perception をモジュールの頭で import すると、action の読み込みと循環する。

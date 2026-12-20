@@ -46,7 +46,7 @@ class TestReadingStatusEffects:
             feels=TextWithUnassignedPeople("体が熱く、吐き気がする。"),
             began_text=TextWithUnassignedPeople("体の奥から熱がこみ上げてきた。"),
             ended_text=TextWithUnassignedPeople("熱が引いた。"),
-            seen_as=TextWithUnassignedPeople("青ざめている"),
+            seen_as=DisplayName("青ざめている"),
         )
 
     def test_look_may_be_left_out(self, tmp_path: Path) -> None:
@@ -86,7 +86,8 @@ class TestReadingStatusEffects:
             ("体が熱く、吐き気がする。", '""', ""),
             ("体の奥から熱がこみ上げてきた。", '""', ""),
             ("熱が引いた。", '" "', ""),
-            ("青ざめている", '""', ""),
+            ("青ざめている", '""', "seen_as"),
+            ("青ざめている", "|\n      青ざめている", "seen_as"),
             ("青ざめている", '"{actor}は青ざめている"', ""),
         ],
         ids=[
@@ -97,11 +98,12 @@ class TestReadingStatusEffects:
             "blank_began_text",
             "ended_text_of_spaces",
             "blank_look",
+            "look_ending_with_a_newline",
             "look_naming_a_person",
         ],
     )
     def test_unusable_declaration_is_refused(self, tmp_path: Path, old: str, new: str, field: str) -> None:
-        """毎 tick の痛手が 0、感じている文が無い、終わりの文に人の穴がある、文か見え方のどれかが空か空白だけ、見え方に人の穴がある宣言は、venom の場所で断られる。"""
+        """毎 tick の痛手が 0、感じている文が無い、終わりの文に人の穴がある、文か見え方のどれかが空か空白だけ、見え方に改行か人の穴がある宣言は、venom の場所で断られる。"""
         assert old in _VENOM
         (flaw,) = _flaws(tmp_path, _LIFT_LANDING + _VENOM.replace(old, new, 1))
 

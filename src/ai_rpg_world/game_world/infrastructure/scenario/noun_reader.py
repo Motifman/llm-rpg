@@ -752,7 +752,7 @@ class NounReader:
                 feels=people_text(fields.required("feels")),
                 began_text=people_text(fields.required("began_text")),
                 ended_text=people_text(fields.required("ended_text")),
-                seen_as=None if seen_as is None else people_text(seen_as),
+                seen_as=None if seen_as is None else display_name(seen_as),
             )
         )
 

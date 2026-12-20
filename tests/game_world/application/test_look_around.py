@@ -38,6 +38,7 @@ from ai_rpg_world.game_world.domain.perception.oneself import Oneself
 from ai_rpg_world.game_world.domain.perception.surroundings import Dead, Down, Up, VisibleSurroundings
 from ai_rpg_world.game_world.domain.person import DeclaredOutcome
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
+from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueLevel, FatigueLevelName, FatigueRule
 from ai_rpg_world.game_world.domain.value_object import (
@@ -59,6 +60,7 @@ from ai_rpg_world.game_world.domain.whereabouts import PersonBody, Route
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
+from tests.game_world.support.status_effects_for_tests import status_effect_declaration
 from tests.game_world.support.world_design_for_tests import (
     character,
     compose_world,
@@ -121,6 +123,9 @@ def _cave(lighting: Lighting) -> SpotDeclaration:
     return replace(cave, atmosphere=replace(cave.atmosphere, lighting=lighting))
 
 
+_VENOM = status_effect_declaration("venom", seen_as="青ざめている")
+
+
 class _World:
     """洞窟に alice・bob・carol がいて、宝箱と隠れた壁龕がある。小屋には棚と dave。洞窟と小屋が道でつながる。bob はロープを 2 本持ち、1 本を手に持つ。"""
 
@@ -144,6 +149,7 @@ class _World:
                 item_specs=[_ROPE],
                 characters=[character("alice", "cave"), bob, character("carol", "cave"), character("dave", "hut")],
                 outcomes=[_RESCUED],
+                status_effects=[_VENOM],
             ),
             object_looks=[_CHEST_LOOKS],
             distant_views=[_CAVE_VIEWS],
@@ -431,6 +437,24 @@ class TestHowPeopleLook:
         surroundings = _seen(world.looks_around(_ALICE))
 
         assert [seen.condition for seen in surroundings.bodies] == [Down()]
+
+    def test_fallen_person_does_not_show_fatigue_or_status_effects(self) -> None:
+        """疲れて青ざめていた bob が倒れると、その見た目は出ず、倒れている人としてだけ出る。"""
+        world = _World(Lighting.BRIGHT, fatigue=_TIRING)
+        world.change(lambda s: s.aggregates().vitals(_BOB).exert(_TIRING))
+        world.change(
+            lambda s: s.aggregates().vitals(_BOB).add_status_effect(StatusEffect(_VENOM, expires_at=WorldTick(99)))
+        )
+        before = _seen(world.looks_around(_ALICE))
+        world.change(_falls(_BOB))
+
+        surroundings = _seen(world.looks_around(_ALICE))
+
+        assert Up(looks=(DisplayName("疲れている"), DisplayName("青ざめている"))) in {
+            seen.condition for seen in before.people
+        }
+        assert [seen.condition for seen in surroundings.bodies] == [Down()]
+        assert Up(looks=()) in {seen.condition for seen in surroundings.people}
 
     def test_dead_person_is_dead(self) -> None:
         """死んだ carol は、死んでいる人として出る。"""

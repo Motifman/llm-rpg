@@ -16,7 +16,7 @@ def status_effect_declaration(
         feels=TextWithUnassignedPeople(f"{name} で痛む。"),
         began_text=TextWithUnassignedPeople(f"{name} が始まった。"),
         ended_text=TextWithUnassignedPeople(f"{name} が終わった。"),
-        seen_as=None if seen_as is None else TextWithUnassignedPeople(seen_as),
+        seen_as=None if seen_as is None else DisplayName(seen_as),
     )
 
 
