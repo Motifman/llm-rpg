@@ -599,6 +599,7 @@ class TendRule:
 @dataclass(frozen=True)
 class FatigueRule:
     per_exertion: FatigueAmount                 # 2。0 なら疲れない世界
+    recovery_per_tick: FatigueAmount            # 1。体を使わずに過ごした 1 tick に取れる量。0 なら休んでも取れない世界 (D2615)
     limit: FatigueAmount                        # 100。1 以上。疲れはここで止まる。達すると体を使う行為を断る (TooTired)
     levels: tuple[FatigueLevel, ...]            # 段階の境目と呼び名。1 つ以上、最初の境目は 0、境目は狭義の昇順で limit 以下、呼び名は重ならない
 

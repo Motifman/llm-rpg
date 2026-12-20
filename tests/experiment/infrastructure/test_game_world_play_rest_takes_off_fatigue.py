@@ -51,6 +51,7 @@ _PUSHES = ("interact", {"target": "碑の岩", "how": "岩を押す"})
 _READS = ("interact", {"target": "碑の岩", "how": "碑を読む"})
 _WALKS = ("travel_to", {"destination": "雪の峠道"})
 _WAITS = ("wait", {})
+_AT_THE_LIMIT = "  → 疲労が限界。体を使う行動ができない。体を使わずにいれば、少しずつ戻る。"
 
 
 @final
@@ -127,3 +128,13 @@ class TestGameWorldPlayRestTakesOffFatigue:
 
         assert choosing.ticks_passed_by_hunger()[:3] == [0, 2, 6]
         assert choosing.fatigue_shown()[:3] == [0, 10, 6]
+
+    def test_person_at_the_limit_is_told_how_to_recover_and_acts_again_once_below_it(self, tmp_path: Path) -> None:
+        """1 回で 100 疲れる世界で岩を押したハルは、休めば戻るという一言を読み、続けて押すのを断られる。断られて 1 tick 過ぎると、疲れは 99 で一言は消え、また岩を押せて 100 に戻る。"""
+        choosing = _HaruFollowsMoves(_PUSHES, _PUSHES, _PUSHES)
+
+        result = _play(tmp_path, choosing, rounds=9, per_exertion=100)
+
+        assert choosing.fatigue_shown()[:4] == [0, 100, 99, 100]
+        assert [_AT_THE_LIMIT in prompt for prompt in choosing.prompts[:4]] == [False, True, False, True]
+        assert list(result.refused_actions.values()) == [1]

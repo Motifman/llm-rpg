@@ -14,7 +14,7 @@ class AdvanceWorldTick:
 
 def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     # 単独のユースケースは持たない。AcceptWorldTimePassage が落ち着かせと 1 つの確定にして呼ぶ (#2346、D2449)
-    # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger) (状態の痛手と期限もここで進む。世界にいる人。PersonOutcomes.people_in_world)
+    # WorldClock.advance → Whereabouts.advance_travels → PersonVitals.pass_time(now, death, hunger, fatigue, travelled) (状態の痛手と期限、疲れの回復もここで進む。travelled は居場所を進める前に控えた移動中の人か。世界にいる人。PersonOutcomes.people_in_world)
     #   → PersonOutcomes.decide_if_dead (死んだ人の結末を同じ確定で Died にし、同じ確定の終わりの判定に間に合わせる。D2512)
     # → 品物の時間 (Lasts の時間が過ぎた品物を、持っている人の PersonInventory か置かれた場所の GroundItems から手放させ、Item.run_out)
     #   荷の品物は、世界にいる人の分だけ。結末が決まって世界から外れた人は、体も荷の品物も時間が止まる (D2211)
@@ -235,6 +235,7 @@ class ActionSteps(Protocol[_Attempt]):
 ```
 
 - 体を使う行為だけ疲れ、行為の長さのあいだは体を使わない行為でも行っている (`PersonVitals.start_acting`)。去った人と、その行為の効果で気を失った本人は、疲れず、行っているあいだも持たない。行為は断らずに確定する (D2601)。行っている最中に始めた行為 (話すこと) は、いまの行為の終わりを早めない
+- 疲れは、体を使う行為の途中でも移動の途中でもない 1 tick ごとに取れる (D2615)
 - 集約が断ったとして返すのは、世界の断りの印 `WorldRefusal` のある例外だけ。印の無いドメイン例外は誤りとして投げ直し、run を止める (#2165、D2081)
 - 集約が断った理由の文は `RefusalTexts.world_state` から引き、表に無ければ `RefusalTexts.unlisted` を使う。例外の文面は返さない (品物の ID が入る)
 
