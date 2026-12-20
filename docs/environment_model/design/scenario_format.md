@@ -36,7 +36,6 @@ group_decisions: { ... }
 outcomes: { ... }
 happenings: { ... }
 reactions: { ... }
-joint_actions: { ... }
 person_interactions: { ... }          # 殴る、盗むなど、人への操作
 ending: { ends_when: ... }            # 省くと勝ち負けの無い世界 (NoEnding)。巡りの上限で止まるまで続く (D2293)
 refusal_texts: { ... }                # RefusalTexts。ふつうは includes から取り込み、行を書き換える
@@ -95,7 +94,6 @@ precondition:
 | `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人。`{each_person}` を書かない文はそのまま届く。ほかの人の穴を書けば、直し方を言って読み込みが止まる、#2510) |
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
-| `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
 | `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `{ <今>: { <次>: 重み } }`。天候が変わる世界では作者が必ず書く (D2621-2))。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
 | `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger` (`null` か空腹の決まり), `death`, `departed_persons_act`, `name_tags`, `hearing`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
 
@@ -149,7 +147,7 @@ defaults:
 
 `includes:` の重ね方は地図を全階層で重ねるので、シナリオで `defaults.passage.states` を書くと、共通の部品の状態に足される。状態を置き換えたいときは、通路の `states` に直接書く。
 
-種類は `flag` `spot` `distant_view` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `joint_action` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
+種類は `flag` `spot` `distant_view` `atmosphere` `section` `section_access` `object` `appearance` `state_key` `discoverable` `interaction` `passage` `passage_state` `item_spec` `monster_kind` `monster_drop` `grouping` `group` `character` `shop_line` `world_stage` `group_decision` `outcome` `happening` `reaction` `perception` `sight_texts` `sound` `sight_at` `sound_from` `announcement_to` `day_phase` `weather`。知らない種類は `DesignFlaw`。
 
 知覚 (`perceived_as`) の目撃の文 `witness`、音の文 `sound`、された人の文 `target` (人への操作だけ) を書かなかったときは、`perception_defaults:` の文で埋めて `DesignWarning` を残す。`sound: null` と書けば音の無い操作 (`Silent`) で、警告しない。
 

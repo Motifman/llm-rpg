@@ -184,9 +184,6 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
     def done_as(self) -> frozenset[ActionKind | InteractionId]:
         return frozenset({self._KIND})
 
-    def operates(self, obj: ObjectId, interaction: InteractionId) -> bool:
-        return False
-
     def hidden_while_unmet(self) -> bool:
         return False
 

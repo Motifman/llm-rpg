@@ -19,7 +19,6 @@ _NAMED_AT_TOP = {
     "outcomes": "outcome",
     "happenings": "happening",
     "reactions": "reaction",
-    "joint_actions": "joint_action",
     "person_interactions": "person_interaction",
     "monster_kinds": "monster_kind",
     "monster_spawns": "monster_spawn",

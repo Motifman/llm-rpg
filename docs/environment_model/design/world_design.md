@@ -412,7 +412,7 @@ class HappeningDeclaration:
     effect: Effect
     once: bool                              # 断られた回も「起きた」に数える。once の出来事は、断られたら以後は起きない
     notice: HappeningNotice | NoNotice      # AnnouncementTo の相手は、その出来事の効果を当てる前の世界で選ぶ
-    # 知らせ (SightAt / SoundFrom / AnnouncementTo) の文には人のプレースホルダーを書けない。出来事には行った人がおらず当てる人がいないので、書けば読み込みで止める (二人で合わせる操作の知らせも同じ) (#2152)
+    # 知らせ (SightAt / SoundFrom / AnnouncementTo) の文には人のプレースホルダーを書けない。出来事には行った人がおらず当てる人がいないので、書けば読み込みで止める (#2152)
 
 HappeningNotice = SightAt | SoundFrom | AnnouncementTo
 # 発火で集約が断ったら (WorldRefusal)、その発火だけを巻き戻し、何も変えずに「その回は起きた」と記録する。
@@ -469,18 +469,6 @@ class SightTextsDeclaration:                # 欄の意味は刺激の SightText
     dim: TextWithUnassignedPeople | NotSeenInDim
     unseen_actor: TextWithUnassignedPeople | NotSeenWithoutActor
     noticed_later: TextWithUnassignedPeople | NotNoticedLater
-
-@final
-@dataclass(frozen=True)
-class JointActionDeclaration:               # 二人で合わせる操作 (2 つの弁を 3 tick 以内に別々の人が開ける)
-    joint_id: JointActionId
-    required: tuple[tuple[ObjectId, InteractionId], ...]   # どの物体のどの操作か
-    window: Ticks                           # 最初の操作の tick + window + 1 の tick に揃っていなければ時間切れ
-    distinct_people: bool                   # 部分ごとに最後に行った人が全員違うときだけ揃う。押し直しても窓は延ばさない (D2173)
-    on_complete: Effect
-    on_timeout: Effect                      # 最初の操作から window を過ぎた tick に 1 回だけ
-    complete_notice: HappeningNotice | NoNotice
-    timeout_notice: HappeningNotice | NoNotice
 
 @final
 @dataclass(frozen=True)
@@ -777,7 +765,6 @@ class WorldDesign:
         happenings: Iterable[HappeningDeclaration],
         reactions: Iterable[ReactionDeclaration],
         discoverables: Iterable[DiscoverableDeclaration],
-        joint_actions: Iterable[JointActionDeclaration],
         person_interactions: Iterable[InteractionDeclaration],
         ending: WorldEndingDeclaration,
         world_rules: WorldRules,
@@ -832,7 +819,6 @@ class WorldDesign:
     def group_decision_rules(self, decision: GroupDecisionId) -> GroupDecisionRulesDeclaration: ...
     def person_interaction(self, interaction: InteractionId) -> InteractionDeclaration: ...   # 殴る、盗むなど、人への操作
     def happenings(self) -> tuple[HappeningDeclaration, ...]: ...
-    def joint_actions(self) -> tuple[JointActionDeclaration, ...]: ...
     def reactions(self) -> tuple[ReactionDeclaration, ...]: ...
     def discoverables_at(self, spot: SpotId) -> tuple[DiscoverableDeclaration, ...]: ...
     def route(self, start: SpotId, destination: SpotId, passable: frozenset[PassageId]) -> Route | NoRoute: ...
@@ -898,8 +884,8 @@ infrastructure: YAML を読む (scenario_format.md)
 - 空腹の無い世界 (`NoHunger`) で、空腹を見る条件か満たす効果を書いていれば `DesignFlaw` (D2628)
 - 行う人に知りえない所属 ([condition.md](condition.md) の伏せた所属) を見る前提は `DesignWarning`。前提は、操作の前提、区画の入る条件、通路の通り方の条件
 - 条件が読む出来事の ID (`HappeningHasFiredCondition` などは宣言ではなく `HappeningId` を持つ。自分を読む出来事を作れるようにするため) が宣言に無ければ `DesignFlaw` (#2057)
-- 出来事・反応・見つかる物・二人で合わせる操作の ID が重なれば `DesignFlaw`。`ScenarioProgress` などが ID で記録するので、重なると 2 つが混ざる
-- 区画ごとの出入り (`SectionAccessDeclaration`) と、集団の決定ごとの決まり (`GroupDecisionRulesDeclaration`) が 1 つずつ無ければ `DesignFlaw`。二人で合わせる操作が求める物体の操作が宣言に無ければ `DesignFlaw`
+- 出来事・反応・見つかる物の ID が重なれば `DesignFlaw`。`ScenarioProgress` などが ID で記録するので、重なると 2 つが混ざる
+- 区画ごとの出入り (`SectionAccessDeclaration`) と、集団の決定ごとの決まり (`GroupDecisionRulesDeclaration`) が 1 つずつ無ければ `DesignFlaw`。
 - 組み込みの行為の知覚の文は、世界で行える組み込みの行為 (介抱は `TendRule` があるときだけ) をすべて持たなければ `DesignFlaw`。知らせの相手の選び方は、行為の中に置いた条件として、ほかの宣言と同じく照らし合わせる。`Actor` はどの行でも、`Target` は相手のいる行 (`BuiltInPerceptionRow.has_target`) でだけ使える (#2076)。断りの文の表の `world_state` は、起きうる `RefusalCode` をドメインで列挙できないので compose では確かめない
 - compose が照らし合わせに使う材料 (主語、読む引数、段階・昼夜・天候を読むか、立てる旗、締める決定、伏せられうる所属、読む出来事) は、条件と効果の `requirements()` が答える。根に文があるかは `Condition.explains_failure()` が答える
 - 作者の店 (`ScenarioShopDeclaration`) の品目が、宣言に無い品物の種類を指せば `DesignFlaw`。作者の店の置き場所が宣言に無い場所なら `DesignFlaw`。店の行為の知覚の文は、店を出せる場所か作者の店がある世界でだけ求める (D2224)

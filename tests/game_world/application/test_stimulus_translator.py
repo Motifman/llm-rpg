@@ -139,13 +139,10 @@ from ai_rpg_world.game_world.domain.world_progress.world_clock import TimeOfDayC
 from ai_rpg_world.game_world.domain.world_records import (
     ActionAttemptFailedEvent,
     HappeningFiredEvent,
-    JointActionCompletedEvent,
-    JointActionTimedOutEvent,
     PersonActedEvent,
 )
 from tests.game_world.domain.effect._builders import vitals
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
-from tests.game_world.support.joint_actions_for_tests import both_levers, levers_at, pushing
 from tests.game_world.support.status_effects_for_tests import status_effect
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds, ChangesNothing
@@ -764,7 +761,6 @@ def _happenings_design() -> WorldDesign:
 
 
 _HAL_AT_THE_WELL = PeopleWhoWereThere({_HAL: AtSpot(SpotId("well"), OpenArea())})
-_HAL_IN_THE_SHAFT = PeopleWhoWereThere({_HAL: AtSpot(SpotId("shaft"), OpenArea())})
 
 
 def _fired(
@@ -850,96 +846,6 @@ class TestStimulusTranslatorHappenings:
         """宣言に無い出来事の発火を渡すと、どの知らせかを引けないので UndeclaredVerbException を投げる。"""
         with pytest.raises(UndeclaredVerbException):
             _translated(_fired("unknown"), _happenings_design())
-
-
-_LEVERS = levers_at("shaft")
-_BOTH_LEVERS = both_levers(
-    _LEVERS,
-    complete_notice=AnnouncementTo(
-        audience=PeopleSelection(where=AlwaysHolds()),
-        text=TextWithUnassignedPeople("岩が動いた。"),
-        salience=Notable(),
-    ),
-    timeout_notice=SoundFrom(spot=spot("shaft"), sound=_RUMBLE, salience=Notable()),
-)
-
-
-def _joint_actions_design() -> WorldDesign:
-    return compose_world(
-        nouns(spots=(spot("shaft"),), objects=_LEVERS),
-        object_interactions=pushing(_LEVERS),
-        joint_actions=(_BOTH_LEVERS,),
-    )
-
-
-def _completed(refusal: RefusalCode | NoRefusal = NoRefusal()) -> JointActionCompletedEvent:
-    return JointActionCompletedEvent(
-        **new_event_stamp(),
-        world_id=_WORLD,
-        joint_id=_BOTH_LEVERS.joint_id,
-        at=_NOW,
-        parts_done=frozenset(),
-        audience=frozenset({_HAL}),
-        present=PeopleWhoWereThere(),
-        refusal=refusal,
-    )
-
-
-def _timed_out(
-    refusal: RefusalCode | NoRefusal = NoRefusal(), present: PeopleWhoWereThere = PeopleWhoWereThere()
-) -> JointActionTimedOutEvent:
-    return JointActionTimedOutEvent(
-        **new_event_stamp(),
-        world_id=_WORLD,
-        joint_id=_BOTH_LEVERS.joint_id,
-        at=_NOW,
-        parts_done=frozenset(),
-        audience=frozenset(),
-        present=present,
-        refusal=refusal,
-    )
-
-
-class TestStimulusTranslatorJointActions:
-    """StimulusTranslator が、二人で合わせる操作の揃い・時間切れを、宣言の complete_notice / timeout_notice の刺激に変えることを保証する。"""
-
-    def test_completion_becomes_the_complete_notice_to_its_audience(self) -> None:
-        """両方の梃子が揃うと、complete_notice の「岩が動いた。」が、イベントに載った相手 (ハル) への世界の知らせになる。"""
-        [stimulus] = _translated(_completed(), _joint_actions_design())
-
-        assert stimulus == AnnouncementStimulus(
-            audience=frozenset({_HAL}),
-            text=TextWithUnassignedPeople("岩が動いた。").about({}),
-            salience=Notable(),
-            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
-            at=_NOW,
-        )
-
-    def test_timeout_becomes_the_timeout_notice(self) -> None:
-        """窓を過ぎると、timeout_notice の坑道で鳴る物音「坑道の奥で岩が崩れた。」になる。"""
-        [stimulus] = _translated(_timed_out(), _joint_actions_design())
-
-        assert isinstance(stimulus, SoundStimulus)
-        assert (stimulus.origin, stimulus.clear.template.template) == (SpotId("shaft"), "坑道の奥で岩が崩れた。")
-
-    def test_timeout_sound_carries_where_people_were_before_the_effect(self) -> None:
-        """時間切れのイベントに、効果の前にハルが坑道にいたことが載っていれば、坑道の物音はその居場所を持つ (D2207)。"""
-        [stimulus] = _translated(_timed_out(present=_HAL_IN_THE_SHAFT), _joint_actions_design())
-
-        assert isinstance(stimulus, SoundStimulus)
-        assert stimulus.present == _HAL_IN_THE_SHAFT
-
-    def test_refused_completion_makes_no_stimulus(self) -> None:
-        """効果を当てる途中で断られた揃いは、知らせを宣言していても刺激を作らない。"""
-        event = _completed(RefusalCode("GAME_WORLD.INVENTORY_FULL"))
-
-        assert _translated(event, _joint_actions_design()) == ()
-
-    def test_refused_timeout_makes_no_stimulus(self) -> None:
-        """効果を当てる途中で断られた時間切れは、知らせを宣言していても刺激を作らない。"""
-        event = _timed_out(RefusalCode("GAME_WORLD.INVENTORY_FULL"))
-
-        assert _translated(event, _joint_actions_design()) == ()
 
 
 _RESCUED = OutcomeDeclaration(

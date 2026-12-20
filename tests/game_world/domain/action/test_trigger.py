@@ -9,8 +9,6 @@ from ai_rpg_world.game_world.domain.action.trigger import (
     GroupDecisionResult,
     GroupDecisionUnresolved,
     HappeningFired,
-    JointActionCompleted,
-    JointActionTimedOut,
     LookingAround,
     ReactionFired,
     Trigger,
@@ -23,7 +21,6 @@ from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDec
 from ai_rpg_world.game_world.domain.exception.trigger_exception import (
     ArgumentNotInTriggerException,
     ItemNotInTriggerException,
-    JointActionNotInTriggerException,
     SubjectNotInTriggerException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
@@ -31,12 +28,10 @@ from ai_rpg_world.game_world.domain.person import StruckByPerson, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import DisplayName, GroupDecisionId, PersonId, WorldStageId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.declarations_for_tests import (
     HappeningForTests,
-    JointActionForTests,
     ReactionForTests,
 )
 
@@ -55,8 +50,6 @@ _EXILE_VOTE = GroupDecisionDeclaration(
 _TRIGGERS_WITHOUT_PEOPLE: tuple[Trigger, ...] = (
     HappeningFired(HappeningForTests(HappeningId("bell_rings"))),
     ReactionFired(ReactionForTests(ReactionId("lights_on"))),
-    JointActionCompleted(JointActionForTests(JointActionId("two_valves")), took_part=frozenset({_ALICE})),
-    JointActionTimedOut(JointActionForTests(JointActionId("two_valves")), took_part=frozenset({_ALICE})),
     WorldTimePassing(WorldTick(3)),
     LookingAround(WorldTick(3)),
     WorldConditionsSettling(WorldTick(3)),
@@ -70,7 +63,7 @@ _TRIGGERS_NOT_ACTIONS: tuple[Trigger, ...] = (
 
 
 class TestTriggersWithoutPeople:
-    """出来事・反応・二人で合わせる操作・時間の経過・見渡すこと・終わりの判定のきっかけが、主語も品物も答えないことを保証する。"""
+    """出来事・反応・時間の経過・見渡すこと・終わりの判定のきっかけが、主語も品物も答えないことを保証する。"""
 
     @pytest.mark.parametrize("trigger", _TRIGGERS_WITHOUT_PEOPLE)
     @pytest.mark.parametrize("kind", list(SubjectKind))
@@ -132,35 +125,6 @@ class TestMessagesOfUnansweredQuestions:
             trigger.argument(_MESSAGE)
 
         assert str(raised.value) == f"{trigger!r} does not answer the argument 'message'"
-
-
-_TWO_VALVES = JointActionForTests(JointActionId("two_valves"))
-
-
-class TestJointActionSettledAnswersWhoTookPart:
-    """揃いの行為が揃った・時間切れになったきっかけが、部分をした人だけを手を出した人と答え、ほかのきっかけは答えないことを保証する。"""
-
-    @pytest.mark.parametrize("settled", [JointActionCompleted, JointActionTimedOut])
-    def test_answers_true_only_for_people_who_did_a_part(self, settled: type) -> None:
-        """alice と bob が部分をしたきっかけは、alice と bob に真、carol に偽を答える。"""
-        trigger = settled(_TWO_VALVES, took_part=frozenset({_ALICE, _BOB}))
-
-        assert [trigger.took_part_in_joint_action(person) for person in (_ALICE, _BOB, _CAROL)] == [True, True, False]
-
-    def test_each_person_asks_the_outer_trigger(self) -> None:
-        """alice が部分をした時間切れの中で、その人として alice を見ても bob を見ても、答えは外のきっかけのまま (alice に真、bob に偽)。"""
-        timed_out = JointActionTimedOut(_TWO_VALVES, took_part=frozenset({_ALICE}))
-
-        assert EachPersonOf(timed_out, person=_BOB).took_part_in_joint_action(_ALICE)
-        assert not EachPersonOf(timed_out, person=_ALICE).took_part_in_joint_action(_BOB)
-
-    @pytest.mark.parametrize(
-        "trigger", [t for t in _TRIGGERS_NOT_ACTIONS if not isinstance(t, (JointActionCompleted, JointActionTimedOut))]
-    )
-    def test_other_triggers_raise_domain_exception(self, trigger: Trigger) -> None:
-        """揃いの行為の決着でないきっかけに、alice が手を出したかを尋ねると JointActionNotInTriggerException を投げる。"""
-        with pytest.raises(JointActionNotInTriggerException):
-            trigger.took_part_in_joint_action(_ALICE)
 
 
 class TestGroupDecisionResult:
