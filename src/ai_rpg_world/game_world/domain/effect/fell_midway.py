@@ -17,3 +17,7 @@ def fell_midway(person: PersonId, world: WorldAggregates) -> bool:
         for event in world.events_in_this_effect()
     )
     return fell and not world.vitals(person).can_act()
+
+
+def died_midway(person: PersonId, world: WorldAggregates) -> bool:
+    return fell_midway(person, world) and world.vitals(person).is_dead()

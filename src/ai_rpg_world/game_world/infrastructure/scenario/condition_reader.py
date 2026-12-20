@@ -39,6 +39,7 @@ from ai_rpg_world.game_world.domain.condition.person_conditions import (
     FatigueAtLeastCondition,
     GoldAtLeastCondition,
     HasItemCondition,
+    HasStatusEffectCondition,
     HungerAtLeastCondition,
     IsAliveCondition,
     IsAtSpotCondition,
@@ -136,6 +137,7 @@ class ConditionReader:
             "spot_is_lit": self._spot_is_lit,
             "search_count_at_least": self._search_count_at_least,
             "is_down": self._is_down,
+            "has_status_effect": self._has_status_effect,
             "is_alive": self._is_alive,
             "hunger_at_least": self._hunger_at_least,
             "fatigue_at_least": self._fatigue_at_least,
@@ -374,6 +376,14 @@ class ConditionReader:
 
     def _is_down(self, node: KindedNode, text: _Text) -> Condition:
         return IsDownCondition(who=self._subject(node.single("who")), failure_text=text)
+
+    def _has_status_effect(self, node: KindedNode, text: _Text) -> Condition:
+        fields = node.fields("who", "status_effect")
+        return HasStatusEffectCondition(
+            who=self._subject(fields.required("who")),
+            status_effect=self._names.status_effect(fields.required("status_effect")),
+            failure_text=text,
+        )
 
     def _is_alive(self, node: KindedNode, text: _Text) -> Condition:
         return IsAliveCondition(who=self._subject(node.single("who")), failure_text=text)

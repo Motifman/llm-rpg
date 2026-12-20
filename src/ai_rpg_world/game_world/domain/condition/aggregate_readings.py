@@ -48,6 +48,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     PersonId,
     SpotId,
     SpotSectionId,
+    StatusEffectType,
     Ticks,
     WorldStageId,
     WorldTick,
@@ -185,6 +186,10 @@ class PersonVitalsReading(Protocol):
     def fatigue(self) -> FatigueAmount: ...
 
     def felt_status_effects(self) -> tuple[StatusEffect, ...]: ...
+
+    def has_status_effect(self, kind: StatusEffectType) -> bool: ...
+
+    def looks_to_others(self, fatigue: FatigueRule) -> tuple[DisplayName, ...]: ...
 
     def can_act(self) -> bool: ...
 

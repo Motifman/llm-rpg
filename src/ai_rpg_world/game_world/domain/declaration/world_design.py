@@ -121,7 +121,7 @@ if TYPE_CHECKING:
         PersonDiedEvent,
         PersonFellEvent,
         StatusEffectAddedEvent,
-        StatusEffectExpiredEvent,
+        StatusEffectEndedEvent,
     )
     from ai_rpg_world.game_world.domain.whereabouts import Occupant
     from ai_rpg_world.game_world.domain.world_progress.group_decision import (
@@ -675,7 +675,7 @@ class WorldDesign:
             return ()
         return (added.effect.declaration.began_in(added.person, facts.now()),)
 
-    def status_effect_ended_stimuli(self, ended: StatusEffectExpiredEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
+    def status_effect_ended_stimuli(self, ended: StatusEffectEndedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         if not ended.felt:
             return ()
         return (ended.effect.declaration.ended_in(ended.person, facts.now()),)

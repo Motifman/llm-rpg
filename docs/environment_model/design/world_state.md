@@ -96,6 +96,9 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def die_on_the_spot(self, now: WorldTick) -> None: ...   # 倒れずにその場で Dead。HP は 0。効果 kill が呼ぶ (D2556)
     def die_where_fallen(self, now: WorldTick) -> None: ...   # Down の人だけ受け、その場で Dead。同じ効果の途中で倒れた人への kill が呼ぶ (D2604)
     def add_status_effect(self, effect: StatusEffect) -> None: ...   # 倒れた人にも付く。死んだ人は断る。同じ種類は期限の遅いほうを残す (D2014)
+    def cure_status_effect(self, kind: StatusEffectType) -> None: ...   # その種類を終わらせる (StatusEffectEndedEvent)。倒れた人も治せる。死んだ人は断る。かかっていなければ何もしない (D2014-2)
+    def has_status_effect(self, kind: StatusEffectType) -> bool: ...   # 倒れていても真
+    def looks_to_others(self, fatigue: FatigueRule) -> tuple[DisplayName, ...]: ...   # 起きている人の見た目。疲れ、状態 (種類の名前の順)
     def felt_status_effects(self) -> tuple[StatusEffect, ...]: ...   # 本人が感じている状態。動けない人は空
     def grow_hungry(self, now: WorldTick, rule: HungerRule) -> None: ...   # pass_time から HungerRule.grow_in を通して呼ばれる。NoHunger は呼ばない (D2628)
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
@@ -447,7 +450,7 @@ OccupantEnteredSpotEvent, TravelBlockedEvent, TravelCancelledEvent, OccupantTele
 OccupantEnteredSectionEvent, OccupantLeftSectionEvent
 
 PersonDamagedEvent, PersonFellEvent, PersonRevivedEvent, PersonDiedEvent, PersonHealedEvent,
-StatusEffectAddedEvent, StatusEffectExpiredEvent, HungerLevelChangedEvent, FatigueLevelChangedEvent, PersonBecameBusyEvent
+StatusEffectAddedEvent, StatusEffectEndedEvent, HungerLevelChangedEvent, FatigueLevelChangedEvent, PersonBecameBusyEvent
 
 PersonOutcomeDecidedEvent
 PersonJoinedGroupEvent, PersonLeftGroupEvent

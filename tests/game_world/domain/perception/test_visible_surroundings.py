@@ -83,7 +83,7 @@ class TestClearSightShowsEverythingRevealed:
                 person=miner.person,
                 section=SpotSectionId("cage"),
                 visible_items=(),
-                condition=Up(looks=None),
+                condition=Up(looks=()),
                 items_in_sight=True,
             ),
         )

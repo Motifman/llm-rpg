@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration, SpotSectionDeclaration
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person import Died, Outcome
 from ai_rpg_world.game_world.domain.value_object import Count, FatigueAmount, Gold, HungerAmount, PersonId
@@ -137,6 +138,20 @@ class IsAliveCondition(LeafCondition):
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
         return not facts.vitals(self.who.person_in(trigger)).is_dead()
+
+    def _requirements_besides_text(self) -> Requirements:
+        return self.who.requirements()
+
+
+@final
+@dataclass(frozen=True)
+class HasStatusEffectCondition(LeafCondition):
+    who: Subject
+    status_effect: StatusEffectDeclaration
+    failure_text: TextWithUnassignedPeople | NoText
+
+    def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
+        return facts.vitals(self.who.person_in(trigger)).has_status_effect(self.status_effect.status_effect_type)
 
     def _requirements_besides_text(self) -> Requirements:
         return self.who.requirements()

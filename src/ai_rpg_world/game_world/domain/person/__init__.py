@@ -46,7 +46,7 @@ from ai_rpg_world.game_world.domain.person.person_vitals_events import (
     PersonRevivedEvent,
     PersonVitalsEvent,
     StatusEffectAddedEvent,
-    StatusEffectExpiredEvent,
+    StatusEffectEndedEvent,
 )
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange, NothingShownYet, ShownBody
 from ai_rpg_world.game_world.domain.person.status_effect import (
@@ -100,7 +100,7 @@ __all__ = [
     "Starvation",
     "StatusEffect",
     "StatusEffectAddedEvent",
-    "StatusEffectExpiredEvent",
+    "StatusEffectEndedEvent",
     "StatusEffectMemento",
     "StruckByMonster",
     "StruckByPerson",

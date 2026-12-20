@@ -28,8 +28,34 @@ status_effects:
     feels: 体が熱く、吐き気がする。
     began_text: 体の奥から熱と吐き気がこみ上げてきた。
     ended_text: 熱と吐き気が引いた。
+    seen_as: 青ざめて、脂汗をかいている
+  bleeding:
+    name: 出血
+    damage_per_tick: 1
+    feels: 傷口から血が流れ続けている。
+    began_text: 傷口から血が流れはじめた。
+    ended_text: 血が止まった。
+    seen_as: 傷口から血を流している
 
 item_specs:
+  antidote:
+    name: 毒消し
+    description: 1 回分の毒消し。
+    interactions:
+      drink:
+        display_label: 飲む
+        precondition:
+          has_status_effect: { who: actor, status_effect: venom }
+          failure_text: 毒は回っていなかった。
+        effect:
+          sequence:
+            steps:
+              - take_item: { who: actor, item_spec: antidote, count: 1 }
+              - cure_status_effect: { who: actor, status_effect: venom }
+        success_text: 毒消しを飲み干した。
+        perceived_as:
+          witness: { clear: "{actor}が毒消しを飲んだ。" }
+          sound: null
   red_mushroom:
     name: 赤いきのこ
     description: 傘の赤いきのこ。
@@ -39,6 +65,24 @@ item_specs:
           - take_item: { who: actor, item_spec: red_mushroom, count: 1 }
           - BEFORE
           - add_status_effect: { who: actor, status_effect: venom, ticks: 4 }
+"""
+_GIVES_ANTIDOTE = """\
+person_interactions:
+  give_antidote:
+    display_label: 毒消しを飲ませる
+    precondition:
+      has_item: { who: actor, item_spec: antidote, count: 1 }
+      failure_text: 毒消しを持っていなかった。
+    effect:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: antidote, count: 1 }
+          - cure_status_effect: { who: target, status_effect: venom }
+    success_text: 毒消しを飲ませた。
+    perceived_as:
+      witness: { clear: "{actor}が{target}に毒消しを飲ませた。" }
+      target: { clear: "{actor}が毒消しを飲ませてくれた。" }
+      sound: null
 """
 _GAS = """\
 happenings:
@@ -67,8 +111,19 @@ happenings:
     effect: { revive: { who: { named: haru }, hp_rate: 0.5 } }
 
 """
+_CURED_AS_IT_ENDS = """\
+happenings:
+  cured_as_it_ends:
+    condition: { tick_at_least: 4 }
+    once: true
+    effect: { cure_status_effect: { who: { named: haru }, status_effect: venom } }
+
+"""
 _EATS = ("use_item", {"item": "赤いきのこ"})
 _WAITS = ("wait", {})
+_DRINKS = ("interact", {"target": "毒消し", "how": "飲む"})
+_GIVES = ("interact", {"target": "ハル", "how": "毒消しを飲ませる"})
+_BLEEDS_TOO = "add_status_effect: { who: actor, status_effect: bleeding, ticks: 20 }"
 _BEGAN = "体の奥から熱と吐き気がこみ上げてきた。"
 _ENDED = "熱と吐き気が引いた。"
 _FEELS = "  毒: 体が熱く、吐き気がする。"
@@ -95,12 +150,21 @@ class _ByPerson(ActionChoosingCompletion):
         )
 
 
-def _play(root: Path, choosing: _ByPerson, rounds: int, before: str = "no_effect", happening: str = "") -> None:
-    shutil.copytree(_SCENARIOS / "common", root / "common")
+def _play(
+    root: Path,
+    choosing: _ByPerson,
+    rounds: int,
+    before: str = "no_effect",
+    happening: str = "",
+    resuming: bool = False,
+) -> None:
+    shutil.copytree(_SCENARIOS / "common", root / "common", dirs_exist_ok=True)
     mine = (_SCENARIOS / "mine_village_v2.yaml").read_text(encoding="utf-8")
     for old, new in (
         ("item_specs:\n", _VENOM.replace("BEFORE", before)),
-        ("initial_items: [lamp, fuel_can, lamp_oil, lamp_oil]", "initial_items: [red_mushroom, lamp]"),
+        ("initial_items: [lamp, fuel_can, lamp_oil, lamp_oil]", "initial_items: [red_mushroom, lamp, antidote]"),
+        ("initial_items: [lamp, lamp_oil, lamp_oil]", "initial_items: [lamp, antidote]"),
+        ("person_interactions:\n", _GIVES_ANTIDOTE),
         *([("happenings:\n", happening)] if happening else []),
     ):
         assert mine.count(old) == 1
@@ -119,13 +183,21 @@ def _play(root: Path, choosing: _ByPerson, rounds: int, before: str = "no_effect
         ),
         round_limit=rounds,
         turns_at_once=False,
+        world_path=root / "world.sqlite",
+        beings_path=root / "beings.sqlite",
+        resuming=resuming,
     ).play()
 
 
 def _body_of(prompt: str) -> list[str]:
     lines = prompt.splitlines()
     start = lines.index("身体の状態:")
-    return lines[start + 1 : start + 5]
+    return lines[start + 1 : lines.index("", start)]
+
+
+def _line_of(person: str, prompt: str) -> str:
+    (line,) = (line for line in prompt.splitlines() if line.startswith(f'  - "{person}"'))
+    return line
 
 
 class TestGameWorldPlayWithStatusEffects:
@@ -199,3 +271,90 @@ class TestGameWorldPlayWithStatusEffects:
 
         seen = choosing.prompts[_MIO][-1]
         assert 0 < seen.find("赤いきのこを使った。") < seen.find("ハルが倒れ、そのまま息絶えた。")
+
+
+class TestGameWorldPlayCuresStatusEffects:
+    """GameWorldPlay の run の配線で、状態がそばの人から見え、手当てで終わると痛手も見え方も消えることを保証する (D2014-2)。"""
+
+    def test_drinking_the_antidote_stops_the_venom_and_its_look(self, tmp_path: Path) -> None:
+        """tick 0 に毒を食べたハルが次の手番に毒消しを飲むと、HP は飲むまでの 2 tick ぶん減った 96 で、毒の期限だった tick 4 にも止まったまま、症状の行が消え、終わりの文が 1 回届く。ミオから見たハルの行には、かかっているあいだだけ見え方が付く。残りの長さはどこにも出ない。"""
+        choosing = _ByPerson({_HARU: [_EATS, _DRINKS]})
+
+        _play(tmp_path, choosing, rounds=5)
+
+        _, sick, last = choosing.prompts[_HARU]
+        assert _body_of(sick)[-1] == _FEELS
+        assert _FEELS not in last
+        assert last.count(_ENDED) == 1
+        assert any("（96/100）" in line for line in _body_of(last))
+        assert '  - "毒消し"' not in last
+        seen = [_line_of(_HARU, prompt) for prompt in choosing.prompts[_MIO]]
+        assert seen[0] == '  - "ハル" (青ざめて、脂汗をかいている)'
+        assert seen[-1] == '  - "ハル"'
+
+    def test_one_of_two_is_cured_and_the_other_keeps_hurting(self, tmp_path: Path) -> None:
+        """毒と出血にかかったハルが毒消しを飲むと、毒の行と見え方だけが消え、出血の行と見え方が残り、あとの 2 tick は出血の 1 ずつだけ痛む。"""
+        choosing = _ByPerson({_HARU: [_EATS, _DRINKS]})
+
+        _play(tmp_path, choosing, rounds=5, before=_BLEEDS_TOO)
+
+        _, sick, cured = choosing.prompts[_HARU]
+        bleeds = "  出血: 傷口から血が流れ続けている。"
+        assert _body_of(sick)[-2:] == [bleeds, _FEELS]
+        assert _body_of(cured)[-1] == bleeds
+        assert any("（92/100）、前回 -2" in line for line in _body_of(cured))
+        seen = [_line_of(_HARU, prompt) for prompt in choosing.prompts[_MIO]]
+        assert seen[0] == '  - "ハル" (傷口から血を流している) (青ざめて、脂汗をかいている)'
+        assert seen[-1] == '  - "ハル" (傷口から血を流している)'
+
+    def test_one_cured_by_another_is_told_of_the_hand_and_of_the_end(self, tmp_path: Path) -> None:
+        """ミオがハルに毒消しを飲ませると、ハルには飲ませてくれたことと、毒が引いたことの両方が、この順に届く。"""
+        choosing = _ByPerson({_HARU: [_EATS], _MIO: [_GIVES]})
+
+        _play(tmp_path, choosing, rounds=3)
+
+        last = choosing.prompts[_HARU][-1]
+        assert 0 < last.find("ミオが毒消しを飲ませてくれた。") < last.find(_ENDED)
+        assert _FEELS not in last
+
+    def test_giving_it_to_someone_unaffected_is_not_refused(self, tmp_path: Path) -> None:
+        """毒にかかっていないハルにミオが毒消しを飲ませても断られず、ハルに毒の終わりの文は届かない。"""
+        choosing = _ByPerson({_MIO: [_GIVES]})
+
+        _play(tmp_path, choosing, rounds=2)
+
+        last = choosing.prompts[_HARU][-1]
+        assert "ミオが毒消しを飲ませてくれた。" in last
+        assert _ENDED not in last
+
+    def test_unaffected_person_keeps_the_antidote(self, tmp_path: Path) -> None:
+        """毒にかかっていないハルが毒消しを飲もうとすると断られ、毒消しは手元に残る。"""
+        choosing = _ByPerson({_HARU: [_DRINKS]})
+
+        _play(tmp_path, choosing, rounds=2)
+
+        last = choosing.prompts[_HARU][-1]
+        assert "毒は回っていなかった。" in last
+        assert '  - "毒消し"' in last
+
+    def test_cured_at_the_tick_it_ended_the_person_is_told_once(self, tmp_path: Path) -> None:
+        """tick 4 で期限の来る毒を、同じ tick の出来事が治しても、run は続き、終わりの文は 1 回だけ届く。"""
+        choosing = _ByPerson({_HARU: [_EATS]})
+
+        _play(tmp_path, choosing, rounds=7, happening=_CURED_AS_IT_ENDS)
+
+        last = choosing.prompts[_HARU][-1]
+        assert last.count(_ENDED) == 1
+        assert any("（92/100）" in line for line in _body_of(last))
+
+    def test_stopped_and_resumed_the_look_stays_and_the_cure_works(self, tmp_path: Path) -> None:
+        """毒にかかったところで止めて再開しても、ミオにはハルの見え方が出たままで、毒消しを飲むと見え方が消える。"""
+        _play(tmp_path, _ByPerson({_HARU: [_EATS], _MIO: [_DRINKS]}), rounds=1)
+        choosing = _ByPerson({_HARU: [_DRINKS], _MIO: [_DRINKS]})
+
+        _play(tmp_path, choosing, rounds=4, resuming=True)
+
+        seen = [_line_of(_HARU, prompt) for prompt in choosing.prompts[_MIO]]
+        assert seen[0] == '  - "ハル" (青ざめて、脂汗をかいている)'
+        assert seen[-1] == '  - "ハル"'
+        assert choosing.prompts[_HARU][-1].count(_ENDED) == 1

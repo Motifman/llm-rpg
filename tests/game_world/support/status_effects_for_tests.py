@@ -6,7 +6,9 @@ from ai_rpg_world.game_world.domain.person import StatusEffect
 from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, StatusEffectType, WorldTick
 
 
-def status_effect_declaration(name: str, damage_per_tick: int = 1) -> StatusEffectDeclaration:
+def status_effect_declaration(
+    name: str, damage_per_tick: int = 1, seen_as: str | None = None
+) -> StatusEffectDeclaration:
     return StatusEffectDeclaration(
         status_effect_type=StatusEffectType(name),
         name=DisplayName(f"{name} の名前"),
@@ -14,8 +16,9 @@ def status_effect_declaration(name: str, damage_per_tick: int = 1) -> StatusEffe
         feels=TextWithUnassignedPeople(f"{name} で痛む。"),
         began_text=TextWithUnassignedPeople(f"{name} が始まった。"),
         ended_text=TextWithUnassignedPeople(f"{name} が終わった。"),
+        seen_as=None if seen_as is None else DisplayName(seen_as),
     )
 
 
-def status_effect(name: str, expires_at: int, damage_per_tick: int = 1) -> StatusEffect:
-    return StatusEffect(status_effect_declaration(name, damage_per_tick), expires_at=WorldTick(expires_at))
+def status_effect(name: str, expires_at: int, damage_per_tick: int = 1, seen_as: str | None = None) -> StatusEffect:
+    return StatusEffect(status_effect_declaration(name, damage_per_tick, seen_as), expires_at=WorldTick(expires_at))

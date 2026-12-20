@@ -153,9 +153,11 @@ class RandomItemOf:                         # 見えない荷の中から世界�
 
 空腹で倒れる (`Starvation`) のは `PersonVitals.pass_time` が決めるので、ここには出てこない。
 
-## 状態を付ける
+## 状態を付ける・治す
 
 `AddStatusEffectEffect(who, status_effect, ticks)` は、宣言した状態 (毒、煙など) を `ticks` の長さで付ける。付けた tick の次から毎 tick、宣言の痛手を `ticks` 回受けて終わる。もうかかっている人には、期限の遅いほうを残す。倒れた人にも付く。1 つの効果の途中で死んだ人の分は飛ばす (D2014)。
+
+`CureStatusEffectEffect(who, status_effect)` は、その 1 種類だけをその場で終わらせる。かかっていない人には何も起きない。倒れた人も治せる。1 つの効果の途中で死んだ人の分は飛ばし、始まる前から死んでいた人の分は断る (D2014-2)。
 
 ## 作らないもの
 

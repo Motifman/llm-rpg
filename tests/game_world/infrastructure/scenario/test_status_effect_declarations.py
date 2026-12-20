@@ -16,6 +16,7 @@ _VENOM = """status_effects:
     feels: 体が熱く、吐き気がする。
     began_text: 体の奥から熱がこみ上げてきた。
     ended_text: 熱が引いた。
+    seen_as: 青ざめている
 """
 _WITH_NEEDLE = _LIFT_LANDING.replace(
     "happenings:\n",
@@ -45,6 +46,26 @@ class TestReadingStatusEffects:
             feels=TextWithUnassignedPeople("体が熱く、吐き気がする。"),
             began_text=TextWithUnassignedPeople("体の奥から熱がこみ上げてきた。"),
             ended_text=TextWithUnassignedPeople("熱が引いた。"),
+            seen_as=DisplayName("青ざめている"),
+        )
+
+    def test_look_may_be_left_out(self, tmp_path: Path) -> None:
+        """ほかの人からの見え方を書かない毒は、見た目を持たない状態になる。"""
+        design = _load(tmp_path, _LIFT_LANDING + _VENOM.replace("    seen_as: 青ざめている\n", "")).design
+
+        assert design.nouns.status_effect_of(StatusEffectType("venom")).looks() == ()
+
+    def test_condition_points_at_the_declared_kind_or_stops_the_loading(self, tmp_path: Path) -> None:
+        """条件 has_status_effect は宣言した venom を指せば読め、宣言に無い poison を指すとその欄の場所で断られる。"""
+        asks = _WITH_NEEDLE.replace("status_effect: poison, ticks", "status_effect: venom, ticks").replace(
+            "{ where: { all_of: [] } }", "{ where: { has_status_effect: { who: each_person, status_effect: KIND } } }"
+        )
+
+        _load(tmp_path, asks.replace("KIND", "venom") + _VENOM)
+        (flaw,) = _flaws(tmp_path, asks.replace("KIND", "poison") + _VENOM)
+
+        assert flaw.location == _mine(
+            "happening", "needle_pricks", "effect.for_everyone.people.where.has_status_effect.status_effect"
         )
 
     def test_effect_pointing_at_an_undeclared_kind_stops_the_loading(self, tmp_path: Path) -> None:
@@ -65,11 +86,24 @@ class TestReadingStatusEffects:
             ("体が熱く、吐き気がする。", '""', ""),
             ("体の奥から熱がこみ上げてきた。", '""', ""),
             ("熱が引いた。", '" "', ""),
+            ("青ざめている", '""', "seen_as"),
+            ("青ざめている", "|\n      青ざめている", "seen_as"),
+            ("青ざめている", '"{actor}は青ざめている"', ""),
         ],
-        ids=["no_damage", "no_feels", "names_a_person", "blank_feels", "blank_began_text", "ended_text_of_spaces"],
+        ids=[
+            "no_damage",
+            "no_feels",
+            "names_a_person",
+            "blank_feels",
+            "blank_began_text",
+            "ended_text_of_spaces",
+            "blank_look",
+            "look_ending_with_a_newline",
+            "look_naming_a_person",
+        ],
     )
     def test_unusable_declaration_is_refused(self, tmp_path: Path, old: str, new: str, field: str) -> None:
-        """毎 tick の痛手が 0、感じている文が無い、終わりの文に人の穴がある、3 つの文のどれかが空か空白だけの宣言は、venom の場所で断られる。"""
+        """毎 tick の痛手が 0、感じている文が無い、終わりの文に人の穴がある、文か見え方のどれかが空か空白だけ、見え方に改行か人の穴がある宣言は、venom の場所で断られる。"""
         assert old in _VENOM
         (flaw,) = _flaws(tmp_path, _LIFT_LANDING + _VENOM.replace(old, new, 1))
 

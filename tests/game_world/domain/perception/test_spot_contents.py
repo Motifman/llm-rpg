@@ -26,7 +26,7 @@ class TestPresentPersonItems:
                 section=OpenArea(),
                 held_items=(item("pickaxe"),),
                 all_items=(item("bread"),),
-                condition=Up(looks=None),
+                condition=Up(looks=()),
             )
 
 

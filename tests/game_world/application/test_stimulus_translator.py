@@ -100,7 +100,7 @@ from ai_rpg_world.game_world.domain.person import (
     PersonVitals,
     StatusEffect,
     StatusEffectAddedEvent,
-    StatusEffectExpiredEvent,
+    StatusEffectEndedEvent,
 )
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -301,8 +301,8 @@ def _bitten(
     )
 
 
-def _healed_by_time(felt: bool = True) -> StatusEffectExpiredEvent:
-    return StatusEffectExpiredEvent(
+def _healed_by_time(felt: bool = True) -> StatusEffectEndedEvent:
+    return StatusEffectEndedEvent(
         **new_event_stamp(), person=_HAL, effect=status_effect("venom", expires_at=9), felt=felt
     )
 
