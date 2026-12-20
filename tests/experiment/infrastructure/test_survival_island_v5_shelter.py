@@ -207,7 +207,7 @@ class TestTideLetsPeopleOutInTime:
         ]
         out = [Step(133, "travel_to", {"destination": to}) for to in ("洞窟の入口", "山麓", "山道", "山頂")]
 
-        run = play_island(island, {"エイダ": light, "リオ": [], "カイ": out}, wake_after=2)
+        run = play_island(island, {"エイダ": light, "リオ": [], "カイ": out}, wake_after=6)
 
         assert run.told("カイ", "海水が引き、洞窟の通路がまた通れるようになった。") == ["Day 4 深夜 0:00"]
         assert run.told("カイ", "あなたは迎えに拾われ、島を離れた。") == ["Day 4 8:00"]
