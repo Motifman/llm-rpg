@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pytest
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.verb import PerceptionDeclaration, SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.exception.perception_exception import PerceptionTargetNotGivenException
@@ -63,7 +62,6 @@ class TestPerceptionDeclarationSeenAt:
             _FROM_PLAZA,
             _NOW,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
@@ -79,7 +77,6 @@ class TestPerceptionDeclarationSeenAt:
             ),
             target=NoTarget(),
             seen_in_dark=True,
-            manner=Openly(),
             actor_departed=False,
             involved=(_HAL,),
             salience=Notable(),
@@ -104,7 +101,6 @@ class TestPerceptionDeclarationSeenAt:
             _FROM_PLAZA,
             _NOW,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
@@ -138,9 +134,7 @@ class TestPerceptionDeclarationSeenAt:
         )
 
         if failed:
-            stimuli = declaration.failure_seen_at(
-                _WELL, PersonBody(_HAL), _FROM_PLAZA, _NOW, target=mio, manner=Openly()
-            )
+            stimuli = declaration.failure_seen_at(_WELL, PersonBody(_HAL), _FROM_PLAZA, _NOW, target=mio)
         else:
             stimuli = declaration.seen_at(
                 _WELL,
@@ -148,7 +142,6 @@ class TestPerceptionDeclarationSeenAt:
                 _FROM_PLAZA,
                 _NOW,
                 target=mio,
-                manner=Openly(),
                 source=Noise(),
                 kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
                 present=WhoeverIsThere(),
@@ -164,7 +157,6 @@ class TestPerceptionDeclarationSeenAt:
             _FROM_PLAZA,
             _NOW,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),
@@ -183,7 +175,6 @@ class TestPerceptionDeclarationSeenAt:
                 _FROM_PLAZA,
                 _NOW,
                 target=NoTarget(),
-                manner=Openly(),
                 source=Noise(),
                 kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
                 present=WhoeverIsThere(),
@@ -197,7 +188,6 @@ class TestPerceptionDeclarationSeenAt:
             {},
             _NOW,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,
             present=WhoeverIsThere(),

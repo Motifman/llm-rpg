@@ -1061,6 +1061,19 @@ class TestRetiredFieldsStopTheLoad:
                 _mine("world", "world", "surroundings_texts.darkening"),
                 "time.day_night.phases.<phase>.announcement",
             ),
+            (
+                _LIFT_LANDING.replace(
+                    "            display_label: 鍵を差して昇降機を動かす\n",
+                    "            display_label: 鍵を差して昇降機を動かす\n            allows_stealth: true\n",
+                ),
+                _mine("object", "lift_panel", "interactions.start_lift.allows_stealth"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING + "rules:\n  stealth: { attentive_bonus: 0.2 }\n",
+                _mine("world", "world", "rules.stealth"),
+                "Delete the line",
+            ),
         ],
         ids=[
             "flag_meaning",
@@ -1071,6 +1084,8 @@ class TestRetiredFieldsStopTheLoad:
             "world_stage_description",
             "weather_announce_changes",
             "surroundings_darkening",
+            "interaction_allows_stealth",
+            "rules_stealth",
         ],
     )
     def test_retired_field_stops_the_load_at_that_field_with_how_to_fix_it(

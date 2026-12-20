@@ -29,7 +29,7 @@ class TestLightingSight:
 
 
 class TestSightQuality:
-    """見え方の値が、WorldRules の notice_by_bystander のような表のキーとして使えることを保証する。"""
+    """見え方の値が、表のキーとして使えることを保証する。"""
 
     def test_same_sight_qualities_are_equal_and_share_a_hash(self) -> None:
         """別々に作った SeesShapes どうしは等しく、同じハッシュを持つので、表のキーとして引ける。"""

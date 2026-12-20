@@ -4,7 +4,6 @@ from ai_rpg_world.game_world.application.action.action_reply import ActionDone, 
 from ai_rpg_world.game_world.application.action.pick_up_ground_item import PickUpGroundItem, PickUpGroundItemCommand
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroundItemPickupAttempt
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import InventoryFullException
 from tests.game_world.application.action.world_for_item_actions import ALICE, ROPE, WorldForItemActions
@@ -18,9 +17,7 @@ class TestPickUpGroundItem:
         world = WorldForItemActions()
         pickaxe = world.lay_on_ground_at_camp()
 
-        reply = PickUpGroundItem(world.carry_out)(
-            PickUpGroundItemCommand(GroundItemPickupAttempt(ALICE, pickaxe, Openly()))
-        )
+        reply = PickUpGroundItem(world.carry_out)(PickUpGroundItemCommand(GroundItemPickupAttempt(ALICE, pickaxe)))
 
         assert isinstance(reply, ActionDone)
         assert world.carried_by(ALICE) == (pickaxe,)
@@ -31,9 +28,7 @@ class TestPickUpGroundItem:
         world = WorldForItemActions(alice_carries=(ROPE.item_spec_id, ROPE.item_spec_id))
         pickaxe = world.lay_on_ground_at_camp()
 
-        reply = PickUpGroundItem(world.carry_out)(
-            PickUpGroundItemCommand(GroundItemPickupAttempt(ALICE, pickaxe, Openly()))
-        )
+        reply = PickUpGroundItem(world.carry_out)(PickUpGroundItemCommand(GroundItemPickupAttempt(ALICE, pickaxe)))
 
         assert isinstance(reply, ActionRefused)
         assert reply.refusal.reason == WorldStateRefusal(RefusalCode(InventoryFullException.error_code))

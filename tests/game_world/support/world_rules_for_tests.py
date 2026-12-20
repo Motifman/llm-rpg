@@ -10,7 +10,6 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerRule,
     NoStarvationDamage,
 )
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.sound.hearing_values import HearingValues
@@ -22,7 +21,6 @@ from ai_rpg_world.game_world.domain.value_object import (
     FatigueAmount,
     HitPoints,
     HungerAmount,
-    Multiplier,
     Probability,
     Ticks,
 )
@@ -61,20 +59,6 @@ def world_rules_for_tests() -> WorldRules:
             muffled_from=SoundLevel(35),
             faint_from=SoundLevel(20),
             attentive_allowance=SoundLoss(15),
-        ),
-        stealth=StealthRule(
-            notice_by_bystander={
-                SeesClearly(): Probability(0.4),
-                SeesShapes(): Probability(0.15),
-                SeesNothing(): Probability(0.0),
-            },
-            notice_by_target={
-                SeesClearly(): Probability(0.6),
-                SeesShapes(): Probability(0.3),
-                SeesNothing(): Probability(0.0),
-            },
-            attentive_bonus=Probability(0.2),
-            duration_multiplier=Multiplier(2.0),
         ),
         action_durations={kind: Ticks(1) for kind in frozenset(ActionKind) - _KINDS_WITHOUT_DEFAULT_DURATION},
         person_max_hp=HitPoints(100, 100),

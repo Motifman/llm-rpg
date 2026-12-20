@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final, final
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
 from ai_rpg_world.game_world.domain.exception.perception_exception import PersonPerceptionNotFittingException
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
@@ -69,7 +68,6 @@ class PersonPerceptions:
             {},
             at,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
             kind=kind,

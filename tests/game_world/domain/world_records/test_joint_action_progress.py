@@ -8,7 +8,6 @@ from ai_rpg_world.game_world.domain.action.action_arguments import ChosenArgumen
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.built_in_attempts import WaitAttempt
 from ai_rpg_world.game_world.domain.action.interaction_attempts import ObjectInteractionAttempt
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
 from ai_rpg_world.game_world.domain.action.trigger import JointActionCompleted, JointActionTimedOut
 from ai_rpg_world.game_world.domain.action.wait_reason import WaitReason
@@ -75,7 +74,6 @@ def _push(who: PersonId, lever: ObjectId) -> ObjectInteractionAttempt:
         obj=thing(lever.value, "shaft"),
         interaction=InteractionForTests(_PUSH),
         arguments=ChosenArguments(),
-        manner=Openly(),
     )
 
 

@@ -25,7 +25,6 @@ from ai_rpg_world.game_world.domain.action.action_fixed_before_effect import Act
 from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import NothingNoticed
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
-from ai_rpg_world.game_world.domain.action.manner import Manner
 from ai_rpg_world.game_world.domain.action.offered_action import (
     HOW,
     INTERACTION_TARGET,
@@ -91,7 +90,6 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     actor: PersonId
     interaction: DeclaredInteraction
     arguments: ChosenArguments | ArgumentsNotChosen
-    manner: Manner
 
     @abstractmethod
     def kind(self) -> ActionKind: ...
@@ -112,7 +110,6 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
         raise ListenerCannotBeLeftOutException(f"interaction {self.interaction.interaction_id.value} has no listener")
 
     def __post_init__(self) -> None:
-        self.manner.require_allowed_by(self.interaction)
         self.arguments.require_declared_by(self.interaction)
 
     def exertion(self) -> Exertion:
@@ -194,7 +191,6 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
             perception=self._declared(design, situation.item_specs).perceived_as,
             names={},
             target=self._witnessed_target(),
-            manner=self.manner,
             source=Noise(),
         )
 
@@ -232,7 +228,6 @@ class ObjectInteractionAttempt(_InteractionAttempt):
     obj: ObjectDeclaration
     interaction: DeclaredInteraction
     arguments: ChosenArguments | ArgumentsNotChosen
-    manner: Manner
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         return entrances.interact_with_object(self)
@@ -276,7 +271,6 @@ class CarriedItemInteractionAttempt(_InteractionAttempt):
     item: ItemInstanceId
     interaction: DeclaredInteraction
     arguments: ChosenArguments | ArgumentsNotChosen
-    manner: Manner
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         return entrances.interact_with_carried_item(self)
@@ -329,7 +323,6 @@ class PersonInteractionAttempt(_InteractionAttempt):
     target: PersonId | SomeoneInTheDark
     interaction: DeclaredInteraction
     arguments: ChosenArguments | ArgumentsNotChosen
-    manner: Manner
 
     def __post_init__(self) -> None:
         if isinstance(self.target, SomeoneInTheDark) and not self.interaction.reaches_unseen:

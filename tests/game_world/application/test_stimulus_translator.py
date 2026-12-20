@@ -28,7 +28,6 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
     SomeoneInTheDark,
 )
-from ai_rpg_world.game_world.domain.action.manner import Openly, Stealthily
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent, Whisper
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
@@ -491,14 +490,13 @@ def _sight(attempt: ActionAttempt) -> SightStimulus:
 class TestStimulusTranslatorBuiltInActs:
     """StimulusTranslator が、組み込みの行為のイベントを、シナリオの BuiltInActionPerceptions の文の刺激に変えることを保証する。"""
 
-    def test_picking_up_fills_the_item_name_and_keeps_the_manner(self) -> None:
-        """ハルがつるはしをこっそり拾うと、井戸の見える刺激の文は「{actor}がつるはしを拾った。」で、こっそりのまま。"""
-        stimulus = _sight(GroundItemPickupAttempt(_HAL, _PICKAXE, Stealthily()))
+    def test_picking_up_fills_the_item_name(self) -> None:
+        """ハルがつるはしを拾うと、井戸の見える刺激の文は「{actor}がつるはしを拾った。」になる。"""
+        stimulus = _sight(GroundItemPickupAttempt(_HAL, _PICKAXE))
 
-        assert (stimulus.where, stimulus.witness.clear.template.template, stimulus.manner, stimulus.kind) == (
+        assert (stimulus.where, stimulus.witness.clear.template.template, stimulus.kind) == (
             SpotId("well"),
             "{actor}がつるはしを拾った。",
-            Stealthily(),
             StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
         )
 
@@ -513,7 +511,7 @@ class TestStimulusTranslatorBuiltInActs:
 
     def test_handing_over_two_items_joins_their_names_and_tells_the_recipient(self) -> None:
         """ハルがつるはしとロープをミナに渡すと、文の {item} は「つるはしとロープ」、ミナには相手の文が当たる。"""
-        stimulus = _sight(ItemHandOverAttempt(_HAL, _MINA, (_PICKAXE, _ROPE), Openly()))
+        stimulus = _sight(ItemHandOverAttempt(_HAL, _MINA, (_PICKAXE, _ROPE)))
 
         assert isinstance(stimulus.target, SightTarget)
         assert (
@@ -586,7 +584,7 @@ class TestStimulusTranslatorBuiltInActs:
 
     def test_item_whose_kind_was_not_read_is_refused(self) -> None:
         """行為の時点で種類を読めなかった品物を拾ったイベントは、呼び名を埋められないので PerceivedItemSpecNotGivenException を投げる。"""
-        event = replace(_acted(GroundItemPickupAttempt(_HAL, _PICKAXE, Openly())), item_specs={})
+        event = replace(_acted(GroundItemPickupAttempt(_HAL, _PICKAXE)), item_specs={})
 
         with pytest.raises(PerceivedItemSpecNotGivenException):
             _translated(event, _acts_design())
@@ -599,7 +597,7 @@ class TestStimulusTranslatorBuiltInActs:
 
     def test_departed_actor_is_marked_on_the_stimulus(self) -> None:
         """去った人として動くハルが拾うと、見える刺激は行った人が去った人だと持つ。"""
-        event = _acted(GroundItemPickupAttempt(_HAL, _PICKAXE, Openly()), actor_as=DepartedPerson(_HAL))
+        event = _acted(GroundItemPickupAttempt(_HAL, _PICKAXE), actor_as=DepartedPerson(_HAL))
 
         [stimulus] = _translated(event, _acts_design())
 
@@ -615,7 +613,7 @@ class TestStimulusTranslatorDeclaredInteractions:
         lever = design.nouns.object_of(ObjectId("lever"))
         interaction = design.interaction_on_object(ObjectId("lever"), InteractionId("pull_lever"))
 
-        stimulus = _sight(ObjectInteractionAttempt(_HAL, lever, interaction, ChosenArguments(), Openly()))
+        stimulus = _sight(ObjectInteractionAttempt(_HAL, lever, interaction, ChosenArguments()))
 
         assert stimulus.witness.clear.template.template == "{actor}がレバーを引いた。"
 
@@ -624,7 +622,7 @@ class TestStimulusTranslatorDeclaredInteractions:
         design = _acts_design()
         polish = design.interaction_on_item(ItemSpecId("pickaxe"), InteractionId("polish"))
 
-        stimulus = _sight(CarriedItemInteractionAttempt(_HAL, _PICKAXE, polish, ChosenArguments(), Openly()))
+        stimulus = _sight(CarriedItemInteractionAttempt(_HAL, _PICKAXE, polish, ChosenArguments()))
 
         assert stimulus.witness.clear.template.template == "{actor}がつるはしを磨いた。"
 
@@ -632,7 +630,7 @@ class TestStimulusTranslatorDeclaredInteractions:
         """ハルがミナに会釈すると、ミナには相手の文「{actor}があなたに会釈した。」が当たる。"""
         greet = _acts_design().person_interaction(InteractionId("greet"))
 
-        stimulus = _sight(PersonInteractionAttempt(_HAL, _MINA, greet, ChosenArguments(), Openly()))
+        stimulus = _sight(PersonInteractionAttempt(_HAL, _MINA, greet, ChosenArguments()))
 
         assert isinstance(stimulus.target, SightTarget)
         assert (stimulus.target.person, stimulus.target.texts.clear.template.template) == (
@@ -646,17 +644,13 @@ class TestStimulusTranslatorDeclaredInteractions:
         greet = design.person_interaction(InteractionId("greet"))
 
         with pytest.raises(PerceptionTargetNotGivenException):
-            _translated(
-                _acted(PersonInteractionAttempt(_HAL, SomeoneInTheDark(), greet, ChosenArguments(), Openly())), design
-            )
+            _translated(_acted(PersonInteractionAttempt(_HAL, SomeoneInTheDark(), greet, ChosenArguments())), design)
 
     def test_carried_item_whose_kind_was_not_read_is_refused(self) -> None:
         """種類を読めなかった品物への操作は、どの種類の宣言かを引けないので PerceivedItemSpecNotGivenException を投げる。"""
         design = _acts_design()
         polish = design.interaction_on_item(ItemSpecId("pickaxe"), InteractionId("polish"))
-        event = replace(
-            _acted(CarriedItemInteractionAttempt(_HAL, _PICKAXE, polish, ChosenArguments(), Openly())), item_specs={}
-        )
+        event = replace(_acted(CarriedItemInteractionAttempt(_HAL, _PICKAXE, polish, ChosenArguments())), item_specs={})
 
         with pytest.raises(PerceivedItemSpecNotGivenException):
             _translated(event, design)
@@ -668,7 +662,7 @@ _REFUSED = TextWithUnassignedPeople("手がふさがっていて拾えない。"
 def _failed(
     reason: CommonRuleRefusal | PreconditionRefusal | WorldStateRefusal, at_spot: SpotId | NotAtSpot = SpotId("well")
 ) -> ActionAttemptFailedEvent:
-    attempt = GroundItemPickupAttempt(_HAL, _PICKAXE, Openly())
+    attempt = GroundItemPickupAttempt(_HAL, _PICKAXE)
     return ActionAttemptFailedEvent(
         **new_event_stamp(),
         world_id=_WORLD,

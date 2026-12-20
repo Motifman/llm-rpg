@@ -28,13 +28,11 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
     SomeoneInTheDark,
 )
-from ai_rpg_world.game_world.domain.action.manner import Manner, Openly, Stealthily
 from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
 from ai_rpg_world.game_world.domain.declaration.progress import ListedActionsAllowed, WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ArgumentsDoNotMatchDeclarationException,
-    StealthNotAllowedException,
     UnseenTargetNotAllowedException,
 )
 from ai_rpg_world.game_world.domain.exception.trigger_exception import (
@@ -64,17 +62,17 @@ WORDS = ArgumentName("words")
 
 _NO_ARGUMENTS: ActionArguments = {}
 
-_Build = Callable[[DeclaredInteraction, Manner, ActionArguments], ActionAttempt]
+_Build = Callable[[DeclaredInteraction, ActionArguments], ActionAttempt]
 
 _BUILDERS: dict[str, _Build] = {
-    "object": lambda interaction, manner, arguments: ObjectInteractionAttempt(
-        ALICE, LEVER, interaction, ChosenArguments(arguments), manner
+    "object": lambda interaction, arguments: ObjectInteractionAttempt(
+        ALICE, LEVER, interaction, ChosenArguments(arguments)
     ),
-    "carried_item": lambda interaction, manner, arguments: CarriedItemInteractionAttempt(
-        ALICE, NOTEBOOK, interaction, ChosenArguments(arguments), manner
+    "carried_item": lambda interaction, arguments: CarriedItemInteractionAttempt(
+        ALICE, NOTEBOOK, interaction, ChosenArguments(arguments)
     ),
-    "person": lambda interaction, manner, arguments: PersonInteractionAttempt(
-        ALICE, BOB, interaction, ChosenArguments(arguments), manner
+    "person": lambda interaction, arguments: PersonInteractionAttempt(
+        ALICE, BOB, interaction, ChosenArguments(arguments)
     ),
 }
 
@@ -101,7 +99,7 @@ class TestPropertiesReadFromTheDeclaration:
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_answers_kind_by_what_it_acts_on(self, target: str) -> None:
         """物への操作は INTERACT_WITH_OBJECT、持っている品物は INTERACT_WITH_CARRIED_ITEM、人は INTERACT_WITH_PERSON を答える。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert attempt.kind() is _KINDS[target]
 
@@ -111,7 +109,7 @@ class TestPropertiesReadFromTheDeclaration:
         """exertion() は、操作の宣言の exertion をそのまま答える。"""
         interaction = InteractionForTests(InteractionId("pull"), exertion=exertion)
 
-        assert _BUILDERS[target](interaction, Openly(), _NO_ARGUMENTS).exertion() == exertion
+        assert _BUILDERS[target](interaction, _NO_ARGUMENTS).exertion() == exertion
 
     @pytest.mark.parametrize("target", _BUILDERS)
     @pytest.mark.parametrize("requirement", [LivingOnly(), LivingOrDeparted()])
@@ -121,26 +119,26 @@ class TestPropertiesReadFromTheDeclaration:
         """actor_requirement() は、操作の宣言の actor_requirement をそのまま答える。"""
         interaction = InteractionForTests(InteractionId("pull"), actor_requirement=requirement)
 
-        assert _BUILDERS[target](interaction, Openly(), _NO_ARGUMENTS).actor_requirement() == requirement
+        assert _BUILDERS[target](interaction, _NO_ARGUMENTS).actor_requirement() == requirement
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_cannot_start_while_busy(self, target: str) -> None:
         """操作は、前の行為を行っているあいだには始められない。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert not attempt.can_start_while_busy()
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_is_not_waiting(self, target: str) -> None:
         """操作は、何を相手にしても待つことには当たらず、is_waiting() は偽を答える。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert not attempt.is_waiting()
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_is_allowed_by_its_interaction_id(self, target: str) -> None:
         """段階の allowed_actions に自分の InteractionId があれば、操作は断られず、別の InteractionId だけなら断られる。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert attempt.refusal_in(_stage(frozenset({InteractionId("pull")}))) is None
         assert attempt.refusal_in(_stage(frozenset({InteractionId("push")}))) == NotAllowedInThisStage(_TOLD)
@@ -148,14 +146,14 @@ class TestPropertiesReadFromTheDeclaration:
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_is_allowed_by_the_kind_of_what_it_acts_on(self, target: str) -> None:
         """段階の allowed_actions に自分の ActionKind (物・持ち物・人への操作) があれば、名前を書かなくても操作は断られない。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert attempt.refusal_in(_stage(frozenset({_KINDS[target]}))) is None
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_is_refused_when_only_other_interaction_kinds_are_listed(self, target: str) -> None:
         """段階の allowed_actions に自分以外の操作の種類しか無ければ、操作は今できることを持つ NotAllowedInThisStage で断られる。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
         others = frozenset(kind for kind in _KINDS.values() if kind is not _KINDS[target])
 
         assert attempt.refusal_in(_stage(others)) == NotAllowedInThisStage(_TOLD)
@@ -163,38 +161,34 @@ class TestPropertiesReadFromTheDeclaration:
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_world_without_stages_allows_the_interaction(self, target: str) -> None:
         """段階を宣言しない世界 (NoWorldStages) では、操作は許される。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert attempt.refusal_in(NoWorldStages()) is None
 
     @pytest.mark.parametrize("target", _BUILDERS)
     def test_is_done_as_its_kind_and_its_interaction(self, target: str) -> None:
         """操作は、最後に行った行為として、自分の ActionKind と自分の InteractionId の両方で記録される。"""
-        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), Openly(), _NO_ARGUMENTS)
+        attempt = _BUILDERS[target](InteractionForTests(InteractionId("pull")), _NO_ARGUMENTS)
 
         assert attempt.done_as() == frozenset({_KINDS[target], InteractionId("pull")})
 
     def test_object_interaction_requires_being_with_the_object(self) -> None:
         """物への操作は、その物の近くにいる必要 (WithObject) を答える。"""
-        attempt = ObjectInteractionAttempt(
-            ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments(), Openly()
-        )
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments())
 
         assert attempt.copresence_requirements() == (WithObject(ObjectId("lever")),)
 
     def test_carried_item_interaction_requires_carrying_the_item(self) -> None:
         """持っている品物への操作は、その品物を持っている必要 (WithCarriedItem) だけを答える。"""
         attempt = CarriedItemInteractionAttempt(
-            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments(), Openly()
+            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments()
         )
 
         assert attempt.copresence_requirements() == (WithCarriedItem(NOTEBOOK),)
 
     def test_person_interaction_requires_being_with_the_target(self) -> None:
         """人への操作は、相手と同じ場所にいる必要 (WithPerson) を答え、person_as(TARGET) に相手を答える。"""
-        attempt = PersonInteractionAttempt(
-            ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments(), Openly()
-        )
+        attempt = PersonInteractionAttempt(ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments())
 
         assert attempt.copresence_requirements() == (WithPerson(BOB),)
         assert attempt.person_as(SubjectKind.TARGET) == BOB
@@ -202,25 +196,21 @@ class TestPropertiesReadFromTheDeclaration:
     def test_carried_item_interaction_answers_the_item(self) -> None:
         """持っている品物への操作は、this_item() にその品物を答える。"""
         attempt = CarriedItemInteractionAttempt(
-            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments(), Openly()
+            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments()
         )
 
         assert attempt.this_item() == NOTEBOOK
 
     def test_object_interaction_answers_no_item(self) -> None:
         """物への操作は品物を持たず、this_item() は ItemNotInTriggerException を投げる。"""
-        attempt = ObjectInteractionAttempt(
-            ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments(), Openly()
-        )
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments())
 
         with pytest.raises(ItemNotInTriggerException):
             attempt.this_item()
 
     def test_unanswered_subject_message_names_the_attempt_and_the_kind(self) -> None:
         """物への操作に TARGET を尋ねると、文は「<操作の repr> does not answer TARGET」。"""
-        attempt = ObjectInteractionAttempt(
-            ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments(), Openly()
-        )
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments())
 
         with pytest.raises(SubjectNotInTriggerException) as raised:
             attempt.person_as(SubjectKind.TARGET)
@@ -229,33 +219,12 @@ class TestPropertiesReadFromTheDeclaration:
 
     def test_unanswered_item_message_names_the_attempt(self) -> None:
         """物への操作に品物を尋ねると、文は「<操作の repr> does not answer the item」。"""
-        attempt = ObjectInteractionAttempt(
-            ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments(), Openly()
-        )
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments())
 
         with pytest.raises(ItemNotInTriggerException) as raised:
             attempt.this_item()
 
         assert str(raised.value) == f"{attempt!r} does not answer the item"
-
-
-class TestStealthily:
-    """こっそり (Stealthily) 行えるのが、allows_stealth の操作だけであることを保証する。"""
-
-    @pytest.mark.parametrize("target", _BUILDERS)
-    def test_stealthily_on_interaction_not_allowing_stealth_raises(self, target: str) -> None:
-        """allows_stealth が偽の操作を Stealthily で作ると StealthNotAllowedException を投げる。"""
-        interaction = InteractionForTests(InteractionId("pull"), allows_stealth=False)
-
-        with pytest.raises(StealthNotAllowedException):
-            _BUILDERS[target](interaction, Stealthily(), _NO_ARGUMENTS)
-
-    @pytest.mark.parametrize("target", _BUILDERS)
-    def test_stealthily_on_interaction_allowing_stealth_is_accepted(self, target: str) -> None:
-        """allows_stealth が真の操作は Stealthily で作れる。"""
-        interaction = InteractionForTests(InteractionId("steal"), allows_stealth=True)
-
-        assert _BUILDERS[target](interaction, Stealthily(), _NO_ARGUMENTS).manner == Stealthily()
 
 
 class TestSomeoneInTheDark:
@@ -266,12 +235,12 @@ class TestSomeoneInTheDark:
         interaction = InteractionForTests(InteractionId("hit"), reaches_unseen=False)
 
         with pytest.raises(UnseenTargetNotAllowedException):
-            PersonInteractionAttempt(ALICE, SomeoneInTheDark(), interaction, ChosenArguments(), Openly())
+            PersonInteractionAttempt(ALICE, SomeoneInTheDark(), interaction, ChosenArguments())
 
     def test_unseen_target_is_not_yet_a_person(self) -> None:
         """SomeoneInTheDark に向けた操作は、相手がまだ決まっていないので、近くにいる必要を答えず、person_as(TARGET) は SubjectNotInTriggerException を投げる。"""
         interaction = InteractionForTests(InteractionId("hit"), reaches_unseen=True)
-        attempt = PersonInteractionAttempt(ALICE, SomeoneInTheDark(), interaction, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(ALICE, SomeoneInTheDark(), interaction, ChosenArguments())
 
         assert attempt.copresence_requirements() == ()
         with pytest.raises(SubjectNotInTriggerException):
@@ -296,7 +265,6 @@ class TestArguments:
             NOTEBOOK,
             interaction,
             ChosenArguments({WORDS: TextArgumentValue("ここを掘れ"), ArgumentName("pen"): pen}),
-            Openly(),
         )
 
         assert attempt.argument(WORDS) == TextArgumentValue("ここを掘れ")
@@ -305,7 +273,7 @@ class TestArguments:
     def test_undeclared_argument_name_raises_when_asked(self) -> None:
         """宣言に無い名前を argument() に尋ねると ArgumentNotInTriggerException を投げる。"""
         attempt = CarriedItemInteractionAttempt(
-            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments(), Openly()
+            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments()
         )
 
         with pytest.raises(ArgumentNotInTriggerException):
@@ -314,7 +282,7 @@ class TestArguments:
     def test_undeclared_argument_message_names_the_attempt_and_the_argument(self) -> None:
         """宣言に無い引数 words を尋ねると、文は「<操作の repr> does not answer the argument 'words'」。"""
         attempt = CarriedItemInteractionAttempt(
-            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments(), Openly()
+            ALICE, NOTEBOOK, InteractionForTests(InteractionId("read")), ChosenArguments()
         )
 
         with pytest.raises(ArgumentNotInTriggerException) as raised:
@@ -339,7 +307,7 @@ class TestArguments:
         )
 
         with pytest.raises(ArgumentsDoNotMatchDeclarationException):
-            CarriedItemInteractionAttempt(ALICE, NOTEBOOK, interaction, ChosenArguments(arguments), Openly())
+            CarriedItemInteractionAttempt(ALICE, NOTEBOOK, interaction, ChosenArguments(arguments))
 
     def test_text_given_for_item_argument_raises(self) -> None:
         """品物の引数 (ItemArgument) に文を渡すと ArgumentsDoNotMatchDeclarationException を投げる。"""
@@ -350,7 +318,7 @@ class TestArguments:
 
         with pytest.raises(ArgumentsDoNotMatchDeclarationException):
             PersonInteractionAttempt(
-                ALICE, BOB, interaction, ChosenArguments({ArgumentName("gift"): TextArgumentValue("花")}), Openly()
+                ALICE, BOB, interaction, ChosenArguments({ArgumentName("gift"): TextArgumentValue("花")})
             )
 
 
@@ -375,7 +343,6 @@ class TestItemsHandled:
             ChosenArguments(
                 {ArgumentName("gift"): gift, ArgumentName("price"): price, WORDS: TextArgumentValue("どうぞ")}
             ),
-            Openly(),
         )
 
         assert set(attempt.items_handled()) == {gift, price}
@@ -388,15 +355,13 @@ class TestItemsHandled:
             arguments=(ArgumentDeclaration(ArgumentName("pen"), ItemArgument(writes=DisplayName("品物の名前"))),),
         )
         attempt = CarriedItemInteractionAttempt(
-            ALICE, NOTEBOOK, interaction, ChosenArguments({ArgumentName("pen"): pen}), Openly()
+            ALICE, NOTEBOOK, interaction, ChosenArguments({ArgumentName("pen"): pen})
         )
 
         assert set(attempt.items_handled()) == {NOTEBOOK, pen}
 
     def test_object_interaction_without_item_arguments_handles_no_item(self) -> None:
         """品物の引数の無い物への操作は、items_handled が空。"""
-        attempt = ObjectInteractionAttempt(
-            ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments(), Openly()
-        )
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, InteractionForTests(InteractionId("pull")), ChosenArguments())
 
         assert attempt.items_handled() == ()

@@ -55,7 +55,6 @@ from ai_rpg_world.game_world.application.settle_world_conditions import SettleWo
 from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
@@ -344,7 +343,6 @@ def door_breaks_at(spot: SpotId, *, by: PersonId | None = None) -> SightStimulus
         ),
         target=NoTarget(),
         seen_in_dark=False,
-        manner=Openly(),
         actor_departed=False,
         involved=() if by is None else (by,),
         salience=Notable(),

@@ -5,7 +5,6 @@ from itertools import permutations
 
 import pytest
 
-from ai_rpg_world.game_world.domain.action.manner import Openly, Stealthily
 from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
@@ -33,7 +32,6 @@ from ai_rpg_world.game_world.domain.perception.people_reached_by_stimuli import 
 from ai_rpg_world.game_world.domain.perception.perception_cause import HappeningFiring
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import StimulusDescription
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, Loudness, SoundReach
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
@@ -55,12 +53,6 @@ class _BrightSenses:
 
     def view_for(self, viewer: PersonId) -> PeopleAsSeen:
         return VIEW
-
-    def random(self) -> RandomSource:
-        return FractionsInOrder(())
-
-    def stealth(self) -> StealthRule:
-        return _RULES.stealth
 
     def hearing(self) -> HearingValues:
         return _RULES.hearing
@@ -108,7 +100,6 @@ def _fall_seen(*, fell: bool = False, noticed_later: NotNoticedLater | str = Not
         ),
         target=NoTarget(),
         seen_in_dark=False,
-        manner=Openly(),
         actor_departed=False,
         involved=(ALICE, BOB),
         salience=Notable(),
@@ -328,18 +319,12 @@ class TestPerceptionDeliveryReport:
 
 
 class _VoiceCarries(_BrightSenses):
-    def __init__(self, random: FractionsInOrder | None = None) -> None:
-        self._random = random if random is not None else FractionsInOrder(())
-
     def reach_of(self, origin: SpotId, loudness: Loudness) -> SoundReach:
         # 大きい声だけを、くぐもって聞こえる強さ (35 以上 50 未満) にする
         return SoundReach(levels={SQUARE: SoundLevel(40 if loudness is Loudness.LOUD else 75)})
 
-    def random(self) -> RandomSource:
-        return self._random
 
-
-def _talk_seen(*, to: PersonId | None = None, stealthily: bool = False) -> SightStimulus:
+def _talk_seen(*, to: PersonId | None = None) -> SightStimulus:
     clear = "{actor}が何か話している" if to is None else "{actor}が{target}に何かささやいた"
     people = {"actor": BOB} if to is None else {"actor": BOB, "target": to}
     return SightStimulus(
@@ -352,7 +337,6 @@ def _talk_seen(*, to: PersonId | None = None, stealthily: bool = False) -> Sight
         ),
         target=NoTarget(),
         seen_in_dark=False,
-        manner=Stealthily() if stealthily else Openly(),
         actor_departed=False,
         involved=tuple(people.values()),
         salience=Background(),
@@ -500,18 +484,6 @@ class TestWhatReachesEachPersonConveysTheMost:
         PeopleReachedByStimuli(recipient).deliver_all((_fall_seen(fell=True), voice), (awake(ALICE),), _VoiceCarries())
 
         assert recipient.perceived_texts == [(ALICE, "{actor}が倒れた"), (ALICE, "{actor}が「灯りを点けよう」と言った")]
-
-    def test_sights_without_a_voice_draw_no_more_than_before(self) -> None:
-        """声の無いまとまりで、こっそりの見える刺激が 2 つ並ぶと、アリスに 1 つ目が届いたあと 2 つ目は試さず、乱数は 1 回しか引かない (同じ seed の結果が変わらない)。"""
-        random = FractionsInOrder((0.0, 0.0))
-        recipient = _Recipient()
-
-        PeopleReachedByStimuli(recipient).deliver_all(
-            (_talk_seen(stealthily=True), _talk_seen(stealthily=True)), (awake(ALICE),), _VoiceCarries(random)
-        )
-
-        assert recipient.perceived_texts == [(ALICE, "{actor}が何か話している")]
-        assert random.left() == 1
 
     def test_muffled_voice_is_passed_over_and_the_clear_voice_takes_the_place_of_the_sight(self) -> None:
         """見える文、くぐもった声、はっきりした声の順に並ぶと、くぐもった声は言葉が無いので見送り、アリスにははっきりした声が見える文の位置に 1 つだけ届く。"""

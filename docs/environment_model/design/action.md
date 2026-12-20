@@ -117,56 +117,53 @@ class ActionKind(Enum):                     # どの世界にもある行為の�
     BUY_FROM_SHOP = "BUY_FROM_SHOP"
     SELL_TO_SHOP = "SELL_TO_SHOP"
     COLLECT_FROM_SHOP = "COLLECT_FROM_SHOP"
-Manner = Openly | Stealthily
-# Stealthily: 拾う・置く・渡すと、allows_stealth の操作だけ。見ていた人ごとに StealthRule の確率で気づく
-# (気づいた人にはふつうの文、気づかなかった人には何も届かない)。行っているあいだは StealthRule.duration_multiplier 倍、物音は 1 段小さい
 ```
 
 ### 行為ごとの性質
 
 共通の前提は、行為の種類を見分けずに、行為の型自身に性質を尋ねる (`kind() is SPEAK` のように外から分けない)。作者の操作は操作の宣言 (`InteractionDeclaration`) の欄を答える。組み込みの行為は次の値を答える。
 
-| 行為 | 体を使う (`exertion`) | 最中でも始められる | 近くにいる必要 (`copresence_requirements`) | 去った人も (`actor_requirement`) | こっそり |
-|---|---|---|---|---|---|
-| 移動 (TRAVEL) | ○ | × | — | ○ | × |
-| 話す (SPEAK) | × | ○ | ささやきだけ相手 | × | × |
-| 名乗る (INTRODUCE_SELF) | × | ○ | — | × | × |
-| 耳を澄ます (LISTEN) | × | × | — | ○ | × |
-| 待つ (WAIT) | × | × | — | ○ | × |
-| 介抱 (TEND) | ○ | × | 相手 | × | × |
-| 渡す (HAND_OVER) | ○ | × | 相手 | × | ○ |
-| 拾う (PICK_UP) | ○ | × | 地面の品物 | × | ○ |
-| 置く (DROP) | ○ | × | — | × | ○ |
-| 探す (SEARCH) | ○ | × | — | × | × |
-| 品物を使う (USE_ITEM) | ○ | × | 持っている品物 | × | × |
-| 区画に入る・出る | 区画の出入りの宣言 | × | — | × | × |
-| 持ち替え (HOLD / PUT_AWAY) | × | × | — | × | × |
-| 投票 (CAST_BALLOT) | × | × | — | × | × |
-| 店を開く (OPEN_SHOP) | ○ | × | — (いまいる場所に開く) | × | × |
-| 店を閉じる・品目を編集する・見た目を書き直す・受け取った品を引き取る | ○ | × | 自分の店 | × | × |
-| 店で買う・店に売る (BUY_FROM_SHOP / SELL_TO_SHOP) | ○ | × | 相手の店 | × | × |
-| 物・品物・人への操作 | 操作の宣言 | × | 物 / 持っている品物 / 相手 | 操作の宣言 | 操作の宣言 |
+| 行為 | 体を使う (`exertion`) | 最中でも始められる | 近くにいる必要 (`copresence_requirements`) | 去った人も (`actor_requirement`) |
+|---|---|---|---|---|
+| 移動 (TRAVEL) | ○ | × | — | ○ |
+| 話す (SPEAK) | × | ○ | ささやきだけ相手 | × |
+| 名乗る (INTRODUCE_SELF) | × | ○ | — | × |
+| 耳を澄ます (LISTEN) | × | × | — | ○ |
+| 待つ (WAIT) | × | × | — | ○ |
+| 介抱 (TEND) | ○ | × | 相手 | × |
+| 渡す (HAND_OVER) | ○ | × | 相手 | × |
+| 拾う (PICK_UP) | ○ | × | 地面の品物 | × |
+| 置く (DROP) | ○ | × | — | × |
+| 探す (SEARCH) | ○ | × | — | × |
+| 品物を使う (USE_ITEM) | ○ | × | 持っている品物 | × |
+| 区画に入る・出る | 区画の出入りの宣言 | × | — | × |
+| 持ち替え (HOLD / PUT_AWAY) | × | × | — | × |
+| 投票 (CAST_BALLOT) | × | × | — | × |
+| 店を開く (OPEN_SHOP) | ○ | × | — (いまいる場所に開く) | × |
+| 店を閉じる・品目を編集する・見た目を書き直す・受け取った品を引き取る | ○ | × | 自分の店 | × |
+| 店で買う・店に売る (BUY_FROM_SHOP / SELL_TO_SHOP) | ○ | × | 相手の店 | × |
+| 物・品物・人への操作 | 操作の宣言 | × | 物 / 持っている品物 / 相手 | 操作の宣言 |
 
 - 世界の行為として、去った人にできるのは、移動・耳を澄ます・待つだけ (幽霊は観戦者に近い)
 - 耳を澄ます (LISTEN) は、世界の行為として残すが、Being に出す行動の種類 (`ActionChoiceKind`) には無く、候補にも並べない。耳を澄ましても聞こえ方が変わらないうちは待つのと同じだから。聞こえ方を変える入口は #2305 (D2268-17)
 - 持ち替えは、疲れ切っていても持ち替えられるよう体を使わない扱い
-- 形の誤り (こっそり行えない行為に `Stealthily`、`reaches_unseen` でない操作に `SomeoneInTheDark`) は、行為を作るときにドメイン例外で断る。ツールの呼び方の誤りとして返す
+- 形の誤り (`reaches_unseen` でない操作に `SomeoneInTheDark`) は、行為を作るときにドメイン例外で断る。ツールの呼び方の誤りとして返す
 - `SomeoneInTheDark` の相手は、行うときに世界がその場から選ぶ。暗さは知覚 (ステージ 5) の明るさで決まるので、共通の前提では確かめない。共通の前提を通ったあとに 1 回だけ、行う人と同じ場所にいる死んでいないほかの人 (倒れている人も入る。暗がりで触れうる) から `facts.random()` で選び (`ActionPrerequisiteCheck.cleared` → `ActionAttempt.aimed_in`)、以後の前提・効果・`PersonActedEvent`・`ActionAttemptFailedEvent` は相手の決まった試みを持つ。選べる人がいなければ共通の規則 `NoOneFoundInTheDark` として断る (#2148)
 
 ## 行為の型
 
 ```python
-ObjectInteractionAttempt(actor: PersonId, obj: ObjectDeclaration, interaction: InteractionDeclaration, arguments: ActionArguments, manner: Manner)
-CarriedItemInteractionAttempt(actor: PersonId, item: ItemInstanceId, interaction: InteractionDeclaration, arguments: ActionArguments, manner: Manner)
-PersonInteractionAttempt(actor: PersonId, target: PersonId | SomeoneInTheDark, interaction: InteractionDeclaration, arguments: ActionArguments, manner: Manner)
+ObjectInteractionAttempt(actor: PersonId, obj: ObjectDeclaration, interaction: InteractionDeclaration, arguments: ActionArguments)
+CarriedItemInteractionAttempt(actor: PersonId, item: ItemInstanceId, interaction: InteractionDeclaration, arguments: ActionArguments)
+PersonInteractionAttempt(actor: PersonId, target: PersonId | SomeoneInTheDark, interaction: InteractionDeclaration, arguments: ActionArguments)
 
 ItemUseAttempt(actor: PersonId, item: ItemInstanceId)
 TendAttempt(actor: PersonId, target: PersonId)
-ItemHandOverAttempt(actor: PersonId, to: PersonId, items: tuple[ItemInstanceId, ...], gold: Gold, manner: Manner)
+ItemHandOverAttempt(actor: PersonId, to: PersonId, items: tuple[ItemInstanceId, ...], gold: Gold)
 # 品物かお金 (1G 以上) の少なくともどちらかを渡す。どちらも無ければ行為を作るときにドメイン例外 (形の誤り)。お金だけを渡してもよい (D2224)
 # お金が足りなければ渡す途中で PersonInventory.pay が断る (INSUFFICIENT_GOLD)。品物もお金も渡さない
-GroundItemPickupAttempt(actor: PersonId, item: ItemInstanceId, manner: Manner)
-ItemDropAttempt(actor: PersonId, item: ItemInstanceId, manner: Manner)
+GroundItemPickupAttempt(actor: PersonId, item: ItemInstanceId)
+ItemDropAttempt(actor: PersonId, item: ItemInstanceId)
 SpotSearchAttempt(actor: PersonId)
 EnterSectionAttempt(actor: PersonId, access: DeclaredSectionAccess)   # 区画の出入りの宣言の欄 (section、exertion) を読む Protocol
 HoldItemAttempt(actor: PersonId, item: ItemInstanceId)        # 手がふさがっていれば、今持っている物を荷にしまう
@@ -195,7 +192,7 @@ TextArgumentValue(text: str)            # 空でない文
 # ArgumentName は value_object/ の 1 つを、条件・効果・行為が使う
 ```
 
-物・品物・人への操作は、操作の宣言 (`InteractionDeclaration`) の欄 (`interaction_id`、`exertion`、`actor_requirement`、`allows_stealth`、`reaches_unseen`、`arguments`) を読んで性質を答える。
+物・品物・人への操作は、操作の宣言 (`InteractionDeclaration`) の欄 (`interaction_id`、`exertion`、`actor_requirement`、`reaches_unseen`、`arguments`) を読んで性質を答える。
 
 モンスターへの攻撃は `AttackMonsterAttempt(actor, monster: MonsterId)` ([monster.md](monster.md))。
 

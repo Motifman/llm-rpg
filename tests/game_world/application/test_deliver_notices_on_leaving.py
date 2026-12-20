@@ -15,7 +15,6 @@ from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_
     DeliverNoticesOnLeavingHandler,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.progress import OutcomeDeclaration
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Notable, NoTarget, NotSeenWithoutActor, SightStimulus, SightTexts
@@ -70,7 +69,6 @@ def _collapse() -> SightStimulus:
         ),
         target=NoTarget(),
         seen_in_dark=False,
-        manner=Openly(),
         actor_departed=False,
         involved=(_AKI,),
         salience=Notable(),

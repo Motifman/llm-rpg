@@ -18,9 +18,6 @@ class DeclaredInteraction(Protocol):
     def actor_requirement(self) -> ActorRequirement: ...
 
     @property
-    def allows_stealth(self) -> bool: ...
-
-    @property
     def reaches_unseen(self) -> bool: ...
 
     @property

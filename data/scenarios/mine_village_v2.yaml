@@ -1032,7 +1032,6 @@ person_interactions:
     effect:
       move_item: { from_who: target, to_who: actor, item: random_item_of }
     success_text: 相手の荷から何かを抜き取った。
-    allows_stealth: true
     perceived_as:
       witness:
         clear: "{actor}が{target}の荷から何かを抜き取った。"

@@ -11,7 +11,6 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName, ItemSpecId,
 from ai_rpg_world.game_world.domain.whereabouts import NotAtSpot, PersonOccupant
 
 if TYPE_CHECKING:
-    from ai_rpg_world.game_world.domain.action.manner import Manner
     from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
     from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
     from ai_rpg_world.game_world.domain.people import NameInText
@@ -25,7 +24,6 @@ class WitnessedAct:
     perception: PerceptionDeclaration
     names: Mapping[str, NameInText]
     target: PersonId | NoTarget
-    manner: Manner
     source: SoundSource
 
     def stimuli_at(
@@ -39,7 +37,6 @@ class WitnessedAct:
             self.names,
             at,
             target=self.target,
-            manner=self.manner,
             source=self.source,
             present=present,
             kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
@@ -51,7 +48,7 @@ class WitnessedAct:
     ) -> tuple[Stimulus, ...]:
         if isinstance(where, NotAtSpot):
             return ()
-        return self.perception.failure_seen_at(where, actor, self.names, at, target=self.target, manner=self.manner)
+        return self.perception.failure_seen_at(where, actor, self.names, at, target=self.target)
 
 
 def item_names(

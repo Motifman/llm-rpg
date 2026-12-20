@@ -14,7 +14,6 @@ from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueRule
 from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending, TendRule
 from ai_rpg_world.game_world.domain.sound.hearing_values import HearingValues
 from ai_rpg_world.game_world.domain.value_object import Capacity, Damage, HitPoints, Ticks
@@ -39,7 +38,6 @@ class WorldRules:
     departed_persons_act: bool
     name_tags: bool
     hearing: HearingValues
-    stealth: StealthRule
     action_durations: Mapping[ActionKind, Ticks]
     person_max_hp: HitPoints
     pack_capacity: Capacity

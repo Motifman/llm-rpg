@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.people.text_about_people import TextAboutPeople
 from ai_rpg_world.game_world.domain.perception.bodily_stimulus import BodilyStimulus
 from ai_rpg_world.game_world.domain.perception.no_target import NoTarget
@@ -36,7 +35,6 @@ class ItemRanOutNotice:
             ),
             target=NoTarget(),
             seen_in_dark=False,
-            manner=Openly(),
             actor_departed=False,
             involved=(),
             salience=Background(),
