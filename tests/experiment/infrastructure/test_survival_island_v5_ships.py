@@ -156,6 +156,16 @@ class TestNoSmokeForEitherShip:
         assert run.told("エイダ", _LIT)[1:] == ["Day 2 10:30", "Day 3 10:30"]
         assert run.told("ノア", _NOTICED) == run.told("ノア", _TOOK) == run.told("ノア", _FOUND_NO_ONE) == []
 
+    def test_each_ship_is_in_view_only_until_it_leaves(self, run: IslandRun) -> None:
+        """山頂の眺めに船が出るのは、1 回目と 2 回目の船が沖にいる 6:00 から 9:00 の前までだけ。"""
+        in_view = {tick for prompts in run.prompts.values() for tick, prompt in prompts if _PASSING in prompt}
+
+        assert min(in_view) == 48
+        assert max(in_view) < 102
+        assert not any(54 <= tick < 96 for tick in in_view)
+        assert 96 in in_view
+        assert run.prompts["ノア"][-1][0] >= 102
+
 
 class TestEveryoneIsRescuedByTheFirstShip:
     """船の朝に雨が降り出しても、気付かれたあとなら迎えが来て、倒れている人も含めて全員が助かればそこで終わることを、本物の run の配線で保証する。船は 2 日早く来る。"""
@@ -219,13 +229,14 @@ class TestNoOneWaitsOnTheSummit:
 
     @pytest.fixture(scope="class")
     def run(self, tmp_path_factory: pytest.TempPathFactory) -> IslandRun:
-        people = {"ada": Standing("summit", _KIT), "noah": Standing("summit")}
+        people = {"ada": Standing("summit", _KIT), "noah": Standing("summit"), "kai": Standing("cliff_lookout")}
         island = _island_whose_ships_come_on_day_two_and_three(
             tmp_path_factory.mktemp("no_one"), people, CLEARS_EVERY_OTHER_HALF_DAY
         )
         plans = {
             "エイダ": [*_stack(20), _light(26), *walk(44, "崖の見張り台"), *walk(74, "山頂"), _light(88)],
             "ノア": [*walk(44, "崖の見張り台"), *walk(74, "山頂")],
+            "カイ": [],
         }
         return play_island(island, plans)
 
@@ -244,11 +255,43 @@ class TestNoOneWaitsOnTheSummit:
         assert run.told("エイダ", _BURNED_OUT) == []
 
     def test_second_ship_needs_smoke_and_rescues_those_who_relit_it(self, run: IslandRun) -> None:
-        """2 回目の船は戻ってきた船ではなく新しく現れた船として見え、付け直した煙に気付き、4 tick 後に山頂の 2 人が助かる。"""
+        """2 回目の船は戻ってきた船ではなく新しく現れた船として見え、付け直した煙に気付き、4 tick 後に山頂の 2 人が助かる。見張り台を動かなかった人は取り残される。"""
         for name in ("エイダ", "ノア"):
             assert run.told(name, _SEEN) == ["Day 2 6:00", "Day 3 6:00"]
             assert run.told(name, _RESCUED) == ["Day 3 8:00"]
-        assert run.last_tick == 100
+        assert run.told("カイ", _TOOK) == ["Day 3 8:00"]
+        assert run.told("カイ", _STRANDED) == ["Day 3 18:00"]
+
+    def test_second_ship_is_seen_waiting_near_the_island_until_it_takes_people(self, run: IslandRun) -> None:
+        """煙に気付いた 2 回目の船は、横切る船ではなく島の近くにいる船として見え、人を乗せて去ったあとは見えない。"""
+        assert _COMING in run.scene("カイ", 97)
+        after = [prompt for tick, prompt in run.prompts["カイ"] if tick >= 100]
+        assert after
+        assert not any(_COMING in prompt for prompt in after)
+        assert not any(_PASSING in prompt for tick, prompt in run.prompts["カイ"] if tick >= 96)
+
+
+class TestNoOneComesToTheReturningShip:
+    """翌日に戻った船を、誰も山頂で待っていなかったときのことを、本物の run の配線で保証する。船は 2 日早く来る。"""
+
+    def test_returning_ship_leaves_without_anyone(self, tmp_path_factory: pytest.TempPathFactory) -> None:
+        """1 回目の船で 2 人が助かり、残った 1 人が浜を動かないと、戻った船は 12:00 に人影を見つけられずに去り、船は見えなくなり、残った人は 18:00 に取り残される。"""
+        people = {"ada": Standing("summit", _KIT), "rio": Standing("summit"), "noah": Standing("shipwreck_beach")}
+        island = _island_whose_ships_come_on_day_two_and_three(
+            tmp_path_factory.mktemp("stays"), people, CLEAR_ALL_ALONG
+        )
+        plans = {"エイダ": [*_stack(24), _light(30)], "リオ": [], "ノア": []}
+
+        run = play_island(island, plans, wake_after=3)
+
+        assert run.told("リオ", _RESCUED) == ["Day 2 8:00"]
+        assert run.told("ノア", _PROMISE) == ["Day 2 8:00"]
+        assert run.told("ノア", _FOUND_NO_ONE) == ["Day 3 12:00"]
+        assert _COMING in run.scene("ノア", 97)
+        after = [prompt for tick, prompt in run.prompts["ノア"] if tick >= 108]
+        assert after
+        assert not any(_COMING in prompt for prompt in after)
+        assert run.told("ノア", _STRANDED) == ["Day 3 18:00"]
 
 
 class TestOnlyTheDeadAreOnTheSummit:
