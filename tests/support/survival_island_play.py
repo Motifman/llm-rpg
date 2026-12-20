@@ -110,6 +110,7 @@ class _ActingAtTheirTimes(ActionChoosingCompletion):
         self._lock = threading.Lock()
         self._left = {name: list(steps) for name, steps in plans.items()}
         self.prompts: dict[str, list[tuple[int, str]]] = {name: [] for name in plans}
+        self.system_prompts: dict[str, str] = {}
 
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
@@ -119,6 +120,7 @@ class _ActingAtTheirTimes(ActionChoosingCompletion):
         now = _tick_of(prompt)
         with self._lock:
             self.prompts[name].append((now, prompt))
+            self.system_prompts[name] = messages[0]["content"]
             due = bool(self._left[name]) and self._left[name][0].tick <= now
             step = self._left[name].pop(0) if due else Step(now, "wait", {})
         return ActionChoosingReply(
@@ -131,6 +133,7 @@ class _ActingAtTheirTimes(ActionChoosingCompletion):
 class IslandRun:
     last_tick: int
     prompts: Mapping[str, Sequence[tuple[int, str]]]
+    system_prompts: Mapping[str, str]
     lived: Mapping[str, str]
     """その人の記憶に入った出来事の全文。世界を離れたあとのプロンプトは無いので、結末の知らせはここで見る。"""
 
@@ -165,4 +168,4 @@ def play_island(
         name: "\n".join(events for persona, events in episodes.written if f"あなたは{name}" in persona)
         for name in plans
     }
-    return IslandRun(result.last_tick.value, choosing.prompts, lived)
+    return IslandRun(result.last_tick.value, choosing.prompts, choosing.system_prompts, lived)
