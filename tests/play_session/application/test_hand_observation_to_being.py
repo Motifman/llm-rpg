@@ -3,7 +3,6 @@ from __future__ import annotations
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.short_term_memory import Perception
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerceptionCommand
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import (
     Notable,

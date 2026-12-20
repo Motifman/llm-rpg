@@ -107,22 +107,6 @@ class TestReadingUnseen:
 class TestUnseenWhereItCannotBe:
     """unseen を書けない組み合わせと欄を、読み込みで止めることを保証する。"""
 
-    def test_unseen_with_stealth_stops_loading(self, tmp_path: Path) -> None:
-        """witness: unseen と allows_stealth: true を同じ操作に書くと、その操作を場所とし、unseen にできないと言う DesignFlaw で止まる。"""
-        text = control_room_text(UNSEEN_WITNESS, SILENT, "        allows_stealth: true\n")
-
-        flaws = _flaws(tmp_path, text)
-
-        assert [("cut_power" in str(flaw), "cannot be unseen" in flaw.reason) for flaw in flaws] == [(True, True)]
-
-    def test_stealth_with_witness_texts_still_loads(self, tmp_path: Path) -> None:
-        """allows_stealth: true でも目撃の文を書いた操作は、今どおり読み込める (上の試験の対照)。"""
-        text = control_room_text(
-            '          witness: { clear: "{actor}が端末を操作した。" }\n', SILENT, "        allows_stealth: true\n"
-        )
-
-        assert _cut_power(_load(tmp_path, text)).allows_stealth
-
     def test_unseen_on_person_interaction_stops_loading(self, tmp_path: Path) -> None:
         """人への操作 shove に witness: unseen と書くと、person_interaction shove の perceived_as を場所とする DesignFlaw で止まる。"""
         text = control_room_text().replace("characters:\n", _PERSON_INTERACTION + "characters:\n")

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration
@@ -57,7 +56,6 @@ class SightAt:
                 witness=self.texts.about_named({}, {}),
                 target=NoTarget(),
                 seen_in_dark=False,
-                manner=Openly(),
                 actor_departed=False,
                 involved=(),
                 salience=self.salience,

@@ -15,8 +15,3 @@ class Probability:
         if not 0.0 <= value <= 1.0:
             raise ValueOutOfRangeException(f"Probability must be within [0, 1], got {value}")
         object.__setattr__(self, "value", value)
-
-    def __add__(self, bonus: Probability) -> Probability:
-        if not isinstance(bonus, Probability):
-            return NotImplemented
-        return Probability(min(1.0, self.value + bonus.value))

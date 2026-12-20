@@ -40,10 +40,6 @@ class ActionNotOfferedException(GameWorldDomainException):
     error_code = "GAME_WORLD.ACTION.NOT_OFFERED"
 
 
-class StealthNotAllowedException(GameWorldDomainException):
-    error_code = "GAME_WORLD.ACTION.STEALTH_NOT_ALLOWED"
-
-
 class UnseenTargetNotAllowedException(GameWorldDomainException):
     error_code = "GAME_WORLD.ACTION.UNSEEN_TARGET_NOT_ALLOWED"
 

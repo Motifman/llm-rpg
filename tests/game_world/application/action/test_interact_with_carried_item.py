@@ -9,7 +9,6 @@ from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal
 from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemDropAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotCarrying
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.subject import Actor
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.effect.item_effects import TakeItemEffect

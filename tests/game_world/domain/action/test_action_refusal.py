@@ -9,7 +9,6 @@ from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, 
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemDropAttempt, TravelAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotCarrying, TooTired
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.condition import HiddenFailure
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
@@ -27,7 +26,7 @@ _LAMP = item_spec("lamp")
 _LAMP_1 = ItemInstanceId("lamp_1")
 _DESIGN = compose_world(nouns(item_specs=(_LAMP,)))
 _REFUSAL = ActionRefusal(
-    attempt=ItemDropAttempt(_ALICE, _LAMP_1, Openly()),
+    attempt=ItemDropAttempt(_ALICE, _LAMP_1),
     reason=NotCarrying(),
     text=TextWithUnassignedPeople("持っていない。").about({}),
 )

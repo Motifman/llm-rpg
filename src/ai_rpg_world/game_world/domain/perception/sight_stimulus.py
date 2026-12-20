@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import final
 
-from ai_rpg_world.game_world.domain.action.manner import Openly, Stealthily
-from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.exception.perception_exception import TargetNotInvolvedException
 from ai_rpg_world.game_world.domain.lighting.lighting import Lighting
 from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesClearly, SeesShapes, SightQuality
@@ -28,9 +25,8 @@ from ai_rpg_world.game_world.domain.perception.perception_senses import Percepti
 from ai_rpg_world.game_world.domain.perception.salience import Salience
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound.sounds_this_tick import NoMonsterListening, SoundsThisTick
-from ai_rpg_world.game_world.domain.value_object import PersonId, Probability, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 
 
 @final
@@ -67,9 +63,6 @@ class SightTarget:
     def texts_for(self, viewer: PersonId, witness: SightTexts) -> SightTexts:
         return self.texts if viewer == self.person else witness
 
-    def notice_chances_for(self, viewer: PersonId, stealth: StealthRule) -> Mapping[SightQuality, Probability]:
-        return stealth.notice_by_target if viewer == self.person else stealth.notice_by_bystander
-
 
 @final
 @dataclass(frozen=True)
@@ -78,7 +71,6 @@ class SightStimulus:
     witness: SightTexts
     target: SightTarget | NoTarget
     seen_in_dark: bool
-    manner: Openly | Stealthily
     actor_departed: bool
     involved: tuple[PersonId, ...]
     salience: Salience
@@ -121,8 +113,6 @@ class SightStimulus:
             self.present.position(perceiver),
             self.light.lighting_at(self.where, senses),
             senses.view_for(perceiver.person),
-            senses.random(),
-            senses.stealth(),
         )
 
     def perceived_by(
@@ -130,16 +120,13 @@ class SightStimulus:
         perceiver: Perceiver,
         lighting: Lighting,
         view: PeopleAsSeen,
-        random: RandomSource,
-        stealth: StealthRule,
     ) -> PerceptionOutcome:
         if not perceiver.is_at(self.where):
             return NotPerceived(NotPerceivedReason.ELSEWHERE)
         texts = self.target.texts_for(perceiver.person, self.witness)
-        chances = self.target.notice_chances_for(perceiver.person, stealth)
         involved = perceiver.person in self.involved
         return perceiver.notices_surroundings(involved).outcome(
-            when_aware=lambda: self._seen(perceiver, texts, lighting, view, random, chances, stealth, involved),
+            when_aware=lambda: self._seen(perceiver, texts, lighting, view, involved),
             on_waking=lambda: MissedNotice.from_text(texts.noticed_later, view, self.at),
         )
 
@@ -149,9 +136,6 @@ class SightStimulus:
         texts: SightTexts,
         lighting: Lighting,
         view: PeopleAsSeen,
-        random: RandomSource,
-        chances: Mapping[SightQuality, Probability],
-        stealth: StealthRule,
         involved: bool,
     ) -> PerceptionOutcome:
         visible = texts if not self.actor_departed or perceiver.sees_departed_people() else texts.without_actor()
@@ -162,9 +146,6 @@ class SightStimulus:
             perceiver=perceiver,
             texts=visible,
             view=view,
-            random=random,
-            chances=chances,
-            attentive_bonus=stealth.attentive_bonus,
             calls_attention=involved or self.salience.stands_out(),
         )
         return perceiver.sight_in(lighting).read(sighting)
@@ -177,9 +158,6 @@ class _Sighting:
     perceiver: Perceiver
     texts: SightTexts
     view: PeopleAsSeen
-    random: RandomSource
-    chances: Mapping[SightQuality, Probability]
-    attentive_bonus: Probability
     calls_attention: bool
 
     def when_clear(self) -> PerceptionOutcome:
@@ -196,10 +174,6 @@ class _Sighting:
         return NotPerceived(NotPerceivedReason.TOO_DARK)
 
     def _seen_as(self, text: TextWithAssignedPeople, sight: SeesClearly | SeesShapes) -> PerceptionOutcome:
-        if not self.stimulus.manner.noticed_when(
-            lambda: self.perceiver.notices_stealthy_act(self.chances[sight], self.attentive_bonus, self.random)
-        ):
-            return NotPerceived(NotPerceivedReason.STEALTH_UNNOTICED)
         return Perceived(
             perceiver=self.perceiver.person,
             text=text,

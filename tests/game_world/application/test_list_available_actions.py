@@ -85,7 +85,6 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
     SomeoneInTheDark,
 )
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.offered_action import (
     BALLOT,
     CONTENT,
@@ -507,23 +506,23 @@ class TestListAvailableActions:
                 SpeechAttempt(_ALICE, Shout(_CAROL), _UNWORDED),
                 IntroductionAttempt(_ALICE),
                 TravelAttempt(_ALICE, outside),
-                GroundItemPickupAttempt(_ALICE, mine.rope, Openly()),
-                ItemDropAttempt(_ALICE, lamp, Openly()),
-                ItemDropAttempt(_ALICE, rock, Openly()),
+                GroundItemPickupAttempt(_ALICE, mine.rope),
+                ItemDropAttempt(_ALICE, lamp),
+                ItemDropAttempt(_ALICE, rock),
                 HoldItemAttempt(_ALICE, rock),
                 PutAwayItemAttempt(_ALICE, lamp),
                 ItemUseAttempt(_ALICE, lamp),
                 TendAttempt(_ALICE, _BOB),
-                ItemHandOverAttempt(_ALICE, _CAROL, (lamp,), Openly()),
-                ItemHandOverAttempt(_ALICE, _CAROL, (rock,), Openly()),
+                ItemHandOverAttempt(_ALICE, _CAROL, (lamp,)),
+                ItemHandOverAttempt(_ALICE, _CAROL, (rock,)),
                 EnterSectionAttempt(_ALICE, cart),
-                ObjectInteractionAttempt(_ALICE, door, _KNOCK, ChosenArguments(), Openly()),
-                CarriedItemInteractionAttempt(_ALICE, lamp, _RUB, ChosenArguments(), Openly()),
-                PersonInteractionAttempt(_ALICE, _CAROL, _WAVE, ChosenArguments(), Openly()),
-                PersonInteractionAttempt(_ALICE, _BOB, _WAVE, ChosenArguments(), Openly()),
+                ObjectInteractionAttempt(_ALICE, door, _KNOCK, ChosenArguments()),
+                CarriedItemInteractionAttempt(_ALICE, lamp, _RUB, ChosenArguments()),
+                PersonInteractionAttempt(_ALICE, _CAROL, _WAVE, ChosenArguments()),
+                PersonInteractionAttempt(_ALICE, _BOB, _WAVE, ChosenArguments()),
             ]
         )
-        assert _not_now(actions) == [ObjectInteractionAttempt(_ALICE, door, _UNLOCK, ChosenArguments(), Openly())]
+        assert _not_now(actions) == [ObjectInteractionAttempt(_ALICE, door, _UNLOCK, ChosenArguments())]
 
     def test_every_doable_action_goes_through_when_tried(self) -> None:
         """明るい坑道でできるに分けた行為のうち、値を選ぶ必要の無いものは、1 つずつ新しい坑道で試すと、どれも断られずに通る。"""
@@ -549,14 +548,14 @@ class TestListAvailableActions:
     def test_action_with_hidden_failure_is_listed_as_doable(self) -> None:
         """誰にも見えない陣営の所属を前提にする操作 (人狼と遠吠えする) は、相手が仲間でない carol でもできるに出る。試すと、伏せた理由で断られる。"""
         mine = _Mine(person_interactions=(_HOWL_WITH,))
-        toward_carol = PersonInteractionAttempt(_ALICE, _CAROL, _HOWL_WITH, ChosenArguments(), Openly())
+        toward_carol = PersonInteractionAttempt(_ALICE, _CAROL, _HOWL_WITH, ChosenArguments())
 
         actions = mine.lists()
         reply = mine.tries(toward_carol)
 
         assert [a for a in _doable(actions) if isinstance(a, PersonInteractionAttempt)] == [
             toward_carol,
-            PersonInteractionAttempt(_ALICE, _BOB, _HOWL_WITH, ChosenArguments(), Openly()),
+            PersonInteractionAttempt(_ALICE, _BOB, _HOWL_WITH, ChosenArguments()),
         ]
         assert isinstance(reply, ActionRefused)
         assert reply.refusal.text.template.template != _NOT_A_WOLF_TEXT
@@ -569,7 +568,7 @@ class TestListAvailableActions:
         actions = mine.lists()
 
         assert [a for a in _doable(actions) if isinstance(a, ObjectInteractionAttempt)] == [
-            ObjectInteractionAttempt(_ALICE, door, _CARVE, ArgumentsNotChosen(), Openly())
+            ObjectInteractionAttempt(_ALICE, door, _CARVE, ArgumentsNotChosen())
         ]
 
     def test_interaction_awaiting_its_code_is_doable_while_the_door_is_closed(self) -> None:
@@ -579,16 +578,14 @@ class TestListAvailableActions:
 
         actions = mine.lists()
 
-        assert ObjectInteractionAttempt(_ALICE, door, _OPEN_WITH_CODE, ArgumentsNotChosen(), Openly()) in _doable(
-            actions
-        )
+        assert ObjectInteractionAttempt(_ALICE, door, _OPEN_WITH_CODE, ArgumentsNotChosen()) in _doable(actions)
 
     def test_interaction_awaiting_its_code_is_not_now_once_the_door_is_open(self) -> None:
         """扉が開いたあとは、番号が分からなくても前提の前半が成り立たないので、作者の文を理由にできないに出る。"""
         mine = _Mine(object_interactions=(_OPEN_WITH_CODE,))
         mine.open_door()
         door = mine.design.nouns.object_of(_DOOR.object_id)
-        unworded = ObjectInteractionAttempt(_ALICE, door, _OPEN_WITH_CODE, ArgumentsNotChosen(), Openly())
+        unworded = ObjectInteractionAttempt(_ALICE, door, _OPEN_WITH_CODE, ArgumentsNotChosen())
 
         actions = mine.lists()
 
@@ -601,7 +598,7 @@ class TestListAvailableActions:
         door = mine.design.nouns.object_of(_DOOR.object_id)
 
         with pytest.raises(ArgumentsNotChosenException):
-            mine.tries(ObjectInteractionAttempt(_ALICE, door, _OPEN_WITH_CODE, ArgumentsNotChosen(), Openly()))
+            mine.tries(ObjectInteractionAttempt(_ALICE, door, _OPEN_WITH_CODE, ArgumentsNotChosen()))
 
     def test_dark_mine_hides_ground_items_and_unidentified_people(self) -> None:
         """暗い坑道では、地面のロープを拾う、誰か分からない bob の介抱、carol へ渡す、は候補に出ない。暗がりで見える扉の操作は出る。"""
@@ -618,7 +615,7 @@ class TestListAvailableActions:
 
         attempts = [a.attempt for a in mine.lists() if isinstance(a.attempt, PersonInteractionAttempt)]
 
-        assert attempts == [PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _TAP, ChosenArguments(), Openly())]
+        assert attempts == [PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _TAP, ChosenArguments())]
 
     def test_someone_in_the_dark_is_judged_by_common_rules_only(self) -> None:
         """暗がりの誰かへの操作は、行為ごとの前提 (鍵が要る) を満たしていなくてもできるに出る。相手を選ばないので、相手を引くくじも進まない。"""
@@ -627,7 +624,7 @@ class TestListAvailableActions:
         actions = listed.lists()
 
         assert [a for a in _doable(actions) if isinstance(a, PersonInteractionAttempt)] == [
-            PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _GREET_BY_KEY, ChosenArguments(), Openly())
+            PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _GREET_BY_KEY, ChosenArguments())
         ]
         assert listed.next_fraction() == untouched.next_fraction()
 
@@ -741,7 +738,7 @@ class TestOfferedActions:
         mine = _Mine(object_interactions=(_CARVE,))
         door = mine.design.nouns.object_of(_DOOR.object_id)
 
-        offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _CARVE, ArgumentsNotChosen(), Openly()))
+        offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _CARVE, ArgumentsNotChosen()))
 
         assert offered == OfferedAction(
             ActionChoiceKind.INTERACT,
@@ -754,7 +751,7 @@ class TestOfferedActions:
         mine = _Mine()
         lamp = mine.lamp()
 
-        offered = mine.offered(CarriedItemInteractionAttempt(_ALICE, lamp, _RUB, ChosenArguments(), Openly()))
+        offered = mine.offered(CarriedItemInteractionAttempt(_ALICE, lamp, _RUB, ChosenArguments()))
 
         assert offered.steps == (
             OfferedStep(INTERACTION_TARGET, DisplayName("lamp"), lamp),
@@ -767,7 +764,7 @@ class TestOfferedActions:
         door, lamp, rock = mine.design.nouns.object_of(_DOOR.object_id), mine.lamp(), mine.rock()
         loot = OfferedValue("loot", "品物の名前")
 
-        offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _GRAB, ArgumentsNotChosen(), Openly()))
+        offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _GRAB, ArgumentsNotChosen()))
 
         assert offered.inputs == (
             OfferedItemPick(
@@ -783,9 +780,7 @@ class TestOfferedActions:
         rock = mine.rock()
         loot = OfferedValue("loot", "品物の名前")
 
-        offered = mine.offered(
-            PersonInteractionAttempt(_ALICE, _CAROL, _GRAB, ArgumentsNotChosen(), Openly()), {_CAROL: (rock,)}
-        )
+        offered = mine.offered(PersonInteractionAttempt(_ALICE, _CAROL, _GRAB, ArgumentsNotChosen()), {_CAROL: (rock,)})
 
         assert offered.inputs == (
             OfferedItemPick(loot, (OfferedStep(loot, DisplayName("rock"), rock),), DisplayName("品物の名前")),
@@ -795,7 +790,7 @@ class TestOfferedActions:
         """暗がりの誰かへの操作は、相手の候補が「暗がりの誰か」になる。"""
         mine = _Mine(Lighting.DARK, person_interactions=(_TAP,))
 
-        offered = mine.offered(PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _TAP, ChosenArguments(), Openly()))
+        offered = mine.offered(PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), _TAP, ChosenArguments()))
 
         assert offered.steps[0] == OfferedStep(INTERACTION_TARGET, DisplayName("暗がりの誰か"))
 
@@ -805,9 +800,7 @@ class TestOfferedActions:
         grab = replace(_GRAB, reaches_unseen=True)
         loot = OfferedValue("loot", "品物の名前")
 
-        offered = mine.offered(
-            PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), grab, ArgumentsNotChosen(), Openly())
-        )
+        offered = mine.offered(PersonInteractionAttempt(_ALICE, SomeoneInTheDark(), grab, ArgumentsNotChosen()))
 
         assert offered.inputs == (OfferedItemPick(loot, (), DisplayName("品物の名前")),)
 
@@ -816,7 +809,7 @@ class TestOfferedActions:
         mine = _Mine()
 
         with pytest.raises(SeveralItemsNotOfferedException):
-            mine.offered(ItemHandOverAttempt(_ALICE, _CAROL, (mine.lamp(), mine.rock()), Openly()))
+            mine.offered(ItemHandOverAttempt(_ALICE, _CAROL, (mine.lamp(), mine.rock())))
 
     def test_listening_is_neither_listed_nor_offered(self) -> None:
         """耳を澄ます試みは明るい坑道の一覧に出ず、行動の選択肢にしようとすると ActionNotOfferedException を投げる (#2305 まで)。"""
@@ -870,7 +863,7 @@ class TestOfferedActions:
             mine.offered(attempt).steps
             for attempt in (
                 ItemUseAttempt(_ALICE, lamp),
-                ItemDropAttempt(_ALICE, rock, Openly()),
+                ItemDropAttempt(_ALICE, rock),
                 HoldItemAttempt(_ALICE, rock),
                 PutAwayItemAttempt(_ALICE, lamp),
             )
@@ -888,7 +881,7 @@ class TestOfferedActions:
         mine = _Mine()
         lamp = mine.lamp()
 
-        offered = mine.offered(ItemHandOverAttempt(_ALICE, _CAROL, (lamp,), Openly()))
+        offered = mine.offered(ItemHandOverAttempt(_ALICE, _CAROL, (lamp,)))
 
         assert offered.steps == (
             OfferedStep(RECIPIENT, mine.ref_of(_CAROL)),

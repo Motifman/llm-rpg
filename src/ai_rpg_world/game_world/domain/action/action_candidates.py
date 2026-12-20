@@ -28,7 +28,6 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
     SomeoneInTheDark,
 )
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechContentNotChosen, Whisper
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectDeclaration
@@ -97,10 +96,10 @@ class ActionCandidates:
         return tuple(TravelAttempt(self._actor, destination) for destination in self._in_view.destinations)
 
     def pickups(self) -> tuple[GroundItemPickupAttempt, ...]:
-        return tuple(GroundItemPickupAttempt(self._actor, item, Openly()) for item in self._in_view.ground_items)
+        return tuple(GroundItemPickupAttempt(self._actor, item) for item in self._in_view.ground_items)
 
     def drops(self) -> tuple[ItemDropAttempt, ...]:
-        return tuple(ItemDropAttempt(self._actor, item, Openly()) for item in self._inventory.items())
+        return tuple(ItemDropAttempt(self._actor, item) for item in self._inventory.items())
 
     def holds(self) -> tuple[HoldItemAttempt, ...]:
         return tuple(HoldItemAttempt(self._actor, item) for item in self._inventory.packed_items())
@@ -125,7 +124,7 @@ class ActionCandidates:
 
     def hand_overs(self) -> tuple[ItemHandOverAttempt, ...]:
         return tuple(
-            ItemHandOverAttempt(self._actor, person, (item,), Openly())
+            ItemHandOverAttempt(self._actor, person, (item,))
             for person in self._in_view.awake
             for item in self._inventory.items()
         )
@@ -146,21 +145,21 @@ class ActionCandidates:
 
     def object_interactions(self) -> tuple[ObjectInteractionAttempt, ...]:
         return tuple(
-            ObjectInteractionAttempt(self._actor, declared, interaction, _arguments_of(interaction), Openly())
+            ObjectInteractionAttempt(self._actor, declared, interaction, _arguments_of(interaction))
             for declared in self._in_view.objects
             for interaction in self._design.interactions_on_object(declared.object_id)
         )
 
     def carried_item_interactions(self) -> tuple[CarriedItemInteractionAttempt, ...]:
         return tuple(
-            CarriedItemInteractionAttempt(self._actor, item, interaction, _arguments_of(interaction), Openly())
+            CarriedItemInteractionAttempt(self._actor, item, interaction, _arguments_of(interaction))
             for item in self._inventory.items()
             for interaction in self._design.interactions_on_item(self._facts.item(item).spec_id)
         )
 
     def person_interactions(self) -> tuple[PersonInteractionAttempt, ...]:
         return tuple(
-            PersonInteractionAttempt(self._actor, person, interaction, _arguments_of(interaction), Openly())
+            PersonInteractionAttempt(self._actor, person, interaction, _arguments_of(interaction))
             for person in (*self._in_view.awake, *self._in_view.down)
             for interaction in self._design.person_interactions()
         )
@@ -177,7 +176,7 @@ class ActionCandidates:
         if not self._in_view.someone_unidentified:
             return ()
         return tuple(
-            PersonInteractionAttempt(self._actor, SomeoneInTheDark(), interaction, _arguments_of(interaction), Openly())
+            PersonInteractionAttempt(self._actor, SomeoneInTheDark(), interaction, _arguments_of(interaction))
             for interaction in self._design.person_interactions()
             if interaction.reaches_unseen
         )
