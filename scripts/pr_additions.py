@@ -254,7 +254,12 @@ def _form(items: list[str]) -> str:
 def _hook(payload: dict) -> int:
     command, directory = payload["tool_input"]["command"], Path(payload["cwd"])
     # ヒアドキュメントの中の文に「gh pr create」や引用符があっても、コマンドと取り違えないよう外す
-    words = shlex.split(_HEREDOC.sub(r"<< \3", command))
+    command = _HEREDOC.sub(r"<< \3", command)
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        # "$(printf "it's")" のような入れ子の引用符は切り分けられない。本文は読めないが、止めるかどうかは決められる
+        words = command.split()
     starts = [i for i in range(len(words)) if words[i : i + 3] == ["gh", "pr", "create"]]
     if not starts:
         return 0

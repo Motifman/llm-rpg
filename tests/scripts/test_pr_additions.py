@@ -252,6 +252,7 @@ class TestHook:
         '--body-file "$PWD/body.md"',
         "--body-file ~/body.md",
         "--body-file -",
+        """--body "$(printf "it's")" """,
         "--fill",
         "--body-file new.md",
     )
