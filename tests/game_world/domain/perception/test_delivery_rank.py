@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.perception import (
     AnnouncementStimulus,
     Background,
@@ -51,7 +50,6 @@ def _sight(
         witness=texts,
         target=NoTarget(),
         seen_in_dark=False,
-        manner=Openly(),
         actor_departed=False,
         involved=(ALICE,),
         salience=salience,

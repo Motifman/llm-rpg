@@ -39,3 +39,9 @@ SURROUNDINGS_TEXTS: Final[Mapping[str, str]] = MappingProxyType(
         f" (time.day_night.phases.<phase>.announcement). {_DELETE}"
     }
 )
+INTERACTION: Final[Mapping[str, str]] = MappingProxyType(
+    {"allows_stealth": f"nothing could be done stealthily, so it changed nothing. {_DELETE}"}
+)
+RULES: Final[Mapping[str, str]] = MappingProxyType(
+    {"stealth": f"nothing could be done stealthily, so the chances changed nothing. {_DELETE}"}
+)

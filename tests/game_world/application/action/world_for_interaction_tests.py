@@ -30,7 +30,6 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
     SomeoneInTheDark,
 )
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.subject import Actor, Target
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
@@ -156,11 +155,11 @@ class WorldForInteractions:
         self.events_received.extend(events)
 
     def interact_with_lever(self, actor: PersonId, interaction: InteractionDeclaration) -> ActionReply:
-        attempt = ObjectInteractionAttempt(actor, LEVER, interaction, ChosenArguments(), Openly())
+        attempt = ObjectInteractionAttempt(actor, LEVER, interaction, ChosenArguments())
         return InteractWithObject(self.carry_out, self.design)(InteractWithObjectCommand(attempt))
 
     def rub(self, actor: PersonId, item: ItemInstanceId) -> ActionReply:
-        attempt = CarriedItemInteractionAttempt(actor, item, self._rub, ChosenArguments(), Openly())
+        attempt = CarriedItemInteractionAttempt(actor, item, self._rub, ChosenArguments())
         return InteractWithCarriedItem(self.carry_out, self.design)(InteractWithCarriedItemCommand(attempt))
 
     def use(self, actor: PersonId, item: ItemInstanceId) -> ActionReply:
@@ -172,7 +171,7 @@ class WorldForInteractions:
         target: PersonId | SomeoneInTheDark,
         interaction: InteractionDeclaration = TAP_SHOULDER,
     ) -> ActionReply:
-        attempt = PersonInteractionAttempt(actor, target, interaction, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(actor, target, interaction, ChosenArguments())
         return InteractWithPerson(self.carry_out, self.design)(InteractWithPersonCommand(attempt))
 
     def item_of(self, person: PersonId, spec: ItemSpecDeclaration) -> ItemInstanceId:

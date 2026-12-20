@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, final
 
 from typing_extensions import assert_never
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, SpeechReach, Whisper
 from ai_rpg_world.game_world.domain.declaration.verb.built_in_perception_row import BuiltInPerceptionRow
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
@@ -124,7 +123,6 @@ class BuiltInActionPerceptions:
             },
             at,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
             kind=StimulusKindInDeliveryOrder.PERSON_WALKED_IN,

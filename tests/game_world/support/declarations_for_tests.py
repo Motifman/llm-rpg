@@ -43,7 +43,6 @@ class InteractionForTests:
     interaction_id: InteractionId
     exertion: Exertion = field(default_factory=UsesBody)
     actor_requirement: ActorRequirement = field(default_factory=LivingOnly)
-    allows_stealth: bool = False
     reaches_unseen: bool = False
     arguments: tuple[ArgumentDeclaration, ...] = ()
     hidden_while_unmet: bool = False

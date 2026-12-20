@@ -30,11 +30,6 @@ rules:
     muffled_from: 35
     faint_from: 20
     attentive_allowance: 15
-  stealth:
-    notice_by_bystander: { sees_clearly: 0.4, sees_shapes: 0.15, sees_nothing: 0.0 }
-    notice_by_target: { sees_clearly: 0.6, sees_shapes: 0.3, sees_nothing: 0.0 }
-    attentive_bonus: 0.2
-    duration_multiplier: 2.0
   action_durations:
     listen: 1
     tend: 3
@@ -530,7 +525,6 @@ defaults:
     actor_requirement: living_only
     reaches_unseen: false
     duration: default
-    allows_stealth: false
     arguments: {}
     hidden_while_unmet: false
   passage:

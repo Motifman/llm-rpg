@@ -8,7 +8,6 @@ from ai_rpg_world.game_world.application.settle_world_conditions import (
 )
 from ai_rpg_world.game_world.domain.action.action_arguments import ChosenArguments
 from ai_rpg_world.game_world.domain.action.interaction_attempts import ObjectInteractionAttempt
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.settling_occasion import SettlingOccasion
 from ai_rpg_world.game_world.domain.condition.subject import NamedPerson
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectDeclaration
@@ -57,7 +56,7 @@ def _settles(world: WorldOfEightPeople) -> None:
 
 def _pushes(world: WorldOfEightPeople, person: PersonId, lever: ObjectDeclaration) -> None:
     interaction = world.design.interaction_on_object(lever.object_id, PUSH)
-    attempt = ObjectInteractionAttempt(person, lever, interaction, ChosenArguments(), Openly())
+    attempt = ObjectInteractionAttempt(person, lever, interaction, ChosenArguments())
     world.scope.run(
         lambda session: session.scenario_progress().note_joint_action_part_done(
             attempt, world.design.joint_actions(), session.clock().now()

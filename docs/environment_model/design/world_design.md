@@ -386,7 +386,6 @@ class InteractionDeclaration:
     perceived_as: PerceptionDeclaration
     reaches_unseen: bool                    # 暗がりの誰か (SomeoneInTheDark) に向けてできるか
     duration: Ticks | DefaultDuration       # 行っているあいだ。書かなければ WorldRules.action_durations
-    allows_stealth: bool                    # こっそり行える (Stealthily) か
     arguments: tuple[ArgumentDeclaration, ...]   # エージェントが渡す引数。効果と条件が読む引数の名前はここに無ければならない
 
 @final
@@ -564,7 +563,6 @@ class WorldRules:
     departed_persons_act: bool
     name_tags: bool                         # 名札の世界。真なら、見る人は知り合いでなくても相手の名前が分かる
     hearing: HearingValues
-    stealth: StealthRule
     action_durations: Mapping[ActionKind, Ticks]   # 行っているあいだの既定。耳を澄ます 1、拾う・置く・渡す・区画・投票・持ち替え 1、操作・品物を使う 2、探す・介抱 3
     # 移動は通路の時間で決まり、待つこと・話すこと・モンスターへの攻撃は行っているあいだを作らない (#1971)
     # 店の行為 (開く・閉じる・品目を編集する・見た目を書き直す・買う・売る・引き取る) は 1 (D2224)
@@ -631,16 +629,6 @@ class HungerLevel:
 @dataclass(frozen=True)
 class DeathRule:
     grace: Ticks                                # 30。fell_at + grace の tick に死ぬ。0 なら倒れたらすぐ死ぬ
-
-@final
-@dataclass(frozen=True)
-class StealthRule:                              # こっそり行っても、見ていた人ごとに確率で気づく
-    notice_by_bystander: Mapping[SightQuality, Probability]   # SeesClearly 40%、SeesShapes 15%、SeesNothing 0%
-    notice_by_target: Mapping[SightQuality, Probability]      # 60%、30%、0%
-    attentive_bonus: Probability                # 耳を澄ましている人 +20%
-    duration_multiplier: Multiplier             # 行っているあいだを 2 倍
-    # こっそり行った物音は 1 段小さくする。行った本人には、気づかれたかを伝えない
-    # notice_by_bystander と notice_by_target が SightQuality の 3 つすべてを持たなければ作れない
 
 @final
 @dataclass(frozen=True)

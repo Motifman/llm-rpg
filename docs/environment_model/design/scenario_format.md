@@ -81,7 +81,7 @@ precondition:
 | `spots.<場所>.sections.<名前>` | `name`, `capacity` (`null` は定員なし), `reachable_objects`, `access` (`enter_label`, `leave_label`, `enter_text`, `leave_text`, `exertion`, `duration`, `entry_condition`, `perceived_as`) |
 | `spots.<場所>.objects.<名前>` | `name`, `description`, `appearance` (`seen_in_dark`, `hidden_until_revealed`), `state_keys`, `interactions`, `looks` (`- { when, text }` の並び。`text` には世界の値を差し込める。書かなければ空) |
 | `spots.<場所>.discoverables.<名前>` | `found_text` (見つけた本人が知ったことになる。書ける名前は `{actor}` だけで、「。」で終える。1 回で複数見つかると宣言の順につなぐ), `condition`, `when_found`, `finding` (`once_in_world` / `once_per_person`) |
-| 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `allows_stealth`, `arguments` |
+| 操作 (`interactions.<名前>`、`person_interactions.<名前>`) | `display_label`, `precondition`, `effect`, `success_text`, `exertion`, `actor_requirement`, `perceived_as`, `reaches_unseen`, `duration`, `arguments` |
 | `passages.<名前>` | `name`, `description` (書かなくてよい。書けば場面の接続先の行の後ろに「 — 説明」で出る。共通の部品の既定は `null` で、説明なし。名前と行き先の言い換え (「AからBへ続く道。」) は書かない。見た目・状態・通りにくさなど、名前から分からないことだけを書く。D2504), `ends` (2 つ), `two_way`, `travel_ticks`, `states` (`<状態>: { display_name, traversable, sound_loss, see_through }`。`see_through` はその状態で向こうの場所を見通せるか (#2040)。状態を書いた通路は `see_through` も書き、書かなければ `DesignFlaw`。共通の部品は `passage_state` の既定を持たない), `initial_state`, `hidden_until_revealed`, `condition` (書けば `PassageTraversalDeclaration`) |
 | `item_specs.<名前>` | `name`, `description`, `state_keys`, `lights_up` (`null` か `{ key, value }`), `hands_needed`, `interactions`, `use` (書けば `ItemUseDeclaration`), `lasts` (`{ ticks, ended_text }`。書かなければ消えない) |
 | `status_effects.<名前>` | `name`, `damage_per_tick` (1 以上), `feels` (かかっているあいだ本人の身体の状態に出る文), `began_text`・`ended_text` (かかった本人、終わった本人に届く文)。3 つとも空にできず、人の穴も書けない。付けるのは効果 `add_status_effect: { who, status_effect, ticks }` (`ticks` は 2 以上。書いた数だけ痛手を受ける)。出来事で付け直すなら、`ticks` は付け直す間隔より長く書く (同じか短いと、付け直すたびに終わりの文と始まりの文が並ぶ)。書かなければ状態の無い世界 (D2014) |
@@ -97,9 +97,9 @@ precondition:
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
 | `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
 | `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `{ <今>: { <次>: 重み } }`。天候が変わる世界では作者が必ず書く (D2621-2))。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
-| `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger` (`null` か空腹の決まり), `death`, `departed_persons_act`, `name_tags`, `hearing`, `stealth`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
+| `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger` (`null` か空腹の決まり), `death`, `departed_persons_act`, `name_tags`, `hearing`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
 
-書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。書くと、その欄の場所で、直し方を言って読み込みが止まる。
+書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。こっそりの欄 (`allows_stealth`、`rules.stealth`) も同じ理由で無くした (#2625)。書くと、その欄の場所で、直し方を言って読み込みが止まる。
 
 値の書き方:
 
@@ -157,7 +157,7 @@ defaults:
 
 知覚の宣言に知らせ (`announcement`) の欄は無い。知らせの相手は行為の前の世界で選ぶもので、操作や行為の知覚には選ぶ人がいないため。物・持ち物・人への操作 (`perceived_as`)・区画の出入り (`access.perceived_as`)・組み込みの行為・獣の知覚・瞬間移動の着いたところの見え方・`defaults.perception` のどれに `announcement` を書いても、`null` でも、その欄を場所とする `DesignFlaw` で止め、出来事か反応の `notice` に書くよう言う (D2495、D2497)。操作の結果をほかの人に知らせるときは、操作が上げた旗などで起きる出来事・反応の `notice` に `announcement_to` を書く。
 
-物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: `allows_stealth: true` と一緒に書く (こっそりは見ていた人が気づくかもしれない行為で、見ていた人がいない)、失敗の目撃の文 `on_failure` と一緒に書く、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`)・組み込みの行為 (`built_in_action_perceptions`)・獣の知覚 (`monster_perceptions`)・瞬間移動の着いたところの見え方 (`teleport` の `seen_arriving`、D2487) に書く、`defaults.perception` や `perception_defaults` に書く (書き忘れた操作が黙って見えなくなるので、操作ごとに書く)。
+物・持ち物への操作 (`objects.<物>.interactions`、`item_specs.<品>.interactions`) は、`witness: unseen` と書くと、同じ場所にいる人を含め、誰にも操作したところが見えない操作 (`SeenByNoOne`) になる (D2486)。目撃の文を書かなかったときとは別で、書かなければ上のとおり既定の文で埋まる。見えなくなるのは操作したところだけで、書いた `sound` は今どおり届き (`sound` を書かなければ既定の物音が届くので、無音にしたいときは `sound: null` と書く)、効果が起こした出来事や反応の知らせも今どおり届く。本人には `success_text` が返り、trace には行為として残る。次は `DesignFlaw` で止める: 失敗の目撃の文 `on_failure` と一緒に書く、人への操作 (`person_interactions`) に書く (相手には分かるはず)、区画の出入り (`access.perceived_as`)・組み込みの行為 (`built_in_action_perceptions`)・獣の知覚 (`monster_perceptions`)・瞬間移動の着いたところの見え方 (`teleport` の `seen_arriving`、D2487) に書く、`defaults.perception` や `perception_defaults` に書く (書き忘れた操作が黙って見えなくなるので、操作ごとに書く)。
 
 ```yaml
 item_specs:
