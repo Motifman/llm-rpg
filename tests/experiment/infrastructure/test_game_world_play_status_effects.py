@@ -86,7 +86,7 @@ person_interactions:
 """
 _GAS = """\
 happenings:
-  gas_is_breathed:
+  venom_is_breathed:
     condition: { all_of: [{ tick_at_least: 1 }, { not: { tick_at_least: 4 } }] }
     once: false
     effect:
@@ -160,8 +160,10 @@ def _play(
 ) -> None:
     shutil.copytree(_SCENARIOS / "common", root / "common", dirs_exist_ok=True)
     mine = (_SCENARIOS / "mine_village_v2.yaml").read_text(encoding="utf-8")
+    status_effects, item_specs = _VENOM.replace("BEFORE", before).split("\nitem_specs:\n")
     for old, new in (
-        ("item_specs:\n", _VENOM.replace("BEFORE", before)),
+        ("\nstatus_effects:\n", f"\n{status_effects}"),
+        ("\nitem_specs:\n", f"\nitem_specs:\n{item_specs}"),
         ("initial_items: [lamp, fuel_can, lamp_oil, lamp_oil]", "initial_items: [red_mushroom, lamp, antidote]"),
         ("initial_items: [lamp, lamp_oil, lamp_oil]", "initial_items: [lamp, antidote]"),
         ("person_interactions:\n", _GIVES_ANTIDOTE),
