@@ -45,7 +45,6 @@ from ai_rpg_world.game_world.application.list_available_actions import (
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_perception_senses import WorldPerceptionSenses
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.action_arguments import (
     ArgumentsNotChosen,
     ChosenArguments,
@@ -170,7 +169,6 @@ from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import Sqli
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.verb_declarations_for_tests import (
-    ANONYMOUS_START,
     everyone_votes_on,
     lever_pulled_quietly,
     pull_lever,
@@ -954,13 +952,7 @@ class _Village:
         voters: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI}),
         choices: frozenset[PersonId] = frozenset({_HARU, _NATSU, _AKI}),
     ) -> None:
-        self.scope.run(
-            lambda session: (
-                session.aggregates()
-                .group_decision(decision)
-                .start(voters, choices, NoActingPerson(), frozenset(), ANONYMOUS_START)
-            )
-        )
+        self.scope.run(lambda session: session.aggregates().group_decision(decision).start(voters, choices))
 
     def withdraw_dead(self, decision: GroupDecisionDeclaration, person: PersonId) -> None:
         self.scope.run(

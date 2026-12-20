@@ -7,6 +7,8 @@ from ai_rpg_world.game_world.domain.action.trigger import LookingAround
 from ai_rpg_world.game_world.domain.condition.condition import Condition
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+from ai_rpg_world.game_world.domain.condition.world_value_reads import PeopleNames
+from ai_rpg_world.game_world.domain.exception.condition_exception import PeopleNamesInObjectLookException
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, ObjectId
 
 
@@ -21,6 +23,11 @@ class NoLook:
 class ObjectLook:
     when: Condition
     text: TextWithWorldValues
+
+    def __post_init__(self) -> None:
+        # 物の見え方は文字だけで組み、見る人ごとに人の名前を当てるところが無い
+        if any(isinstance(read, PeopleNames) for read in self.text.reads.values()):
+            raise PeopleNamesInObjectLookException(f"looks cannot name people, got {self.text.text.template!r}")
 
 
 @final

@@ -14,14 +14,18 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 )
 from ai_rpg_world.game_world.domain.exception.condition_exception import (
     ObjectValueWithoutWordsException,
+    PeopleNamesPlaceholderException,
     TextWhenEmptyBlankException,
     TextWhenEmptyMissingException,
     TextWhenEmptyNeverShownException,
 )
+from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+
+_NAMES = "names"
 
 
 @final
@@ -47,6 +51,9 @@ class PeopleCount:
 
     def read_in(self, facts: WorldFacts, trigger: Trigger) -> str:
         return str(len(self.people.select(facts, trigger)))
+
+    def written_at(self, placeholder: str, facts: WorldFacts, trigger: Trigger) -> TextAboutPeople:
+        return TextWithUnassignedPeople.literal(self.read_in(facts, trigger)).about({})
 
     def requirements(self) -> Requirements:
         return self.people.requirements()
@@ -81,8 +88,38 @@ class ObjectValue:
                 return text
         raise ObjectValueWithoutWordsException(f"{self.key.object_id.value}.{self.key.key.value} has no words now")
 
+    def written_at(self, placeholder: str, facts: WorldFacts, trigger: Trigger) -> TextAboutPeople:
+        return TextWithUnassignedPeople.literal(self.read_in(facts, trigger)).about({})
+
     def requirements(self) -> Requirements:
         return Requirements.nothing()
 
 
-WorldValueRead = PeopleCount | ObjectValue
+@final
+@dataclass(frozen=True)
+class PeopleNames:
+    people: PeopleSelection
+    written_as: TextWithUnassignedPeople
+    when_empty: TextWhenEmpty
+    separator: str
+
+    def __post_init__(self) -> None:
+        if self.written_as.placeholders() != {_NAMES}:
+            raise PeopleNamesPlaceholderException(
+                f"written_as must write {{{_NAMES}}} and no one else, got {self.written_as.template!r}"
+            )
+
+    def written_at(self, placeholder: str, facts: WorldFacts, trigger: Trigger) -> TextAboutPeople:
+        # 居場所や記録の並びに左右されず、毎回同じ順で名前が並ぶように id の順にする
+        ordered = sorted(self.people.select(facts, trigger), key=lambda person: person.value)
+        if not ordered:
+            return TextWithUnassignedPeople.literal(self.when_empty.text).about({})
+        keys = [f"{placeholder}_{i}" for i in range(1, len(ordered) + 1)]
+        names = TextWithUnassignedPeople.literal(self.separator).template.join(f"{{{key}}}" for key in keys)
+        return self.written_as.with_text(_NAMES, TextWithUnassignedPeople(names)).about(dict(zip(keys, ordered)))
+
+    def requirements(self) -> Requirements:
+        return self.people.requirements()
+
+
+WorldValueRead = PeopleCount | ObjectValue | PeopleNames

@@ -3,14 +3,13 @@ from __future__ import annotations
 import pytest
 
 from ai_rpg_world.game_world.application.world_store import AggregateWithMemento
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
 from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_consistency import WorldProgressTookEffect
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor, WorldStage
 from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld, healthy
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     character,
     compose_world,
@@ -47,7 +46,7 @@ def _check(
         initial_stage=FREE_TIME if with_stages else NoWorldStages(),
     )
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset({AKI}), frozenset({HARU}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+    exile.start(frozenset({AKI}), frozenset({HARU}))
     if exile_decided:
         exile.cast(AKI, VoteFor(HARU))
         if result_took_effect:

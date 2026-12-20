@@ -18,10 +18,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     SightTextsDeclaration,
     Silent,
 )
-from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
-    GroupDecisionStartNotice,
-    NoAnnouncementWithoutCaller,
-)
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import (
     Background,
@@ -85,10 +81,6 @@ def everyone_votes_on(decision: GroupDecisionDeclaration) -> GroupDecisionRulesD
 
 DECIDED_ANNOUNCEMENT = TextWithUnassignedPeople("投票が終わった。{tally}。{chosen}に決まった。")
 UNDECIDED_ANNOUNCEMENT = TextWithUnassignedPeople("投票が終わった。{tally}。何も決まらなかった。")
-ANONYMOUS_START = GroupDecisionStartNotice(
-    announcement=TextWithUnassignedPeople("投票が始まった。"),
-    announcement_without_caller=NoAnnouncementWithoutCaller(),
-)
 
 
 def as_declared_interaction(declaration: InteractionDeclaration) -> DeclaredInteraction:

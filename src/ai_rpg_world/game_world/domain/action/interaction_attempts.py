@@ -36,7 +36,6 @@ from ai_rpg_world.game_world.domain.action.trigger_answers_nothing_by_default im
 from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListener
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct, item_names
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
-from ai_rpg_world.game_world.domain.condition.failure_texts import people_in_text
 from ai_rpg_world.game_world.domain.condition.subject import Subject, SubjectKind
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
@@ -147,7 +146,7 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def noticed_in(
         self, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
     ) -> TextAboutPeople | NothingNoticed:
-        return people_in_text(self._declared(design, situation.item_specs).success_text.read_in(facts, self), self)
+        return self._declared(design, situation.item_specs).success_text.read_in(facts, self)
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
         return self._about_this_act(design.action_texts.summary_of(self._summary_key()), design, situation)

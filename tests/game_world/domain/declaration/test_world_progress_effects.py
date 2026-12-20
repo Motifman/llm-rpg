@@ -6,7 +6,6 @@ import pytest
 
 from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.trigger import (
     GroupDecisionResult,
     GroupDecisionUnresolved,
@@ -32,7 +31,6 @@ from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import NOW, WORLD, WiredWorld, healthy
 from tests.game_world.support.verb_declarations_for_tests import (
-    ANONYMOUS_START,
     DECIDED_ANNOUNCEMENT,
     UNDECIDED_ANNOUNCEMENT,
 )
@@ -108,7 +106,7 @@ def _world(
         initial_stage=NIGHT,
     )
     exile = GroupDecision.not_started(EXILE)
-    exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+    exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}))
     exile.cast(AKI, VoteFor(NATSU))
     world = WiredWorld(
         design,
@@ -198,7 +196,6 @@ class TestResultsOfGroupDecisionsTakeEffect:
             EXILE,
             voters=PeopleSelection(where=AlwaysHolds()),
             choices=PeopleSelection(where=AlwaysHolds()),
-            notice=ANONYMOUS_START,
         )
         world, design, _ = _world(
             when_decided=SequenceEffect(steps=(RaiseFlagEffect(EXILED), restart_exile, restart_exile))
@@ -311,7 +308,6 @@ class TestWorldStageChangesTakeEffect:
             EXILE,
             voters=PeopleSelection(where=AlwaysHolds()),
             choices=PeopleSelection(where=AlwaysHolds()),
-            notice=ANONYMOUS_START,
         )
         world, design, _ = _world(**{refused: restart_exile})
 

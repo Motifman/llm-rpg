@@ -701,6 +701,9 @@ class _SqliteWorldAggregates(WorldAggregates):
             GroupMembershipMemento, self._world.key, self._world.with_nouns(GroupMembership.from_memento)
         )
 
+    def scenario_progress(self) -> ScenarioProgress:
+        return self._session.scenario_progress()
+
     def world_stage(self) -> WorldStage:
         if not self._world.declares_world_stages:
             raise AggregateNotInWorldException("this world declares no world stages")

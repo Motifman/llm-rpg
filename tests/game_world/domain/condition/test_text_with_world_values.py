@@ -7,7 +7,12 @@ from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSele
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAtSpotCondition
 from ai_rpg_world.game_world.domain.condition.subject import Actor, EachPerson, SubjectKind
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
-from ai_rpg_world.game_world.domain.condition.world_value_reads import ObjectValue, PeopleCount, TextWhenEmpty
+from ai_rpg_world.game_world.domain.condition.world_value_reads import (
+    ObjectValue,
+    PeopleCount,
+    PeopleNames,
+    TextWhenEmpty,
+)
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     NothingWritten,
     ObjectAppearance,
@@ -48,6 +53,15 @@ def _count_at(where: str) -> PeopleCount:
     )
 
 
+def _names_at(where: str) -> PeopleNames:
+    return PeopleNames(
+        people=_count_at(where).people,
+        written_as=TextWithUnassignedPeople("{names}がいる。"),
+        when_empty=TextWhenEmpty("誰もいない。"),
+        separator="・",
+    )
+
+
 def _board() -> TextWithWorldValues:
     return TextWithWorldValues(
         text=TextWithUnassignedPeople("{actor}が見ると、食堂に {hall} 人、機関室に {engine} 人と出ている。"),
@@ -56,10 +70,10 @@ def _board() -> TextWithWorldValues:
 
 
 class TestReadingIntoText:
-    """TextWithWorldValues.read_in が、読み方で読んだ値を穴に入れ、人の穴は残すことを保証する。"""
+    """TextWithWorldValues.read_in が、読み方で読んだ値を穴に入れ、人の穴にきっかけの人を当てることを保証する。"""
 
-    def test_values_fill_their_holes_and_person_holes_stay(self) -> None:
-        """食堂に 2 人、機関室に 0 人なら、数が入り、{actor} は人の穴のまま残る。"""
+    def test_values_fill_their_holes_and_person_holes_take_the_trigger_person(self) -> None:
+        """食堂に 2 人、機関室に 0 人なら、数が入り、{actor} には行った alice が当たる。"""
         a_world = world_in_memory(
             world=WORLD, spots=(_HALL, _ENGINE), people=(ALICE, BOB), vitals=(vitals(ALICE), vitals(BOB))
         )
@@ -68,8 +82,9 @@ class TestReadingIntoText:
 
         read = _board().read_in(a_world.facts(), _BY_ALICE)
 
-        assert read.template == "{actor}が見ると、食堂に 2 人、機関室に 0 人と出ている。"
-        assert read.placeholders() == frozenset({"actor"})
+        assert read == TextWithUnassignedPeople("{actor}が見ると、食堂に 2 人、機関室に 0 人と出ている。").about(
+            {"actor": ALICE}
+        )
 
     def test_braces_in_a_read_value_stay_letters(self) -> None:
         """札に「{target}」と書かれていても、差し込んだ文では人の穴にならず文字として残る。"""
@@ -100,15 +115,34 @@ class TestReadingIntoText:
 
         read = text.read_in(a_world.facts(), _BY_ALICE)
 
-        assert read.placeholders() == frozenset()
-        assert read.template == "札には {{target}} とある。"
+        assert read == TextWithUnassignedPeople("札には {{target}} とある。").about({})
 
     def test_text_without_reads_is_unchanged(self) -> None:
-        """reads の無い文は、読んでもそのままの文を返す。"""
+        """reads の無い文は、読んでもそのままの文で、行った alice が {actor} に当たる。"""
         plain = TextWithWorldValues.plain(TextWithUnassignedPeople("{actor}は札を見た。"))
         a_world = world_in_memory(world=WORLD, people=(ALICE,), vitals=(vitals(ALICE),))
 
-        assert plain.read_in(a_world.facts(), _BY_ALICE) == TextWithUnassignedPeople("{actor}は札を見た。")
+        assert plain.read_in(a_world.facts(), _BY_ALICE) == TextWithUnassignedPeople("{actor}は札を見た。").about(
+            {"actor": ALICE}
+        )
+
+    def test_people_named_by_two_reads_do_not_mix(self) -> None:
+        """食堂に alice、機関室に bob がいるとき、行った人の穴と名前を並べる読み方 2 つを 1 つの文に書くと、それぞれの穴にその読み方の人だけが当たる。"""
+        a_world = world_in_memory(
+            world=WORLD, spots=(_HALL, _ENGINE), people=(ALICE, BOB), vitals=(vitals(ALICE), vitals(BOB))
+        )
+        a_world.aggregates().whereabouts().place(PersonBody(ALICE), _HALL)
+        a_world.aggregates().whereabouts().place(PersonBody(BOB), _ENGINE)
+        text = TextWithWorldValues(
+            text=TextWithUnassignedPeople("{actor}の点呼。{here}{here_1}"),
+            reads={"here": _names_at("hall"), "here_1": _names_at("engine")},
+        )
+
+        read = text.read_in(a_world.facts(), _BY_ALICE)
+
+        assert read == TextWithUnassignedPeople("{actor}の点呼。{here_1}がいる。{here_1_1}がいる。").about(
+            {"actor": ALICE, "here_1": ALICE, "here_1_1": BOB}
+        )
 
 
 class TestDeclaringReads:

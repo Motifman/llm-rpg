@@ -17,7 +17,6 @@ from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroupDecisionBallotAttempt
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
@@ -30,7 +29,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, FlagId, PersonId
 from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
@@ -45,7 +44,6 @@ _RESTART_EXILE = StartGroupDecisionEffect(
     EXILE,
     voters=PeopleSelection(where=AlwaysHolds()),
     choices=PeopleSelection(where=AlwaysHolds()),
-    notice=ANONYMOUS_START,
 )
 _REFUSED_WHEN_DECIDED = SequenceEffect(steps=(RaiseFlagEffect(EXILED), _RESTART_EXILE, _RESTART_EXILE))
 
@@ -79,13 +77,7 @@ class _WorldWhoseVoteResultIsRefused:
         _register_world_reactions(distributor, self.scope, self.design)
 
     def open_exile_vote(self, voters: frozenset[PersonId]) -> None:
-        self.scope.run(
-            lambda session: (
-                session.aggregates()
-                .group_decision(EXILE)
-                .start(voters, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
-            )
-        )
+        self.scope.run(lambda session: session.aggregates().group_decision(EXILE).start(voters, EVERYONE))
 
     def cast_directly(self, voter: PersonId) -> None:
         self.scope.run(lambda session: session.aggregates().group_decision(EXILE).cast(voter, VoteFor(NATSU)))

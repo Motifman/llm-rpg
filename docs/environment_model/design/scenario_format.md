@@ -90,7 +90,7 @@ precondition:
 | `characters.<名前>` | `appearance`, `spawn_spot`, `initial_items`, `initial_held`, `initial_groups`, `knows_at_start`, `max_hp`, `pack_capacity`, `initial_gold` (書かなければ 0), `known_facts` (必須), `objective` (任意。省くと【現在の目的】を出さない、D2293), `being` (必須。`name`, `first_person`, `speech`, `traits`, `values`, `fears`, `background`。必須は `name` だけ) |
 | `shops.<名前>` | `spot`, `keeper_name`, `look`, `selling`・`buying` (`<品物>: { count, unit_price, note }`。`count` は数か `unlimited`、`note` は書かなければ無し), `gold` (数か `unlimited`) |
 | `world_stages.<名前>` | `allowed_actions` (`all` か一覧。一覧には組み込みの行為の名前と `{ interaction: <名前> }` を並べる。作者の操作は、種類 `interact_with_object` (物への操作)・`interact_with_carried_item` (持ち物への操作)・`interact_with_person` (人への操作) を書くとその種類の操作を全部許し、`{ interaction: <名前> }` で書くとその操作だけを許す。両方書けば、どちらかに当たる操作を許す。操作を足しても書き忘れないよう、全部許す段階は種類で書き、絞る段階だけ名前で並べる、#2509), `told_when_not_allowed` (`allowed_actions` を一覧で書いたときは必須、`all` のときは書かない。許さない行為を選んだとき、`refusal_texts.common_rules.not_allowed_in_this_stage` に続けて言う、今できること。許さない行為は【選べる操作】に並ばない。空は書けない。人の穴 `{actor}` は書けず、文字のまま出る、#2511), `when_entered`, `when_left` |
-| `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots` (真なら結果の知らせのあとに誰が誰に入れたかを続ける), `voters`, `choices`, `when_started` (`{ announcement, announcement_without_caller }`。`announcement` に書ける人は始めた人の `{called_by}` だけ。`announcement_without_caller` は出来事から始めたときの名前なしの文で、書かなくてよい。書かずに `announcement` が `{called_by}` を書くと、出来事から始めれば `DesignFlaw`。`gathering: { missing, some_missing, none_missing, only_listener_missing }` を書くと、始めたときに `missing` (`{ where: ... }`) で選んだ人の名前を、文の `{gathering}` に `some_missing` (`{missing}` だけを書く) で並べ、選んだ人がいなければ `none_missing` (人を書けない) を入れる。聞く本人の名前は本人には並べず、外して誰も残らなければ本人には `only_listener_missing` (人を書けない) を入れる。gathering を書いたら文は `{gathering}` を書く (D2569)。効果 `start_group_decision: { decision, when_started }` で、始め方ごとに文を書き換えられる。書き換えた文も決定の gathering を使い、そこには gathering を書けない), `when_decided` (`{ announcement, effect }`。文に書けるのは集計の `{tally}` と選ばれた人の `{chosen}`), `when_undecided` (`{ announcement, effect }`。文に書けるのは `{tally}`)。始まりと結果の知らせは世界にいる全員 (去った人を含む) に、票を入れたときの残りの人数は投票する人に届く (D2503) |
+| `group_decisions.<名前>` | `name`, `abstain_allowed`, `reveals_ballots` (真なら結果の知らせのあとに誰が誰に入れたかを続ける), `voters`, `choices`, `when_decided` (`{ announcement, effect }`。文に書けるのは集計の `{tally}` と選ばれた人の `{chosen}`), `when_undecided` (`{ announcement, effect }`。文に書けるのは `{tally}`)。始まりの知らせの欄は無く、`start_group_decision` と同じ効果の並びに `announce` を書く (D2636)。結果の知らせは世界にいる全員 (去った人を含む) に、票を入れたときの残りの人数は投票する人に届く (D2503) |
 | `outcomes.<名前>` | `announcement` (結末が決まった本人だけに届く。文の `{each_person}` が本人。`{each_person}` を書かない文はそのまま届く。ほかの人の穴を書けば、直し方を言って読み込みが止まる、#2510) |
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
@@ -109,8 +109,9 @@ precondition:
 - 行為は組み込みの行為の名前か `{ interaction: <名前> }`。人の結末は結末の名前か `died`
 - `exertion` は `uses_body` / `does_not_use_body`、`actor_requirement` は `living_only` / `living_or_departed`、`salience` は `notable` / `background`、`duration` は tick の数か `default`、操作の引数は `<名前>: { text: <何を書くか> }` / `<名前>: { item: <何を書くか> }`。品物の候補には、その引数を使う `move_item` の `from_who` の人の、見えている持ち物が並ぶ (`from_who: actor` なら自分の品、`target` なら相手の品)。どの `move_item` も使わない品物の引数と、人によって違う `from_who` から取る品物の引数は、読み込みで断る (D2637)。自分で書く値は、何を書くか (例: 金庫の番号) を【現在選べる対象引数】で案内するので、`text` とだけは書けない。何を書くかは【選べる操作】の行で半角の括弧に入れて出るので、半角の `(` `)` は書けず、読み込みで断る (#2476)。断りの文は引数を何を書くかの言葉で呼ぶので、1 つの操作の中で 2 つの引数に同じ言葉を書くと (`text` と `item` の間でも)、読み込みで断る。別の操作の引数となら同じ言葉でよい (#2482)
 - 疲れは、体を使わずに過ごした 1 tick ごとに `rules.fatigue.recovery_per_tick` (共通の既定は 1) 取れる。待つ・話すあいだと `does_not_use_body` の操作の途中は取れ、`uses_body` の操作の途中と移動の途中は取れない。眠る・横になる操作は `does_not_use_body` と書く。書かないと、疲れが限界の人がその操作を断られて眠れない。眠っている途中も 1 tick ごとに取れるので、効果 `rest` の量はその分に上乗せされる (D2615)
-- 操作の `success_text` と物の見え方 (`looks`) の `text` には、世界の今の値を差し込める。文を `{ text, reads }` と書き、`text` の `{名前}` の穴に、`reads` の同じ名前の読み方で読んだ値が入る (D2485)。`success_text` は効果を当てた後、`looks` は場面を組むときに読む
-  - 読み方は `{ people_count: { where: <条件> } }` (選んだ人の数。`people_count_at_least` の `people` と同じ書き方) と `{ object_value: <物>.<鍵>, when_empty: <文> }` (数・在庫は数字、書いた文は本文)
+- 操作の `success_text`、効果 `announce` の `text`、物の見え方 (`looks`) の `text` には、世界の今の値を差し込める。文を `{ text, reads }` と書き、`text` の `{名前}` の穴に、`reads` の同じ名前の読み方で読んだ値が入る (D2485)。`success_text` は効果を当てた後、`announce` はその効果を書いた位置の時点、`looks` は場面を組むときに読む
+  - 読み方は `{ people_count: { where: <条件> } }` (選んだ人の数。`people_count_at_least` の `people` と同じ書き方) と `{ object_value: <物>.<鍵>, when_empty: <文> }` (数・在庫は数字、書いた文は本文) と `{ people_names: { where: <条件> }, written_as: <文>, when_empty: <文> }`
+  - `people_names` は、選んだ人の名前を id の順に `written_as` の `{names}` に並べ、誰もいなければ `when_empty` を入れる。つなぎは共通の `group_decision_texts.name_separator`。どちらの欄も必須。`looks` は文字だけで組み、人の名前を当てるところが無いので、読み込みで断る (D2636)
   - 書いた文の鍵は空になりうるので `when_empty` が必須。数・在庫・人数には `when_empty` を書けない。旗と選択肢は値に言葉が無いので読めず、値ごとに `looks` を並べて書く
   - `reads` に無く人の名前でもない穴、穴の無い読み方、`actor` などの人の名前を付けた読み方は、読み込みで断る。`looks` には人の穴を書けない
   - `looks` の `text` も穴を持つ文として読むので、文字としての `{` `}` は `{{` `}}` と書く (`success_text` と同じ)
@@ -123,6 +124,22 @@ success_text:
   reads:
     hall: { people_count: { where: { is_at_spot: { who: each_person, spot: hall } } } }
     engine: { people_count: { where: { is_at_spot: { who: each_person, spot: machine_room } } } }
+```
+
+- 効果 `announce: { audience: { where: <条件> }, text: <文か { text, reads }> }` は、居場所を問わず、`audience` で選んだ人に文を届ける (D2636)。相手も差し込む人も、`sequence` の中で書いた位置の時点の世界で選ぶ。`{actor}` を書いた文は行った人が要るので、出来事・反応に置くと `DesignFlaw`
+
+```yaml
+# 廃坑の山村の点呼。事務所の人に、坑道にいる人の名前を知らせる
+effect:
+  announce:
+    audience: { where: { is_at_spot: { who: each_person, spot: office } } }
+    text:
+      text: "{actor}が点呼をした。{absent}"
+      reads:
+        absent:
+          people_names: { where: { is_at_spot: { who: each_person, spot: shaft } } }
+          written_as: "{names}の姿が無い。"
+          when_empty: 全員そろっている。
 ```
 
 - 知らせ (`notice`) は `sight_at: { spot, texts, salience }` / `sound_from: { spot, sound, salience }` / `announcement_to: { audience, text, salience }`

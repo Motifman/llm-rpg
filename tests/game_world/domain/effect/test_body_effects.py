@@ -5,7 +5,6 @@ from dataclasses import replace
 import pytest
 
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Actor, NamedPerson, SubjectKind, Target
@@ -46,7 +45,6 @@ from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, characte
 from tests.game_world.domain.whereabouts._builders import spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.declarations_for_tests import HappeningForTests
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 from tests.game_world.support.world_design_for_tests import group_decision
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
@@ -111,7 +109,7 @@ class TestKillEffect:
         """開いている投票で Bob が Alice に入れていたとき、Bob が Alice を殺すと、Alice は選ばれる人からも投票する人からも外れ、Bob の票は戻る。"""
         world = _world_where_the_departed_act()
         exile = world.aggregates().group_decision(_EXILE)
-        exile.start(frozenset({ALICE, BOB}), frozenset({ALICE, BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+        exile.start(frozenset({ALICE, BOB}), frozenset({ALICE, BOB}))
         exile.cast(BOB, VoteFor(ALICE))
 
         _bob_kills_alice(world)

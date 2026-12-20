@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.exception.action_exception import UndeclaredNounException
@@ -38,7 +37,7 @@ from ai_rpg_world.game_world.domain.world_progress import (
     VoterWithdrawnEvent,
 )
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import compose_world, nouns
 
 _DECISION = GroupDecisionId("exile_vote")
@@ -72,7 +71,7 @@ def _started(
     abstain_allowed: bool = True,
 ) -> GroupDecision:
     decision = _decision(abstain_allowed=abstain_allowed)
-    decision.start(voters, choices, NoActingPerson(), frozenset(), ANONYMOUS_START)
+    decision.start(voters, choices)
     decision.clear_events()
     return decision
 
@@ -92,7 +91,7 @@ class TestGroupDecisionStart:
         """start すると開き、決定の ID と投票する人と候補を持つ GroupDecisionStartedEvent をためる。"""
         decision = _decision()
 
-        decision.start(frozenset({_ALICE, _BOB}), frozenset({_CAROL}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+        decision.start(frozenset({_ALICE, _BOB}), frozenset({_CAROL}))
 
         assert decision.is_open() is True
         [event] = decision.get_events()
@@ -108,7 +107,7 @@ class TestGroupDecisionStart:
         decision = _started()
 
         with pytest.raises(GroupDecisionAlreadyOpenException):
-            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+            decision.start(frozenset({_ALICE}), frozenset({_BOB}))
 
         assert decision.get_events() == []
 
@@ -117,7 +116,7 @@ class TestGroupDecisionStart:
         decision = _decision()
 
         with pytest.raises(NoVotersGivenException):
-            decision.start(frozenset(), frozenset({_BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+            decision.start(frozenset(), frozenset({_BOB}))
 
         assert decision.is_open() is False
 
@@ -126,7 +125,7 @@ class TestGroupDecisionStart:
         decision = _decision()
 
         with pytest.raises(NoChoicesGivenException):
-            decision.start(frozenset({_ALICE}), frozenset(), NoActingPerson(), frozenset(), ANONYMOUS_START)
+            decision.start(frozenset({_ALICE}), frozenset())
 
         assert decision.is_open() is False
 
@@ -136,7 +135,7 @@ class TestGroupDecisionStart:
         decision.cast(_ALICE, VoteFor(_BOB))
         decision.note_result_took_effect()
 
-        decision.start(frozenset({_ALICE}), frozenset({_BOB, _CAROL}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+        decision.start(frozenset({_ALICE}), frozenset({_BOB, _CAROL}))
         decision.cast(_ALICE, VoteFor(_CAROL))
 
         event = _last_event(decision)
@@ -194,7 +193,7 @@ class TestGroupDecisionResultAwaitingEffect:
         decision.cast(_ALICE, VoteFor(_BOB))
 
         with pytest.raises(GroupDecisionResultNotTakenEffectException):
-            decision.start(frozenset({_ALICE}), frozenset({_BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+            decision.start(frozenset({_ALICE}), frozenset({_BOB}))
 
         assert (decision.is_open(), decision.result_awaiting_effect()) == (False, ChosenByVote(_BOB))
 

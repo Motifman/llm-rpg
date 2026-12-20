@@ -22,7 +22,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
 from ai_rpg_world.game_world.application.observation_exit import ObservationExit
 from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.character import CharacterDeclaration
 from ai_rpg_world.game_world.domain.declaration.no_announcement import NoAnnouncement
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ItemSpecDeclaration
@@ -85,7 +84,7 @@ from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.domain.whereabouts._builders import CLOSED, door
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     CLEAR_TURNS_CLOUDY_ONE_IN_FOUR,
     character,
@@ -388,9 +387,6 @@ def _vote_opened_and_aki_votes_for_haru(session: WorldSession) -> None:
     exile.start(
         frozenset({_AKI, _HARU, _NATSU}),
         frozenset({_AKI, _HARU, _NATSU}),
-        NoActingPerson(),
-        frozenset(),
-        ANONYMOUS_START,
     )
     exile.cast(_AKI, VoteFor(_HARU))
 
