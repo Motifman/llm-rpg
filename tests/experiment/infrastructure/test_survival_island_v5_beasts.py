@@ -19,8 +19,8 @@ from tests.support.survival_island_play import (
 
 _TORCH_KIT = ("driftwood", "dry_leaves", "flint")
 _STRIKE, _BITTEN, _DIED = "打ちかかる", "襲われた", "地に崩れ落ち、動かなくなった"
-_SNAKE, _DOG, _CRAB = "大蛇", "片耳の野犬", "大きなカニ"
-_HOWL, _SLITHER = "獣の長い遠吠えが響いた", "重いものが泥を這う音がした"
+_WOLF, _SNAKE, _DOG, _CRAB = "野犬", "大蛇", "片耳の野犬", "大きなカニ"
+_HOWL, _SLITHER = "獣の長い遠吠えが、森に響きわたった。", "沼の泥を、重いものが這う音がした。"
 _CRAB_IN_VIEW = "隣の干潟の岩の間を、ひと抱えもあるカニが歩いている。"
 _BLEEDS, _POISONED = "出血: 傷口から血が流れ続けている。", "毒: 噛まれた所が熱く腫れ、吐き気がする。"
 _BLOOD_STOPS, _FEVER_GOES = "傷口の血が止まった。", "体の熱と吐き気が引いた。"
@@ -42,10 +42,11 @@ def _torch_in_hand(tick: int) -> list[Step]:
 
 
 def _island_where_every_bite_festers(folder: Path, people: Mapping[str, Standing]) -> Path:
+    """噛まれれば必ず出血か毒が付き、手当てしなければ 60 tick 続く写し。倒れた人が亡くなる (30 tick) より長く残る。"""
     island = write_arranged_island(folder, people, CLEAR_ALL_ALONG)
     written, changed = re.subn(
-        r"(add_status_effect: \{ status_effect: \w+, ticks: \d+, chance: )[\d.]+",
-        r"\g<1>1",
+        r"(add_status_effect: \{ status_effect: \w+), ticks: \d+, chance: [\d.]+",
+        r"\g<1>, ticks: 60, chance: 1",
         island.read_text(encoding="utf-8"),
     )
     assert changed == 4, changed
@@ -58,25 +59,32 @@ class TestBeastsOfTheNight:
 
     @pytest.fixture(scope="class")
     def run(self, tmp_path_factory: pytest.TempPathFactory) -> IslandRun:
-        """ノアはたいまつを持って夜の沼で大蛇を倒し、翌晩もそこに立つ。カイは 2 晩とも明かり無しで深い森に入る。エイダは深い森、リオは沼で昼を過ごし、夜の前に出る。"""
+        """ノアはたいまつを持って夜の沼で大蛇を倒し、翌晩もそこに立つ。カイは 2 晩とも明かり無しで深い森に入る。エイダは深い森、リオは沼で昼を過ごし、夜の前に出る。エイダは未明に、たいまつを持って深い森へ戻る。"""
         people = {
             "noah": Standing("campsite", _TORCH_KIT),
             "kai": Standing("forest_clearing"),
-            "ada": Standing("deep_forest"),
+            "ada": Standing("deep_forest", _TORCH_KIT),
             "rio": Standing("swamp"),
         }
         plans = {
             "ノア": [*_torch_in_hand(18), *walk(26, "沼地"), do(0, _SNAKE, _STRIKE), do(0, _SNAKE, _STRIKE)],
             "カイ": [*walk(26, "深い森", "川の上流"), *walk(74, "深い森", "川の上流")],
-            "エイダ": walk(22, "川の上流"),
+            "エイダ": [
+                *walk(22, "川の上流"),
+                *_torch_in_hand(32),
+                *walk(40, "深い森"),
+                do(0, _WOLF, _STRIKE),
+                do(0, _WOLF, _STRIKE),
+                *walk(60, "川の上流"),
+            ],
             "リオ": walk(22, "拠点"),
         }
         island = write_arranged_island(tmp_path_factory.mktemp("night"), people, CLEAR_ALL_ALONG)
         return play_island(island, plans, rounds=82, wake_after=5)
 
     def test_nobody_is_hurt_there_by_day(self, run: IslandRun) -> None:
-        """Day 1 の 6:00 から 17:00 まで深い森と沼にいて、夜の前に出た 2 人は、一度も襲われない。"""
-        assert run.told("エイダ", _BITTEN) == []
+        """Day 1 の 6:00 から 17:00 まで深い森と沼にいて、夜の前に出た 2 人は、Day 1 のあいだ一度も襲われない。"""
+        assert {bite.split()[1] for bite in run.told("エイダ", _BITTEN)} == {"2"}
         assert run.told("リオ", _BITTEN) == []
 
     def test_wolf_bites_in_the_dark_and_does_not_follow_to_the_river(self, run: IslandRun) -> None:
@@ -90,6 +98,13 @@ class TestBeastsOfTheNight:
         assert "暗がりに何かがいる" in in_the_dark
         assert _STRIKE not in in_the_dark
 
+    def test_wolf_is_still_there_before_dawn_and_flees_after_two_strikes(self, run: IslandRun) -> None:
+        """日付が変わったあとの未明 3:00 に深い森へ着いた人も、野犬に襲われる。2 回打ちかかると、野犬は倒れずに小川へ逃げ、朝まで戻らない。"""
+        assert run.told("エイダ", _BITTEN) == ["Day 2 深夜 3:00"]
+        assert run.told("エイダ", f"{_WOLF}が身を翻した。") == ["Day 2 深夜 3:30"]
+        assert run.told("エイダ", f"{_WOLF}が「森の小川」の方へ去っていった。") == ["Day 2 深夜 4:00"]
+        assert "現在地: 深い森" in run.scene("エイダ", 46)
+
     def test_killed_snake_does_not_come_back_the_next_night(self, run: IslandRun) -> None:
         """たいまつを持つ人は大蛇に 2 回打ちかかって倒し、翌晩も沼に立っていて、襲われるのは最初の 1 回だけになる。"""
         assert run.told("ノア", f"{_SNAKE}が{_DIED}") == ["Day 1 21:30"]
@@ -98,8 +113,9 @@ class TestBeastsOfTheNight:
         assert "時刻帯: 夜" in run.scene("ノア", 76)
 
     def test_sounds_an_hour_before_dark_tell_which_beasts_are_left(self, run: IslandRun) -> None:
-        """夜の 1 時間前の 17:00 に、深い森と沼から音が届く。大蛇を倒した翌日は沼の音だけが止み、野犬の遠吠えは続く。"""
-        assert run.told("ノア", _SLITHER) == ["Day 1 17:00"]
+        """夜の 1 時間前の 17:00 に、深い森と沼から音が届く。鳴った場所にいる人にも、拠点にいる人にも、同じ文で届く。大蛇を倒した翌日は沼の音だけが止み、野犬の遠吠えは続く。"""
+        assert run.told("ノア", _SLITHER) == run.told("リオ", _SLITHER)[:1] == ["Day 1 17:00"]
+        assert run.told("エイダ", _HOWL)[:1] == ["Day 1 17:00"]
         assert run.told("ノア", _HOWL) == ["Day 1 17:00", "Day 2 17:00"]
 
 
@@ -164,22 +180,20 @@ class TestDogAtTheWreck:
 
 
 class TestTreatingBites:
-    """獣に噛まれて付いた出血と毒が、救急用品の 3 通りの使い方のどれでも、期限より前に両方とも治ることを、噛まれれば必ず付くようにした写しと、本物の run の配線で保証する。"""
+    """獣に噛まれて付いた出血と毒が、救急用品の 3 通りの使い方のどれでも、両方とも治ることを、噛まれれば必ず長く付くようにした写しと、本物の run の配線で保証する。"""
 
     _TO_BOTH_BEASTS = walk(20, "墜落機の残骸", "沼地", "拠点")
-    """Day 1 の 17:00 に野犬、18:00 に大蛇に噛まれ、18:30 に拠点へ戻る。治さなければ、出血も毒も 23:00 まで続く。"""
+    """Day 1 の 17:00 に野犬、18:00 に大蛇に噛まれ、18:30 に拠点へ戻る。"""
 
-    def _play(
-        self, folder: Path, noah: Standing, noah_next: Sequence[Step], ada: Sequence[Step], carried: tuple[str, ...]
-    ) -> IslandRun:
-        people = {"noah": noah, "ada": Standing("campsite", carried), "rio": Standing("campsite")}
-        plans = {"ノア": [*self._TO_BOTH_BEASTS, *noah_next], "エイダ": ada, "リオ": []}
-        return play_island(_island_where_every_bite_festers(folder, people), plans, rounds=34)
+    _TO_THE_DOG_BY_DAY = walk(4, "沼地", "墜落機の残骸", "沼地", "拠点")
+    """夜になる前に墜落機の野犬にだけ噛まれ、拠点へ戻る。"""
 
     def test_person_treats_their_own_bites(self, tmp_path: Path) -> None:
-        """噛まれた本人が救急用品を使うと、出血と毒が終わった文がその場で届き、症状の行が消える。"""
-        run = self._play(
-            tmp_path, Standing("swamp", ("first_aid",)), [do(28, "救急用品", "自分の手当てをする")], [], ()
+        """噛まれた本人が救急用品を使うと、出血と毒が終わった文がその場で届き、症状の行が消え、HP が 30 戻る。"""
+        run = play_island(
+            _island_where_every_bite_festers(tmp_path, {"noah": Standing("swamp", ("first_aid",))}),
+            {"ノア": [*self._TO_BOTH_BEASTS, do(28, "救急用品", "自分の手当てをする")]},
+            rounds=34,
         )
 
         assert _BLEEDS in run.scene("ノア", 27)
@@ -187,24 +201,51 @@ class TestTreatingBites:
         assert run.told("ノア", _BLOOD_STOPS) == run.told("ノア", _FEVER_GOES) == ["Day 1 20:30"]
         assert _BLEEDS not in run.scene("ノア", 31)
         assert _POISONED not in run.scene("ノア", 31)
+        assert run.body("ノア", "HP", 31) == run.body("ノア", "HP", 28) + 30
 
     def test_standing_companion_is_treated_only_when_bleeding_or_poisoned(self, tmp_path: Path) -> None:
-        """救急用品を持つ人に、噛まれて立っている仲間への手当てだけが出て、傷も毒も無い仲間には何も出ない。手当てすると出血と毒が両方終わり、見え方も消える。"""
-        run = self._play(tmp_path, Standing("swamp"), [], [do(28, _NOAH, _TREAT)], ("first_aid",))
+        """救急用品を持つ人に、噛まれて立っている仲間への手当てだけが出て、噛まれる前の仲間には何も出ない。出血だけの仲間にも出る。手当てすると出血と毒が両方終わり、見え方も操作も消え、HP が 30 戻る。"""
+        people = {
+            "noah": Standing("swamp"),
+            "rio": Standing("campsite"),
+            "ada": Standing("campsite", ("first_aid", "first_aid")),
+        }
+        plans = {
+            "ノア": self._TO_BOTH_BEASTS,
+            "リオ": self._TO_THE_DOG_BY_DAY,
+            "エイダ": [do(28, _NOAH, _TREAT)],
+        }
 
+        run = play_island(_island_where_every_bite_festers(tmp_path, people), plans, rounds=34)
+
+        assert f'"{_RIO}"' in run.scene("エイダ", 0)
+        assert _RIO not in run.offered("エイダ", 0)
         bitten = run.scene("エイダ", 28)
         assert f'"{_NOAH}" (傷口から血を流している) (青ざめて、脂汗をかいている)' in bitten
-        assert f'"{_RIO}"' in bitten
+        assert f'"{_RIO}" (傷口から血を流している)\n' in bitten
         assert run.offered("エイダ", 28)[_NOAH] == f'"{_TREAT}"'
-        assert _RIO not in run.offered("エイダ", 28)
+        assert run.offered("エイダ", 28)[_RIO] == f'"{_TREAT}"'
         assert run.told("ノア", _BLOOD_STOPS) == run.told("ノア", _FEVER_GOES) == ["Day 1 20:30"]
         assert run.told("ノア", "薬を塗り、包帯を巻いてくれた。") == ["Day 1 20:30"]
+        assert run.body("ノア", "HP", 31) == run.body("ノア", "HP", 28) + 30
+        assert _RIO in run.offered("エイダ", 31)
         assert _NOAH not in run.offered("エイダ", 31)
         assert "脂汗" not in run.scene("エイダ", 31)
 
     def test_fallen_companion_wakes_up_without_bleeding_or_poison(self, tmp_path: Path) -> None:
-        """噛まれて倒れた仲間には起こす手当てだけが出る。起きた人の体には出血も毒も無く、HP は上限の 4 割と 30 に戻ったまま減らない。"""
-        run = self._play(tmp_path, Standing("swamp", max_hp=40), [], [do(28, _NOAH, _WAKE)], ("first_aid",))
+        """噛まれて倒れた仲間には起こす手当てだけが出る。起きた人の体には出血も毒も無く、HP は上限の 4 割と 30 に戻ったまま減らない。出血したまま亡くなった仲間には、救急用品を持っていても手当ての操作は出ない。"""
+        people = {
+            "noah": Standing("swamp", max_hp=40),
+            "rio": Standing("campsite", max_hp=15),
+            "ada": Standing("campsite", ("first_aid", "first_aid")),
+        }
+        plans = {
+            "ノア": self._TO_BOTH_BEASTS,
+            "リオ": self._TO_THE_DOG_BY_DAY,
+            "エイダ": [do(28, _NOAH, _WAKE)],
+        }
+
+        run = play_island(_island_where_every_bite_festers(tmp_path, people), plans, rounds=50)
 
         assert f'"{_NOAH}" (倒れて動かない)' in run.scene("エイダ", 28)
         assert run.offered("エイダ", 28)[_NOAH] == f'"{_WAKE}"'
@@ -212,26 +253,38 @@ class TestTreatingBites:
         assert run.body("ノア", "HP", 31) == 40
         assert _BLEEDS not in run.scene("ノア", 31)
         assert _POISONED not in run.scene("ノア", 31)
+        assert f'"{_RIO}" (死亡している)' in run.scene("エイダ", 46)
+        assert '"救急用品"' in run.scene("エイダ", 46)
+        assert _RIO not in run.offered("エイダ", 46)
 
 
 class TestCrumblingBeam:
     """観測拠点跡の梁が、そのまま潜る人を傷つけ、流木で支えれば傷つけず、海図の切れ端を 1 回だけ渡すことを、本物の run の配線で保証する。"""
 
-    def _play(self, folder: Path, carried: tuple[str, ...], plans: Mapping[str, Sequence[Step]]) -> IslandRun:
+    def _play(
+        self, folder: Path, noah: tuple[str, ...], ada: tuple[str, ...], plans: Mapping[str, Sequence[Step]]
+    ) -> IslandRun:
         people = {
-            "noah": Standing("observation_outpost_ruins", carried),
-            "ada": Standing("observation_outpost_ruins"),
+            "noah": Standing("observation_outpost_ruins", noah),
+            "ada": Standing("observation_outpost_ruins", ada),
         }
         return play_island(write_arranged_island(folder, people, CLEAR_ALL_ALONG), plans, rounds=18)
 
     def test_crawling_under_the_loose_beam_hurts_and_draws_blood(self, tmp_path: Path) -> None:
-        """流木の無い人には潜る操作だけが出る。潜ると海図の切れ端が手に入り、15 の痛手のあと 12 tick 血が流れ、合わせて 27 減る。棚が空になると、もう潜る操作は出ない。"""
-        run = self._play(tmp_path, (), {"ノア": [do(0, _BEAM, _CRAWL_LOOSE)], "エイダ": [do(4, _BEAM, _CRAWL_LOOSE)]})
+        """流木の無い人には潜る操作だけが出る。潜ると海図の切れ端が手に入り、15 の痛手のあと 12 tick 血が流れ、合わせて 27 減る。棚が空になると、潜る操作も、流木を持つ人が梁を支える操作も出ない。"""
+        run = self._play(
+            tmp_path,
+            (),
+            ("driftwood",),
+            {"ノア": [do(0, _BEAM, _CRAWL_LOOSE)], "エイダ": [do(4, _BEAM, _CRAWL_LOOSE)]},
+        )
 
         assert run.offered("ノア", 0)[_BEAM] == f'"{_CRAWL_LOOSE}"'
         assert '"海図の切れ端"' in run.scene("ノア", 3)
         assert _BLEEDS in run.scene("ノア", 3)
         assert run.body("ノア", "HP", 16) == 73
+        assert run.offered("エイダ", 0)[_BEAM] == f'"{_PROP}", "{_CRAWL_LOOSE}"'
+        assert '"流木"' in run.scene("エイダ", 4)
         assert _BEAM not in run.offered("エイダ", 4)
         assert '"海図の切れ端"' not in run.scene("エイダ", 8)
 
@@ -240,6 +293,7 @@ class TestCrumblingBeam:
         run = self._play(
             tmp_path,
             ("driftwood", "driftwood"),
+            (),
             {
                 "ノア": [do(0, _BEAM, _PROP), do(8, _BEAM, _CRAWL_PROPPED)],
                 "エイダ": [do(4, _BEAM, _CRAWL_PROPPED)],

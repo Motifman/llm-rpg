@@ -1265,7 +1265,7 @@ spots:
 
   swamp:
     name: 沼地
-    description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。泥に、太いものが這った新しい跡が幾筋も残っている。
+    description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。泥に、太いものが這った跡が幾筋も残っている。
     atmosphere: { lighting: dusky, outdoor: true, temperature: warm, ambient_sound: 泥の泡のはじける音 }
     objects:
       vine_thicket:
@@ -1964,6 +1964,8 @@ person_interactions:
       all_of:
         - has_item: { who: actor, item_spec: first_aid, count: 1 }
           failure_text: 手当てに使える物を持っていなかった。
+        - is_alive: target
+          failure_text: 相手はもう息をしていなかった。
         - not: { is_down: target }
           failure_text: 相手は倒れていて、まず起こさなければならなかった。
         - any_of: [{ has_status_effect: { who: target, status_effect: bleeding } }, { has_status_effect: { who: target, status_effect: poison } }]
@@ -2149,7 +2151,7 @@ happenings:
     notice:
       sound_from:
         spot: deep_forest
-        sound: { loudness: very_loud, clear: 森のほうから、獣の長い遠吠えが響いた。, muffled: 遠くで、獣の遠吠えがした。 }
+        sound: { loudness: very_loud, clear: 獣の長い遠吠えが、森に響きわたった。, muffled: 遠くで、獣の遠吠えがした。 }
         salience: notable
   snake_moves_before_dark:
     condition: { all_of: [*an_hour_before_dark, { not: { monster_killed: snake_at_night } }] }
@@ -2158,7 +2160,7 @@ happenings:
     notice:
       sound_from:
         spot: swamp
-        sound: { loudness: loud, clear: 沼のほうで、重いものが泥を這う音がした。, muffled: 遠くで、泥の鳴る音がした。 }
+        sound: { loudness: loud, clear: 沼の泥を、重いものが這う音がした。, muffled: 遠くで、泥の鳴る音がした。 }
         salience: notable
   bird_calls:
     condition:
