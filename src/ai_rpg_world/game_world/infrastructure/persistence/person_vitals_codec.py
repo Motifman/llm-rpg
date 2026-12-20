@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import final
 
+from ai_rpg_world.game_world.domain.action.action_attempt import DoesNotUseBody, Exertion, UsesBody
 from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.person.life_state import (
     Alive,
@@ -89,6 +90,12 @@ _LIFE_STATE: JsonUnion[LifeState] = JsonUnion(
 )
 
 
+_EXERTION: JsonUnion[Exertion] = JsonUnion(
+    JsonUnionMember.fieldless("uses_body", UsesBody()),
+    JsonUnionMember.fieldless("does_not_use_body", DoesNotUseBody()),
+)
+
+
 def _busy_to_json(busy: Busy) -> object:
     return {
         "until": busy.until.value,
@@ -96,11 +103,12 @@ def _busy_to_json(busy: Busy) -> object:
             "template": busy.doing.template.template,
             "people": {key: person.value for key, person in busy.doing.people.items()},
         },
+        "exertion": _EXERTION.to_json(busy.exertion),
     }
 
 
 def _busy_from_json(raw: object) -> Busy:
-    fields = exact_fields(raw, ("until", "doing"))
+    fields = exact_fields(raw, ("until", "doing", "exertion"))
     doing = exact_fields(fields["doing"], ("template", "people"))
     return Busy(
         until=world_tick_from_json(fields["until"]),
@@ -108,6 +116,7 @@ def _busy_from_json(raw: object) -> Busy:
             template=TextWithUnassignedPeople(json_str(doing["template"])),
             people=keyed_items(doing["people"], str, person_id_from_json),
         ),
+        exertion=_EXERTION.from_json(fields["exertion"]),
     )
 
 
@@ -149,7 +158,7 @@ def _status_effect_from_json(raw: object) -> StatusEffectMemento:
 @final
 class PersonVitalsCodec:
     kind = "person_vitals"
-    version = 3
+    version = 4
     memento_type = PersonVitalsMemento
 
     def to_json(self, memento: PersonVitalsMemento) -> object:

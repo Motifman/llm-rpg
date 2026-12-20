@@ -141,6 +141,9 @@ class UsesBody:
     def tire(self, vitals: PersonVitals, rule: FatigueRule) -> None:
         vitals.exert(rule)
 
+    def lets_body_rest(self) -> bool:
+        return False
+
 
 @final
 @dataclass(frozen=True)
@@ -150,6 +153,9 @@ class DoesNotUseBody:
 
     def tire(self, vitals: PersonVitals, rule: FatigueRule) -> None:
         pass
+
+    def lets_body_rest(self) -> bool:
+        return True
 
 
 Exertion = UsesBody | DoesNotUseBody

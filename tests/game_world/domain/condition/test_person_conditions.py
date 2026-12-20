@@ -121,7 +121,9 @@ def _carry(a_world: WorldSession, spec: ItemSpecDeclaration, *, hold: bool = Fal
 
 def _kill_alice(a_world: WorldSession) -> None:
     a_world.aggregates().vitals(ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB))
-    a_world.aggregates().vitals(ALICE).pass_time(WorldTick(0), DeathRule(grace=Ticks(0)), _HUNGER, _FATIGUE)
+    a_world.aggregates().vitals(ALICE).pass_time(
+        WorldTick(0), DeathRule(grace=Ticks(0)), _HUNGER, _FATIGUE, travelled=False
+    )
 
 
 class TestCarriedThings:
@@ -316,7 +318,9 @@ class TestLifeAndBody:
         """空腹 2、疲れ 3 の alice は、空腹 2 以上と疲れ 3 以上で真、空腹 3 以上と疲れ 4 以上で偽。"""
         a_world = _world()
         for tick in (1, 2):
-            a_world.aggregates().vitals(ALICE).pass_time(WorldTick(tick), DeathRule(grace=Ticks(1)), _HUNGER, _FATIGUE)
+            a_world.aggregates().vitals(ALICE).pass_time(
+                WorldTick(tick), DeathRule(grace=Ticks(1)), _HUNGER, _FATIGUE, travelled=False
+            )
         a_world.aggregates().vitals(ALICE).exert(_FATIGUE)
         facts = a_world.facts()
 

@@ -335,7 +335,7 @@ def _fatigue_rule() -> FatigueRule:
 
 def _hungry() -> PersonVitals:
     vitals = _vitals()
-    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule())
+    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False)
     _cleared(vitals)
     return vitals
 
@@ -568,7 +568,10 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。
     "PersonVitals.pass_time": lambda: _with(
-        _vitals(), lambda v: v.pass_time(WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule())
+        _vitals(),
+        lambda v: v.pass_time(
+            WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False
+        ),
     ),
     "PersonVitals.add_status_effect": lambda: _with(
         _vitals(), lambda v: v.add_status_effect(status_effect("bleeding", expires_at=10))
@@ -581,7 +584,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.note_shown": lambda: _with(_vitals(), lambda v: v.note_shown()),
     "PersonVitals.start_action": lambda: _with(_vitals(), lambda v: v.start_action(busy_until(WorldTick(3)))),
     "PersonVitals.start_acting": lambda: _with(
-        _vitals(), lambda v: v.start_acting(UsesBody(), busy_until(WorldTick(3)), _fatigue_rule())
+        _vitals(), lambda v: v.start_acting(busy_until(WorldTick(3), UsesBody()), _fatigue_rule())
     ),
     "PeopleRegister.name": lambda: _with(_people_register(), lambda r: r.name(_ALICE, DisplayName("ミナ"))),
     "NamesKnownByPerson.learn": lambda: _with(NamesKnownByPerson.start(_ALICE, frozenset()), lambda n: n.learn(_BOB)),

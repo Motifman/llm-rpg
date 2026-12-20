@@ -75,7 +75,11 @@ def _village() -> WorldSession:
     fainted.take_damage(Damage(10), WorldTick(0), WorldHappening())
     dead.take_damage(Damage(10), WorldTick(0), WorldHappening())
     dead.pass_time(
-        WorldTick(1), DeathRule(grace=Ticks(0)), world_rules_for_tests().hunger, world_rules_for_tests().fatigue
+        WorldTick(1),
+        DeathRule(grace=Ticks(0)),
+        world_rules_for_tests().hunger,
+        world_rules_for_tests().fatigue,
+        travelled=False,
     )
     people = (_HARU, _AKI, _SAYO, _GEN, _NATSU, _TOMO)
     world = world_in_memory(

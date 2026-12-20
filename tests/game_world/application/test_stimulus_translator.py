@@ -254,6 +254,7 @@ def _hal(life: str) -> PersonVitals:
             world_rules_for_tests().death,
             world_rules_for_tests().hunger,
             world_rules_for_tests().fatigue,
+            travelled=False,
         )
     return hal
 

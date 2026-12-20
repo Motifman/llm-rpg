@@ -133,6 +133,7 @@ def _make_dead(world: WorldSession, person: PersonId) -> None:
         world.facts().rules().death,
         world.facts().rules().hunger,
         world.facts().rules().fatigue,
+        travelled=False,
     )
 
 

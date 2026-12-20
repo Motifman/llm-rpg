@@ -273,7 +273,11 @@ def _with_dead_alice(departed_persons_act: bool) -> WorldSession:
     dead = _vitals(_ALICE)
     dead.take_damage(Damage(10), WorldTick(0), WorldHappening())
     dead.pass_time(
-        WorldTick(31), world_rules_for_tests().death, world_rules_for_tests().hunger, world_rules_for_tests().fatigue
+        WorldTick(31),
+        world_rules_for_tests().death,
+        world_rules_for_tests().hunger,
+        world_rules_for_tests().fatigue,
+        travelled=False,
     )
     world = world_in_memory(
         world=_WORLD,

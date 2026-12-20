@@ -324,6 +324,31 @@ class TestAcceptWorldTimePassageVitals:
 
         assert world.fatigue_of(_HARU) == FatigueAmount(4)
 
+    @pytest.mark.parametrize(
+        ("gate", "ends_at"),
+        [
+            (passage("road", ("plaza", "mine"), travel_ticks=1), "mine"),
+            (door("gate", "plaza", "mine", initial=CLOSED, ticks=3), "plaza"),
+        ],
+        ids=["arrives", "turned_back"],
+    )
+    def test_person_on_the_way_recovers_only_from_the_tick_after_travelling_ends(
+        self, gate: PassageDeclaration, ends_at: str
+    ) -> None:
+        """移動していた tick は、着いた tick も、閉じた扉で戻された tick も疲れが取れず、次の tick から取れる。"""
+        world = _World(characters=(character("haru", "plaza"),), passages=(gate,), rules=_tiring_rules())
+        world.tire(_HARU)
+        world.scope.run(
+            lambda session: session.aggregates().whereabouts().start_travel(PersonBody(_HARU), Route(_PLAZA, (gate,)))
+        )
+
+        world.pass_ticks(1)
+        at_the_end_of_travel = (_haru_location(world), world.fatigue_of(_HARU))
+        world.pass_ticks(1)
+
+        assert at_the_end_of_travel == (AtSpot(SpotId(ends_at), OpenArea()), FatigueAmount(10))
+        assert world.fatigue_of(_HARU) == FatigueAmount(7)
+
     def test_person_who_dies_has_death_as_outcome_without_any_handler(self) -> None:
         """死の反応のハンドラを 1 つも配線しなくても、ハルが飢えて死んだ 2 tick 目の時間の経過で、ハルの結末は Died に決まり、2 tick 目の PersonOutcomeDecidedEvent が出る。"""
         world = _World(characters=(character("haru", "plaza"),), rules=_starving_rules())
