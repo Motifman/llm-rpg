@@ -30,8 +30,10 @@ from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, Shout, S
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction, SoundStimulus, Voice
+from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
+    Damage,
     DisplayName,
     ItemSpecId,
     PersonId,
@@ -112,6 +114,15 @@ class _Office:
 
     def let_gen_finish_acting(self) -> None:
         self.scope.run(lambda session: session.aggregates().vitals(_GEN).start_action(busy_until(WorldTick(0))))
+
+    def sayo_falls_with_nothing(self) -> None:
+        def fall(session: WorldSession) -> None:
+            world = session.aggregates()
+            for item in session.facts().inventory(_SAYO).items():
+                world.inventory(_SAYO).give_up(item, WorldTick(0))
+            world.vitals(_SAYO).take_damage(Damage(999), WorldTick(0), WorldHappening())
+
+        self.scope.run(fall)
 
     def handle_of_sayo(self) -> int:
         return self.scope.run(lambda session: session.facts().people_register().handle_of(_SAYO).value)
@@ -549,11 +560,12 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert reply.text == f"「壊す」は選べなかった。「操作」に選べるのは「{_OPEN_SAFE}」。"
 
     def test_a_step_with_no_candidates_says_none(self, mine_village: WorldDesign) -> None:
-        """持ち物の見えないサヨから「倒れている相手の持ち物を奪う」でカンテラを選ぶと、シナリオが書いた「何を書くか」で「奪う品の名前」に選べるのは (なし) と案内する。"""
+        """倒れて何も持たないサヨから「倒れた相手の持ち物を奪う」でカンテラを選ぶと、シナリオが書いた「何を書くか」で「奪う品の名前」に選べるのは (なし) と案内する。"""
         office = _Office(mine_village)
+        office.sayo_falls_with_nothing()
 
         reply = office.gen_chooses(
-            "interact", target=_person(office.handle_of_sayo()), how="倒れている相手の持ち物を奪う", item="カンテラ"
+            "interact", target=_person(office.handle_of_sayo()), how="倒れた相手の持ち物を奪う", item="カンテラ"
         )
 
         assert isinstance(reply, TurnGuidance)
@@ -564,9 +576,10 @@ class TestGuidanceListsWhatCouldBeChosen:
     ) -> None:
         """品物を選ぶシナリオの引数に名前の文字でない値を書くと、シナリオが書いた「何を書くか」(奪う品の名前) で、品物を名前で選んでいないことと選べる候補を案内する。"""
         office = _Office(mine_village)
+        office.sayo_falls_with_nothing()
 
         reply = office.gen_chooses(
-            "interact", target=_person(office.handle_of_sayo()), how="倒れている相手の持ち物を奪う", item=3
+            "interact", target=_person(office.handle_of_sayo()), how="倒れた相手の持ち物を奪う", item=3
         )
 
         assert isinstance(reply, TurnGuidance)

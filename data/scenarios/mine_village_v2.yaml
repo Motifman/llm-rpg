@@ -1067,12 +1067,13 @@ person_interactions:
         dim: 暗がりで、誰かに荷を探られた。
       sound: { loudness: whisper, clear: 荷を探るような物音がした。, muffled: かすかな物音がした。 }
   loot_from_downed:
-    display_label: 倒れている相手の持ち物を奪う
+    display_label: 倒れた相手の持ち物を奪う
+    hidden_while_unmet: true
     arguments: { item: { item: 奪う品の名前 } }
     precondition:
       all_of:
-        - is_down: target
-          failure_text: 相手は動いていた。
+        - any_of: [{ is_down: target }, { not: { is_alive: target } }]
+          failure_text: 相手は倒れていなかった。
         - not: { is_in_section: { who: target, section: cage } }
           failure_text: 籠の中の相手には手が届かなかった。
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: loot_from_downed }, ticks: 3, since: last_done }
@@ -1080,14 +1081,12 @@ person_interactions:
       failure_text: 持ち物を奪えなかった。
     effect:
       move_item: { from_who: target, to_who: actor, item: { argument: item, place: anywhere } }
-    success_text: 倒れている相手から持ち物を奪った。
+    success_text: 倒れた相手から持ち物を奪った。
     perceived_as:
       witness:
-        clear: "{actor}が倒れている{target}の荷を探っている。"
+        clear: "{actor}が倒れた{target}の荷を探っている。"
         dim: 暗がりで、誰かが荷を探るような物音がした。
-      target:
-        clear: "{actor}があなたの荷を探った。"
-        dim: 暗がりで、誰かに荷を探られた。
+      target: null
       sound: { loudness: whisper, clear: 荷を探るような物音がした。, muffled: かすかな物音がした。 }
 
 reactions:
