@@ -1731,6 +1731,7 @@ characters:
     known_facts: |-
       観光ツアーに一人で参加していて、船の難破に遭った。
       キノコの見分けがつく。白い傘のキノコは、軸が真っ白なら食べられ、軸の根元に赤みがあれば毒だ。
+    objective: 島を出て、生きて帰る。
     being:
       name: エイダ
       first_person: 私
@@ -1742,6 +1743,7 @@ characters:
     spawn_spot: shipwreck_beach
     initial_items: [military_emblem]
     known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    objective: 島を出て、生きて帰る。
     being:
       name: ノア
       first_person: 俺
@@ -1753,6 +1755,7 @@ characters:
     spawn_spot: shipwreck_beach
     initial_items: [wedding_invitation, flint]
     known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    objective: 島を出て、生きて帰る。
     being:
       name: リオ
       first_person: 俺
@@ -1763,7 +1766,10 @@ characters:
     appearance: 派手な上着を着た、十代の人
     spawn_spot: shipwreck_beach
     initial_items: [vine_rope]
-    known_facts: 観光ツアーに一人で参加していて、船の難破に遭った。
+    known_facts: |-
+      観光ツアーに一人で参加していて、船の難破に遭った。
+      難破の前に、乗組員から、三日後とその翌日の朝に別の船がこのあたりの沖を通ると聞いた。
+    objective: 島を出て、生きて帰る。
     being:
       name: カイ
       first_person: 僕
