@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -103,25 +104,30 @@ class TestShipInView:
     """船が沖にいるあいだだけ、海の見える場所の眺めに船が出ることを、本物の run の配線で保証する。"""
 
     def test_ship_is_in_view_from_every_shore_until_it_leaves(self, tmp_path_factory: pytest.TempPathFactory) -> None:
-        """船が来る前は誰にも見えず、来ているあいだは、干潟・岩礁・入江の人にも、船が現れたあとに山頂へ着いた人にも見え、去ったあとは見えない。"""
+        """船が来る前は誰にも見えず、来ているあいだは、干潟・入江・岩礁・見張り台の人にも、船が現れたあとに山頂へ着き、知らせを受け取っていない人にも見え、去ったあとは見えない。"""
         people = {
             "ada": Standing("tidal_pools"),
             "rio": Standing("rocky_shore"),
-            "kai": Standing("hidden_cove"),
             "noah": Standing("cliff_lookout"),
+            "kai": Standing("mountain_path"),
         }
         island = _island_whose_ships_come_on_day_two_and_three(tmp_path_factory.mktemp("view"), people, CLEAR_ALL_ALONG)
+        plans = {"エイダ": walk(48, "隠し入江"), "リオ": [], "ノア": [], "カイ": walk(47, "山頂")}
 
-        run = play_island(
-            island, {"エイダ": [], "リオ": [], "カイ": [], "ノア": walk(47, "山頂")}, rounds=58, wake_after=2
-        )
+        run = play_island(island, plans, rounds=58)
 
-        for name in run.prompts:
-            assert not any(_PASSING in prompt for tick, prompt in run.prompts[name] if not 48 <= tick < 54)
-            assert _PASSING in run.scene(name, 49)
-            assert run.prompts[name][-1][0] >= 54
-        assert "現在地: 山頂" in run.scene("ノア", 49)
-        assert run.told("ノア", _SEEN) == []
+        seen_from = {
+            place
+            for prompts in run.prompts.values()
+            for _, prompt in prompts
+            if _PASSING in prompt
+            for place in re.findall(r"^現在地: (\S+)", prompt, re.MULTILINE)
+        }
+        assert seen_from == {"干潟", "隠し入江", "岩礁海岸", "崖の見張り台", "山頂"}
+        assert run.told("カイ", _SEEN) == []
+        for prompts in run.prompts.values():
+            assert not any(_PASSING in prompt for tick, prompt in prompts if not 48 <= tick < 54)
+            assert prompts[-1][0] >= 54
 
 
 class TestNoSmokeForEitherShip:
