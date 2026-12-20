@@ -291,7 +291,7 @@ class TestChainInTheGameWorldFuzz:
         assert (chain.persona, chain.from_round) == ("あなたはハル、", 40)
         assert (chain_for(_STATION_DRILL_V2), chain_for(_FORBIDDEN_LIBRARY_V2)) == (None, None)
 
-    # 結末まで 28 巡り要り、巡りも人も減らせない。CI で 6〜9 秒かかる。
+    # 結末まで 28 巡り要り、巡りも人も減らせない。CI で 5〜11 秒かかる。
     @pytest.mark.timeout(20)
     def test_mine_village_v2_chain_lifts_haru_out_in_the_cage(self, monkeypatch) -> None:
         """廃坑の山村 v2 の手順を 0 巡りから始めると、シード 0 でハルが金庫・発電機・籠の連鎖をたどって籠を上げ、ハルが rescued、残りの 3 人が stranded になる。"""
