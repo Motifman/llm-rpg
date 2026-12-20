@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.support.ticks_without_rollback_copies import advance_ticks_without_rollback_copies
 
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
@@ -97,8 +98,7 @@ def _try(runtime, pid: PlayerId, spot: str, obj: str, action: str) -> tuple[str,
 
 
 def _ticks(runtime, n: int) -> None:
-    for _ in range(n):
-        runtime.advance_tick()
+    advance_ticks_without_rollback_copies(runtime, n)
 
 
 def _flags(runtime) -> frozenset[str]:

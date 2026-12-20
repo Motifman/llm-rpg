@@ -58,16 +58,12 @@ def test_game_world_scripts_do_not_use_the_old_packages(name: str) -> None:
     assert _old_names_in(_REPO_ROOT / "scripts" / name, "scripts") == []
 
 
-# litellm の読み込みだけで所要時間の半分以上を占め、読み込みのたびに外へ通信もする。外のライブラリは古いパッケージを
-# 読み込まないので、空のモジュールに差し替えても見張りは緩まない。
+# 外のライブラリは古いパッケージを読み込まないので、litellm を差し替えても見張りは緩まない。
 _PLAY_FROM_THE_ENTRANCES = """
 import sys
-import types
+from tests.support.litellm_stand_in import put_litellm_stand_in
 
-litellm = types.ModuleType("litellm")
-for name in ("AuthenticationError", "InternalServerError", "RateLimitError", "ServiceUnavailableError"):
-    setattr(litellm, name, type(name, (Exception,), {}))
-sys.modules["litellm"] = litellm
+put_litellm_stand_in()
 
 from scripts import fuzz_scenario_with_random_agents, run_scenario_experiment
 

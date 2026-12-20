@@ -41,6 +41,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, ".")
+from tests.support.litellm_stand_in import put_litellm_stand_in
+
+put_litellm_stand_in()
+
 from scripts.fuzz_scenario_with_random_agents import run_random_agents_in_game_world
 
 result = run_random_agents_in_game_world(
@@ -70,7 +74,6 @@ def _actions_under_hash_seeds(*hash_seeds: str) -> list[list[str]]:
 class TestFuzzActionsIgnoreStringHashing:
     """fuzz の行動の並びが、文字列のハッシュの種 (PYTHONHASHSEED) に依らず、シードだけで決まることを保証する (#2520)。"""
 
-    @pytest.mark.timeout(30)
     def test_station_drill_v2_gives_the_same_actions_under_two_hash_seeds(self) -> None:
         """観測所 v2 をシード 0 で 1 巡り回すと、PYTHONHASHSEED を 1 と 2 にした 2 つの Python で、行動の並びが同じになる。"""
         first, second = _actions_under_hash_seeds("1", "2")

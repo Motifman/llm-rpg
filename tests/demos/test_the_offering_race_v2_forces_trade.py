@@ -21,6 +21,7 @@ import pathlib
 from typing import Any
 
 import pytest
+from tests.support.ticks_without_rollback_copies import advance_ticks_without_rollback_copies
 
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
@@ -593,7 +594,7 @@ class TestTheRaceCanActuallyEnd:
         for _ in range(_GENEROUS_TICK_BOUND):
             if race.runtime.check_game_end().is_ended:
                 break
-            race.runtime.advance_tick()
+            advance_ticks_without_rollback_copies(race.runtime, 1)
 
         assert "east_judged_win" in race.flags()
         assert "west_judged_win" not in race.flags()
@@ -603,7 +604,7 @@ class TestTheRaceCanActuallyEnd:
         for _ in range(_GENEROUS_TICK_BOUND):
             if race.runtime.check_game_end().is_ended:
                 break
-            race.runtime.advance_tick()
+            advance_ticks_without_rollback_copies(race.runtime, 1)
 
         assert race.runtime.check_game_end().is_ended
         assert "east_judged_win" not in race.flags()

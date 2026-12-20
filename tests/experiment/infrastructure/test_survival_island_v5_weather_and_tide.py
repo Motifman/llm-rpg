@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import shutil
 import threading
 from collections.abc import Mapping
 from pathlib import Path
@@ -20,8 +19,8 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.support.survival_island_with_fewer_people import SURVIVAL_ISLAND, write_survival_island_without
 
-_ISLAND = Path(__file__).parents[3] / "data" / "scenarios" / "survival_island_v5_coop.yaml"
 _RAINS_AGAIN_ON_DAY_THREE = 2
 _TO_THE_PATH = ("拠点", "河口", "川の上流", "高地の泉", "山麓", "山道")
 _OUTINGS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -116,7 +115,7 @@ class TestStorm:
 
     @pytest.fixture(scope="class")
     def prompts(self) -> dict[str, list[str]]:
-        return _play(_ISLAND, rounds=80)
+        return _play(SURVIVAL_ISLAND, rounds=80)
 
     @pytest.mark.parametrize(
         ("name", "destination"), [("リオ", "難破船の浜"), ("ノア", "山道"), ("カイ", "崖の見張り台")]
@@ -159,12 +158,10 @@ class TestHighTideAndLaterRain:
 
     @pytest.fixture(scope="class")
     def prompts(self, tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[str]]:
-        folder = tmp_path_factory.mktemp("island_without_starvation")
-        shutil.copytree(_ISLAND.parent / "common", folder / "common")
+        island = write_survival_island_without({"noah", "kai"}, tmp_path_factory.mktemp("island_without_starvation"))
         starving = "hunger: { starvation_damage: 2 }"
-        written = _ISLAND.read_text(encoding="utf-8")
+        written = island.read_text(encoding="utf-8")
         assert starving in written
-        island = folder / _ISLAND.name
         island.write_text(written.replace(starving, "hunger: { starvation_damage: null }"), encoding="utf-8")
         return _play(island, rounds=153, seed=_RAINS_AGAIN_ON_DAY_THREE)
 
