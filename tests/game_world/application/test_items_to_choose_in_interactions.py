@@ -76,7 +76,7 @@ _IN_THE_MINE_VILLAGE = _Robbery(
     PersonId("gen"),
     PersonId("sayo"),
     SpotId("company_office"),
-    "倒れている相手の持ち物を奪う",
+    "倒れた相手の持ち物を奪う",
     _CARRIED_IN_THE_VILLAGE,
 )
 _IN_THE_STATION = _Robbery(
