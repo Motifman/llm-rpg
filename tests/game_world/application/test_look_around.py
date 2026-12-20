@@ -412,7 +412,7 @@ class TestHowPeopleLook:
 
         surroundings = _seen(world.looks_around(_ALICE))
 
-        assert {seen.condition for seen in surroundings.people} == {Up(looks=None)}
+        assert {seen.condition for seen in surroundings.people} == {Up(looks=())}
 
     def test_tired_person_shows_the_look_of_the_fatigue_level(self) -> None:
         """bob の疲れが「疲れている」の見た目を持つ段階に入ると、bob は「疲れている」見た目の起きている人として出る。"""
@@ -421,7 +421,7 @@ class TestHowPeopleLook:
 
         surroundings = _seen(world.looks_around(_ALICE))
 
-        assert Up(looks=DisplayName("疲れている")) in {seen.condition for seen in surroundings.people}
+        assert Up(looks=(DisplayName("疲れている"),)) in {seen.condition for seen in surroundings.people}
 
     def test_fallen_person_is_down(self) -> None:
         """倒れた bob は、倒れている人として出る。"""

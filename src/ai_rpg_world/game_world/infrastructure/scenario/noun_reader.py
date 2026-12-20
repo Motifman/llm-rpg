@@ -173,7 +173,7 @@ MONSTER_KIND_FIELDS = (
     "perceptions",
 )
 MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory", "present_while")
-STATUS_EFFECT_FIELDS = ("name", "damage_per_tick", "feels", "began_text", "ended_text")
+STATUS_EFFECT_FIELDS = ("name", "damage_per_tick", "feels", "began_text", "ended_text", "seen_as")
 _TEMPERAMENTS: dict[str, Temperament] = {
     "hostile": Hostile(),
     "territorial": Territorial(),
@@ -743,6 +743,7 @@ class NounReader:
     def _status_effect(self, name: str, node: YamlNode) -> StatusEffectDeclaration:
         fields = node.fields(*STATUS_EFFECT_FIELDS)
         damage = fields.required("damage_per_tick")
+        seen_as = fields.optional("seen_as")
         return node.build(
             lambda: StatusEffectDeclaration(
                 status_effect_type=StatusEffectType(name),
@@ -751,6 +752,7 @@ class NounReader:
                 feels=people_text(fields.required("feels")),
                 began_text=people_text(fields.required("began_text")),
                 ended_text=people_text(fields.required("ended_text")),
+                seen_as=None if seen_as is None else people_text(seen_as),
             )
         )
 

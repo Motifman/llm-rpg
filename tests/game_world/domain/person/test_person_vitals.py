@@ -44,7 +44,7 @@ from ai_rpg_world.game_world.domain.person import (
     ShownBody,
     Starvation,
     StatusEffectAddedEvent,
-    StatusEffectExpiredEvent,
+    StatusEffectEndedEvent,
     StatusEffectMemento,
     StruckByPerson,
     SufferedStatusEffect,
@@ -61,6 +61,7 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
 )
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
+    DisplayName,
     FatigueAmount,
     HealAmount,
     HitPoints,
@@ -969,7 +970,7 @@ class TestTimePassingWithStatusEffects:
                 at_the_end = vitals.get_events()
 
         assert hp == [8, 6, 4, 4]
-        assert [type(event) for event in at_the_end] == [PersonDamagedEvent, StatusEffectExpiredEvent]
+        assert [type(event) for event in at_the_end] == [PersonDamagedEvent, StatusEffectEndedEvent]
         assert at_the_end[0].cause == SufferedStatusEffect(StatusEffectType("venom"))
         assert at_the_end[1].felt is True
         assert vitals.felt_status_effects() == ()
@@ -1057,7 +1058,7 @@ class TestTimePassingWithStatusEffects:
         vitals.revive(Rate(0.5), WorldTick(4))
 
         ended, _ = vitals.get_events()
-        assert isinstance(ended, StatusEffectExpiredEvent)
+        assert isinstance(ended, StatusEffectEndedEvent)
         assert ended.felt is False
 
     def test_it_ends_on_time_on_a_dead_person(self) -> None:
@@ -1069,7 +1070,99 @@ class TestTimePassingWithStatusEffects:
 
         vitals.pass_time(WorldTick(7), _death(grace=99), _hunger_that_does_not_grow(), _fatigue(), travelled=False)
 
-        assert [type(event) for event in vitals.get_events()] == [StatusEffectExpiredEvent]
+        assert [type(event) for event in vitals.get_events()] == [StatusEffectEndedEvent]
+
+
+class TestCuringStatusEffects:
+    """治すと、その種類の状態だけがその場で終わることを保証する。"""
+
+    def test_cured_one_ends_and_hurts_no_more_while_the_other_stays(self) -> None:
+        """venom (毎 tick 2) と bleeding (毎 tick 1) の venom を治すと、venom だけが感じた終わりになり、次の tick は bleeding の 1 だけ痛む。"""
+        vitals = _vitals()
+        venom, bleeding = status_effect("venom", expires_at=9, damage_per_tick=2), status_effect("bleeding", 9)
+        vitals.add_status_effect(venom)
+        vitals.add_status_effect(bleeding)
+        vitals.clear_events()
+
+        vitals.cure_status_effect(StatusEffectType("venom"))
+
+        [ended] = vitals.get_events()
+        assert isinstance(ended, StatusEffectEndedEvent)
+        assert (ended.person, ended.effect, ended.felt) == (_ALICE, venom, True)
+        vitals.pass_time(WorldTick(1), _death(), _hunger_that_does_not_grow(), _fatigue(), travelled=False)
+        assert vitals.hp().current == 9
+        assert vitals.felt_status_effects() == (bleeding,)
+
+    def test_curing_what_the_person_does_not_have_changes_nothing(self) -> None:
+        """bleeding だけの人の venom を治しても、断らず、イベントもためず、bleeding は残る。"""
+        vitals = _vitals()
+        bleeding = status_effect("bleeding", expires_at=9)
+        vitals.add_status_effect(bleeding)
+        vitals.clear_events()
+
+        vitals.cure_status_effect(StatusEffectType("venom"))
+
+        assert vitals.get_events() == []
+        assert vitals.felt_status_effects() == (bleeding,)
+
+    def test_cured_at_the_tick_it_ended_it_ends_only_once(self) -> None:
+        """tick 1 で期限の来た出血を、同じ tick にそのあと治しても、終わりは期限の 1 回だけ。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=1))
+        vitals.pass_time(WorldTick(1), _death(), _hunger_that_does_not_grow(), _fatigue(), travelled=False)
+
+        vitals.cure_status_effect(StatusEffectType("bleeding"))
+
+        assert [type(event) for event in vitals.get_events()].count(StatusEffectEndedEvent) == 1
+
+    def test_fallen_person_is_cured_without_feeling_it(self) -> None:
+        """倒れた人の出血も治せて、感じなかった終わりになる。起こされても出血は無い。"""
+        vitals = _fallen()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=30))
+        vitals.clear_events()
+
+        vitals.cure_status_effect(StatusEffectType("bleeding"))
+
+        assert [event.felt for event in vitals.get_events()] == [False]
+        assert not vitals.has_status_effect(StatusEffectType("bleeding"))
+
+    def test_dead_person_is_refused(self) -> None:
+        """死んだ人の出血を治そうとすると PersonNotAliveException を投げ、イベントをためない。"""
+        vitals = _vitals()
+        vitals.add_status_effect(status_effect("bleeding", expires_at=30))
+        vitals.die_on_the_spot(WorldTick(1))
+        vitals.clear_events()
+
+        with pytest.raises(PersonNotAliveException):
+            vitals.cure_status_effect(StatusEffectType("bleeding"))
+
+        assert vitals.get_events() == []
+
+
+class TestLooksToOthers:
+    """起きている人の見た目が、疲れの段階の見た目と、かかっている状態の見た目の順に並ぶことを保証する。"""
+
+    def test_fatigue_comes_before_status_effects_in_name_order(self) -> None:
+        """疲れていて、venom と bleeding にかかった人は、疲れ、bleeding、venom の見た目を持つ。見た目を書かない chill は並ばない。"""
+        tired = FatigueRule(
+            per_exertion=FatigueAmount(60),
+            recovery_per_tick=FatigueAmount(1),
+            limit=FatigueAmount(100),
+            levels=(FatigueLevel(FatigueAmount(0), FatigueLevelName("疲労"), seen_as=DisplayName("疲れている")),),
+        )
+        vitals = _vitals()
+        for effect in (
+            status_effect("venom", expires_at=9, seen_as="青ざめている"),
+            status_effect("bleeding", expires_at=9, seen_as="血を流している"),
+            status_effect("chill", expires_at=9),
+        ):
+            vitals.add_status_effect(effect)
+
+        assert vitals.looks_to_others(tired) == (
+            DisplayName("疲れている"),
+            DisplayName("血を流している"),
+            DisplayName("青ざめている"),
+        )
 
 
 class TestRefusalsLeaveStateUnchanged:
@@ -1244,7 +1337,7 @@ class TestPersonVitalsMemento:
 
         rebuilt.pass_time(WorldTick(4), _death(), _hunger_that_does_not_grow(), _fatigue(), travelled=False)
 
-        assert [type(e) for e in rebuilt.get_events()] == [PersonDamagedEvent, StatusEffectExpiredEvent]
+        assert [type(e) for e in rebuilt.get_events()] == [PersonDamagedEvent, StatusEffectEndedEvent]
         assert rebuilt.get_events()[1].effect == poison
 
     def test_rebuilding_records_no_event(self) -> None:

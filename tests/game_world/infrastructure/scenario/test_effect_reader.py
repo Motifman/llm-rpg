@@ -26,7 +26,7 @@ from ai_rpg_world.game_world.domain.effect.body_effects import KillEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.effect.spot_and_passage_effects import ChangeAtmosphereEffect
-from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect
+from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect, CureStatusEffectEffect
 from ai_rpg_world.game_world.domain.effect.whereabouts_effects import TeleportEffect
 from ai_rpg_world.game_world.domain.effect.world_progress_effects import StartGroupDecisionEffect
 from ai_rpg_world.game_world.domain.lighting import Lighting
@@ -113,6 +113,12 @@ class TestEffectNode:
         """add_status_effect は、相手・宣言された状態・続く tick の数を持つ AddStatusEffectEffect になる。"""
         assert _read("add_status_effect: { who: target, status_effect: venom, ticks: 10 }") == AddStatusEffectEffect(
             who=Target(), status_effect=VENOM, ticks=Ticks(10)
+        )
+
+    def test_cure_status_effect_takes_whom_and_what(self) -> None:
+        """cure_status_effect は、相手と宣言された状態を持つ CureStatusEffectEffect になる。"""
+        assert _read("cure_status_effect: { who: target, status_effect: venom }") == CureStatusEffectEffect(
+            who=Target(), status_effect=VENOM
         )
 
     def test_status_effect_for_a_single_tick_is_refused(self) -> None:

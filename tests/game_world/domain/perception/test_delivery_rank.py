@@ -119,6 +119,7 @@ _TOLD_IN_THIS_ORDER = (
     StimulusKindInDeliveryOrder.PERSON_DIED_AFTER_FALLING,
     StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
     StimulusKindInDeliveryOrder.ITEM_RECEIVED,
+    StimulusKindInDeliveryOrder.STATUS_EFFECT_ENDED,
     StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
     StimulusKindInDeliveryOrder.BALLOT_CAST,
     StimulusKindInDeliveryOrder.BALLOT_RETURNED,
@@ -149,6 +150,7 @@ _DELIVERED_ON_TOP_OF_OTHERS = {
     StimulusKindInDeliveryOrder.MONSTER_DIED,
     StimulusKindInDeliveryOrder.PERSON_FELL,
     StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
+    StimulusKindInDeliveryOrder.STATUS_EFFECT_ENDED,
     StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
 }
 
@@ -157,13 +159,13 @@ class TestPerceivedEvenWithOthers:
     """ほかの刺激と重なっても届けるかが、刺激の種類で決まることを保証する。"""
 
     def test_only_these_kinds_of_sights_are_delivered_on_top_of_others(self) -> None:
-        """見える刺激のうち重ねて届けるのは、転移で着いた・獣が逃げた・獣が死んだ・人が倒れた・人がその場で死んだ・状態にかかった、の 6 種類だけ。"""
+        """見える刺激のうち重ねて届けるのは、転移で着いた・獣が逃げた・獣が死んだ・人が倒れた・人がその場で死んだ・状態にかかった・状態が終わった、の 7 種類だけ。"""
         kinds = {kind for kind in StimulusKindInDeliveryOrder if _sight(kind=kind).always_delivered}
 
         assert kinds == _DELIVERED_ON_TOP_OF_OTHERS
 
     def test_bodily_stimuli_follow_the_same_kinds(self) -> None:
-        """本人の体の刺激も同じ 6 種類だけを重ねて届ける。状態が終わったことは重ねない。"""
+        """本人の体の刺激も同じ 7 種類だけを重ねて届ける。"""
         kinds = {kind for kind in StimulusKindInDeliveryOrder if replace(_bodily(), kind=kind).always_delivered}
 
         assert kinds == _DELIVERED_ON_TOP_OF_OTHERS

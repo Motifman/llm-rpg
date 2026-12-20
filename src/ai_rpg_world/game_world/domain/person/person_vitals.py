@@ -40,7 +40,7 @@ from ai_rpg_world.game_world.domain.person.person_vitals_events import (
     PersonRevivedEvent,
     PersonVitalsEvent,
     StatusEffectAddedEvent,
-    StatusEffectExpiredEvent,
+    StatusEffectEndedEvent,
 )
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange, LastShownBody, NothingShownYet, ShownBody
 from ai_rpg_world.game_world.domain.person.status_effect import (
@@ -53,12 +53,14 @@ from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueRule
 from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule, NoHunger
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
+    DisplayName,
     FatigueAmount,
     HealAmount,
     HitPoints,
     HungerAmount,
     PersonId,
     Rate,
+    StatusEffectType,
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.value_object.readiness_to_act import (
@@ -253,6 +255,13 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._status_effects[effect.kind] = effect
         self._add(StatusEffectAddedEvent, effect=effect, replaced=replaced, felt=self.can_act())
 
+    def cure_status_effect(self, kind: StatusEffectType) -> None:
+        if self.is_dead():
+            raise PersonNotAliveException(f"{self._person.value} cannot be cured after dying")
+        cured = self._status_effects.get(kind)
+        if cured is not None:
+            self._end_status_effect(cured)
+
     def grow_hungry(self, now: WorldTick, rule: HungerRule) -> None:
         self._require_alive("grow hungry")
         self._change_hunger(min(self._hunger + rule.per_tick, rule.limit), rule)
@@ -311,6 +320,16 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
 
     def felt_status_effects(self) -> tuple[StatusEffect, ...]:
         return self._status_effects_in_order() if self.can_act() else ()
+
+    def has_status_effect(self, kind: StatusEffectType) -> bool:
+        return kind in self._status_effects
+
+    def looks_to_others(self, fatigue: FatigueRule) -> tuple[DisplayName, ...]:
+        tired = fatigue.level_of(self._fatigue).seen_as
+        return (
+            *(() if tired is None else (tired,)),
+            *(look for effect in self._status_effects_in_order() for look in effect.declaration.looks()),
+        )
 
     def can_act(self) -> bool:
         return isinstance(self._life_state, Alive)
@@ -375,8 +394,11 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     def _end_expired_status_effects(self, now: WorldTick) -> None:
         for effect in self._status_effects_in_order():
             if effect.has_expired(now):
-                del self._status_effects[effect.kind]
-                self._add(StatusEffectExpiredEvent, effect=effect, felt=self.can_act())
+                self._end_status_effect(effect)
+
+    def _end_status_effect(self, effect: StatusEffect) -> None:
+        del self._status_effects[effect.kind]
+        self._add(StatusEffectEndedEvent, effect=effect, felt=self.can_act())
 
     def _status_effects_in_order(self) -> tuple[StatusEffect, ...]:
         # 保存から読むと集合の順になるので、run をまたいで同じ順になるよう名前で並べる

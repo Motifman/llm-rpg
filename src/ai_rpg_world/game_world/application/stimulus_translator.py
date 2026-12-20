@@ -66,7 +66,7 @@ from ai_rpg_world.game_world.domain.person.person_vitals_events import (
     PersonHealedEvent,
     PersonRevivedEvent,
     StatusEffectAddedEvent,
-    StatusEffectExpiredEvent,
+    StatusEffectEndedEvent,
 )
 from ai_rpg_world.game_world.domain.whereabouts.passage_state_events import (
     PassageRemovedEvent,
@@ -211,9 +211,7 @@ def _status_effect_began(event: StatusEffectAddedEvent, design: WorldDesign, fac
     return design.status_effect_began_stimuli(event, facts)
 
 
-def _status_effect_ended(
-    event: StatusEffectExpiredEvent, design: WorldDesign, facts: WorldFacts
-) -> tuple[Stimulus, ...]:
+def _status_effect_ended(event: StatusEffectEndedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
     return design.status_effect_ended_stimuli(event, facts)
 
 
@@ -258,7 +256,7 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     PersonFellEvent: _person_fell,
     PersonDiedEvent: _person_died,
     StatusEffectAddedEvent: _status_effect_began,
-    StatusEffectExpiredEvent: _status_effect_ended,
+    StatusEffectEndedEvent: _status_effect_ended,
     MonsterAttackedPersonEvent: _monster_attacked,
     MonsterStateChangedEvent: _monster_state_changed,
     OccupantEnteredSpotEvent: _arrival,

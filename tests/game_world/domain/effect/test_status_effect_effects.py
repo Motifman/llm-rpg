@@ -6,7 +6,7 @@ from ai_rpg_world.game_world.domain.condition.subject import Target
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoDayNight
 from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect, KillEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import SequenceEffect
-from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect
+from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect, CureStatusEffectEffect
 from ai_rpg_world.game_world.domain.exception.person_exception import PersonNotAliveException
 from ai_rpg_world.game_world.domain.person import StatusEffect, StatusEffectMemento
 from ai_rpg_world.game_world.domain.value_object import Damage, StatusEffectType, Ticks, WorldTick
@@ -74,3 +74,31 @@ class TestAddStatusEffectEffect:
             AddStatusEffectEffect(Target(), _BLEEDING, Ticks(12)).apply(
                 world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE
             )
+
+
+class TestCureStatusEffectEffect:
+    """CureStatusEffectEffect が、相手の 1 種類の状態を終わらせることを保証する。"""
+
+    def test_ends_it_on_the_target_only(self) -> None:
+        """Alice と Bob の両方が出血しているとき、Alice の出血を治すと、した側の Bob の出血は残る。"""
+        world = world_in_memory(world=WORLD, people=(ALICE, BOB), vitals=(vitals(ALICE), vitals(BOB)))
+        for person in (ALICE, BOB):
+            world.aggregates().vitals(person).add_status_effect(StatusEffect(_BLEEDING, WorldTick(9)))
+
+        CureStatusEffectEffect(Target(), _BLEEDING).apply(
+            world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE
+        )
+
+        bleeding = StatusEffectType("bleeding")
+        assert not world.facts().vitals(ALICE).has_status_effect(bleeding)
+        assert world.facts().vitals(BOB).has_status_effect(bleeding)
+
+    def test_skipped_for_the_one_who_died_midway(self) -> None:
+        """同じ効果の途中で死んだ相手の出血を続けて治しても断られず、相手は死んだまま。"""
+        world = world_in_memory(world=WORLD, people=(ALICE, BOB), vitals=(vitals(ALICE), vitals(BOB)))
+
+        SequenceEffect((KillEffect(Target()), CureStatusEffectEffect(Target(), _BLEEDING))).apply(
+            world.facts(), world.aggregates().for_one_effect(), _BOB_TO_ALICE
+        )
+
+        assert world.aggregates().vitals(ALICE).is_dead()

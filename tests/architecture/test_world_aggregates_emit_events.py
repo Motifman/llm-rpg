@@ -145,6 +145,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     Rate,
     SpotId,
     StateKeyId,
+    StatusEffectType,
     Ticks,
     WorldId,
     WorldStageId,
@@ -328,6 +329,13 @@ def _fatigue_rule() -> FatigueRule:
             FatigueLevel(starts_at=FatigueAmount(2), name=FatigueLevelName("疲れた")),
         ),
     )
+
+
+def _bleeding() -> PersonVitals:
+    vitals = _vitals()
+    vitals.add_status_effect(status_effect("bleeding", expires_at=10))
+    _cleared(vitals)
+    return vitals
 
 
 def _hungry() -> PersonVitals:
@@ -572,6 +580,10 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     ),
     "PersonVitals.add_status_effect": lambda: _with(
         _vitals(), lambda v: v.add_status_effect(status_effect("bleeding", expires_at=10))
+    ),
+    "PersonVitals.cure_status_effect": lambda: _with(
+        _bleeding(),
+        lambda v: v.cure_status_effect(StatusEffectType("bleeding")),
     ),
     "PersonVitals.grow_hungry": lambda: _with(_vitals(), lambda v: v.grow_hungry(WorldTick(1), _hunger_rule())),
     "PersonVitals.satisfy_hunger": lambda: _with(

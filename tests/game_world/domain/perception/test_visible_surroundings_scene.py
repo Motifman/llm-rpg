@@ -184,11 +184,19 @@ class TestPeopleHere:
 
     def test_tired_person_shows_the_look_in_parentheses(self) -> None:
         """疲れの見た目「疲れている」を持つ起きている人は、名前の行に「(疲れている)」が付き、手の持ち物は書かない。"""
-        tired = person(1, held=(item("rope"),), condition=Up(looks=DisplayName("疲れている")))
+        tired = person(1, held=(item("rope"),), condition=Up(looks=(DisplayName("疲れている"),)))
 
         surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(people=(tired,)), conditions())
 
         assert _people_lines(surroundings) == ["同じ場所にいるプレイヤー:", '  - "{person_1}" (疲れている)']
+
+    def test_each_look_has_its_own_parentheses(self) -> None:
+        """疲れと毒の見た目を持つ人は、名前の行に「(疲れている) (青ざめて、脂汗をかいている)」と並ぶ。"""
+        sick = person(1, condition=Up(looks=(DisplayName("疲れている"), DisplayName("青ざめて、脂汗をかいている"))))
+
+        surroundings = VisibleSurroundings.seen_with(SeesClearly(), contents(people=(sick,)), conditions())
+
+        assert _people_lines(surroundings)[1] == '  - "{person_1}" (疲れている) (青ざめて、脂汗をかいている)'
 
     def test_fallen_person_shows_what_is_still_carried(self) -> None:
         """倒れている人は「(倒れて動かない)」に続けて、荷の中まで含めた持ち物を「持ち物:」のあとに「、」でつないで書く。"""

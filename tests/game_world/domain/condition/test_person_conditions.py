@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.condition.person_conditions import (
     FatigueAtLeastCondition,
     GoldAtLeastCondition,
     HasItemCondition,
+    HasStatusEffectCondition,
     HungerAtLeastCondition,
     IsAliveCondition,
     IsAtSpotCondition,
@@ -29,9 +30,10 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     LastsIndefinitely,
     NotALightSource,
 )
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
 from ai_rpg_world.game_world.domain.objects_and_items import Item, PersonInventory
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
-from ai_rpg_world.game_world.domain.person import Died, StruckByPerson
+from ai_rpg_world.game_world.domain.person import Died, StatusEffect, StruckByPerson
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueLevel, FatigueLevelName, FatigueRule
 from ai_rpg_world.game_world.domain.rules.hunger_rule import (
@@ -58,6 +60,7 @@ from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBod
 from tests.game_world.domain.condition._builders import ALICE, BOB, CAROL, WORLD, group, vitals
 from tests.game_world.domain.whereabouts._builders import path, section, spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
+from tests.game_world.support.status_effects_for_tests import status_effect_declaration
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -313,6 +316,22 @@ class TestLifeAndBody:
 
         assert not IsDownCondition(who=Actor(), failure_text=NoText()).holds(a_world.facts(), _BY_ALICE)
         assert not IsAliveCondition(who=Actor(), failure_text=NoText()).holds(a_world.facts(), _BY_ALICE)
+
+    def test_person_has_the_status_effect_standing_or_fallen(self) -> None:
+        """出血している alice は、立っていても倒れても出血の条件で真、かかっていない毒の条件で偽。出血していない bob は偽。"""
+        a_world = _world()
+        bleeding, venom = status_effect_declaration("bleeding"), status_effect_declaration("venom")
+        alice = a_world.aggregates().vitals(ALICE)
+        alice.add_status_effect(StatusEffect(bleeding, WorldTick(9)))
+
+        def holds(declared: StatusEffectDeclaration, who: Actor | Target = Actor()) -> bool:
+            return HasStatusEffectCondition(who=who, status_effect=declared, failure_text=NoText()).holds(
+                a_world.facts(), _ALICE_TO_BOB
+            )
+
+        assert (holds(bleeding), holds(venom), holds(bleeding, Target())) == (True, False, False)
+        alice.take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB))
+        assert holds(bleeding)
 
     def test_hunger_and_fatigue_at_least(self) -> None:
         """空腹 2、疲れ 3 の alice は、空腹 2 以上と疲れ 3 以上で真、空腹 3 以上と疲れ 4 以上で偽。"""

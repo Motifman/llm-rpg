@@ -74,7 +74,7 @@ if TYPE_CHECKING:
 @final
 @dataclass(frozen=True)
 class Up:
-    looks: DisplayName | None
+    looks: tuple[DisplayName, ...]
 
 
 @final
@@ -691,16 +691,14 @@ def _condition_of(vitals: PersonVitalsReading, fatigue: FatigueRule) -> PersonCo
         return Dead()
     if not vitals.can_act():
         return Down()
-    return Up(looks=fatigue.level_of(vitals.fatigue()).seen_as)
+    return Up(looks=vitals.looks_to_others(fatigue))
 
 
 def _condition_and_carried(seen: SeenPerson, wording: SceneTexts, names: NamesInScene) -> tuple[str, str]:
     # 倒れている人が何を持ったままかは、起こしに行くか荷を引き受けるかを選ぶ材料になる。起きている人の荷は見せない
     match seen.condition:
-        case Up(looks=DisplayName() as looks):
-            return wording.person_looks.format(looks=looks.text), ""
-        case Up():
-            return "", ""
+        case Up(looks=looks):
+            return "".join(wording.person_looks.format(looks=look.text) for look in looks), ""
         case Down():
             return wording.person_down, _carried(seen, wording, names)
         case Dead():

@@ -23,23 +23,30 @@ class StatusEffectDeclaration:
     feels: TextWithUnassignedPeople
     began_text: TextWithUnassignedPeople
     ended_text: TextWithUnassignedPeople
+    seen_as: TextWithUnassignedPeople | None
 
     def __post_init__(self) -> None:
         for field_name, text in (
             ("feels", self.feels),
             ("began_text", self.began_text),
             ("ended_text", self.ended_text),
+            ("seen_as", self.seen_as),
         ):
+            if text is None:
+                continue
             if not text.template.strip():
                 raise BlankStatusEffectTextException(f"{field_name} must say something, got {text.template!r}")
             if text.placeholders():
                 raise PersonNamedInStatusEffectTextException(
-                    f"{field_name} tells one person about their own body and cannot name people,"
+                    f"{field_name} speaks of the one person who has the status effect and cannot name people,"
                     f" got {text.template!r}; remove the braces"
                 )
 
     def felt_as(self) -> str:
         return self.feels.template.format()
+
+    def looks(self) -> tuple[DisplayName, ...]:
+        return () if self.seen_as is None else (DisplayName(self.seen_as.template.format()),)
 
     def began_in(self, person: PersonId, at: WorldTick) -> BodilyStimulus:
         # perception をモジュールの頭で import すると、action の読み込みと循環する。

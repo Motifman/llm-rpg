@@ -62,7 +62,7 @@ class StatusEffectAddedEvent(PersonVitalsEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
-class StatusEffectExpiredEvent(PersonVitalsEvent):
+class StatusEffectEndedEvent(PersonVitalsEvent):
     effect: StatusEffect
     felt: bool
 

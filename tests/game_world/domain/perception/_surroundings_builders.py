@@ -146,7 +146,7 @@ def person(
     held: tuple[ItemInstanceId, ...] = (),
     carried: tuple[ItemInstanceId, ...] = (),
     section: SpotSectionId | OpenArea = OpenArea(),
-    condition: PersonCondition = Up(looks=None),
+    condition: PersonCondition = Up(looks=()),
 ) -> PresentPerson:
     return PresentPerson(
         person=PersonRef(

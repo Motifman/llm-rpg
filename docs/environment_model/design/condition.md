@@ -193,6 +193,7 @@ PeopleCountAtLeastCondition(people: PeopleSelection, count: Count)
 IsMemberCondition(who: Subject, group: GroupDeclaration)
 IsDownCondition(who: Subject)
 IsAliveCondition(who: Subject)
+HasStatusEffectCondition(who: Subject, status_effect: StatusEffectDeclaration)   # 倒れている人でも真。本人が感じているかは問わない (D2014-2)
 OutcomeIsCondition(who: Subject, outcome: Outcome)          # Died | DeclaredOutcome
 GoldAtLeastCondition(who: Subject, amount: Gold)
 HungerAtLeastCondition(who: Subject, value: HungerAmount)
