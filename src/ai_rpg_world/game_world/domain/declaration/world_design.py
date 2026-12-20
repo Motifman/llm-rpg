@@ -128,7 +128,6 @@ if TYPE_CHECKING:
         BallotCastEvent,
         ChoiceWithdrawnEvent,
         GroupDecisionReachedEvent,
-        GroupDecisionStartedEvent,
         GroupDecisionUnresolvedEvent,
     )
 
@@ -614,17 +613,6 @@ class WorldDesign:
 
     def monster_perceptions_of(self, spec: MonsterSpecId) -> MonsterPerceptions:
         return self._monster_perceptions_by_spec.get(spec, self._monster_perceptions)
-
-    def group_decision_started_stimuli(
-        self, started: GroupDecisionStartedEvent, facts: WorldFacts
-    ) -> tuple[Stimulus, ...]:
-        return started.notice.announced(
-            started.called_by,
-            started.missing,
-            self._group_decision_texts.name_separator,
-            frozenset(facts.people()),
-            facts.now(),
-        )
 
     def ballot_cast_stimuli(self, cast: BallotCastEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         return self._group_decision_texts.ballot_cast_to(cast.voter, cast.voters, cast.yet_to_cast, facts.now())

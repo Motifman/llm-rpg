@@ -143,7 +143,10 @@ class _ScenarioLoading:
         self.warnings: list[DesignWarning] = []
         names = DeclaredNames(nouns, frozenset(read_nouns.unreadable), origins)
         self._names = names
-        self._conditions = ConditionReader(names)
+        self._conditions = ConditionReader(
+            names,
+            lambda: world_reader.group_decision_texts(fields.required("group_decision_texts")).name_separator,
+        )
         self._perceptions = PerceptionReader(
             defaults, fields.nested("perception_defaults"), names, self._conditions, self.warnings, origins
         )

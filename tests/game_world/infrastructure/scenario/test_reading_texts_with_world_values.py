@@ -8,6 +8,10 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import Worl
 from tests.game_world.support.observatory_scenario import OBSERVATORY, load_observatory
 
 _BOARD_TEXT = "              text: 位置表示盤には、食堂に {hall} 人、機関室に {engine} 人と出ている。\n"
+_NAMES_IN_HALL = (
+    "{ people_names: { where: { is_at_spot: { who: each_person, spot: hall } } },"
+    ' written_as: "{names}がいる。", when_empty: 誰もいない。 }'
+)
 _ROSTER_READ = "                written: { object_value: duty_roster.note, when_empty: まだ何も書かれていない }\n"
 
 
@@ -83,6 +87,28 @@ class TestReadingTextWithWorldValues:
 
         assert "looks[0].text" in refusal
 
+    def test_people_names_in_a_look_stops_loading(self, tmp_path: Path) -> None:
+        """当番表の見え方に、食堂にいる人の名前を並べる読み方を書くと、見え方は人の名前を当てられないので、その見え方の場所を付けて読み込みが止まる。"""
+        refusal = _refusal(
+            tmp_path,
+            "                written: { object_value: duty_roster.note, when_empty: 何も書かれていない }\n",
+            f"                written: {_NAMES_IN_HALL}\n",
+        )
+
+        assert "looks[0]" in refusal
+        assert "cannot name people" in refusal
+
+    def test_people_names_without_when_empty_stops_loading(self, tmp_path: Path) -> None:
+        """名前を並べる読み方に when_empty を書かないと、誰も選ばれないときの文が無いので、読み込みが止まる。"""
+        refusal = _refusal(
+            tmp_path,
+            _ROSTER_READ,
+            f"                written: {_NAMES_IN_HALL.replace(', when_empty: 誰もいない。', '')}\n",
+        )
+
+        assert "write_note.success_text" in refusal
+        assert "when_empty" in refusal
+
     @pytest.mark.parametrize(
         "kind",
         [
@@ -118,7 +144,7 @@ class TestReadingTextWithWorldValues:
         refusal = _refusal(tmp_path, _ROSTER_READ, f"                written: {read}\n")
 
         assert "write_note.success_text" in refusal
-        assert "either" in refusal
+        assert "a read is one of" in refusal
 
     def test_hole_in_a_plain_success_text_stops_loading_at_that_field(self, tmp_path: Path) -> None:
         """reads を書かない素の success_text に {kitchen} を書くと、操作ではなく success_text の場所を付けて読み込みが止まる。"""

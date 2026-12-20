@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.world_records.latest_actions import (
 )
 from ai_rpg_world.game_world.domain.world_records.missed_notices import MissedNotices, MissedNoticesMemento
 from ai_rpg_world.game_world.domain.world_records.scenario_progress import (
+    AnnouncementMadeEvent,
     HappeningFiredEvent,
     HappeningLastFiredAt,
     NeverFired,
@@ -30,6 +31,7 @@ from ai_rpg_world.game_world.domain.world_records.world_flags import (
 __all__ = [
     "ActionAttemptFailedEvent",
     "ActionLastDoneAt",
+    "AnnouncementMadeEvent",
     "FlagPosition",
     "HappeningFiredEvent",
     "HappeningLastFiredAt",

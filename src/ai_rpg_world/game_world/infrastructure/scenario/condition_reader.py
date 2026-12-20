@@ -64,6 +64,7 @@ from ai_rpg_world.game_world.domain.condition.world_value_reads import (
     NoTextWhenEmpty,
     ObjectValue,
     PeopleCount,
+    PeopleNames,
     TextWhenEmpty,
     WorldValueRead,
 )
@@ -103,7 +104,8 @@ _SINCE: dict[str, SinceLastDone | SinceWorldStageEntered] = {
 
 
 class ConditionReader:
-    def __init__(self, names: DeclaredNames) -> None:
+    def __init__(self, names: DeclaredNames, person_name_separator: Callable[[], str]) -> None:
+        self._person_name_separator = person_name_separator
         self._names = names
         self._kinds: dict[str, Callable[[KindedNode, _Text], Condition]] = {
             "all_of": self._all_of,
@@ -166,9 +168,15 @@ class ConditionReader:
         return node.build(lambda: TextWithWorldValues(text=text, reads=reads))
 
     def world_value_read(self, node: YamlNode) -> WorldValueRead:
+        fields = node.fields("people_count", "object_value", "people_names", "written_as", "when_empty")
+        if fields.has("people_names"):
+            return self._people_names(node)
         fields = node.fields("people_count", "object_value", "when_empty")
         if fields.has("people_count") == fields.has("object_value"):
-            raise node.unreadable("a read is either { people_count: <people> } or { object_value: <object.key> }")
+            raise node.unreadable(
+                "a read is one of { people_count: <people> }, { object_value: <object.key> }"
+                " and { people_names: <people>, written_as: <text>, when_empty: <text> }"
+            )
         if fields.has("people_count"):
             if fields.has("when_empty"):
                 raise fields.required("when_empty").unreadable(
@@ -402,6 +410,18 @@ class ConditionReader:
     def _all_outcomes_decided(self, node: KindedNode, text: _Text) -> Condition:
         node.nothing()
         return AllOutcomesDecidedCondition(failure_text=text)
+
+    def _people_names(self, node: YamlNode) -> PeopleNames:
+        fields = node.fields("people_names", "written_as", "when_empty")
+        when_empty = fields.required("when_empty")
+        return node.build(
+            lambda: PeopleNames(
+                people=self.people(fields.required("people_names")),
+                written_as=people_text(fields.required("written_as")),
+                when_empty=when_empty.build(lambda: TextWhenEmpty(when_empty.text())),
+                separator=self._person_name_separator(),
+            )
+        )
 
     def _people_count_at_least(self, node: KindedNode, text: _Text) -> Condition:
         fields = node.fields("people", "count")

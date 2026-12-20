@@ -24,9 +24,7 @@ from ai_rpg_world.game_world.domain.person.life_state import Alive, Dead, LifeSt
 from ai_rpg_world.game_world.domain.value_object import GroupDecisionId, PersonId
 
 if TYPE_CHECKING:
-    from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
-    from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 
 
 @final
@@ -54,9 +52,6 @@ class GroupDecisionStartedEvent(DomainEvent):
     decision_id: GroupDecisionId
     voters: frozenset[PersonId]
     choices: frozenset[PersonId]
-    called_by: PersonId | NoActingPerson
-    missing: frozenset[PersonId]
-    notice: GroupDecisionStartNotice
 
 
 @final
@@ -217,9 +212,6 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         self,
         voters: frozenset[PersonId],
         choices: frozenset[PersonId],
-        called_by: PersonId | NoActingPerson,
-        missing: frozenset[PersonId],
-        notice: GroupDecisionStartNotice,
     ) -> None:
         if self._open:
             raise GroupDecisionAlreadyOpenException(f"{self._decision_id} is already open")
@@ -241,9 +233,6 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
                 decision_id=self._decision_id,
                 voters=voters,
                 choices=choices,
-                called_by=called_by,
-                missing=missing,
-                notice=notice,
             )
         )
 
