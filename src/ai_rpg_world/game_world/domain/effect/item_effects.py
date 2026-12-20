@@ -96,8 +96,12 @@ class ItemByArgument:
         self.place.give_up(world.inventory(owner), item, facts.now())
         return item
 
-    def requirements(self) -> Requirements:
-        return replace(Requirements.nothing(), uses_action_arguments=frozenset({self.argument}))
+    def requirements_when_given_up_by(self, giver: Subject) -> Requirements:
+        return replace(
+            Requirements.nothing(),
+            uses_action_arguments=frozenset({self.argument}),
+            gives_up_argument_items=frozenset({(self.argument, giver)}),
+        )
 
 
 @final
@@ -110,7 +114,7 @@ class RandomItemOf:
         world.inventory(owner).give_up_packed(item, facts.now())
         return item
 
-    def requirements(self) -> Requirements:
+    def requirements_when_given_up_by(self, giver: Subject) -> Requirements:
         return replace(Requirements.nothing(), uses_chance=True)
 
 
@@ -129,7 +133,7 @@ class MoveItemEffect:
         return (
             self.from_who.requirements()
             .combined_with(self.to_who.requirements())
-            .combined_with(self.item.requirements())
+            .combined_with(self.item.requirements_when_given_up_by(self.from_who))
         )
 
 

@@ -147,6 +147,8 @@ time:
   weather: null
 """
 
+_MOVES_KEY = "move_item: {{ from_who: {giver}, to_who: {{ named: mio }}, item: {{ argument: key, place: anywhere }} }}"
+
 
 def _mine(declaration: str, name: str, field: str) -> DesignLocation:
     return DesignLocation(declaration, name, field).in_file(ScenarioFile("mine.yaml"))
@@ -1686,6 +1688,9 @@ class TestArgumentsToWrite:
         text = _LIFT_LANDING.replace(
             "            display_label: 鍵を差して昇降機を動かす\n",
             "            display_label: 鍵を差して昇降機を動かす\n            arguments: { key: { item: 差す鍵の名前 } }\n",
+        ).replace(
+            "raise_flag: lift_departed\n",
+            f"sequence: [{{ raise_flag: lift_departed }}, {{ {_MOVES_KEY.format(giver='actor')} }}]\n",
         )
 
         interaction = _load(tmp_path, text).design.interaction_on_object(
@@ -1694,6 +1699,46 @@ class TestArgumentsToWrite:
 
         [argument] = interaction.arguments
         assert argument.kind == ItemArgument(writes=DisplayName("差す鍵の名前"))
+
+    @pytest.mark.parametrize(
+        ("effect", "reasons"),
+        [
+            (
+                "no_effect: {}",
+                ["the effect must take the item argument 'key' from exactly one person, but takes it from 0"],
+            ),
+            (
+                "conditional: { condition: { flag_is_raised: lift_departed }, then: { "
+                + _MOVES_KEY.format(giver="actor")
+                + " }, otherwise: { "
+                + _MOVES_KEY.format(giver="{ named: mio }")
+                + " } }",
+                ["the effect must take the item argument 'key' from exactly one person, but takes it from 2"],
+            ),
+            (
+                "for_everyone: { people: { where: { is_alive: each_person } }, effect: { "
+                + _MOVES_KEY.format(giver="each_person")
+                + " } }",
+                ["cannot refer to ['EACH_PERSON'] here"],
+            ),
+        ],
+        ids=["nobody", "two_people", "each_person"],
+    )
+    def test_item_argument_without_one_known_giver_is_refused(
+        self, tmp_path: Path, effect: str, reasons: list[str]
+    ) -> None:
+        """品物の引数を、どの効果も取らない・人によって違う人から取る・全員の 1 人ずつから取る操作は、選ぶ時点で誰の持ち物を並べるかが決まらないので、arguments を指す誤りになる (#2637)。"""
+        text = _LIFT_LANDING.replace(
+            "            display_label: 鍵を差して昇降機を動かす\n",
+            "            display_label: 鍵を差して昇降機を動かす\n            arguments: { key: { item: 差す鍵の名前 } }\n",
+        ).replace(
+            "              raise_flag: lift_departed\n",
+            f"              sequence: [{{ raise_flag: lift_departed }}, {{ {effect} }}]\n",
+        )
+
+        flaws = [flaw for flaw in _flaws(tmp_path, text) if flaw.location.field == "arguments"]
+
+        assert [flaw.reason for flaw in flaws] == reasons
 
     @pytest.mark.parametrize("written", ["{ text: 合図の言葉(古い言い方) }", "{ item: 差す鍵(真鍮) }"])
     def test_what_to_write_with_an_ascii_bracket_is_refused_at_that_argument(

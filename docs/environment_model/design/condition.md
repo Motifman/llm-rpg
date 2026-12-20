@@ -93,7 +93,8 @@ class Requirements:
     closes_group_decisions: frozenset[GroupDecisionDeclaration]   # CloseGroupDecisionEffect
     may_hide_membership: bool                        # IsMember が、行う人に知りえない所属を見うる (伏せた所属)
     uses_hunger: bool                                # HungerAtLeast、SatisfyHungerEffect
-    # 後ろの 8 つは、きっかけに要るものではなく、compose が宣言どうしを照らし合わせる材料。木のどこかにあれば根で答える
+    gives_up_argument_items: frozenset[tuple[ArgumentName, Subject]]   # MoveItemEffect が動かす引数の品物と、それを手放す人。選ぶ品物の候補もここから決まる (D2637)
+    # 後ろの 9 つは、きっかけに要るものではなく、compose が宣言どうしを照らし合わせる材料。木のどこかにあれば根で答える
 
     @classmethod
     def nothing(cls) -> Requirements: ...

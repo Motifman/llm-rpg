@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from functools import reduce
 from typing import Any, final
 
+from ai_rpg_world.game_world.domain.action.argument_declaration import ItemArgument
 from ai_rpg_world.game_world.domain.action.offered_action import offered_value_name_problems
 from ai_rpg_world.game_world.domain.condition.condition import Condition
 from ai_rpg_world.game_world.domain.condition.failure_texts import placeholder_requirements
@@ -179,9 +180,27 @@ class WorldDesignReview:
             for argument in interaction.arguments
             for problem in offered_value_name_problems(argument.name.value)
         ]
+        self._items_to_choose(placement.at_field("arguments"), interaction)
         self.precondition(placement.at_field("precondition"), interaction.precondition)
         self.effect(placement.at_field("effect"), interaction.effect)
         self.requirements(placement.at_field("success_text"), interaction.success_text.requirements())
+
+    def _items_to_choose(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
+        for argument in interaction.arguments:
+            if not isinstance(argument.kind, ItemArgument):
+                continue
+            givers = interaction.givers_of_item(argument.name)
+            # 選ぶ品物は手放す人の持ち物から出すので、手放す人が 1 人に決まらないと何を並べるかも決まらない
+            if len(givers) != 1:
+                self.flaws.append(
+                    DesignFlaw(
+                        placement.location,
+                        f"the effect must take the item argument {argument.name.value!r} "
+                        f"from exactly one person, but takes it from {len(givers)}",
+                    )
+                )
+            for giver in givers:
+                self.flaws += placement.flaws_of(giver.requirements())
 
     def person_interaction(self, placement: RulePlacement, interaction: InteractionDeclaration) -> None:
         self._interaction(placement, interaction, _NAMEABLE_IN_PERSON_INTERACTION_PERCEPTION)

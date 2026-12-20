@@ -37,7 +37,7 @@ from ai_rpg_world.game_world.domain.action.unfound_listener import UnfoundListen
 from ai_rpg_world.game_world.domain.action.witnessed_act import WitnessedAct, item_names
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.condition.failure_texts import people_in_text
-from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
+from ai_rpg_world.game_world.domain.condition.subject import Subject, SubjectKind
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
@@ -199,6 +199,9 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def _witnessed_target(self) -> PersonId | NoTarget:
         return NoTarget()
 
+    def _person_seen_as(self, subject: Subject) -> PersonId | NoTarget:
+        return subject.person_in(self)
+
     def aimed_in(self, facts: WorldFacts) -> Self | NoOneFoundInTheDark:
         return self
 
@@ -254,7 +257,7 @@ class ObjectInteractionAttempt(_InteractionAttempt):
         return OfferedAction(
             ActionChoiceKind.INTERACT,
             (OfferedStep(INTERACTION_TARGET, self.obj.name), OfferedStep(HOW, declared.display_label)),
-            wording.arguments_on_things(declared.arguments),
+            wording.arguments(declared, self._person_seen_as),
         )
 
 
@@ -306,7 +309,7 @@ class CarriedItemInteractionAttempt(_InteractionAttempt):
         return OfferedAction(
             ActionChoiceKind.INTERACT,
             (target, OfferedStep(HOW, declared.display_label)),
-            wording.arguments_on_things(declared.arguments),
+            wording.arguments(declared, self._person_seen_as),
         )
 
 
@@ -368,15 +371,18 @@ class PersonInteractionAttempt(_InteractionAttempt):
             return self.target
         return super().person_as(kind)
 
+    def _person_seen_as(self, subject: Subject) -> PersonId | NoTarget:
+        if isinstance(self.target, SomeoneInTheDark) and SubjectKind.TARGET in subject.requirements().subjects:
+            return NoTarget()
+        return super()._person_seen_as(subject)
+
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
         declared = wording.design.person_interaction(self.interaction.interaction_id)
-        how = OfferedStep(HOW, declared.display_label)
-        if isinstance(self.target, SomeoneInTheDark):
-            target = OfferedStep(INTERACTION_TARGET, wording.someone_in_the_dark())
-            return OfferedAction(
-                ActionChoiceKind.INTERACT, (target, how), wording.arguments_toward_unseen(declared.arguments)
-            )
-        target = OfferedStep(INTERACTION_TARGET, wording.person(self.target))
+        target = (
+            wording.someone_in_the_dark() if isinstance(self.target, SomeoneInTheDark) else wording.person(self.target)
+        )
         return OfferedAction(
-            ActionChoiceKind.INTERACT, (target, how), wording.arguments_toward(declared.arguments, self.target)
+            ActionChoiceKind.INTERACT,
+            (OfferedStep(INTERACTION_TARGET, target), OfferedStep(HOW, declared.display_label)),
+            wording.arguments(declared, self._person_seen_as),
         )

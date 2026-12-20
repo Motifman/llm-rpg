@@ -9,7 +9,7 @@ from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentNa
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 
 if TYPE_CHECKING:
-    from ai_rpg_world.game_world.domain.condition.subject import SubjectKind
+    from ai_rpg_world.game_world.domain.condition.subject import Subject, SubjectKind
 
 
 @final
@@ -28,6 +28,7 @@ class Requirements:
     reads_happenings: frozenset[HappeningId]
     reads_world_tick: bool = False
     uses_hunger: bool = False
+    gives_up_argument_items: frozenset[tuple[ArgumentName, Subject]] = frozenset()
 
     @classmethod
     def nothing(cls) -> Requirements:
@@ -60,6 +61,7 @@ class Requirements:
             reads_happenings=self.reads_happenings | other.reads_happenings,
             reads_world_tick=self.reads_world_tick or other.reads_world_tick,
             uses_hunger=self.uses_hunger or other.uses_hunger,
+            gives_up_argument_items=self.gives_up_argument_items | other.gives_up_argument_items,
         )
 
     def without_subject(self, kind: SubjectKind) -> Requirements:

@@ -219,7 +219,7 @@ class TestMoveItemEffectByArgument:
         assert world.aggregates().inventory(ALICE).items() == (_ROPE_1,)
 
     def test_requires_both_subjects_and_the_argument(self) -> None:
-        """要るものは、手放す人と受け取る人の主語と、読む引数の名前。"""
+        """要るものは、手放す人と受け取る人の主語と、読む引数の名前と、その引数の品物を手放す人。"""
         effect = MoveItemEffect(Target(), Actor(), ItemByArgument(_THE_ITEM, InHands()))
 
         assert effect.requirements() == Requirements(
@@ -234,6 +234,7 @@ class TestMoveItemEffectByArgument:
             closes_group_decisions=frozenset(),
             may_hide_membership=False,
             reads_happenings=frozenset(),
+            gives_up_argument_items=frozenset({(_THE_ITEM, Target())}),
         )
 
 

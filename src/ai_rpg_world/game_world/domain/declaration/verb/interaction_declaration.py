@@ -6,6 +6,7 @@ from typing import final
 from ai_rpg_world.game_world.domain.action.action_attempt import ActorRequirement, Exertion
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration
 from ai_rpg_world.game_world.domain.condition.condition import Condition
+from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.verb.default_duration import DefaultDuration
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
@@ -15,6 +16,7 @@ from ai_rpg_world.game_world.domain.exception.verb_declaration_exception import 
     DuplicateArgumentWritesException,
 )
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, Ticks
+from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 
 
 @final
@@ -40,6 +42,11 @@ class InteractionDeclaration:
                 f"InteractionDeclaration {self.interaction_id.value} declares the same argument name twice"
             )
         self._refuse_arguments_writing_the_same_words()
+
+    def givers_of_item(self, name: ArgumentName) -> frozenset[Subject]:
+        return frozenset(
+            giver for argument, giver in self.effect.requirements().gives_up_argument_items if argument == name
+        )
 
     # 断りの文は引数を「何を書くか」で呼ぶので、同じ言い方が 2 つあるとどちらの引数のことか分からない (#2482)
     def _refuse_arguments_writing_the_same_words(self) -> None:
