@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr create *)",
+            "command": "f=\"$CLAUDE_PROJECT_DIR\"/scripts/pr_additions.py; [ ! -f \"$f\" ] || python3 \"$f\" hook",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}
