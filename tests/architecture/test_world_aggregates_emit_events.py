@@ -34,12 +34,10 @@ from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
 from tests.game_world.support.status_effects_for_tests import status_effect
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 from tests.game_world.support.world_design_for_tests import CLEAR_TURNS_CLOUDY_ONE_IN_FOUR, lasting
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.action_attempt import UsesBody
 from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import TooTired
@@ -480,7 +478,7 @@ def _decision() -> GroupDecision:
 
 def _open_decision() -> GroupDecision:
     decision = _decision()
-    decision.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START)
+    decision.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}))
     _cleared(decision)
     return decision
 
@@ -639,9 +637,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "ObjectState.reveal": lambda: _with(_object_state(hidden=True), lambda o: o.reveal()),
     "GroupDecision.start": lambda: _with(
         _decision(),
-        lambda d: d.start(
-            frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB}), NoActingPerson(), frozenset(), ANONYMOUS_START
-        ),
+        lambda d: d.start(frozenset({_ALICE, _BOB}), frozenset({_ALICE, _BOB})),
     ),
     "GroupDecision.cast": lambda: _with(_open_decision(), lambda d: d.cast(_ALICE, VoteFor(_BOB))),
     "GroupDecision.withdraw_voter": lambda: _with(_open_decision(), lambda d: d.withdraw_voter(_BOB)),

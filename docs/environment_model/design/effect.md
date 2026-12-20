@@ -114,6 +114,7 @@ SetOutcomeEffect(who: Subject, outcome: OutcomeDeclaration)
 EnterWorldStageEffect(stage: WorldStageDeclaration)
 StartGroupDecisionEffect(decision: GroupDecisionDeclaration, voters: PeopleSelection, choices: PeopleSelection)   # 規則の宣言を持たないので、決まらなければもう一度投票する (when_undecided で同じ決定を始める) 仕掛けを作れる。読み込む側が集団の決定の voters / choices から作る (#2057)
 CloseGroupDecisionEffect(decision: GroupDecisionDeclaration)
+AnnounceEffect(audience: PeopleSelection, text: TextWithWorldValues)   # 当てた時点の世界で相手と文の中の人を選び、ScenarioProgress.note_announcement_made に渡す。居場所を問わず届く (D2636)
 ```
 
 ```python

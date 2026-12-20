@@ -8,7 +8,11 @@ from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
 from ai_rpg_world.game_world.domain.action.trigger import ReactionFired
 from ai_rpg_world.game_world.domain.exception.game_world_exception import require_distinct_memento_keys
+from ai_rpg_world.game_world.domain.people import TextAboutPeople
+from ai_rpg_world.game_world.domain.perception.announcement_stimulus import AnnouncementStimulus
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
+from ai_rpg_world.game_world.domain.perception.salience import Notable
+from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import PersonId, Ticks, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
@@ -61,7 +65,25 @@ class ReactionFiredEvent(DomainEvent):
     refusal: RefusalCode | NoRefusal
 
 
-ScenarioProgressEvent = HappeningFiredEvent | ReactionFiredEvent
+@final
+@dataclass(frozen=True)
+class AnnouncementMadeEvent(DomainEvent):
+    world_id: WorldId
+    audience: frozenset[PersonId]
+    text: TextAboutPeople
+    at: WorldTick
+
+    def told(self) -> AnnouncementStimulus:
+        return AnnouncementStimulus(
+            audience=self.audience,
+            text=self.text,
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.ACT_OR_HAPPENING,
+            at=self.at,
+        )
+
+
+ScenarioProgressEvent = AnnouncementMadeEvent | HappeningFiredEvent | ReactionFiredEvent
 
 
 @final
@@ -117,6 +139,11 @@ class ScenarioProgress(AggregateRoot[ScenarioProgressEvent]):
             reaction_truths=frozenset(
                 ReactionLastTruth(reaction, truth) for reaction, truth in self._reaction_truths.items()
             ),
+        )
+
+    def note_announcement_made(self, audience: frozenset[PersonId], text: TextAboutPeople, now: WorldTick) -> None:
+        self.add_event(
+            AnnouncementMadeEvent(**new_event_stamp(), world_id=self._world_id, audience=audience, text=text, at=now)
         )
 
     def note_happening_fired(

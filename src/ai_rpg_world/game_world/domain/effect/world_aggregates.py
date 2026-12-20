@@ -21,7 +21,7 @@ from ai_rpg_world.game_world.domain.sound import NoMonsterListening, SoundsThisT
 from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, SpotAtmospheres, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, Weather, WorldStage
-from ai_rpg_world.game_world.domain.world_records import MissedNotices, WorldFlags
+from ai_rpg_world.game_world.domain.world_records import MissedNotices, ScenarioProgress, WorldFlags
 
 
 class WorldAggregates(Protocol):
@@ -52,6 +52,8 @@ class WorldAggregates(Protocol):
     def missed_notices(self, person: PersonId) -> MissedNotices: ...
 
     def names_known_by(self, person: PersonId) -> NamesKnownByPerson: ...
+
+    def scenario_progress(self) -> ScenarioProgress: ...
 
     def world_stage(self) -> WorldStage: ...
 

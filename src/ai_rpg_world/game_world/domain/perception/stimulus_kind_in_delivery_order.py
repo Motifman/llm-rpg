@@ -21,7 +21,6 @@ class StimulusKindInDeliveryOrder(IntEnum):
     BALLOT_RETURNED = auto()
     GROUP_DECISION_ENDED = auto()
     OUTCOME_DECIDED = auto()
-    GROUP_DECISION_STARTED = auto()
     # ここから下は時の経過か目覚めで 1 つずつ届き、ほかの種類と並ばないので、順は届く文に効かない
     MONSTER_APPEARED = auto()
     MONSTER_LEFT = auto()

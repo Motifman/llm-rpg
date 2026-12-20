@@ -352,13 +352,16 @@ class Weather:                                    # 世界に 1 つ (天候を�
     def current(self) -> WeatherState: ...
 
 
-class ScenarioProgress(AggregateRoot[HappeningFiredEvent | ReactionFiredEvent]):   # 世界に 1 つ
+class ScenarioProgress(AggregateRoot[HappeningFiredEvent | ReactionFiredEvent | AnnouncementMadeEvent]):   # 世界に 1 つ
     def note_happening_fired(self, happening: HappeningDeclaration, now: WorldTick, audience: frozenset[PersonId], refusal: RefusalCode | NoRefusal) -> None: ...
         # HappeningFiredEvent を出す。断られた発火 (refusal が RefusalCode) は相手を空にして載せる
     def note_reaction_fired(self, reaction: ReactionDeclaration, truth: bool, now: WorldTick, refusal: RefusalCode | NoRefusal) -> None: ...
         # 新しい真偽を記録し、ReactionFiredEvent を出す
     def note_reaction_truth(self, reaction: ReactionDeclaration, truth: bool) -> None: ...
         # 発火しなかった反応の真偽を記録する。イベントは出さない
+
+    def note_announcement_made(self, audience: frozenset[PersonId], text: TextAboutPeople, now: WorldTick) -> None: ...
+        # AnnouncementMadeEvent を出すだけで、状態は変わらない (D2636)
 
     def may_fire(self, happening: HappeningDeclaration, now: WorldTick) -> bool: ...
         # once の出来事は一度起きたら偽。once でなくても、同じ tick にすでに起きていたら偽
@@ -472,7 +475,7 @@ PersonActedEvent, ActionAttemptFailedEvent
 - `ItemHeldEvent` / `ItemPutAwayEvent` / `ItemGivenUpEvent` は持ち主と品物を持つ。`PersonInventory` は持ち主の場所を知らないので、場所は受けるハンドラが `Whereabouts` で引く。`ItemGivenUpEvent` は、手に持っていたかも持つ (手放したあとでは引けないため)
 - 状態が変わらない操作 (同じ値への `set`、現れている物の `reveal`、手にある物の `hold` など) は、断らず、イベントも出さない。断ると `CommandScope` ごと巻き戻り、同じ効果を当て直す出来事や反応が全体を止めるため
 - 行為の記録 (`LatestActions` の `note` / `note_failed_attempt`) は、状態が変わらなくてもイベントを出す。行為が起きたこと、断られたことそのものを知らせるため (知覚は `PersonActedEvent` / `ActionAttemptFailedEvent` から刺激を作る)
-- 世界を表す集約は、状態を変えたら必ずイベントを出す。帳簿の集約 (`ScenarioProgress`、`MissedNotices`) は見張りの外に置く。`ScenarioProgress` は発火の記録だけイベントを出し (知らせと trace の出口、#2145)、発火しなかった反応の真偽の記録では出さない。漏れはアーキテクチャのテストで見張る
+- 世界を表す集約は、状態を変えたら必ずイベントを出す。帳簿の集約 (`ScenarioProgress`、`MissedNotices`) は見張りの外に置く。`ScenarioProgress` は発火の記録と、作者の知らせ (`note_announcement_made`、D2636) だけイベントを出し (知らせと trace の出口、#2145)、発火しなかった反応の真偽の記録では出さない。漏れはアーキテクチャのテストで見張る
 - 空腹と疲れは、段階 (`HungerRule.levels` / `FatigueRule.levels`) が変わったときだけイベントにする
 - 店のイベント (D2224)
   - `ShopLineChangedEvent` は、売りか買い取りか・品物の種類と、変わる前と後の品目 (`ShopLine | NoLine`) を持つ。荷へ戻す品 (`removed`) と戻すお金 (`refunded`) も持ち、品目を編集するユースケースが持ち主の荷へ戻す

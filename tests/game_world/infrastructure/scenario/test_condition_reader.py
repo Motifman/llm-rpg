@@ -62,7 +62,7 @@ AT = YamlPath.root() / "spots" / "lift_landing" / "objects" / "lift_panel" / "in
 
 
 def _read(text: str) -> object:
-    reader = ConditionReader(DeclaredNames(NOUNS, frozenset(), ScenarioOrigins()))
+    reader = ConditionReader(DeclaredNames(NOUNS, frozenset(), ScenarioOrigins()), lambda: "・")
     return reader.read(YamlNode(read_yaml_document(text).value, AT / "precondition"))
 
 
@@ -184,7 +184,7 @@ class TestMonsterKilled:
     )
 
     def _read(self, text: str) -> object:
-        reader = ConditionReader(DeclaredNames(self._BEAST_NOUNS, frozenset(), ScenarioOrigins()))
+        reader = ConditionReader(DeclaredNames(self._BEAST_NOUNS, frozenset(), ScenarioOrigins()), lambda: "・")
         return reader.read(YamlNode(read_yaml_document(text).value, AT / "precondition"))
 
     def test_spawn_written_by_name_is_read(self) -> None:

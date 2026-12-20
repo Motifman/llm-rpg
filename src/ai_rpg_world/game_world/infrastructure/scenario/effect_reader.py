@@ -7,6 +7,7 @@ from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSele
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.declaration.spot import NoAmbientSound, NoSmell, Temperature, Unchanged
 from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
+from ai_rpg_world.game_world.domain.effect.announce_effect import AnnounceEffect
 from ai_rpg_world.game_world.domain.effect.body_effects import (
     DamageEffect,
     HealEffect,
@@ -25,7 +26,6 @@ from ai_rpg_world.game_world.domain.effect.combined_effects import (
 )
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect, RaiseFlagEffect
-from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import GroupDecisionStartNotice
 from ai_rpg_world.game_world.domain.effect.item_effects import (
     Anywhere,
     GiveItemEffect,
@@ -92,7 +92,6 @@ from ai_rpg_world.game_world.infrastructure.scenario.perception_reader import Pe
 from ai_rpg_world.game_world.infrastructure.scenario.value_readers import (
     count,
     description,
-    group_decision_start_notice,
     state_value,
     subject,
     this_item,
@@ -111,7 +110,7 @@ class EffectReader:
         names: DeclaredNames,
         conditions: ConditionReader,
         perceptions: PerceptionReader,
-        group_decision_start: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]],
+        group_decision_start: Callable[[YamlNode], tuple[PeopleSelection, PeopleSelection]],
     ) -> None:
         self._names = names
         self._conditions = conditions
@@ -159,6 +158,7 @@ class EffectReader:
             "enter_world_stage": self._enter_world_stage,
             "start_group_decision": self._start_group_decision,
             "close_group_decision": self._close_group_decision,
+            "announce": self._announce,
         }
 
     def read(self, node: YamlNode) -> Effect:
@@ -409,21 +409,15 @@ class EffectReader:
         return EnterWorldStageEffect(stage=self._names.world_stage(node.single("stage")))
 
     def _start_group_decision(self, node: KindedNode) -> Effect:
-        when_started = None
-        if node.body.is_mapping():
-            fields = node.fields("decision", "when_started")
-            decision = fields.required("decision")
-            when_started = fields.optional("when_started")
-        else:
-            decision = node.body
-        voters, choices, declared_notice = self._group_decision_start(decision)
-        return StartGroupDecisionEffect(
-            decision=self._names.group_decision(decision),
-            voters=voters,
-            choices=choices,
-            notice=declared_notice
-            if when_started is None
-            else group_decision_start_notice(when_started, declared_notice.gathering),
+        decision = node.single("decision")
+        voters, choices = self._group_decision_start(decision)
+        return StartGroupDecisionEffect(decision=self._names.group_decision(decision), voters=voters, choices=choices)
+
+    def _announce(self, node: KindedNode) -> Effect:
+        fields = node.fields("audience", "text")
+        return AnnounceEffect(
+            audience=self._conditions.people(fields.required("audience")),
+            text=self._conditions.text_with_world_values(fields.required("text")),
         )
 
     def _close_group_decision(self, node: KindedNode) -> Effect:

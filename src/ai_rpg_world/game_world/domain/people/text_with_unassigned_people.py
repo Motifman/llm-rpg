@@ -41,12 +41,15 @@ class TextWithUnassignedPeople:
         return TextWithUnassignedPeople("".join(rebuilt))
 
     def with_text(self, placeholder: str, text: TextWithUnassignedPeople) -> TextWithUnassignedPeople:
+        return self.with_texts({placeholder: text})
+
+    def with_texts(self, texts: Mapping[str, TextWithUnassignedPeople]) -> TextWithUnassignedPeople:
         rebuilt: list[str] = []
         for literal, field_name, _, _ in Formatter().parse(self.template):
             rebuilt.append(_as_letters(literal))
             if field_name is None:
                 continue
-            rebuilt.append(text.template if field_name == placeholder else f"{{{field_name}}}")
+            rebuilt.append(texts[field_name].template if field_name in texts else f"{{{field_name}}}")
         return TextWithUnassignedPeople("".join(rebuilt))
 
     def about_named(self, people: Mapping[str, PersonId], names: Mapping[str, NameInText]) -> TextAboutPeople:

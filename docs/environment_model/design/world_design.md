@@ -351,8 +351,10 @@ class TextWithWorldValues:                  # 穴に世界の今の値を差し�
     text: TextWithUnassignedPeople          # 穴は reads の名前と、人 (actor など) の名前だけ
     reads: Mapping[str, WorldValueRead]     # 穴の名前ごとの読み方。使われない読み方、人の名前と同じ名前は作るときに断る
 
-WorldValueRead = PeopleCount | ObjectValue  # 同じ値を読む条件があるものだけ (people_count_at_least / object_value_is)
+WorldValueRead = PeopleCount | ObjectValue | PeopleNames  # 人を選ぶ条件か、同じ値を読む条件があるものだけ (D2485、D2636)
 PeopleCount(people: PeopleSelection)        # 選んだ人の数を「2」のように読む
+PeopleNames(people: PeopleSelection, written_as: TextWithUnassignedPeople, when_empty: TextWhenEmpty, separator: str)
+                                            # 選んだ人を id の順に written_as の {names} に並べる。文字でなく人として入れ、読む人ごとの呼び名で出る。looks には書けない (D2636)
 ObjectValue(key: ObjectStateKeyDeclaration, when_empty: TextWhenEmpty | NoTextWhenEmpty)
                                             # 数・在庫は数字、書いた文は本文。書いた文の鍵は when_empty が必須、数と在庫には書けない。旗と選択肢は読めない
 

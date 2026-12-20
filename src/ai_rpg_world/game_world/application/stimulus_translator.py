@@ -116,6 +116,7 @@ from ai_rpg_world.game_world.domain.world_records.latest_actions import (
     PersonActedEvent,
 )
 from ai_rpg_world.game_world.domain.world_records.scenario_progress import (
+    AnnouncementMadeEvent,
     HappeningFiredEvent,
     ReactionFiredEvent,
 )
@@ -154,18 +155,16 @@ def _happened(event: HappeningFiredEvent, design: WorldDesign) -> tuple[Stimulus
     )
 
 
+def _announced(event: AnnouncementMadeEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
+    return (event.told(),)
+
+
 def _outcome_decided(event: PersonOutcomeDecidedEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
     return event.outcome.announced_to(event.person, event.at)
 
 
 def _time_of_day_changed(event: TimeOfDayChangedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
     return design.day_night.phase_named(event.after).stimuli_when_entered(facts, event.at)
-
-
-def _group_decision_started(
-    event: GroupDecisionStartedEvent, design: WorldDesign, facts: WorldFacts
-) -> tuple[Stimulus, ...]:
-    return design.group_decision_started_stimuli(event, facts)
 
 
 def _ballot_cast(event: BallotCastEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
@@ -245,6 +244,7 @@ _TRANSLATIONS: dict[type[DomainEvent], Callable[[Any, WorldDesign], tuple[Stimul
     PersonActedEvent: _acted,
     ActionAttemptFailedEvent: _failed,
     HappeningFiredEvent: _happened,
+    AnnouncementMadeEvent: _announced,
     PersonOutcomeDecidedEvent: _outcome_decided,
 }
 
@@ -263,7 +263,6 @@ _TRANSLATIONS_READING_THE_WORLD: dict[
     MonsterStateChangedEvent: _monster_state_changed,
     OccupantEnteredSpotEvent: _arrival,
     TravelStartedEvent: _departure,
-    GroupDecisionStartedEvent: _group_decision_started,
     BallotCastEvent: _ballot_cast,
     ChoiceWithdrawnEvent: _choice_withdrawn,
     GroupDecisionReachedEvent: _group_decision_reached,
@@ -280,6 +279,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         GroundItemPlacedEvent,
         GroundItemTakenEvent,
         GroupDecisionResultTookEffectEvent,
+        GroupDecisionStartedEvent,
         HungerLevelChangedEvent,
         ItemCameIntoWorldEvent,
         ItemGivenUpEvent,
