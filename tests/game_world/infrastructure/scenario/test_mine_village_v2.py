@@ -18,17 +18,20 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item.state_value impo
 from ai_rpg_world.game_world.domain.declaration.spot import SpotDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayPhaseName
 from ai_rpg_world.game_world.domain.declaration.verb import HappeningDeclaration, ObjectLooksDeclaration
+from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
 from ai_rpg_world.game_world.domain.effect.combined_effects import ConditionalEffect, ForEveryoneEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import LowerFlagEffect
 from ai_rpg_world.game_world.domain.effect.membership_and_outcome_effects import SetOutcomeEffect
 from ai_rpg_world.game_world.domain.objects_and_items.object_state import ObjectState
 from ai_rpg_world.game_world.domain.person import PersonVitals
+from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     Count,
     DescriptionText,
     HitPoints,
+    MonsterSpecId,
     ObjectId,
     PersonId,
     SpotId,
@@ -215,6 +218,18 @@ class TestMineBeasts:
                 ["mid_junction", "machine_room", "gas_chamber", "lower_shortcut", "timber_passage", "lift_landing"],
             ),
         }
+
+    def test_beasts_growl_and_sniff_in_the_words_of_this_village(self, mine_village: LoadedScenario) -> None:
+        """どの生き物にも通る共通の文ではなく、山村が上書きした獣の文 (唸り声・重い足音・嗅ぎ回る) が使われ、書かなかった欄 (襲う音の大きさ、去る様子) は共通の文のまま残る。"""
+        perceptions = mine_village.design.monster_perceptions_of(MonsterSpecId("mine_beast"))
+        attacked, appeared = perceptions.attacked.sound, perceptions.appeared.sound
+
+        assert isinstance(attacked, SoundDeclaration) and isinstance(appeared, SoundDeclaration)
+        assert attacked.clear.template == "獣の唸り声と、何かがぶつかる鈍い音がした。"
+        assert attacked.loudness == Loudness.LOUD
+        assert appeared.clear.template == "重い足音が近づいてきた。"
+        assert mine_village.design.monster_doing.investigating == DescriptionText("辺りを嗅ぎ回っている")
+        assert mine_village.design.monster_doing.returning == DescriptionText("去ろうとしている")
 
     def test_no_flag_or_happening_of_the_old_beast_remains(self, mine_village: LoadedScenario) -> None:
         """出来事で書いた獣と物音の仕掛け (beast_*・noise_* のフラグ・出来事・物) は 1 つも残っていない。"""
