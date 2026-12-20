@@ -43,3 +43,7 @@ class ActionDurationNotApplicableException(GameWorldDomainException):
 
 class TendingNotDeclaredException(GameWorldDomainException):
     error_code = "GAME_WORLD.TENDING_NOT_DECLARED"
+
+
+class HungerNotDeclaredException(GameWorldDomainException):
+    error_code = "GAME_WORLD.HUNGER_NOT_DECLARED"

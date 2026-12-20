@@ -39,6 +39,7 @@ introduction:
 
 rules:
   tend: null
+  hunger: null
   departed_persons_act: true
 
 time: { day_night: null, weather: null }

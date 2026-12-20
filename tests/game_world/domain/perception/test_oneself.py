@@ -8,9 +8,25 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_t
 from ai_rpg_world.game_world.domain.people import PersonRef, TextWithAssignedPeople, Unidentified
 from ai_rpg_world.game_world.domain.perception.oneself import DoingNow, FeltStatusEffect, NotDoingAnything, Oneself
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
+from ai_rpg_world.game_world.domain.rules.hunger_rule import (
+    HungerLevel,
+    HungerLevelName,
+    HungerRule,
+    NoHunger,
+    NoStarvationDamage,
+)
 from ai_rpg_world.game_world.domain.value_object import DisplayName, FatigueAmount, HitPoints, HungerAmount
 from tests.game_world.domain.perception._builders import ref
 from tests.game_world.support.world_design_for_tests import clock_wording, scene_texts
+
+
+def _hunger_up_to(limit: int) -> HungerRule:
+    return HungerRule(
+        per_tick=HungerAmount(1),
+        limit=HungerAmount(limit),
+        starvation_damage=NoStarvationDamage(),
+        levels=(HungerLevel(starts_at=HungerAmount(0), name=HungerLevelName("満腹")),),
+    )
 
 
 def test_hunger_and_fatigue_each_use_their_own_amount_and_limit() -> None:
@@ -19,7 +35,7 @@ def test_hunger_and_fatigue_each_use_their_own_amount_and_limit() -> None:
         belongings=(),
         hp=HitPoints(current=100, maximum=100),
         hunger=HungerAmount(45),
-        hunger_limit=HungerAmount(200),
+        hunger_rule=_hunger_up_to(200),
         fatigue=FatigueAmount(70),
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=None,
@@ -36,7 +52,7 @@ def _tired(felt: DisplayName | None) -> Oneself:
         belongings=(),
         hp=HitPoints(current=100, maximum=100),
         hunger=HungerAmount(0),
-        hunger_limit=HungerAmount(100),
+        hunger_rule=_hunger_up_to(100),
         fatigue=FatigueAmount(100),
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=felt,
@@ -44,6 +60,15 @@ def _tired(felt: DisplayName | None) -> Oneself:
         status_effects=(),
         doing=NotDoingAnything(),
     )
+
+
+def test_world_without_hunger_writes_no_hunger_line() -> None:
+    """空腹の無い世界では、身体の状態の行は HP のすぐ下が疲労になり、空腹の行は出ない。"""
+    assert replace(_tired(None), hunger_rule=NoHunger()).lines(scene_texts()) == [
+        "身体の状態:",
+        "  HP: 良好（100/100）",
+        "  疲労: 危険（100/100）",
+    ]
 
 
 def test_felt_fatigue_follows_the_fatigue_line() -> None:
@@ -89,7 +114,7 @@ def test_change_since_shown_is_written_with_its_sign_and_zero_is_left_out() -> N
         belongings=(),
         hp=HitPoints(current=60, maximum=100),
         hunger=HungerAmount(10),
-        hunger_limit=HungerAmount(100),
+        hunger_rule=_hunger_up_to(100),
         fatigue=FatigueAmount(30),
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=None,
@@ -110,7 +135,7 @@ def _doing(doing: DoingNow | NotDoingAnything) -> Oneself:
         belongings=(),
         hp=HitPoints(current=100, maximum=100),
         hunger=HungerAmount(0),
-        hunger_limit=HungerAmount(100),
+        hunger_rule=_hunger_up_to(100),
         fatigue=FatigueAmount(0),
         fatigue_limit=FatigueAmount(100),
         fatigue_felt=None,

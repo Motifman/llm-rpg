@@ -11,7 +11,7 @@ from ai_rpg_world.game_world.domain.action.trigger import Trigger
 from ai_rpg_world.game_world.domain.condition.argument_condition import ArgumentEqualsCondition
 from ai_rpg_world.game_world.domain.condition.chance_condition import ChanceCondition
 from ai_rpg_world.game_world.domain.condition.condition import Condition, NoText
-from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition, ForEveryoneCondition
+from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition, ForEveryoneCondition, NotCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     HappeningHasFiredCondition,
@@ -20,7 +20,7 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
 from ai_rpg_world.game_world.domain.condition.joint_action_conditions import TookPartInJointActionCondition
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
-from ai_rpg_world.game_world.domain.condition.person_conditions import IsDownCondition
+from ai_rpg_world.game_world.domain.condition.person_conditions import HungerAtLeastCondition, IsDownCondition
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Actor, ChosenByGroup, EachPerson, NamedPerson, Target
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
@@ -75,7 +75,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
 )
 from ai_rpg_world.game_world.domain.declaration.world_design import NotUsable, WorldDesign
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
-from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect
+from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect, SatisfyHungerEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import ConditionalEffect, NoEffect
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
@@ -89,6 +89,7 @@ from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import Notable
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
+from ai_rpg_world.game_world.domain.rules.hunger_rule import NoHunger
 from ai_rpg_world.game_world.domain.rules.tend_rule import TendRule
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
@@ -100,6 +101,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     GroupId,
     GroupingId,
     HitPoints,
+    HungerAmount,
     InteractionId,
     ItemSpecId,
     ObjectId,
@@ -496,6 +498,44 @@ class TestWorldRulesAgainstTending:
     def test_zero_grace_without_tending_is_allowed(self) -> None:
         """介抱が無い (NoTending) 世界なら、猶予が 0 でも compose は断らない。"""
         compose_world(world_rules=replace(world_rules_for_tests(), death=DeathRule(grace=Ticks(0))))
+
+
+class TestUsingHungerInAWorldWithoutHunger:
+    """空腹の無い世界で、空腹を読む条件か満たす効果を書くと、compose が書いた場所を添えて断ることを保証する。"""
+
+    _HUNGRY = HungerAtLeastCondition(who=Actor(), value=HungerAmount(1), failure_text=_REFUSED)
+    _FEEDS = SatisfyHungerEffect(who=Actor(), amount=HungerAmount(1))
+
+    @pytest.mark.parametrize(
+        ("interaction", "field"),
+        [
+            (_strike(_HUNGRY), "precondition"),
+            (_strike(NotCondition(child=_HUNGRY, failure_text=_REFUSED)), "precondition"),
+            (replace(_strike(AlwaysHolds()), effect=_FEEDS), "effect"),
+            (
+                replace(
+                    _strike(AlwaysHolds()),
+                    effect=ConditionalEffect(condition=AlwaysHolds(), then=NoEffect(), otherwise=_FEEDS),
+                ),
+                "effect",
+            ),
+        ],
+        ids=["condition", "condition_under_not", "effect", "effect_in_a_branch"],
+    )
+    def test_using_hunger_is_a_flaw_only_without_hunger(self, interaction: InteractionDeclaration, field: str) -> None:
+        """条件でも効果でも、入れ子の中でも、空腹の無い世界では書いた場所の DesignFlaw が 1 つ出て、空腹のある世界では通る。"""
+        compose_world(person_interactions=(interaction,))
+
+        flaws = flaws_of_composing(
+            person_interactions=(interaction,), world_rules=replace(world_rules_for_tests(), hunger=NoHunger())
+        )
+
+        assert [(flaw.location, flaw.reason) for flaw in flaws] == [
+            (
+                DesignLocation("person_interaction", "strike", field),
+                "uses hunger, but this world declares no hunger",
+            )
+        ]
 
 
 class TestTablesCoverTheWorld:
