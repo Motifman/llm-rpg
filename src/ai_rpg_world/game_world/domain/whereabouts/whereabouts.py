@@ -234,6 +234,13 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
             for person in occupant.people_seen_by_monsters()
         )
 
+    def people_travelling(self) -> frozenset[PersonId]:
+        return frozenset(
+            occupant.person
+            for occupant, location in self._locations.items()
+            if isinstance(occupant, PersonBody) and isinstance(location, TravelInProgress)
+        )
+
     def has_placed(self, occupant: Occupant) -> bool:
         return occupant in self._locations
 

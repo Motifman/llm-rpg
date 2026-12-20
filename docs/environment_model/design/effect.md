@@ -103,7 +103,7 @@ DamageEffect(who: Subject, amount: Damage)   # 倒れた理由は trigger.fall_c
 HealEffect(who: Subject, amount: HealAmount)
 ReviveEffect(who: Subject, hp_rate: Rate)
 SatisfyHungerEffect(who: Subject, amount: HungerAmount)   # 規則は facts.rules().hunger
-RestEffect(who: Subject, amount: FatigueAmount)   # 規則は facts.rules().fatigue
+RestEffect(who: Subject, amount: FatigueAmount)   # 規則は facts.rules().fatigue。時間とともに取れる分 (D2615) に上乗せする
 TeleportEffect(who: Subject, to: SpotDeclaration, seen_arriving: SeenArriving | NotSeenArriving)   # 着いた先にいた人への見え方は、着き方 Teleported に載せてイベントで運ぶ (D2487)
 PutIntoSectionEffect(who: Subject, section: SpotSectionDeclaration)   # 本人の意思でなく区画に入れる。定員に数えない人 (倒れた人、死んだ人) は facts.vitals で生死を読んで集める
 TakeOutOfSectionEffect(who: Subject)

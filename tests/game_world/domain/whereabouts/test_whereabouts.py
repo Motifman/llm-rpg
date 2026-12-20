@@ -38,6 +38,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     MonsterBody,
     NotAtSpot,
     NotSeenArriving,
+    Occupant,
     OccupantEnteredSectionEvent,
     OccupantEnteredSpotEvent,
     OccupantLeftSectionEvent,
@@ -66,6 +67,7 @@ from tests.game_world.support.world_design_for_tests import access_to, compose_w
 
 ALICE = PersonBody(PersonId("alice"))
 BOB = PersonBody(PersonId("bob"))
+_BEAST = MonsterBody(MonsterId("bear_1"))
 CAROL = PersonBody(PersonId("carol"))
 _NOW = WorldTick(0)
 _DEAD = Dead(died_at=_NOW)
@@ -89,7 +91,7 @@ DESIGN = compose_world(
 )
 
 
-def _whereabouts(*placed: tuple[PersonBody | DepartedPerson, str]) -> Whereabouts:
+def _whereabouts(*placed: tuple[Occupant, str]) -> Whereabouts:
     whereabouts = Whereabouts.start(WORLD)
     for occupant, at in placed:
         whereabouts.place(occupant, spot(at))
@@ -1054,6 +1056,18 @@ class TestWhereaboutsArrivalOrigin:
             Teleported(NotSeenArriving()),
             WorldTick(3),
         )
+
+
+class TestPeopleTravelling:
+    """Whereabouts.people_travelling が、体で移動の途中にいる人だけを答えることを保証する。"""
+
+    def test_only_people_on_the_way_are_answered(self) -> None:
+        """alice と獣が井戸へ向かっているとき、答えは alice だけで、広場に立つ bob も獣も入らない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"), (BOB, "plaza"), (_BEAST, "plaza"))
+        for walker in (ALICE, _BEAST):
+            whereabouts.start_travel(walker, Route(start=SpotId("plaza"), passages=(STREET,)))
+
+        assert whereabouts.people_travelling() == {PersonId("alice")}
 
 
 class TestPeopleLeaving:

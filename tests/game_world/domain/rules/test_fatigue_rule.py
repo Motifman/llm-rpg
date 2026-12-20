@@ -19,8 +19,13 @@ def _level(starts_at: int, name: str) -> FatigueLevel:
     return FatigueLevel(starts_at=FatigueAmount(starts_at), name=FatigueLevelName(name))
 
 
-def _rule(levels: tuple[FatigueLevel, ...], limit: int = 100, per_exertion: int = 2) -> FatigueRule:
-    return FatigueRule(per_exertion=FatigueAmount(per_exertion), limit=FatigueAmount(limit), levels=levels)
+def _rule(levels: tuple[FatigueLevel, ...], limit: int = 100, per_exertion: int = 2, recovery: int = 1) -> FatigueRule:
+    return FatigueRule(
+        per_exertion=FatigueAmount(per_exertion),
+        recovery_per_tick=FatigueAmount(recovery),
+        limit=FatigueAmount(limit),
+        levels=levels,
+    )
 
 
 _LEVELS = (_level(0, "元気"), _level(30, "疲れた"), _level(60, "へとへと"), _level(100, "動けない"))
@@ -119,3 +124,9 @@ class TestFatigueRuleDeclaration:
         rule = _rule(_LEVELS, per_exertion=0)
 
         assert rule.per_exertion == FatigueAmount(0)
+
+    def test_recovery_of_zero_is_accepted_for_a_world_where_rest_does_not_help(self) -> None:
+        """休んでも疲れの取れない世界のため、recovery_per_tick 0 を受け付ける。"""
+        rule = _rule(_LEVELS, recovery=0)
+
+        assert rule.recovery_per_tick == FatigueAmount(0)

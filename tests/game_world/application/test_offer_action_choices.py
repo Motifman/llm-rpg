@@ -70,7 +70,7 @@ class _Office:
             lambda session: (
                 session.aggregates()
                 .vitals(_GEN)
-                .start_acting(UsesBody(), busy_until(WorldTick(0) + Ticks(5)), session.facts().rules().fatigue)
+                .start_acting(busy_until(WorldTick(0) + Ticks(5), UsesBody()), session.facts().rules().fatigue)
             )
         )
 

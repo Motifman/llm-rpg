@@ -248,7 +248,13 @@ def _hal(life: str) -> PersonVitals:
         return hal
     hal.take_damage(Damage(1), WorldTick(0), WorldHappening())
     if life == "dead":
-        hal.pass_time(WorldTick(100), world_rules_for_tests().death, world_rules_for_tests().hunger)
+        hal.pass_time(
+            WorldTick(100),
+            world_rules_for_tests().death,
+            world_rules_for_tests().hunger,
+            world_rules_for_tests().fatigue,
+            travelled=False,
+        )
     return hal
 
 

@@ -70,7 +70,7 @@ class CarryOutAction:
         world = session.aggregates()
         busy_for = steps.change_world(attempt, facts, world)
         world.vitals(attempt.actor).start_acting(
-            attempt.exertion(), Busy(until=now + busy_for, doing=fixed.ongoing), facts.rules().fatigue
+            Busy(until=now + busy_for, doing=fixed.ongoing, exertion=attempt.exertion()), facts.rules().fatigue
         )
         session.latest_actions().note(attempt, fixed.situation, fixed.present, now)
         session.scenario_progress().note_joint_action_part_done(attempt, self._joint_actions, now)

@@ -114,7 +114,7 @@ class SightTexts:
 
 @final
 @dataclass(frozen=True)
-class SightTarget:                        # 行為の相手と、相手が見る文。相手は notice_by_target の確率で気づく。相手が involved に無ければ刺激を作れない
+class SightTarget:                        # 行為の相手と、相手が見る文。相手が involved に無ければ刺激を作れない
     person: PersonId
     texts: SightTexts
 

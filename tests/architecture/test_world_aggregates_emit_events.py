@@ -35,7 +35,7 @@ from tests.game_world.support.monster_declarations_for_tests import monster_spaw
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
 from tests.game_world.support.status_effects_for_tests import status_effect
 from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
-from tests.game_world.support.world_design_for_tests import lasting
+from tests.game_world.support.world_design_for_tests import CLEAR_TURNS_CLOUDY_ONE_IN_FOUR, lasting
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
@@ -87,7 +87,6 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     NoDayNight,
     WeatherDeclaration,
     WeatherState,
-    WeatherTransitions,
     WeatherType,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration import DiscoverableDeclaration, Finding
@@ -247,7 +246,7 @@ _ROPE = ItemInstanceId("rope#1")
 _NOW = WorldTick(0)
 _CHANGES_EVERY_TICK = WeatherDeclaration(
     initial=WeatherType.CLEAR,
-    changes=ChangesEvery(Ticks(1), WeatherTransitions.default()),
+    changes=ChangesEvery(Ticks(1), CLEAR_TURNS_CLOUDY_ONE_IN_FOUR),
     obscuring=frozenset(),
 )
 
@@ -324,6 +323,7 @@ def _hunger_rule() -> HungerRule:
 def _fatigue_rule() -> FatigueRule:
     return FatigueRule(
         per_exertion=FatigueAmount(2),
+        recovery_per_tick=FatigueAmount(1),
         limit=FatigueAmount(4),
         levels=(
             FatigueLevel(starts_at=FatigueAmount(0), name=FatigueLevelName("元気")),
@@ -334,7 +334,7 @@ def _fatigue_rule() -> FatigueRule:
 
 def _hungry() -> PersonVitals:
     vitals = _vitals()
-    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule())
+    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False)
     _cleared(vitals)
     return vitals
 
@@ -567,7 +567,10 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。
     "PersonVitals.pass_time": lambda: _with(
-        _vitals(), lambda v: v.pass_time(WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule())
+        _vitals(),
+        lambda v: v.pass_time(
+            WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False
+        ),
     ),
     "PersonVitals.add_status_effect": lambda: _with(
         _vitals(), lambda v: v.add_status_effect(status_effect("bleeding", expires_at=10))
@@ -580,7 +583,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.note_shown": lambda: _with(_vitals(), lambda v: v.note_shown()),
     "PersonVitals.start_action": lambda: _with(_vitals(), lambda v: v.start_action(busy_until(WorldTick(3)))),
     "PersonVitals.start_acting": lambda: _with(
-        _vitals(), lambda v: v.start_acting(UsesBody(), busy_until(WorldTick(3)), _fatigue_rule())
+        _vitals(), lambda v: v.start_acting(busy_until(WorldTick(3), UsesBody()), _fatigue_rule())
     ),
     "PeopleRegister.name": lambda: _with(_people_register(), lambda r: r.name(_ALICE, DisplayName("ミナ"))),
     "NamesKnownByPerson.learn": lambda: _with(NamesKnownByPerson.start(_ALICE, frozenset()), lambda n: n.learn(_BOB)),

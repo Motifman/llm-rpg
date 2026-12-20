@@ -128,7 +128,11 @@ def _make_dead(world: WorldSession, person: PersonId) -> None:
     vitals = world.aggregates().vitals(person)
     vitals.take_damage(Damage(10), WorldTick(0), WorldHappening())
     vitals.pass_time(
-        WorldTick(0) + world.facts().rules().death.grace, world.facts().rules().death, world.facts().rules().hunger
+        WorldTick(0) + world.facts().rules().death.grace,
+        world.facts().rules().death,
+        world.facts().rules().hunger,
+        world.facts().rules().fatigue,
+        travelled=False,
     )
 
 
@@ -344,6 +348,7 @@ class TestTooTired:
         """疲れが限界に届いた人の、体を使わない投票は断らず、体を使う探すことは TooTired で断る。"""
         fatigue = FatigueRule(
             per_exertion=FatigueAmount(2),
+            recovery_per_tick=FatigueAmount(1),
             limit=FatigueAmount(2),
             levels=(FatigueLevel(FatigueAmount(0), FatigueLevelName("元気")),),
         )

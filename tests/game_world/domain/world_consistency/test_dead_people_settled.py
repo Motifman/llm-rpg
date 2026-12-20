@@ -29,7 +29,7 @@ def _vitals(person: PersonId, *, dead: bool) -> PersonVitals:
     vitals = PersonVitals.start(person, FULL_HP)
     if dead:
         vitals.take_damage(Damage(FULL_HP.current), NOW, WorldHappening())
-        vitals.pass_time(NOW, DeathRule(grace=Ticks(0)), rules().hunger)
+        vitals.pass_time(NOW, DeathRule(grace=Ticks(0)), rules().hunger, rules().fatigue, travelled=False)
     return vitals
 
 

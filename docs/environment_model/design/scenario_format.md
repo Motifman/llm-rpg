@@ -96,10 +96,10 @@ precondition:
 | `happenings.<名前>` | `condition`, `effect`, `once`, `notice` |
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
 | `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
-| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `default` か `{ <今>: { <次>: 重み } }`)。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
+| `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `{ <今>: { <次>: 重み } }`。天候が変わる世界では作者が必ず書く (D2621-2))。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
 | `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger`, `death`, `departed_persons_act`, `name_tags`, `hearing`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
 
-書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。書くと、その欄の場所で、直し方を言って読み込みが止まる。
+書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。こっそりの欄 (`allows_stealth`、`rules.stealth`) も同じ理由で無くした (#2625)。書くと、その欄の場所で、直し方を言って読み込みが止まる。
 
 値の書き方:
 
@@ -110,6 +110,7 @@ precondition:
 - 状態の鍵を指すときは `<物か品物>.<鍵>` (`lift_panel.power`、`lamp.lit`)
 - 行為は組み込みの行為の名前か `{ interaction: <名前> }`。人の結末は結末の名前か `died`
 - `exertion` は `uses_body` / `does_not_use_body`、`actor_requirement` は `living_only` / `living_or_departed`、`salience` は `notable` / `background`、`duration` は tick の数か `default`、操作の引数は `<名前>: { text: <何を書くか> }` / `<名前>: item`。自分で書く値は、何を書くか (例: 金庫の番号) を【現在選べる対象引数】で案内するので、`text` とだけは書けない。何を書くかは【選べる操作】の行で半角の括弧に入れて出るので、半角の `(` `)` は書けず、読み込みで断る (#2476)。断りの文は引数を何を書くかの言葉で呼ぶので、1 つの操作の中で 2 つの引数に同じ言葉を書くと (`text` と `item` の間でも)、読み込みで断る。別の操作の引数となら同じ言葉でよい (#2482)
+- 疲れは、体を使わずに過ごした 1 tick ごとに `rules.fatigue.recovery_per_tick` (共通の既定は 1) 取れる。待つ・話すあいだと `does_not_use_body` の操作の途中は取れ、`uses_body` の操作の途中と移動の途中は取れない。眠る・横になる操作は `does_not_use_body` と書く。書かないと、疲れが限界の人がその操作を断られて眠れない。眠っている途中も 1 tick ごとに取れるので、効果 `rest` の量はその分に上乗せされる (D2615)
 - 操作の `success_text` と物の見え方 (`looks`) の `text` には、世界の今の値を差し込める。文を `{ text, reads }` と書き、`text` の `{名前}` の穴に、`reads` の同じ名前の読み方で読んだ値が入る (D2485)。`success_text` は効果を当てた後、`looks` は場面を組むときに読む
   - 読み方は `{ people_count: { where: <条件> } }` (選んだ人の数。`people_count_at_least` の `people` と同じ書き方) と `{ object_value: <物>.<鍵>, when_empty: <文> }` (数・在庫は数字、書いた文は本文)
   - 書いた文の鍵は空になりうるので `when_empty` が必須。数・在庫・人数には `when_empty` を書けない。旗と選択肢は値に言葉が無いので読めず、値ごとに `looks` を並べて書く
