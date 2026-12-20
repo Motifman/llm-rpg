@@ -324,6 +324,7 @@ def _hunger_rule() -> HungerRule:
 def _fatigue_rule() -> FatigueRule:
     return FatigueRule(
         per_exertion=FatigueAmount(2),
+        recovery_per_tick=FatigueAmount(1),
         limit=FatigueAmount(4),
         levels=(
             FatigueLevel(starts_at=FatigueAmount(0), name=FatigueLevelName("元気")),
@@ -334,7 +335,7 @@ def _fatigue_rule() -> FatigueRule:
 
 def _hungry() -> PersonVitals:
     vitals = _vitals()
-    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule())
+    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule())
     _cleared(vitals)
     return vitals
 
@@ -567,7 +568,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。
     "PersonVitals.pass_time": lambda: _with(
-        _vitals(), lambda v: v.pass_time(WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule())
+        _vitals(), lambda v: v.pass_time(WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule())
     ),
     "PersonVitals.add_status_effect": lambda: _with(
         _vitals(), lambda v: v.add_status_effect(status_effect("bleeding", expires_at=10))

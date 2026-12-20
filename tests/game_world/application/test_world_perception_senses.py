@@ -272,7 +272,9 @@ def _leave_by_rescue(world: WorldSession, person: PersonId) -> None:
 def _with_dead_alice(departed_persons_act: bool) -> WorldSession:
     dead = _vitals(_ALICE)
     dead.take_damage(Damage(10), WorldTick(0), WorldHappening())
-    dead.pass_time(WorldTick(31), world_rules_for_tests().death, world_rules_for_tests().hunger)
+    dead.pass_time(
+        WorldTick(31), world_rules_for_tests().death, world_rules_for_tests().hunger, world_rules_for_tests().fatigue
+    )
     world = world_in_memory(
         world=_WORLD,
         rules=replace(world_rules_for_tests(), departed_persons_act=departed_persons_act),

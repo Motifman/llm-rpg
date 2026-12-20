@@ -37,6 +37,7 @@ def world_rules_for_tests() -> WorldRules:
         tend=NoTending(),
         fatigue=FatigueRule(
             per_exertion=FatigueAmount(2),
+            recovery_per_tick=FatigueAmount(1),
             limit=FatigueAmount(100),
             levels=(FatigueLevel(FatigueAmount(0), FatigueLevelName("元気")),),
         ),

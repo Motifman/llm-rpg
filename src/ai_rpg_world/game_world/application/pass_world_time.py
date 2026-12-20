@@ -23,7 +23,7 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     life_states = {}
     for person in people_in_world:
         vitals = world.vitals(person)
-        vitals.pass_time(now, rules.death, rules.hunger)
+        vitals.pass_time(now, rules.death, rules.hunger, rules.fatigue)
         life_states[person] = vitals.life_state()
     WorldCatchesUpWithDeaths.catch_up(life_states, facts, world)
     items = ItemsRunningOut(world)

@@ -156,6 +156,7 @@ _HUNGER = HungerRule(
 )
 _FATIGUE = FatigueRule(
     per_exertion=FatigueAmount(3),
+    recovery_per_tick=FatigueAmount(1),
     limit=FatigueAmount(10),
     levels=(FatigueLevel(starts_at=FatigueAmount(0), name=FatigueLevelName("元気")),),
 )
@@ -234,8 +235,8 @@ class TestFactsSeeWhatAggregatesChanged:
         """alice の空腹を 2 tick 進め、1 回 3 疲れる体の使い方をすると、facts の vitals は空腹 2、疲れ 3 を答える。"""
         world = _world()
 
-        world.aggregates().vitals(_ALICE).pass_time(WorldTick(1), _DEATH, _HUNGER)
-        world.aggregates().vitals(_ALICE).pass_time(WorldTick(2), _DEATH, _HUNGER)
+        world.aggregates().vitals(_ALICE).pass_time(WorldTick(1), _DEATH, _HUNGER, _FATIGUE)
+        world.aggregates().vitals(_ALICE).pass_time(WorldTick(2), _DEATH, _HUNGER, _FATIGUE)
         world.aggregates().vitals(_ALICE).exert(_FATIGUE)
 
         assert world.facts().vitals(_ALICE).hunger() == HungerAmount(2)

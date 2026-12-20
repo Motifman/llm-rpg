@@ -54,7 +54,9 @@ def _fallen(person: PersonId) -> PersonVitals:
 
 def _dead(person: PersonId) -> PersonVitals:
     dead = _fallen(person)
-    dead.pass_time(WorldTick(100), world_rules_for_tests().death, world_rules_for_tests().hunger)
+    dead.pass_time(
+        WorldTick(100), world_rules_for_tests().death, world_rules_for_tests().hunger, world_rules_for_tests().fatigue
+    )
     return dead
 
 

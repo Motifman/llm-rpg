@@ -207,12 +207,14 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._life_state = Alive()
         self._add(PersonRevivedEvent, revived_at=now, hp_after=self._hp)
 
-    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None:
+    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule, fatigue: FatigueRule) -> None:
         if isinstance(self._life_state, Alive):
             self._grow_hungry(now, hunger)
         # 痛手を先にするので、期限の tick にも 1 回受け、書いた tick の数だけ痛む
         self._suffer_status_effects(now)
         self._end_expired_status_effects(now)
+        if self.can_act():
+            self.rest(fatigue.recovery_per_tick, fatigue)
         if isinstance(self._life_state, Down) and now >= self._life_state.fell_at + death.grace:
             self._life_state = Dead(died_at=now)
             self._add(PersonDiedEvent, died_at=now, how=DiedAfterFalling())

@@ -64,6 +64,8 @@ def falls_and_dies(person: PersonId) -> Callable[[WorldSession], None]:
     def work(session: WorldSession) -> None:
         falls(person)(session)
         vitals = session.aggregates().vitals(person)
-        vitals.pass_time(NOW, DeathRule(grace=Ticks(0)), session.facts().rules().hunger)
+        vitals.pass_time(
+            NOW, DeathRule(grace=Ticks(0)), session.facts().rules().hunger, session.facts().rules().fatigue
+        )
 
     return work

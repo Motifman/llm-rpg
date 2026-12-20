@@ -62,6 +62,7 @@ from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     DisplayName,
+    FatigueAmount,
     HungerAmount,
     OutcomeId,
     PersonId,
@@ -178,6 +179,12 @@ class _World:
             lambda session: (session.facts().vitals(person).life_state(), session.facts().vitals(person).hunger())
         )
 
+    def tire(self, person: PersonId) -> None:
+        self.scope.run(lambda session: session.aggregates().vitals(person).exert(session.facts().rules().fatigue))
+
+    def fatigue_of(self, person: PersonId) -> FatigueAmount:
+        return self.read(lambda session: session.facts().vitals(person).fatigue())
+
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
         self.events.extend(events)
 
@@ -220,6 +227,14 @@ def _weather_now(world: _World) -> WeatherState:
 
 def _haru_location(world: _World) -> Location:
     return world.read(lambda session: session.facts().whereabouts().location_of(PersonBody(_HARU)))
+
+
+def _tiring_rules() -> WorldRules:
+    base = world_rules_for_tests()
+    return replace(
+        base,
+        fatigue=replace(base.fatigue, per_exertion=FatigueAmount(10), recovery_per_tick=FatigueAmount(3)),
+    )
 
 
 def _now(session: WorldSession) -> WorldTick:
@@ -299,6 +314,15 @@ class TestAcceptWorldTimePassageVitals:
 
         died = world.events_of(PersonDiedEvent)
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
+
+    def test_person_staying_put_recovers_the_declared_amount_every_tick(self) -> None:
+        """体を 1 回使って疲れが 10 になった人は、1 tick に 3 取れる世界で 2 tick 過ごすと、疲れが 4 になる。"""
+        world = _World(characters=(character("haru", "plaza"),), rules=_tiring_rules())
+        world.tire(_HARU)
+
+        world.pass_ticks(2)
+
+        assert world.fatigue_of(_HARU) == FatigueAmount(4)
 
     def test_person_who_dies_has_death_as_outcome_without_any_handler(self) -> None:
         """死の反応のハンドラを 1 つも配線しなくても、ハルが飢えて死んだ 2 tick 目の時間の経過で、ハルの結末は Died に決まり、2 tick 目の PersonOutcomeDecidedEvent が出る。"""

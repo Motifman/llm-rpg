@@ -2,6 +2,7 @@ rules:
   tend: { revive_hp_rate: 0.6 }
   fatigue:
     per_exertion: 2
+    recovery_per_tick: 1
     limit: 100
     levels:
       - { starts_at: 0, name: 元気 }

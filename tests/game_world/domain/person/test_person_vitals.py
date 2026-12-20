@@ -110,9 +110,10 @@ def _no_hunger() -> HungerRule:
     return _hunger(per_tick=0)
 
 
-def _fatigue(per_exertion: int = 2, limit: int = 4) -> FatigueRule:
+def _fatigue(per_exertion: int = 2, limit: int = 4, recovery: int = 1) -> FatigueRule:
     return FatigueRule(
         per_exertion=FatigueAmount(per_exertion),
+        recovery_per_tick=FatigueAmount(recovery),
         limit=FatigueAmount(limit),
         levels=(
             FatigueLevel(starts_at=FatigueAmount(0), name=FatigueLevelName("元気")),
@@ -134,7 +135,7 @@ def _fallen(at: int = 5) -> PersonVitals:
 
 def _dead() -> PersonVitals:
     vitals = _fallen(at=5)
-    vitals.pass_time(WorldTick(7), _death(grace=2), _no_hunger())
+    vitals.pass_time(WorldTick(7), _death(grace=2), _no_hunger(), _fatigue())
     vitals.clear_events()
     return vitals
 
@@ -334,7 +335,7 @@ class TestPassTimeDeath:
         """tick 5 に倒れ猶予 2 なら、tick 6 の pass_time ではまだ Down のまま。"""
         vitals = _fallen(at=5)
 
-        vitals.pass_time(WorldTick(6), _death(grace=2), _hunger())
+        vitals.pass_time(WorldTick(6), _death(grace=2), _hunger(), _fatigue())
 
         assert vitals.memento().life_state == Down(fell_at=WorldTick(5), cause=_STRUCK)
         assert vitals.get_events() == []
@@ -343,7 +344,7 @@ class TestPassTimeDeath:
         """tick 5 に倒れ猶予 2 なら、tick 7 の pass_time で Dead(died_at=7) になり PersonDiedEvent をためる。"""
         vitals = _fallen(at=5)
 
-        vitals.pass_time(WorldTick(7), _death(grace=2), _hunger())
+        vitals.pass_time(WorldTick(7), _death(grace=2), _hunger(), _fatigue())
 
         assert vitals.memento().life_state == Dead(died_at=WorldTick(7))
         assert vitals.is_dead()
@@ -355,7 +356,7 @@ class TestPassTimeDeath:
         """死んだ人は時が過ぎても何も変わらず、イベントをためない。"""
         vitals = _dead()
 
-        vitals.pass_time(WorldTick(20), _death(), _hunger())
+        vitals.pass_time(WorldTick(20), _death(), _hunger(), _fatigue())
 
         assert vitals.memento().life_state == Dead(died_at=WorldTick(7))
         assert vitals.get_events() == []
@@ -417,10 +418,10 @@ class TestPassTimeHunger:
         vitals = _vitals()
         rule = _hunger(per_tick=1)
 
-        vitals.pass_time(WorldTick(1), _death(), rule)
+        vitals.pass_time(WorldTick(1), _death(), rule, _fatigue())
         assert vitals.get_events() == []
 
-        vitals.pass_time(WorldTick(2), _death(), rule)
+        vitals.pass_time(WorldTick(2), _death(), rule, _fatigue())
 
         [event] = vitals.get_events()
         assert isinstance(event, HungerLevelChangedEvent)
@@ -435,11 +436,11 @@ class TestPassTimeHunger:
         vitals = _vitals()
         rule = _hunger(per_tick=1, limit=3, starvation=2)
         for tick in (1, 2):
-            vitals.pass_time(WorldTick(tick), _death(), rule)
+            vitals.pass_time(WorldTick(tick), _death(), rule, _fatigue())
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(3), _death(), rule)
-        vitals.pass_time(WorldTick(4), _death(), rule)
+        vitals.pass_time(WorldTick(3), _death(), rule, _fatigue())
+        vitals.pass_time(WorldTick(4), _death(), rule, _fatigue())
 
         assert vitals.hp() == HitPoints(current=6, maximum=10)
         damaged = [e for e in vitals.get_events() if isinstance(e, PersonDamagedEvent)]
@@ -450,9 +451,9 @@ class TestPassTimeHunger:
         vitals = _vitals()
         rule = _hunger(per_tick=5, limit=3, starvation=None)
 
-        vitals.pass_time(WorldTick(1), _death(), rule)
+        vitals.pass_time(WorldTick(1), _death(), rule, _fatigue())
         vitals.clear_events()
-        vitals.pass_time(WorldTick(2), _death(), rule)
+        vitals.pass_time(WorldTick(2), _death(), rule, _fatigue())
 
         assert vitals.get_events() == []
 
@@ -461,7 +462,7 @@ class TestPassTimeHunger:
         vitals = _vitals()
         rule = _hunger(per_tick=5, limit=3, starvation=None)
         for tick in (1, 2, 3):
-            vitals.pass_time(WorldTick(tick), _death(), rule)
+            vitals.pass_time(WorldTick(tick), _death(), rule, _fatigue())
         vitals.clear_events()
 
         vitals.satisfy_hunger(HungerAmount(2), rule)
@@ -475,8 +476,8 @@ class TestPassTimeHunger:
         vitals = _vitals()
         rule = _hunger(per_tick=3, limit=3, starvation=None)
 
-        vitals.pass_time(WorldTick(1), _death(), rule)
-        vitals.pass_time(WorldTick(2), _death(), rule)
+        vitals.pass_time(WorldTick(1), _death(), rule, _fatigue())
+        vitals.pass_time(WorldTick(2), _death(), rule, _fatigue())
 
         assert vitals.hp() == HitPoints(current=10, maximum=10)
 
@@ -484,7 +485,7 @@ class TestPassTimeHunger:
         """飢えの痛手で HP が 0 になると、原因 Starvation で Down になる。"""
         vitals = _vitals(current=2)
 
-        vitals.pass_time(WorldTick(1), _death(grace=5), _hunger(per_tick=3, limit=3, starvation=2))
+        vitals.pass_time(WorldTick(1), _death(grace=5), _hunger(per_tick=3, limit=3, starvation=2), _fatigue())
 
         assert vitals.memento().life_state == Down(fell_at=WorldTick(1), cause=Starvation())
 
@@ -492,7 +493,7 @@ class TestPassTimeHunger:
         """猶予 0 の世界で飢えて倒れた人は、同じ pass_time で Dead になる (倒れたらすぐ死ぬ)。"""
         vitals = _vitals(current=2)
 
-        vitals.pass_time(WorldTick(1), _death(grace=0), _hunger(per_tick=3, limit=3, starvation=2))
+        vitals.pass_time(WorldTick(1), _death(grace=0), _hunger(per_tick=3, limit=3, starvation=2), _fatigue())
 
         assert vitals.memento().life_state == Dead(died_at=WorldTick(1))
         assert [type(e) for e in vitals.get_events()] == [
@@ -507,11 +508,11 @@ class TestPassTimeHunger:
         vitals = _fallen(at=0)
         rule = _hunger(per_tick=1, limit=3)
         for tick in (1, 2, 3):
-            vitals.pass_time(WorldTick(tick), _death(grace=10), rule)
+            vitals.pass_time(WorldTick(tick), _death(grace=10), rule, _fatigue())
         vitals.revive(Rate(1.0), WorldTick(4))
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(5), _death(grace=10), rule)
+        vitals.pass_time(WorldTick(5), _death(grace=10), rule, _fatigue())
 
         assert vitals.get_events() == []
 
@@ -523,7 +524,7 @@ class TestSatisfyHunger:
         """空腹の段階の人が食べて満腹の段階に戻ると、HungerLevelChangedEvent をためる。"""
         vitals = _vitals()
         rule = _hunger(per_tick=2, limit=3, starvation=None)
-        vitals.pass_time(WorldTick(1), _death(), rule)
+        vitals.pass_time(WorldTick(1), _death(), rule, _fatigue())
         vitals.clear_events()
 
         vitals.satisfy_hunger(HungerAmount(5), rule)
@@ -536,7 +537,7 @@ class TestSatisfyHunger:
         """段階が変わらない食事はイベントをためない。"""
         vitals = _vitals()
         rule = _hunger(per_tick=1)
-        vitals.pass_time(WorldTick(1), _death(), rule)
+        vitals.pass_time(WorldTick(1), _death(), rule, _fatigue())
         vitals.clear_events()
 
         vitals.satisfy_hunger(HungerAmount(1), rule)
@@ -619,6 +620,83 @@ class TestFatigue:
         """Down・Dead の人は休めず、PersonNotAliveException を投げる。"""
         with pytest.raises(PersonNotAliveException):
             make().rest(FatigueAmount(1), _fatigue())
+
+
+class TestRecoveringFromFatigueAsTimePasses:
+    """pass_time が、起きている人の疲れを 1 tick ごとに宣言した量だけ取り、空腹と状態の痛手のあとに取ることを保証する (#2615)。"""
+
+    def test_fatigue_is_taken_off_by_the_declared_amount_every_tick(self) -> None:
+        """疲れ 10 の人は、1 tick に 3 取れる世界で、tick ごとに 7、4、1 と下がり、0 より下へは行かない。"""
+        vitals = _vitals()
+        rule = _fatigue(per_exertion=10, limit=20, recovery=3)
+        vitals.exert(rule)
+
+        left = []
+        for tick in range(1, 6):
+            vitals.pass_time(WorldTick(tick), _death(), _no_hunger(), rule)
+            left.append(vitals.fatigue().value)
+
+        assert left == [7, 4, 1, 0, 0]
+
+    def test_recovery_of_zero_takes_nothing_off(self) -> None:
+        """取れる量を 0 と書いた世界では、時間が過ぎても疲れは変わらない。"""
+        vitals = _vitals()
+        rule = _fatigue(per_exertion=2, recovery=0)
+        vitals.exert(rule)
+
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger(), rule)
+
+        assert vitals.fatigue() == FatigueAmount(2)
+
+    def test_level_is_told_only_at_the_tick_it_changes(self) -> None:
+        """疲れ 4 (疲れた) から 1 ずつ取れると、境目の 3 を下回った 2 tick 目だけ FatigueLevelChangedEvent をためる。"""
+        vitals = _vitals()
+        rule = _fatigue(per_exertion=4, limit=4)
+        vitals.exert(rule)
+        vitals.clear_events()
+
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger(), rule)
+        assert vitals.get_events() == []
+        vitals.pass_time(WorldTick(2), _death(), _no_hunger(), rule)
+
+        [event] = vitals.get_events()
+        assert isinstance(event, FatigueLevelChangedEvent)
+        assert (event.level_before.name.value, event.level_after.name.value) == ("疲れた", "元気")
+
+    def test_fatigue_stays_while_down_and_after_dying(self) -> None:
+        """疲れ 2 で倒れた人は、倒れているあいだも、猶予が過ぎて死んだあとも、疲れが 2 のまま。"""
+        vitals = _vitals()
+        vitals.exert(_fatigue(per_exertion=2))
+        vitals.take_damage(Damage(10), WorldTick(0), _STRUCK)
+
+        vitals.pass_time(WorldTick(1), _death(grace=2), _no_hunger(), _fatigue())
+        while_down = vitals.fatigue()
+        for tick in (2, 3):
+            vitals.pass_time(WorldTick(tick), _death(grace=2), _no_hunger(), _fatigue())
+
+        assert vitals.is_dead()
+        assert (while_down, vitals.fatigue()) == (FatigueAmount(2), FatigueAmount(2))
+
+    def test_person_felled_by_hunger_at_the_tick_does_not_recover(self) -> None:
+        """空腹の痛手で倒れた tick には、疲れは取れない (空腹が先)。"""
+        vitals = _vitals(current=1)
+        vitals.exert(_fatigue(per_exertion=2))
+
+        vitals.pass_time(WorldTick(1), _death(), _hunger(per_tick=3), _fatigue())
+
+        assert vitals.is_down()
+        assert vitals.fatigue() == FatigueAmount(2)
+
+    def test_person_felled_by_a_status_effect_at_the_tick_does_not_recover(self) -> None:
+        """毒の痛手で倒れた tick には、疲れは取れない (状態の痛手が先)。"""
+        vitals = _vitals(current=1)
+        vitals.add_status_effect(status_effect("poisoned", expires_at=5))
+        vitals.exert(_fatigue(per_exertion=2))
+
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger(), _fatigue())
+
+        assert vitals.is_down()
+        assert vitals.fatigue() == FatigueAmount(2)
 
 
 class TestBusy:
@@ -819,7 +897,7 @@ class TestTimePassingWithStatusEffects:
         hp = []
         for tick in (1, 2, 3, 4):
             vitals.clear_events()
-            vitals.pass_time(WorldTick(tick), _death(), _no_hunger())
+            vitals.pass_time(WorldTick(tick), _death(), _no_hunger(), _fatigue())
             hp.append(vitals.hp().current)
             if tick == 3:
                 at_the_end = vitals.get_events()
@@ -839,7 +917,7 @@ class TestTimePassingWithStatusEffects:
         vitals.add_status_effect(bleeding)
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(1), _death(), _no_hunger())
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger(), _fatigue())
 
         hurts = [event for event in vitals.get_events() if isinstance(event, PersonDamagedEvent)]
         assert [hurt.cause for hurt in hurts] == [
@@ -857,8 +935,8 @@ class TestTimePassingWithStatusEffects:
         vitals.add_status_effect(status_effect("venom", expires_at=9))
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(1), _death(), _no_hunger())
-        vitals.pass_time(WorldTick(2), _death(), _no_hunger())
+        vitals.pass_time(WorldTick(1), _death(), _no_hunger(), _fatigue())
+        vitals.pass_time(WorldTick(2), _death(), _no_hunger(), _fatigue())
 
         assert vitals.life_state() == Down(
             fell_at=WorldTick(1), cause=SufferedStatusEffect(StatusEffectType("bleeding"))
@@ -871,7 +949,7 @@ class TestTimePassingWithStatusEffects:
         vitals.take_damage(Damage(9), WorldTick(0), _STRUCK)
         vitals.add_status_effect(status_effect("bleeding", expires_at=9))
 
-        vitals.pass_time(WorldTick(1), _death(grace=0), _no_hunger())
+        vitals.pass_time(WorldTick(1), _death(grace=0), _no_hunger(), _fatigue())
 
         assert vitals.life_state() == Dead(died_at=WorldTick(1))
 
@@ -882,7 +960,7 @@ class TestTimePassingWithStatusEffects:
         vitals.add_status_effect(status_effect("bleeding", expires_at=9))
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(1), _death(), _hunger(per_tick=100, limit=100, starvation=1))
+        vitals.pass_time(WorldTick(1), _death(), _hunger(per_tick=100, limit=100, starvation=1), _fatigue())
 
         assert vitals.life_state() == Down(fell_at=WorldTick(1), cause=Starvation())
 
@@ -891,11 +969,11 @@ class TestTimePassingWithStatusEffects:
         vitals = _vitals()
         vitals.add_status_effect(status_effect("bleeding", expires_at=4))
         vitals.take_damage(Damage(10), WorldTick(1), _STRUCK)
-        vitals.pass_time(WorldTick(2), _death(grace=9), _no_hunger())
-        vitals.pass_time(WorldTick(3), _death(grace=9), _no_hunger())
+        vitals.pass_time(WorldTick(2), _death(grace=9), _no_hunger(), _fatigue())
+        vitals.pass_time(WorldTick(3), _death(grace=9), _no_hunger(), _fatigue())
         vitals.revive(Rate(0.5), WorldTick(3))
 
-        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger())
+        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger(), _fatigue())
 
         assert vitals.hp().current == 4
         assert vitals.felt_status_effects() == ()
@@ -907,7 +985,7 @@ class TestTimePassingWithStatusEffects:
         vitals.take_damage(Damage(10), WorldTick(1), _STRUCK)
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger())
+        vitals.pass_time(WorldTick(4), _death(grace=9), _no_hunger(), _fatigue())
         vitals.revive(Rate(0.5), WorldTick(4))
 
         ended, _ = vitals.get_events()
@@ -921,7 +999,7 @@ class TestTimePassingWithStatusEffects:
         vitals.die_on_the_spot(WorldTick(5))
         vitals.clear_events()
 
-        vitals.pass_time(WorldTick(7), _death(grace=99), _no_hunger())
+        vitals.pass_time(WorldTick(7), _death(grace=99), _no_hunger(), _fatigue())
 
         assert [type(event) for event in vitals.get_events()] == [StatusEffectExpiredEvent]
 
@@ -953,8 +1031,8 @@ class TestHungerAndFatigueReadings:
         """1 tick に 1 ずつ空腹が進む規則で 2 tick 過ごすと、空腹は 2。"""
         vitals = _vitals()
 
-        vitals.pass_time(WorldTick(1), _death(), _hunger(per_tick=1))
-        vitals.pass_time(WorldTick(2), _death(), _hunger(per_tick=1))
+        vitals.pass_time(WorldTick(1), _death(), _hunger(per_tick=1), _fatigue())
+        vitals.pass_time(WorldTick(2), _death(), _hunger(per_tick=1), _fatigue())
 
         assert vitals.hunger() == HungerAmount(2)
 
@@ -978,13 +1056,13 @@ class TestChangeSinceShown:
         assert vitals.change_since_shown() == BodyChange(hp=0, hunger=0, fatigue=0)
 
     def test_change_is_taken_from_what_was_shown_last(self) -> None:
-        """見せたあとに 3 傷つき、疲れが 2 増え、空腹が 1 増えると、増減は HP -3・空腹 +1・疲労 +2 になる。"""
+        """見せたあとに 3 傷つき、空腹が 1 増え、疲れが 2 増えると、増減は HP -3・空腹 +1・疲労 +2 になる。"""
         vitals = _vitals()
         vitals.note_shown()
 
         vitals.take_damage(Damage(3), WorldTick(0), WorldHappening())
+        vitals.pass_time(WorldTick(1), _death(), _hunger(), _fatigue())
         vitals.exert(_fatigue())
-        vitals.pass_time(WorldTick(1), _death(), _hunger())
 
         assert vitals.change_since_shown() == BodyChange(hp=-3, hunger=1, fatigue=2)
 
@@ -1073,7 +1151,7 @@ class TestPersonVitalsMemento:
         """傷を負い、空腹と疲れがたまり、毒にかかり、tick 9 まで手が塞がった alice を作り直すと、memento も問い合わせの答えも元と同じ。"""
         vitals = _vitals()
         vitals.take_damage(Damage(3), WorldTick(1), _STRUCK)
-        vitals.pass_time(WorldTick(2), _death(), _hunger())
+        vitals.pass_time(WorldTick(2), _death(), _hunger(), _fatigue())
         vitals.exert(_fatigue())
         vitals.add_status_effect(status_effect("poisoned", expires_at=4))
         vitals.start_action(busy_until(WorldTick(9)))
@@ -1096,7 +1174,7 @@ class TestPersonVitalsMemento:
         vitals.add_status_effect(poison)
         rebuilt = rebuilt_from_memento(vitals, _DESIGN.nouns)
 
-        rebuilt.pass_time(WorldTick(4), _death(), _no_hunger())
+        rebuilt.pass_time(WorldTick(4), _death(), _no_hunger(), _fatigue())
 
         assert [type(e) for e in rebuilt.get_events()] == [PersonDamagedEvent, StatusEffectExpiredEvent]
         assert rebuilt.get_events()[1].effect == poison
