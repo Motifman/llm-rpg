@@ -48,6 +48,33 @@ class TestCampfire:
         assert run.told("エイダ", "流木が燃え尽き、焚き火が消えた。")[1:] == ["Day 2 深夜 2:00"]
 
 
+class TestSignalRelitAfterRain:
+    """雨に消された狼煙を付け直したとき、前の火の燃え残りが次の火に移らないことを、本物の run の配線で保証する。"""
+
+    def test_relit_signal_does_not_keep_the_unburned_time_of_the_first(
+        self, tmp_path_factory: pytest.TempPathFactory
+    ) -> None:
+        """Day 1 の 16:00 に上げた狼煙は、18:00 からの大雨に 4 tick 打たれ、半分以上を残して 19:30 に消える。晴れた Day 2 の 6:00 に付け直すと、初めてと同じ 24 tick で 17:30 に燃え尽きる。"""
+        people = {
+            "ada": Standing("summit", ("flint", *["driftwood"] * 6, *["dry_leaves"] * 4)),
+            "noah": Standing("summit"),
+        }
+        island = write_arranged_island(tmp_path_factory.mktemp("relit"), people, ("clear", "{ heavy_rain: 1 }"))
+        platform = "古い石組みの台"
+        plan = [
+            do(0, platform, "流木を積む"),
+            do(0, platform, "枯れ葉を敷く"),
+            do(20, platform, "狼煙を上げる"),
+            do(48, platform, "狼煙を上げる"),
+        ]
+
+        run = play_island(island, {"エイダ": plan, "ノア": []}, rounds=78)
+
+        assert run.told("エイダ", "流木に火が回り、煙が空へ上がった。") == ["Day 1 16:00", "Day 2 6:00"]
+        assert run.told("エイダ", "雨に打たれ続け、狼煙が消えた。") == ["Day 1 19:30"]
+        assert run.told("エイダ", "流木が燃え尽き、狼煙が消えた。") == ["Day 2 17:30"]
+
+
 class TestFallenLeaves:
     """森の広場の枯れ葉が、付け直しの分まで集まる量で戻ることを、本物の run の配線で保証する。"""
 

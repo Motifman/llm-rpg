@@ -1893,7 +1893,7 @@ happenings:
   ship1_takes_people:
     condition:
       all_of:
-        - ticks_since_happening_at_least: { happening: ship1_sees_smoke, ticks: 4 }
+        - &helicopter_of_ship1_arrives { ticks_since_happening_at_least: { happening: ship1_sees_smoke, ticks: 4 } }
         - not: { happening_has_fired: ship1_finds_no_one }
         - &someone_on_the_summit
           people_count_at_least:
@@ -1915,7 +1915,7 @@ happenings:
   ship1_finds_no_one:
     condition:
       all_of:
-        - ticks_since_happening_at_least: { happening: ship1_sees_smoke, ticks: 4 }
+        - *helicopter_of_ship1_arrives
         - not: { happening_has_fired: ship1_takes_people }
         - not: *someone_on_the_summit
     once: true
@@ -1925,10 +1925,7 @@ happenings:
         audience: *sea_watchers_below
         text: 船から飛び立ったヘリコプターが山頂の上を回り、人影を見つけられずに去っていった。
   ship1_promises_to_return:
-    condition:
-      all_of:
-        - happening_has_fired: ship1_takes_people
-        - not: all_outcomes_decided
+    condition: { happening_has_fired: ship1_takes_people }
     once: true
     effect: no_effect
     notice:
@@ -1978,7 +1975,8 @@ happenings:
   ship2_takes_people:
     condition:
       all_of:
-        - any_of:
+        - &helicopter_of_ship2_arrives
+          any_of:
             - ticks_since_happening_at_least: { happening: ship2_sees_smoke, ticks: 4 }
             - ticks_since_happening_at_least: { happening: ship2_returns, ticks: 12 }
         - not: { happening_has_fired: ship2_finds_no_one }
@@ -1992,9 +1990,7 @@ happenings:
   ship2_finds_no_one:
     condition:
       all_of:
-        - any_of:
-            - ticks_since_happening_at_least: { happening: ship2_sees_smoke, ticks: 4 }
-            - ticks_since_happening_at_least: { happening: ship2_returns, ticks: 12 }
+        - *helicopter_of_ship2_arrives
         - not: { happening_has_fired: ship2_takes_people }
         - not: *someone_on_the_summit
     once: true
