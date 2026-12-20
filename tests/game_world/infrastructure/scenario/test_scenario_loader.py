@@ -1096,6 +1096,14 @@ class TestTimeMustBeWritten:
 
         assert (design.weather, design.day_night) == (NoWeather(), NoDayNight())
 
+    def test_changing_weather_without_its_own_table_is_a_flaw(self, tmp_path: Path) -> None:
+        """天候が変わる世界で、次の天候の表の代わりに transitions: default と書くと、その欄の DesignFlaw になる。気候はエンジンが決めず、作者が書く (#2621)。"""
+        changing = "  weather: { initial: clear, changes: { ticks: 24, transitions: default }, obscuring: [] }"
+
+        (flaw,) = _flaws(tmp_path, _LIFT_LANDING.replace("  weather: null", changing))
+
+        assert flaw.location == _mine("world", "world", "time.weather.changes.transitions")
+
     @pytest.mark.parametrize(
         ("written", "missing"),
         [

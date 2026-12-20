@@ -67,10 +67,13 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     DayNightDeclaration,
     DayPhaseDeclaration,
     DayPhaseName,
+    NextWeatherOdds,
     NoDayNight,
     NoWeather,
     TimeOfDay,
     WeatherDeclaration,
+    WeatherTransitions,
+    WeightedWeather,
 )
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
@@ -203,6 +206,16 @@ LEFT_TO_LAST_TEXTS = LeftToLastTexts(
         LeftToLastTier(Rate(0.66), DisplayName("まだ十分に燃えている")),
         LeftToLastTier(Rate(0.33), DisplayName("半分ほど")),
         LeftToLastTier(Rate(0.0), DisplayName("残りわずか")),
+    )
+)
+
+
+CLEAR_TURNS_CLOUDY_ONE_IN_FOUR = WeatherTransitions(
+    odds=(
+        NextWeatherOdds(
+            current=WeatherType.CLEAR,
+            candidates=(WeightedWeather(WeatherType.CLEAR, 3), WeightedWeather(WeatherType.CLOUDY, 1)),
+        ),
     )
 )
 

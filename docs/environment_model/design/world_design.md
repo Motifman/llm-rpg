@@ -549,7 +549,7 @@ class EveryoneAwake: ...                        # 倒れていない全員。死
 @dataclass(frozen=True)
 class ChangesEvery:
     ticks: Ticks
-    transitions: WeatherTransitions        # 書かなければ既定の表
+    transitions: WeatherTransitions        # 既定の表は無い。作者が必ず書く (D2621-2)
     def weather_at(self, now: WorldTick, current: WeatherType, random: RandomSource) -> WeatherType: ...
         # now が ticks の倍数のときだけ random から 1 回引いて transitions で選ぶ。NoChange.weather_at は引かずに current を返す
     # WeatherTransitions(odds: tuple[NextWeatherOdds, ...]): 今の天候ごとに、次の天候と 1 以上の重み (WeightedWeather) の見込み。roll で重みの累積から選ぶ。見込みの無い天候は変わらない

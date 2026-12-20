@@ -19,8 +19,9 @@ from ai_rpg_world.game_world.domain.exception.time_and_weather_exception import 
     NoNextWeatherDeclaredException,
     WeatherTransitionDuplicatedException,
 )
-from ai_rpg_world.game_world.domain.value_object import DisplayName, Probability, Ticks, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import Probability, Ticks, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import Weather
+from tests.game_world.support.world_design_for_tests import CLEAR_TURNS_CLOUDY_ONE_IN_FOUR
 from tests.game_world.support.world_in_memory import FractionsInOrder, world_in_memory
 
 
@@ -105,31 +106,13 @@ class TestWeatherTransitionsNextAfter:
         assert table.next_after(WeatherType.SNOW, Probability(0.5)) == WeatherType.SNOW
 
 
-class TestDefaultWeatherTransitions:
-    """WeatherTransitions.default が、作者が表を書かなかったときの既定の表を返すことを保証する。"""
-
-    def test_every_weather_type_has_a_odds(self) -> None:
-        """既定の表は、8 種の天候すべてに見込みを持つ。"""
-        table = WeatherTransitions.default()
-
-        assert {odds.current for odds in table.odds} == set(WeatherType)
-
-    def test_clear_weather_never_turns_into_storm_directly(self) -> None:
-        """既定の表では、晴れから次に選ばれうるのは晴れ・曇り・霧だけで、嵐にはならない。"""
-        table = WeatherTransitions.default()
-
-        reachable = {table.next_after(WeatherType.CLEAR, Probability(r / 100)) for r in range(101)}
-
-        assert reachable == {WeatherType.CLEAR, WeatherType.CLOUDY, WeatherType.FOG}
-
-
 class TestChangesEvery:
     """ChangesEvery が、天候を変える間隔として 1 tick 以上だけを受けることを保証する。"""
 
     def test_rejects_zero_ticks(self) -> None:
         """間隔 0 tick は ValueOutOfRangeException で断る。"""
         with pytest.raises(ValueOutOfRangeException):
-            ChangesEvery(ticks=Ticks(0), transitions=WeatherTransitions.default())
+            ChangesEvery(ticks=Ticks(0), transitions=CLEAR_TURNS_CLOUDY_ONE_IN_FOUR)
 
 
 class TestWeatherDeclarationNextAfter:
@@ -163,27 +146,6 @@ class TestWeatherDeclarationObscuresSight:
         assert _declaration(NoChange()).obscures_sight(WeatherState(WeatherType.RAIN)) is False
 
 
-class TestWeatherDeclarationDisplayName:
-    """WeatherDeclaration.display_name が、天候の種類を文に出す日本語の呼び名にすることを保証する。"""
-
-    @pytest.mark.parametrize(
-        ("weather", "name"),
-        [
-            (WeatherType.CLEAR, "晴れ"),
-            (WeatherType.CLOUDY, "曇り"),
-            (WeatherType.RAIN, "雨"),
-            (WeatherType.HEAVY_RAIN, "豪雨"),
-            (WeatherType.SNOW, "雪"),
-            (WeatherType.BLIZZARD, "吹雪"),
-            (WeatherType.FOG, "霧"),
-            (WeatherType.STORM, "嵐"),
-        ],
-    )
-    def test_names_each_weather_type(self, weather: WeatherType, name: str) -> None:
-        """8 種の天候それぞれに、決まった日本語の呼び名を返す。"""
-        assert _declaration(NoChange()).display_name(WeatherState(weather)) == DisplayName(name)
-
-
 class TestWeatherDeclarationIsDeclared:
     """WeatherDeclaration.is_declared が、天候を宣言した世界であることを答えることを保証する。"""
 
@@ -209,8 +171,8 @@ class TestWeatherDeclarationWeatherAfter:
     """WeatherDeclaration.weather_after が、時計が進んだあとの時刻が ChangesEvery.ticks の倍数のときだけ乱数を 1 回引いて次の天候を選ぶことを保証する。"""
 
     def test_changes_every_draws_once_at_a_multiple_of_its_ticks(self) -> None:
-        """3 tick ごとに変わる宣言は、時刻 6 で 1 回引き、0.8 なら晴れから既定の表で曇りを選ぶ。"""
-        declared = _declaration(ChangesEvery(Ticks(3), WeatherTransitions.default()))
+        """3 tick ごとに変わる宣言は、時刻 6 で 1 回引き、0.8 なら晴れから、晴れ 3・曇り 1 の表で曇りを選ぶ。"""
+        declared = _declaration(ChangesEvery(Ticks(3), CLEAR_TURNS_CLOUDY_ONE_IN_FOUR))
         random = FractionsInOrder((0.8,))
 
         after = declared.weather_after(WorldTick(6), WeatherState(WeatherType.CLEAR), random)
@@ -220,7 +182,7 @@ class TestWeatherDeclarationWeatherAfter:
 
     def test_changes_every_draws_nothing_between_multiples(self) -> None:
         """3 tick ごとに変わる宣言は、時刻 4 では引かず、今の天候を返す。"""
-        declared = _declaration(ChangesEvery(Ticks(3), WeatherTransitions.default()))
+        declared = _declaration(ChangesEvery(Ticks(3), CLEAR_TURNS_CLOUDY_ONE_IN_FOUR))
         random = FractionsInOrder((0.8,))
 
         after = declared.weather_after(WorldTick(4), WeatherState(WeatherType.CLEAR), random)

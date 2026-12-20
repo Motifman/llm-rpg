@@ -111,7 +111,6 @@ _SIGHT_QUALITIES: dict[str, SightQuality] = {
     "sees_shapes": SeesShapes(),
     "sees_nothing": SeesNothing(),
 }
-_DEFAULT_TRANSITIONS = "default"
 _EVERYONE_AWAKE = "everyone_awake"
 
 _Key = TypeVar("_Key")
@@ -615,13 +614,9 @@ def _day_phase_audience(node: YamlNode, conditions: ConditionReader) -> PeopleSe
 
 def _changes_every(node: YamlNode) -> ChangesEvery:
     fields = node.fields("ticks", "transitions")
-    transitions = fields.required("transitions")
     return node.build(
         lambda: ChangesEvery(
-            ticks=ticks(fields.required("ticks")),
-            transitions=(
-                WeatherTransitions.default() if transitions.value == _DEFAULT_TRANSITIONS else _transitions(transitions)
-            ),
+            ticks=ticks(fields.required("ticks")), transitions=_transitions(fields.required("transitions"))
         )
     )
 
