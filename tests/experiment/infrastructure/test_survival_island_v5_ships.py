@@ -351,6 +351,7 @@ class TestWhoShieldsTheFire:
 class TestFromTheShipwreckToTheLastRescue:
     """何も書き換えていない無人島で、浜に流れ着いた 4 人が材料を集めて狼煙を上げ、2 日に分かれて全員が助かるまでを、本物の run の配線で通す。"""
 
+    @pytest.mark.timeout(35)
     def test_four_people_gather_light_the_signal_and_leave_the_island(self) -> None:
         """3 人が流木と枯れ葉を山頂へ運んで狼煙を上げ、椰子の実で飢えをしのいで、1 回目の船で助かる。森に残った 1 人は呼びかけを聞いて山頂へ行き、翌日の 12:00 に助かって、tick 204 で run が終わる。"""
         coconut = [do(0, "椰子の木", "落ちた椰子の実を拾う")]
