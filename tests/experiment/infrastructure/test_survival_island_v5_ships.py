@@ -244,7 +244,7 @@ class TestNoOneWaitsOnTheSummit:
             "ノア": [*walk(44, "崖の見張り台"), *walk(74, "山頂")],
             "カイ": [],
         }
-        return play_island(island, plans)
+        return play_island(island, plans, wake_after=2)
 
     def test_helicopter_leaves_without_anyone_and_makes_no_promise(self, run: IslandRun) -> None:
         """煙を見た船のヘリコプターは無人の山頂から去り、見張り台にいる人にそれが届く。人を乗せた知らせも、戻るという呼びかけも無く、船は見えなくなる。"""
@@ -359,7 +359,7 @@ class TestFromTheShipwreckToTheLastRescue:
         wood = [do(0, "流木の山", "流木を拾う")]
         to_the_palms = walk(0, "拠点", "森の入口")
         to_the_summit = walk(0, "深い森", "川の上流", "高地の泉", "山麓", "山道", "山頂")
-        carrying = [*wood, *to_the_palms, *coconut, *walk(0, "森の広場"), *leaves, *to_the_summit, eat]
+        carrying = [*wood, *to_the_palms, *walk(0, "森の広場"), *leaves, *to_the_summit]
         plans = {
             "リオ": [*carrying, *_stack(62), _light(130)],
             "ノア": [*carrying, *_stack(66)],
