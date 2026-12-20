@@ -13,6 +13,8 @@ from ai_rpg_world.game_world.domain.declaration.monster import (
     MonsterSpawnDeclaration,
     MonsterSpecDeclaration,
     NeverFlees,
+    NoStatusEffectFromAttack,
+    StatusEffectFromAttack,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.monster_presence_declaration import AlwaysPresent
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
@@ -29,9 +31,11 @@ from ai_rpg_world.game_world.domain.value_object import (
     Probability,
     Rate,
     SpotId,
+    StatusEffectType,
     Ticks,
 )
 from tests.game_world.infrastructure.scenario.test_scenario_loader import _LIFT_LANDING, _flaws, _load, _mine
+from tests.game_world.infrastructure.scenario.test_status_effect_declarations import _VENOM
 
 _SHAFTS = """  north_shaft:
     name: 北の坑道
@@ -349,3 +353,56 @@ class TestReadingPresentWhile:
         locations = _spawn_flaw_locations(tmp_path, _NORTH_HOME, f"{_NORTH_HOME}, present_while: {condition}")
 
         assert locations == [_mine("monster_spawn", "north_beast", "present_while")]
+
+
+_ATTACK = "attack: { damage: 15, every: 1 }"
+
+
+def _attack_adding(written: str) -> str:
+    return _MINE_BEAST.replace(_ATTACK, f"attack: {{ damage: 15, every: 1, add_status_effect: {{ {written} }} }}", 1)
+
+
+class TestReadingStatusEffectFromAttack:
+    """load_scenario が monster_kinds.attack の add_status_effect を、攻撃で付く状態の宣言として読み、直すべき所を書いた場所で言って断ることを保証する (D2651)。"""
+
+    def test_attack_carries_the_status_effect_its_length_and_chance(self, tmp_path: Path) -> None:
+        """6 割の見込みで 8 tick の毒が付く、と書くと、その 3 つを攻撃が持つ。"""
+        beasts = _attack_adding("status_effect: venom, ticks: 8, chance: 0.6")
+
+        spec = _load(tmp_path, _with_beasts(beasts) + _VENOM).design.nouns.monster_spec_of(MonsterSpecId("mine_beast"))
+
+        assert spec.attack.status_effect == StatusEffectFromAttack(
+            status_effect=StatusEffectType("venom"), ticks=Ticks(8), chance=Probability(0.6)
+        )
+
+    def test_attack_without_it_adds_nothing(self, tmp_path: Path) -> None:
+        """add_status_effect を書かない攻撃は、何の状態も付けない攻撃として読む。"""
+        spec = _load(tmp_path, _with_beasts()).design.nouns.monster_spec_of(MonsterSpecId("mine_beast"))
+
+        assert spec.attack.status_effect == NoStatusEffectFromAttack()
+
+    @pytest.mark.parametrize(
+        ("written", "field"),
+        [
+            ("status_effect: frost, ticks: 8, chance: 0.6", ".status_effect"),
+            ("status_effect: venom, ticks: 1, chance: 0.6", ""),
+            ("status_effect: venom, ticks: 8, chance: 1.5", ".chance"),
+            ("status_effect: venom, ticks: 8", ".chance"),
+            ("status_effect: venom, chance: 0.6", ".ticks"),
+        ],
+        ids=["undeclared", "one_tick", "chance_above_one", "no_chance", "no_ticks"],
+    )
+    def test_unusable_one_is_a_flaw_where_it_is_written(self, tmp_path: Path, written: str, field: str) -> None:
+        """宣言に無い状態、1 tick だけの長さ、1 を超える見込み、見込みや長さの書き忘れは、坑道の獣の attack.add_status_effect の DesignFlaw になる。"""
+        (flaw,) = _flaws(tmp_path, _with_beasts(_attack_adding(written)) + _VENOM)
+
+        assert flaw.location == _mine("monster_kind", "mine_beast", f"attack.add_status_effect{field}")
+
+    def test_pointing_at_an_unreadable_status_effect_adds_no_flaw_of_its_own(self, tmp_path: Path) -> None:
+        """付く毒の宣言が読めないとき、誤りは毒の 1 件だけで、それを付ける坑道の獣の誤りは重ねない。"""
+        beasts = _attack_adding("status_effect: venom, ticks: 8, chance: 0.6")
+        unreadable = _VENOM.replace("damage_per_tick: 2", "damage_per_tick: 0")
+
+        (flaw,) = _flaws(tmp_path, _with_beasts(beasts) + unreadable)
+
+        assert flaw.location == _mine("status_effect", "venom", "damage_per_tick")

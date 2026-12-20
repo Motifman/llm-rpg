@@ -40,5 +40,5 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
         monster = world.monster(monster_id)
         here = world.whereabouts().spot_of(monster.body())
         monster.sense(here, sensed, now)
-        monster.next_move(here, sensed, now).carry_out(monster, world, now)
+        monster.next_move(here, sensed, now).carry_out(monster, facts, world)
     sounds.clear()

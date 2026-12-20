@@ -103,13 +103,14 @@ class _Swamp:
     def __init__(self, root: Path, scenario: str = SWAMP_AT_NIGHT) -> None:
         self._path = root / "world.sqlite"
         self.design = load_scenario(swamp_at_night(root, scenario)).design
+        self.random = SeedableRandomSource(0)
         self._store = SqliteWorldStore.create(
             self._path,
             world_id=_WORLD,
             scenario="swamp",
             scenario_hash="swamp",
             design=self.design,
-            random=SeedableRandomSource(0),
+            random=self.random,
         )
         OpenWorld(self._store)(OpenWorldCommand(world_id=_WORLD, design=self.design))
         self._wire()

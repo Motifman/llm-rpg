@@ -4,10 +4,8 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
-from ai_rpg_world.game_world.domain.person.life_state import StruckByMonster
 from ai_rpg_world.game_world.domain.sound import HeardSound
 from ai_rpg_world.game_world.domain.value_object import (
-    Damage,
     DescriptionText,
     MonsterId,
     PersonId,
@@ -19,6 +17,7 @@ from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from ai_rpg_world.game_world.domain.whereabouts.whereabouts import PersonLeaving
 
 if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
     from ai_rpg_world.game_world.domain.declaration.monster import (
         MonsterAttack,
         MonsterDoingTexts,
@@ -67,7 +66,7 @@ class NotFollowing:
 class MoveAlong:
     route: Route
 
-    def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
+    def carry_out(self, monster: Monster, facts: WorldFacts, world: WorldAggregates) -> None:
         world.whereabouts().start_travel(monster.body(), self.route)
 
 
@@ -75,18 +74,18 @@ class MoveAlong:
 @dataclass(frozen=True)
 class AttackPerson:
     person: PersonId
-    damage: Damage
+    attack: MonsterAttack
 
-    def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
+    def carry_out(self, monster: Monster, facts: WorldFacts, world: WorldAggregates) -> None:
         # 襲いかかった文が、倒れた文より先に届くよう、襲ったことを先に起こす (#2547)
-        monster.remember_attack_on(self.person, now)
-        world.vitals(self.person).take_damage(self.damage, now, StruckByMonster(monster.monster_id))
+        monster.remember_attack_on(self.person, facts.now())
+        self.attack.land_on(self.person, monster.monster_id, facts, world)
 
 
 @final
 @dataclass(frozen=True)
 class StayPut:
-    def carry_out(self, monster: Monster, world: WorldAggregates, now: WorldTick) -> None:
+    def carry_out(self, monster: Monster, facts: WorldFacts, world: WorldAggregates) -> None:
         pass
 
 
@@ -241,7 +240,7 @@ class Chasing:
     def next_move(self, around: MonsterSurroundings) -> MonsterMove:
         if around.sees_standing(self.prey):
             if around.ready_to_attack:
-                return AttackPerson(self.prey, around.attack.damage)
+                return AttackPerson(self.prey, around.attack)
             return StayPut()
         if isinstance(self.following, SpotId):
             return around.move_to(self.following)

@@ -5,9 +5,11 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
-from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import StatusEffectDeclaration
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import (
+    StatusEffectDeclaration,
+    require_status_effect_ticks,
+)
 from ai_rpg_world.game_world.domain.effect.fell_midway import fell_midway
-from ai_rpg_world.game_world.domain.exception.status_effect_exception import StatusEffectTicksBelowTwoException
 from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect
 from ai_rpg_world.game_world.domain.value_object import Ticks
 
@@ -25,11 +27,7 @@ class AddStatusEffectEffect:
     ticks: Ticks
 
     def __post_init__(self) -> None:
-        # 1 だと、毎 tick 付け直す場所で、終わった知らせとかかった知らせが毎 tick 並ぶ
-        if self.ticks < Ticks(2):
-            raise StatusEffectTicksBelowTwoException(
-                f"a status effect lasts at least 2 ticks, got {self.ticks.value}; write damage for a single blow"
-            )
+        require_status_effect_ticks(self.ticks)
 
     def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
         person = self.who.person_in(trigger)
