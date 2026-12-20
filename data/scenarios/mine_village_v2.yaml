@@ -904,6 +904,15 @@ item_specs:
           - take_item: { who: actor, item_spec: preserved_food, count: 1 }
           - satisfy_hunger: { who: actor, amount: 40 }
 
+status_effects:
+  bad_air:  # 掘り場のガスを吸っている。プロンプトには「ガス」と書かない
+    name: 息苦しさ
+    damage_per_tick: 1
+    feels: 胸が重く、頭がぼんやりする。
+    began_text: 息を吸うたびに胸が重くなり、頭がぼんやりしてきた。
+    ended_text: 胸の重さが取れ、息が楽になった。
+    seen_as: 息が浅く、足もとがふらついている
+
 monster_kinds:
   mine_beast:
     name: 坑道の獣
@@ -1386,6 +1395,13 @@ happenings:
         - ticks_since_happening_at_least: { happening: gas_seeps_in, ticks: 8 }
     once: false
     effect: { lower_flag: gas_present }
+  gas_is_breathed:
+    condition: { flag_is_raised: gas_present }
+    once: false
+    effect:
+      for_everyone:
+        people: { where: { is_at_spot: { who: each_person, spot: gas_chamber } } }
+        effect: { add_status_effect: { who: each_person, status_effect: bad_air, ticks: 6 } }
 
   canary_falls_silent:
     condition:
