@@ -16,7 +16,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     InteractionDeclaration,
     ItemInteractionDeclaration,
     ItemUseDeclaration,
-    JointActionDeclaration,
     ObjectInteractionDeclaration,
     ObjectLook,
     ObjectLooksDeclaration,
@@ -39,7 +38,6 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
 from ai_rpg_world.game_world.infrastructure.scenario.condition_reader import ConditionReader
@@ -115,7 +113,6 @@ class ReadVerbs:
     happenings: list[HappeningDeclaration] = field(default_factory=list)
     reactions: list[ReactionDeclaration] = field(default_factory=list)
     discoverables: list[DiscoverableDeclaration] = field(default_factory=list)
-    joint_actions: list[JointActionDeclaration] = field(default_factory=list)
     person_interactions: list[InteractionDeclaration] = field(default_factory=list)
     monster_perceptions_by_spec: list[MonsterPerceptionsDeclaration] = field(default_factory=list)
     monster_presences: list[MonsterPresenceDeclaration] = field(default_factory=list)
@@ -175,8 +172,6 @@ class VerbReader:
             self._add(self._read.happenings, lambda: self._happening(name, happening))
         for name, reaction in self._entries(scenario.nested("reactions")):
             self._add(self._read.reactions, lambda: self._reaction(name, reaction))
-        for name, joint in self._entries(scenario.nested("joint_actions")):
-            self._add(self._read.joint_actions, lambda: self._joint_action(name, joint))
         for name, interaction in self._entries(scenario.nested("person_interactions")):
             self._add(self._read.person_interactions, lambda: self.interaction(name, interaction, has_target=True))
         for name, kind in self._entries(scenario.nested("monster_kinds")):
@@ -425,28 +420,5 @@ class VerbReader:
                 condition=self._conditions.read(fields.required("condition")),
                 when_becomes_true=self._effects.read(fields.required("when_becomes_true")),
                 when_becomes_false=self._effects.read(fields.required("when_becomes_false")),
-            )
-        )
-
-    def _joint_action(self, name: str, node: YamlNode) -> JointActionDeclaration:
-        fields = self._defaults.fill("joint_action", node).fields(
-            "required", "window", "distinct_people", "on_complete", "on_timeout", "complete_notice", "timeout_notice"
-        )
-        required = []
-        for part in fields.required("required").items():
-            part_fields = part.fields("object", "interaction")
-            obj = self._names.object(part_fields.required("object"))
-            interaction = part_fields.required("interaction")
-            required.append((obj.object_id, interaction.build(lambda: InteractionId(interaction.text()))))
-        return node.build(
-            lambda: JointActionDeclaration(
-                joint_id=JointActionId(name),
-                required=tuple[tuple[ObjectId, InteractionId], ...](required),
-                window=ticks(fields.required("window")),
-                distinct_people=fields.required("distinct_people").boolean(),
-                on_complete=self._effects.read(fields.required("on_complete")),
-                on_timeout=self._effects.read(fields.required("on_timeout")),
-                complete_notice=self._perceptions.notice(fields.required("complete_notice")),
-                timeout_notice=self._perceptions.notice(fields.required("timeout_notice")),
             )
         )

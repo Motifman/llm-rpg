@@ -11,7 +11,3 @@ class ItemNotInTriggerException(GameWorldDomainException):
 
 class ArgumentNotInTriggerException(GameWorldDomainException):
     error_code = "GAME_WORLD.ARGUMENT_NOT_IN_TRIGGER"
-
-
-class JointActionNotInTriggerException(GameWorldDomainException):
-    error_code = "GAME_WORLD.JOINT_ACTION_NOT_IN_TRIGGER"

@@ -43,7 +43,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     InteractionDeclaration,
     ItemInteractionDeclaration,
     ItemUseDeclaration,
-    JointActionDeclaration,
     ObjectInteractionDeclaration,
     ObjectLooksDeclaration,
     PassageTraversalDeclaration,
@@ -100,7 +99,6 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.whereabouts.location import NotAtSpot
 from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody, PersonBody
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
@@ -164,7 +162,6 @@ class WorldDesign:
         happenings: tuple[HappeningDeclaration, ...],
         reactions: tuple[ReactionDeclaration, ...],
         discoverables: tuple[DiscoverableDeclaration, ...],
-        joint_actions: tuple[JointActionDeclaration, ...],
         person_interactions: tuple[InteractionDeclaration, ...],
         ending: WorldEndingDeclaration,
         world_rules: WorldRules,
@@ -218,7 +215,6 @@ class WorldDesign:
         self._happenings = happenings
         self._reactions = reactions
         self._discoverables = discoverables
-        self._joint_actions = joint_actions
         self._person_interactions = {declared.interaction_id: declared for declared in person_interactions}
         self._ending = ending
         self._world_rules = world_rules
@@ -265,7 +261,6 @@ class WorldDesign:
         happenings: Iterable[HappeningDeclaration],
         reactions: Iterable[ReactionDeclaration],
         discoverables: Iterable[DiscoverableDeclaration],
-        joint_actions: Iterable[JointActionDeclaration],
         person_interactions: Iterable[InteractionDeclaration],
         ending: WorldEndingDeclaration,
         world_rules: WorldRules,
@@ -308,7 +303,6 @@ class WorldDesign:
         happenings = tuple(happenings)
         reactions = tuple(reactions)
         discoverables = tuple(discoverables)
-        joint_actions = tuple(joint_actions)
         person_interactions = tuple(person_interactions)
 
         review = WorldDesignReview(DeclaredWorldTime.of(initial_stage, day_night, weather), world_rules)
@@ -397,14 +391,6 @@ class WorldDesign:
             review.condition(placement.at_field("condition"), reaction.condition)
             review.effect(placement.at_field("when_becomes_true"), reaction.when_becomes_true)
             review.effect(placement.at_field("when_becomes_false"), reaction.when_becomes_false)
-        for joint in joint_actions:
-            placement = RulePlacement.in_joint_action_settlement(
-                design_location("joint_action", joint.joint_id, field="")
-            )
-            review.effect(placement.at_field("on_complete"), joint.on_complete)
-            review.effect(placement.at_field("on_timeout"), joint.on_timeout)
-            review.notice(placement.at_field("complete_notice"), joint.complete_notice)
-            review.notice(placement.at_field("timeout_notice"), joint.timeout_notice)
         ending.reviewed_by(review)
         for declared_looks in object_looks:
             for index, look in enumerate(declared_looks.looks):
@@ -522,19 +508,6 @@ class WorldDesign:
         review.flaws += duplicate_flaws(
             "discoverable", [(discoverable.discoverable_id,) for discoverable in discoverables], "discoverable_id"
         )
-        review.flaws += duplicate_flaws("joint_action", [(joint.joint_id,) for joint in joint_actions], "joint_id")
-        declared_on_objects = {
-            (declared.obj.object_id, declared.interaction.interaction_id) for declared in object_interactions
-        }
-        for joint in joint_actions:
-            for index, (object_id, interaction_id) in enumerate(joint.required):
-                if (object_id, interaction_id) not in declared_on_objects:
-                    review.flaws.append(
-                        DesignFlaw(
-                            design_location("joint_action", joint.joint_id, field=f"required[{index}]"),
-                            f"object {object_id.value!r} has no interaction {interaction_id.value!r}",
-                        )
-                    )
 
         review.flags(nouns.all_flags())
         review.group_decisions(nouns.all_group_decisions())
@@ -564,7 +537,6 @@ class WorldDesign:
             happenings=happenings,
             reactions=reactions,
             discoverables=discoverables,
-            joint_actions=joint_actions,
             person_interactions=person_interactions,
             ending=ending,
             world_rules=world_rules,
@@ -917,15 +889,6 @@ class WorldDesign:
             if declared.happening_id == happening:
                 return declared
         raise UndeclaredVerbException(f"no happening {happening.value!r} is declared")
-
-    def joint_actions(self) -> tuple[JointActionDeclaration, ...]:
-        return self._joint_actions
-
-    def joint_action(self, joint: JointActionId) -> JointActionDeclaration:
-        for declared in self._joint_actions:
-            if declared.joint_id == joint:
-                return declared
-        raise UndeclaredVerbException(f"no joint action {joint.value!r} is declared")
 
     def reactions(self) -> tuple[ReactionDeclaration, ...]:
         return self._reactions

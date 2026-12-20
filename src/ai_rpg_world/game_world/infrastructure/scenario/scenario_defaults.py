@@ -29,7 +29,6 @@ DEFAULTED_KINDS = frozenset(
         "monster_drop",
         "happening",
         "reaction",
-        "joint_action",
         "perception",
         "sight_texts",
         "sound",

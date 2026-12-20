@@ -9,17 +9,12 @@ from ai_rpg_world.game_world.domain.perception.perception_cause import (
     ActionFailed,
     ActionTaken,
     HappeningFiring,
-    JointActionSettling,
     PerceptionCause,
     ReactionFiring,
     TimePassed,
     UnnamedCause,
 )
 from ai_rpg_world.game_world.domain.world_progress.world_clock import WorldTickAdvancedEvent
-from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
-    JointActionCompletedEvent,
-    JointActionTimedOutEvent,
-)
 from ai_rpg_world.game_world.domain.world_records.latest_actions import ActionAttemptFailedEvent, PersonActedEvent
 from ai_rpg_world.game_world.domain.world_records.scenario_progress import HappeningFiredEvent, ReactionFiredEvent
 
@@ -31,8 +26,6 @@ _CAUSES_CLOSING_AN_OCCURRENCE: Final[dict[type[DomainEvent], Callable[[Any], Per
     ),
     HappeningFiredEvent: lambda event: HappeningFiring(happening=event.happening_id),
     ReactionFiredEvent: lambda event: ReactionFiring(reaction=event.reaction_id),
-    JointActionCompletedEvent: lambda event: JointActionSettling(joint_action=event.joint_id, completed=True),
-    JointActionTimedOutEvent: lambda event: JointActionSettling(joint_action=event.joint_id, completed=False),
 }
 
 
