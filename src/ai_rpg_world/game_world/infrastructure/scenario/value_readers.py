@@ -36,12 +36,6 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     WrittenTextStateKind,
 )
 from ai_rpg_world.game_world.domain.declaration.verb import DefaultDuration
-from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
-    Gathering,
-    GroupDecisionStartNotice,
-    NoAnnouncementWithoutCaller,
-    NoGathering,
-)
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception.salience import Background, Notable, Salience
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -91,32 +85,6 @@ def this_item(node: YamlNode) -> ThisItem:
 
 def people_text(node: YamlNode) -> TextWithUnassignedPeople:
     return node.build(lambda: TextWithUnassignedPeople(node.text()))
-
-
-def group_decision_start_notice(node: YamlNode, inherited: Gathering | NoGathering) -> GroupDecisionStartNotice:
-    fields = node.fields("announcement", "announcement_without_caller")
-    return _start_notice(node, fields, lambda: inherited)
-
-
-def declared_group_decision_start_notice(
-    node: YamlNode, gathering: Callable[[YamlNode], Gathering]
-) -> GroupDecisionStartNotice:
-    fields = node.fields("announcement", "announcement_without_caller", "gathering")
-    written = fields.optional("gathering")
-    return _start_notice(node, fields, lambda: NoGathering() if written is None else gathering(written))
-
-
-def _start_notice(
-    node: YamlNode, fields: YamlFields, gathering: Callable[[], Gathering | NoGathering]
-) -> GroupDecisionStartNotice:
-    without = fields.optional("announcement_without_caller")
-    return node.build(
-        lambda: GroupDecisionStartNotice(
-            announcement=people_text(fields.required("announcement")),
-            announcement_without_caller=NoAnnouncementWithoutCaller() if without is None else people_text(without),
-            gathering=gathering(),
-        )
-    )
 
 
 def display_name(node: YamlNode) -> DisplayName:

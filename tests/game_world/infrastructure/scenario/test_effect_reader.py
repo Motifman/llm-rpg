@@ -8,6 +8,8 @@ from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import IsAliveCondition
 from ai_rpg_world.game_world.domain.condition.subject import EachPerson, Target
+from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
+from ai_rpg_world.game_world.domain.condition.world_value_reads import PeopleNames, TextWhenEmpty
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     FlagStateKind,
     FlagValue,
@@ -19,14 +21,10 @@ from ai_rpg_world.game_world.domain.declaration.verb import Silent
 from ai_rpg_world.game_world.domain.declaration.verb.seen_arriving import SeenArriving
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
 from ai_rpg_world.game_world.domain.design_flaw import DesignLocation
+from ai_rpg_world.game_world.domain.effect.announce_effect import AnnounceEffect
 from ai_rpg_world.game_world.domain.effect.body_effects import KillEffect
 from ai_rpg_world.game_world.domain.effect.combined_effects import NoEffect, SequenceEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
-from ai_rpg_world.game_world.domain.effect.group_decision_start_notice import (
-    Gathering,
-    GroupDecisionStartNotice,
-    NoAnnouncementWithoutCaller,
-)
 from ai_rpg_world.game_world.domain.effect.spot_and_passage_effects import ChangeAtmosphereEffect
 from ai_rpg_world.game_world.domain.effect.status_effect_effects import AddStatusEffectEffect
 from ai_rpg_world.game_world.domain.effect.whereabouts_effects import TeleportEffect
@@ -67,19 +65,15 @@ NOUNS = nouns(
 )
 AT = YamlPath.root() / "happenings" / "dusk" / "effect"
 EVERYONE_ALIVE = PeopleSelection(where=IsAliveCondition(who=EachPerson(), failure_text=NoText()))
-DECLARED_START = GroupDecisionStartNotice(
-    announcement=TextWithUnassignedPeople("{called_by}が皆を呼んだ。"),
-    announcement_without_caller=TextWithUnassignedPeople("鐘が鳴り、皆が集まった。"),
-)
 
 
-def _reader(declared: GroupDecisionStartNotice = DECLARED_START) -> EffectReader:
+def _reader() -> EffectReader:
     names = DeclaredNames(NOUNS, frozenset(), ScenarioOrigins())
-    conditions = ConditionReader(names)
+    conditions = ConditionReader(names, lambda: "・")
 
-    def group_decision_start(decision: YamlNode) -> tuple[PeopleSelection, PeopleSelection, GroupDecisionStartNotice]:
-        assert decision.value == "exile"
-        return EVERYONE_ALIVE, EVERYONE_ALIVE, declared
+    def group_decision_start(decision: YamlNode) -> tuple[PeopleSelection, PeopleSelection]:
+        assert decision.text() == "exile"
+        return EVERYONE_ALIVE, EVERYONE_ALIVE
 
     defaults = ScenarioDefaults(
         YamlNode(
@@ -98,8 +92,8 @@ def _reader(declared: GroupDecisionStartNotice = DECLARED_START) -> EffectReader
     return EffectReader(names, conditions, perceptions, group_decision_start)
 
 
-def _read(text: str, declared: GroupDecisionStartNotice = DECLARED_START) -> object:
-    return _reader(declared).read(YamlNode(read_yaml_document(text).value, AT))
+def _read(text: str) -> object:
+    return _reader().read(YamlNode(read_yaml_document(text).value, AT))
 
 
 class TestEffectNode:
@@ -139,77 +133,36 @@ class TestEffectNode:
         )
 
     def test_start_group_decision_takes_voters_and_choices_of_the_decision(self) -> None:
-        """start_group_decision: exile は、集団の決定 exile に書いた投票する人と候補の選び方と、始まったときの知らせを持つ。"""
+        """start_group_decision: exile は、集団の決定 exile に書いた投票する人と候補の選び方を持つ。"""
         assert _read("start_group_decision: exile") == StartGroupDecisionEffect(
-            decision=EXILE, voters=EVERYONE_ALIVE, choices=EVERYONE_ALIVE, notice=DECLARED_START
+            decision=EXILE, voters=EVERYONE_ALIVE, choices=EVERYONE_ALIVE
         )
 
-    def test_start_group_decision_can_write_its_own_start_notice(self) -> None:
-        """start_group_decision に when_started を書くと、集団の決定に書いた知らせの代わりに、その文で始まりを知らせる。呼ばなかったときの文を書かなければ、無いものとして持つ。"""
-        effect = _read(
-            "start_group_decision: { decision: exile, when_started: { announcement: '{called_by}が亡骸を見つけた。' } }"
-        )
-
-        assert effect == StartGroupDecisionEffect(
-            decision=EXILE,
-            voters=EVERYONE_ALIVE,
-            choices=EVERYONE_ALIVE,
-            notice=GroupDecisionStartNotice(
-                announcement=TextWithUnassignedPeople("{called_by}が亡骸を見つけた。"),
-                announcement_without_caller=NoAnnouncementWithoutCaller(),
+    def test_announce_takes_the_audience_and_the_text_with_names(self) -> None:
+        """announce は、届ける相手の選び方と、名前を並べる読み方を持つ文の AnnounceEffect になり、名前のつなぎは共通の文の「・」になる。"""
+        assert _read(
+            "announce: { audience: { where: { is_alive: each_person } }, text: { text: '{actor}が点呼をした。{here}',"
+            " reads: { here: { people_names: { where: { is_alive: each_person } },"
+            " written_as: '{names}がいる。', when_empty: 誰もいない。 } } } }"
+        ) == AnnounceEffect(
+            audience=EVERYONE_ALIVE,
+            text=TextWithWorldValues(
+                text=TextWithUnassignedPeople("{actor}が点呼をした。{here}"),
+                reads={
+                    "here": PeopleNames(
+                        people=EVERYONE_ALIVE,
+                        written_as=TextWithUnassignedPeople("{names}がいる。"),
+                        when_empty=TextWhenEmpty("誰もいない。"),
+                        separator="・",
+                    )
+                },
             ),
         )
 
-    def test_start_group_decision_reads_the_text_for_starts_without_a_caller(self) -> None:
-        """when_started に announcement_without_caller を書くと、始めた人がいないときの文として持つ。"""
-        effect = _read(
-            "start_group_decision: { decision: exile, when_started: "
-            "{ announcement: '{called_by}が鐘を鳴らした。', announcement_without_caller: '鐘が鳴った。' } }"
-        )
-
-        assert effect == StartGroupDecisionEffect(
-            decision=EXILE,
-            voters=EVERYONE_ALIVE,
-            choices=EVERYONE_ALIVE,
-            notice=GroupDecisionStartNotice(
-                announcement=TextWithUnassignedPeople("{called_by}が鐘を鳴らした。"),
-                announcement_without_caller=TextWithUnassignedPeople("鐘が鳴った。"),
-            ),
-        )
-
-    def test_own_start_notice_keeps_the_gathering_of_the_decision(self) -> None:
-        """集団の決定の知らせに gathering があれば、start_group_decision に書いた when_started も同じ gathering で集まった人を言う (#2569)。"""
-        gathering = Gathering(
-            missing=EVERYONE_ALIVE,
-            some_missing=TextWithUnassignedPeople("{missing}の姿は無かった。"),
-            none_missing=TextWithUnassignedPeople("全員が集まった。"),
-            only_listener_missing=TextWithUnassignedPeople("人が集まった。"),
-        )
-        declared = GroupDecisionStartNotice(
-            announcement=TextWithUnassignedPeople("{called_by}が皆を呼んだ。{gathering}"),
-            announcement_without_caller=NoAnnouncementWithoutCaller(),
-            gathering=gathering,
-        )
-
-        effect = _read(
-            "start_group_decision: { decision: exile, when_started: { announcement: '{called_by}が亡骸を見つけた。{gathering}' } }",
-            declared,
-        )
-
-        assert isinstance(effect, StartGroupDecisionEffect)
-        assert effect.notice == GroupDecisionStartNotice(
-            announcement=TextWithUnassignedPeople("{called_by}が亡骸を見つけた。{gathering}"),
-            announcement_without_caller=NoAnnouncementWithoutCaller(),
-            gathering=gathering,
-        )
-
-    def test_own_start_notice_cannot_declare_its_own_gathering(self) -> None:
-        """start_group_decision の when_started に gathering を書くと、知らない欄として Unreadable になる。集まった人の選び方は集団の決定に 1 つだけ書く。"""
+    def test_start_group_decision_has_no_start_notice(self) -> None:
+        """start_group_decision に when_started を書くと、書けるのは決定の名前だけなので Unreadable になる。始まりの知らせは announce で書く。"""
         with pytest.raises(Unreadable):
-            _read(
-                "start_group_decision: { decision: exile, when_started: "
-                "{ announcement: '{called_by}が呼んだ。', gathering: { missing: { where: always }, some_missing: '{missing}', none_missing: '' } } }"
-            )
+            _read("start_group_decision: { decision: exile, when_started: { announcement: 投票が始まった。 } }")
 
     def test_failure_text_is_not_a_field_of_effects(self) -> None:
         """効果の節に failure_text を書くと、種類の鍵が 2 つとして Unreadable になる。"""

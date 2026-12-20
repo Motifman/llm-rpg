@@ -157,7 +157,6 @@ GROUP_DECISION_FIELDS = (
     "reveals_ballots",
     "voters",
     "choices",
-    "when_started",
     "when_decided",
     "when_undecided",
 )

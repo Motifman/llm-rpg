@@ -24,7 +24,6 @@ from ai_rpg_world.game_world.application.deliver_perception_of_committed_events 
     DeliverPerceptionOfCommittedEvents,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.built_in_attempts import TravelAttempt, WaitAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy
 from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
@@ -33,7 +32,6 @@ from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Damage, GroupDecisionId, PersonId, SpotId
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 HARU = PersonId("haru")
@@ -46,7 +44,6 @@ group_decisions:
     reveals_ballots: false
     voters: { where: { all_of: [] } }
     choices: { where: { all_of: [] } }
-    when_started: { announcement: 籠に乗る人を決める投票が始まった。 }
     when_decided: { announcement: "籠に乗る人は{chosen}に決まった。", effect: { no_effect: null } }
     when_undecided: { announcement: 籠に乗る人は決まらなかった。, effect: { no_effect: null } }
 """
@@ -101,13 +98,7 @@ class TestGameWorldPlayHandlersSurvivePerceptionFailure:
         """全員が全員から選ぶ投票が開いている廃坑の山村 v2 で、知覚を配る受け口 (DeliverPerceptionOfCommittedEvents) が例外を投げるようになってからハルが倒れると、受け口の例外は呼び出し元に届き、倒れたことへの反応のハンドラ (WithdrawFromGroupDecisionHandler) も動いてハルは投票する人から外れる。"""
         play, design = _started_play(tmp_path)
         rider = design.nouns.group_decision_of(GroupDecisionId("rider"))
-        play._scope.run(
-            lambda session: (
-                session.aggregates()
-                .group_decision(rider)
-                .start(EVERYONE, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
-            )
-        )
+        play._scope.run(lambda session: session.aggregates().group_decision(rider).start(EVERYONE, EVERYONE))
         monkeypatch.setattr(DeliverPerceptionOfCommittedEvents, "receive", _broken_receive)
 
         with pytest.raises(_PerceptionBroken):

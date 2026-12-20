@@ -124,7 +124,6 @@ _TOLD_IN_THIS_ORDER = (
     StimulusKindInDeliveryOrder.BALLOT_RETURNED,
     StimulusKindInDeliveryOrder.GROUP_DECISION_ENDED,
     StimulusKindInDeliveryOrder.OUTCOME_DECIDED,
-    StimulusKindInDeliveryOrder.GROUP_DECISION_STARTED,
 )
 
 

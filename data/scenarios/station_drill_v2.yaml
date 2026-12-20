@@ -766,6 +766,19 @@ spots:
                             - not: { outcome_is: { who: each_person, outcome: ejected } }
                       effect: { teleport: { who: each_person, to: hall, seen_arriving: null } }
                   - enter_world_stage: { stage: meeting }
+                  # 招集のときに死んでいる人を、いつ・どこでかは言わずに名前だけ並べる。死んだ人には、いない人の名前を並べない
+                  - announce:
+                      audience: { where: { not: { outcome_is: { who: each_person, outcome: died } } } }
+                      text:
+                        text: "{actor}が緊急招集をかけた。{gathering}ここでできるのは、話すことと投票だけになった。"
+                        reads:
+                          gathering:
+                            people_names: { where: { outcome_is: { who: each_person, outcome: died } } }
+                            written_as: "集会室に集まったが、{names}の姿は無かった。"
+                            when_empty: 集会室に全員が集まった。
+                  - announce:
+                      audience: { where: { outcome_is: { who: each_person, outcome: died } } }
+                      text: "{actor}が緊急招集をかけた。集会室に人が集まった。ここでできるのは、話すことと投票だけになった。"
                   - start_group_decision: { decision: ejection }
             success_text: 緊急招集をかけた。
             perceived_as:
@@ -1695,13 +1708,6 @@ group_decisions:
         all_of:
           - is_alive: each_person
           - not: { outcome_is: { who: each_person, outcome: ejected } }
-    when_started:
-      announcement: "{called_by}が緊急招集をかけた。{gathering}ここでできるのは、話すことと投票だけになった。"
-      gathering:  # 招集のときに死んでいる人を、いつ・どこでかは言わずに名前だけ並べる
-        missing: { where: { outcome_is: { who: each_person, outcome: died } } }
-        some_missing: "集会室に集まったが、{missing}の姿は無かった。"
-        none_missing: "集会室に全員が集まった。"
-        only_listener_missing: "集会室に人が集まった。"
     when_decided:
       announcement: "投票が終わった。{tally}。{chosen}が追放された。"
       effect:
@@ -1785,10 +1791,20 @@ person_interactions:
                     - raise_flag: freeze_stopped_by_meeting
               otherwise: no_effect
           - enter_world_stage: { stage: meeting }
-          - start_group_decision:
-              decision: ejection
-              when_started:
-                announcement: "{called_by}が倒れている者を見つけたと知らせた。{gathering}ここでできるのは、話すことと投票だけになった。"
+          # 招集のときに死んでいる人を、いつ・どこでかは言わずに名前だけ並べる。死んだ人には、いない人の名前を並べない
+          - announce:
+              audience: { where: { not: { outcome_is: { who: each_person, outcome: died } } } }
+              text:
+                text: "{actor}が倒れている者を見つけたと知らせた。{gathering}ここでできるのは、話すことと投票だけになった。"
+                reads:
+                  gathering:
+                    people_names: { where: { outcome_is: { who: each_person, outcome: died } } }
+                    written_as: "集会室に集まったが、{names}の姿は無かった。"
+                    when_empty: 集会室に全員が集まった。
+          - announce:
+              audience: { where: { outcome_is: { who: each_person, outcome: died } } }
+              text: "{actor}が倒れている者を見つけたと知らせた。集会室に人が集まった。ここでできるのは、話すことと投票だけになった。"
+          - start_group_decision: { decision: ejection }
     success_text: 倒れている者を見つけたと知らせた。
     perceived_as:
       witness: { clear: "{actor}が倒れている{target}を見つけ、皆に知らせた。" }

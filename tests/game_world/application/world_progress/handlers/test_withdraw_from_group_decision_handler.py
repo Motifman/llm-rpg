@@ -10,7 +10,6 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
     WithdrawFromGroupDecisions,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
-from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.person import PersonFellEvent
@@ -24,7 +23,7 @@ from ai_rpg_world.game_world.domain.world_progress import (
 )
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld, falls, healthy
-from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
+from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
 AKI = PersonId("aki")
@@ -56,7 +55,7 @@ def _world_where_votes_were_cast_for_natsu(*, by: tuple[PersonId, ...] = (AKI, H
         group_decision_rules=[replace(everyone_votes_on(EXILE), when_decided=RaiseFlagEffect(EXILED))],
     )
     decision = GroupDecision.not_started(EXILE)
-    decision.start(EVERYONE, EVERYONE, NoActingPerson(), frozenset(), ANONYMOUS_START)
+    decision.start(EVERYONE, EVERYONE)
     for voter in by:
         decision.cast(voter, VoteFor(NATSU))
     world = WiredWorld(design, decision, WorldFlags.start(WORLD), healthy(AKI), healthy(HARU), healthy(NATSU))

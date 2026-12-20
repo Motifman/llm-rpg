@@ -2036,8 +2036,8 @@ class TestMeetingNamesAndCarriesOutTheDead:
             "ここでできるのは、話すことと投票だけになった。"
         ) in station.read_by(_AOI)
 
-    def test_the_dead_hear_the_others_missing_but_not_themselves(self, station_drill: WorldDesign) -> None:
-        """クゼがモリを、ジンがセナを刺したあとハギがモリを知らせると、死んだモリには「…集会室に集まったが、セナの姿は無かった。…」、セナには「…モリの姿は無かった。…」が届き、どちらにも自分の名前は無い。"""
+    def test_the_dead_hear_no_name_of_the_missing(self, station_drill: WorldDesign) -> None:
+        """クゼがモリを、ジンがセナを刺したあとハギがモリを知らせると、死んだモリにもセナにも「…集会室に人が集まった。…」だけが届き、姿の無い人の名前は、自分のものもほかの人のものも届かない (#2636)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _MORI)
         _struck_down(station, _JIN, _SENA, "fuel_bay")
@@ -2046,13 +2046,9 @@ class TestMeetingNamesAndCarriesOutTheDead:
 
         station.does_to(_HAGI, _MORI, _REPORT)
 
-        told = "ハギが倒れている者を見つけたと知らせた。集会室に集まったが、{}の姿は無かった。ここでできるのは、話すことと投票だけになった。"
-        assert (
-            told.format("セナ") in station.read_by(_MORI),
-            told.format("モリ") in station.read_by(_SENA),
-            [text for text in station.read_by(_MORI) if "姿は無かった" in text and "モリ" in text],
-            [text for text in station.read_by(_SENA) if "姿は無かった" in text and "セナ" in text],
-        ) == (True, True, [], [])
+        told = "ハギが倒れている者を見つけたと知らせた。集会室に人が集まった。ここでできるのは、話すことと投票だけになった。"
+        for dead in (_MORI, _SENA):
+            assert [text for text in station.read_by(dead) if "集会室に" in text] == [told]
 
     def test_button_with_no_one_dead_says_everyone_gathered(self, station_drill: WorldDesign) -> None:
         """誰も死んでいないときにモリがボタンを押すと、セナに「モリが緊急招集をかけた。集会室に全員が集まった。ここでできるのは、話すことと投票だけになった。」が届く。"""

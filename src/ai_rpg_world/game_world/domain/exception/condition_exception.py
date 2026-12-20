@@ -29,6 +29,14 @@ class TextWhenEmptyBlankException(GameWorldDomainException):
     error_code = "GAME_WORLD.TEXT_WHEN_EMPTY_BLANK"
 
 
+class PeopleNamesPlaceholderException(GameWorldDomainException):
+    error_code = "GAME_WORLD.PEOPLE_NAMES_PLACEHOLDER"
+
+
+class PeopleNamesInObjectLookException(GameWorldDomainException):
+    error_code = "GAME_WORLD.PEOPLE_NAMES_IN_OBJECT_LOOK"
+
+
 class ObjectValueWithoutWordsException(GameWorldDomainException):
     error_code = "GAME_WORLD.OBJECT_VALUE_WITHOUT_WORDS"
 

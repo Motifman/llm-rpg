@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.condition.world_value_reads import (
     NoTextWhenEmpty,
     ObjectValue,
     PeopleCount,
+    PeopleNames,
     TextWhenEmpty,
 )
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
@@ -34,11 +35,13 @@ from ai_rpg_world.game_world.domain.declaration.object_and_item import (
 from ai_rpg_world.game_world.domain.declaration.object_and_item.state_kind import NoRefill, StateKind
 from ai_rpg_world.game_world.domain.exception.condition_exception import (
     ObjectValueWithoutWordsException,
+    PeopleNamesPlaceholderException,
     TextWhenEmptyBlankException,
     TextWhenEmptyMissingException,
     TextWhenEmptyNeverShownException,
 )
 from ai_rpg_world.game_world.domain.objects_and_items import ObjectState
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
     DescriptionText,
@@ -174,3 +177,36 @@ class TestObjectValueDeclaration:
         """when_empty に空白だけの文を書くと、壊れた文が出るので TextWhenEmptyBlankException を投げる。"""
         with pytest.raises(TextWhenEmptyBlankException):
             TextWhenEmpty(text)
+
+
+def _roll_call(where: str, written_as: str = "{names}がいる。") -> PeopleNames:
+    return PeopleNames(
+        people=_people_at(where),
+        written_as=TextWithUnassignedPeople(written_as),
+        when_empty=TextWhenEmpty("誰もいない。"),
+        separator="・",
+    )
+
+
+class TestPeopleNames:
+    """PeopleNames が、選んだ人の名前を id の順に並べた文を作り、誰も選ばれなければ when_empty の文にすることを保証する。"""
+
+    def test_names_are_joined_in_the_order_of_ids(self) -> None:
+        """食堂に alice と bob がいると、alice、bob の順に「・」でつないだ「{…}・{…}がいる。」になる。"""
+        written = _roll_call("hall").written_at("here", _world().facts(), _BY_ALICE)
+
+        assert written == TextWithUnassignedPeople("{here_1}・{here_2}がいる。").about({"here_1": ALICE, "here_2": BOB})
+
+    def test_no_one_selected_gives_the_text_when_empty(self) -> None:
+        """機関室に誰もいないと、名前の無い「誰もいない。」になる。"""
+        written = _roll_call("engine").written_at("here", _world().facts(), _BY_ALICE)
+
+        assert written == TextWithUnassignedPeople("誰もいない。").about({})
+
+    @pytest.mark.parametrize(
+        "written_as", ["誰かがいる。", "{names}と{actor}がいる。"], ids=["no_names", "someone_else"]
+    )
+    def test_written_as_must_write_only_the_names(self, written_as: str) -> None:
+        """written_as が {names} を書かないか、ほかの人も書くと PeopleNamesPlaceholderException を投げる。書き忘れた名前が黙って消えないため。"""
+        with pytest.raises(PeopleNamesPlaceholderException):
+            _roll_call("hall", written_as)
