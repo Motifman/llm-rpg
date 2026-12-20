@@ -1,4 +1,4 @@
-"""PR が足した型・欄・条件分岐・例外の受け方・全シナリオに渡る文を挙げ、本文にその理由が書かれているかを見る (D2626)。
+"""PR が足した型・欄・メソッド・引数・条件分岐・例外の受け方・全シナリオに渡る文を挙げ、本文にその理由が書かれているかを見る (D2626)。
 
     python3 scripts/pr_additions.py list  [--base origin/main]                     本文に貼る欄のひな形を出す
     python3 scripts/pr_additions.py check [--base origin/main] --body-file <本文>   欄が埋まっているかを見る
@@ -23,10 +23,11 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
-_PACKAGES = tuple(f"src/ai_rpg_world/{name}" for name in ("game_world", "being", "play_session"))
+_PACKAGES = tuple(f"src/ai_rpg_world/{name}" for name in ("game_world", "being", "play_session", "experiment"))
 _SHARED_TEXTS = "data/scenarios/common"
 _HEADING = "## 足したもの"
-_KINDS = ("型", "欄", "分岐", "例外", "文")
+_KINDS_ASKED_AS_TYPES = ("型", "欄", "メソッド", "引数")
+_KINDS = (*_KINDS_ASKED_AS_TYPES, "分岐", "例外", "文")
 _RULE_QUESTIONS = ("決まりを 1 文で", "舞台の違うシナリオの場面")
 _TYPE_QUESTIONS = (
     "試した書き方と、書けなかった理由",
@@ -45,6 +46,8 @@ class _Found:
 
     types: dict[str, list[str]] = field(default_factory=dict)
     fields: set[tuple[str, str]] = field(default_factory=set)
+    methods: set[tuple[str, str]] = field(default_factory=set)
+    arguments: dict[str, set[str]] = field(default_factory=dict)
     branches: Counter[str] = field(default_factory=Counter)
     branch_places: dict[str, list[str]] = field(default_factory=dict)
     handlers: Counter[tuple[str, str]] = field(default_factory=Counter)
@@ -66,15 +69,18 @@ class _Found:
             self.fields.update((owner, written) for written in declared)
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             function = f"{owner}.{node.name}" if owner else node.name
+            self.arguments.setdefault(function, set()).update(_argument_names(node.args))
+            if owner and not node.name.startswith("_"):
+                self.methods.add((node.name, owner))
         elif isinstance(node, ast.ExceptHandler):
             self.handlers[(function, ast.unparse(node.type) if node.type else "すべて")] += 1
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and _JAPANESE.search(node.value):
-            self.texts[node.value] += 1
+        elif (text := _text_of(node)) and _JAPANESE.search(text):
+            self.texts[text] += 1
         for condition in _conditions(node):
             self.branches[condition] += 1
             self.branch_places.setdefault(condition, []).append(function)
         for child in ast.iter_child_nodes(node):
-            if not _is_docstring(node, child):
+            if not _is_explanation(child) and not (isinstance(node, ast.JoinedStr) and isinstance(child, ast.Constant)):
                 self._visit(child, owner, function)
 
 
@@ -100,10 +106,22 @@ def _conditions(node: ast.AST) -> list[str]:
     return []
 
 
-def _is_docstring(parent: ast.AST, child: ast.AST) -> bool:
-    if not isinstance(parent, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
-        return False
-    return child is parent.body[0] and isinstance(child, ast.Expr) and isinstance(child.value, ast.Constant)
+def _argument_names(arguments: ast.arguments) -> Iterator[str]:
+    for argument in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs, arguments.vararg, arguments.kwarg):
+        if argument is not None and argument.arg not in ("self", "cls"):
+            yield argument.arg
+
+
+def _text_of(node: ast.AST) -> str:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    if isinstance(node, ast.JoinedStr):
+        return "".join(str(part.value) if isinstance(part, ast.Constant) else "{…}" for part in node.values)
+    return ""
+
+
+def _is_explanation(node: ast.AST) -> bool:
+    return isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
 
 
 def _additions(before: _Found, after: _Found) -> list[str]:
@@ -112,6 +130,14 @@ def _additions(before: _Found, after: _Found) -> list[str]:
     items += [
         f"欄 {owner}.{written}" for owner, written in sorted(after.fields - before.fields) if owner in before.types
     ]
+    owners: dict[str, list[str]] = {}
+    for method, owner in sorted(after.methods - before.methods):
+        if owner in before.types:
+            owners.setdefault(method, []).append(owner)
+    items += [f"メソッド {method} ({', '.join(found)})" for method, found in owners.items()]
+    for function in sorted(after.arguments.keys() & before.arguments.keys()):
+        if added := sorted(after.arguments[function] - before.arguments[function]):
+            items.append(f"引数 {function}({', '.join(added)})")
     by_function: dict[str, list[str]] = {}
     for condition in after.branches - before.branches:
         already = before.branch_places.get(condition, [])
@@ -175,7 +201,7 @@ def section_to_fill(items: list[str]) -> str:
 
 
 def _questions_for(items: list[str]) -> tuple[str, ...]:
-    return _TYPE_QUESTIONS if any(item.startswith(("型 ", "欄 ")) for item in items) else _RULE_QUESTIONS
+    return _TYPE_QUESTIONS if any(item.split()[0] in _KINDS_ASKED_AS_TYPES for item in items) else _RULE_QUESTIONS
 
 
 def problems_in(body: str, items: list[str]) -> list[str]:
@@ -234,13 +260,20 @@ def _hook(payload: dict) -> int:
             directory = directory / following.rstrip(";")
     options = argparse.ArgumentParser(add_help=False, allow_abbrev=False, exit_on_error=False)
     options.add_argument("--base", "-B", default="main")
-    options.add_argument("--body", "-b", default="")
-    options.add_argument("--body-file", "-F")
+    options.add_argument("--body", "-b")
+    options.add_argument("--body-file", "-F", type=directory.joinpath)
+    options.add_argument("--repo", "-R")
+    options.add_argument("--head", "-H")
     given, _ = options.parse_known_args(words[starts[0] + 3 :])
-    body = given.body
-    if given.body_file:
-        body_file = directory / given.body_file
-        body = body_file.read_text(encoding="utf-8") if body_file.is_file() else ""
+    # shell が展開する前の文字しか見えない。本文か差分を確かに読めないときは、止めずに CI に任せる
+    if given.repo or given.head or "$" in (given.body or ""):
+        return 0
+    if given.body_file and given.body_file.is_file():
+        body = given.body_file.read_text(encoding="utf-8")
+    elif given.body and not given.body_file:
+        body = given.body
+    else:
+        return 0
     items = additions_between(directory, f"origin/{given.base}")
     problems = problems_in(body, items)
     if problems:

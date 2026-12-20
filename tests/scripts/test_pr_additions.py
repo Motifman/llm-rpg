@@ -99,6 +99,26 @@ def told(heard):
             "文 姿は無かった",
         ]
 
+    def test_lists_methods_and_arguments_added_to_what_already_existed(self, repository: _Repository) -> None:
+        """前からある型に足した公開メソッドは同じ名前を 1 項目にまとめ、前からある関数に足した引数と一緒に挙がる。#2620 の lets_body_rest と pass_time(travelled) と同じ形。"""
+        exertions = "class UsesBody:\n    pass\nclass DoesNotUseBody:\n    pass\n"
+        rests = "    def lets_body_rest(self):\n        return True\n    def _hidden(self):\n        pass\n"
+        vitals = "class PersonVitals:\n    def pass_time(self, now{}):\n        pass\n"
+        repository.commit({_MODULE: exertions + vitals.format("")})
+        repository.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        repository.commit({_MODULE: exertions.replace("    pass\n", rests) + vitals.format(", *, travelled")})
+
+        assert repository.additions() == [
+            "メソッド lets_body_rest (DoesNotUseBody, UsesBody)",
+            "引数 PersonVitals.pass_time(travelled)",
+        ]
+
+    def test_a_text_with_values_is_listed_as_one_text(self, repository: _Repository) -> None:
+        """値を差し込む文は、断片ではなく、差し込む所を {…} にした 1 つの文として挙がる。"""
+        repository.commit({_MODULE: _BEFORE + "\ndef seen(who, spot):\n    return f'{who}が{spot}にいる'\n"})
+
+        assert repository.additions() == ["文 {…}が{…}にいる"]
+
     def test_moving_code_to_another_file_adds_nothing(self, repository: _Repository) -> None:
         """型と関数を別のファイルへ移しただけなら、何も挙がらない。"""
         repository.commit({_MODULE: None, "src/ai_rpg_world/game_world/domain/moved.py": _BEFORE})
@@ -107,15 +127,16 @@ def told(heard):
 
     @pytest.mark.parametrize("path", ["tests/test_sample.py", "src/ai_rpg_world/infrastructure/sample.py"])
     def test_files_outside_the_watched_packages_are_ignored(self, repository: _Repository, path: str) -> None:
-        """試験と、game_world・being・play_session の外のコードに型を足しても、何も挙がらない。"""
+        """試験と、game_world・being・play_session・experiment の外のコードに型を足しても、何も挙がらない。"""
         repository.commit({path: "class Added:\n    value: int\n"})
 
         assert repository.additions() == []
 
     def test_docstrings_comments_and_domain_exceptions_are_ignored(self, repository: _Repository) -> None:
-        """ドックストリング、コメント、例外の型を足しても、何も挙がらない。"""
+        """ドックストリング、欄の下の説明、コメント、例外の型を足しても、何も挙がらない。"""
+        described = _BEFORE.replace("text: str", 'text: str\n    """欄の説明。"""')
         repository.commit(
-            {_MODULE: f'"""説明。"""\n{_BEFORE}\n# 覚え書き\nclass NoticeException(Exception):\n    pass\n'}
+            {_MODULE: f'"""説明。"""\n{described}\n# 覚え書き\nclass NoticeException(Exception):\n    pass\n'}
         )
 
         assert repository.additions() == []
@@ -219,10 +240,30 @@ class TestHook:
         (repository.root / "body.md").write_text(_filled(repository.additions()), encoding="utf-8")
 
         answered = self._run(f"cd {repository.root} && gh pr create --title t --body-file body.md", _REPO_ROOT)
-        unanswered = self._run(f"cd {repository.root} && gh pr create --title t --body-file none.md", _REPO_ROOT)
+        unanswered = self._run(f"cd {repository.root} && gh pr create --title t --body b", _REPO_ROOT)
 
         assert (answered.returncode, answered.stderr) == (0, "")
         assert unanswered.returncode == 2
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            '--body-file "$PWD/body.md"',
+            "--body-file ~/body.md",
+            "--body-file -",
+            '--body "$(cat body.md)"',
+            "--fill",
+            "--body b --repo other/repository",
+            "--body b --head another-branch",
+        ],
+    )
+    def test_leaves_what_it_cannot_read_to_ci(self, repository: _Repository, arguments: str) -> None:
+        """shell が展開する前の本文、標準入力、別のリポジトリや枝のように、本文か差分を確かに読めないときは、止めずに通す。"""
+        self._add_a_type(repository)
+
+        result = self._run(f"gh pr create --title t {arguments}", repository.root)
+
+        assert (result.returncode, result.stderr) == (0, "")
 
     def test_passes_without_a_section_when_nothing_was_added(self, repository: _Repository) -> None:
         """足したものが無ければ、本文に欄が無くても通す。"""
