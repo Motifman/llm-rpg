@@ -147,6 +147,16 @@ class IslandRun:
         prompt = next(prompt for now, prompt in self.prompts[name] if now >= tick)
         return prompt[prompt.index("【現在地と周囲】") :]
 
+    def body(self, name: str, line: str, tick: int) -> int:
+        """``scene`` の【身体の状態】にある HP・空腹・疲労の数。"""
+        found = re.search(rf"^  {line}: .*?（(\d+)/", self.scene(name, tick), re.MULTILINE)
+        assert found is not None
+        return int(found.group(1))
+
+    def offered(self, name: str, tick: int) -> Mapping[str, str]:
+        """``scene`` の【選べる操作】の、相手から操作の並びへの対応。"""
+        return dict(re.findall(r'^"([^"]+)": (.+)$', self.scene(name, tick), re.MULTILINE))
+
 
 def play_island(
     island: Path, plans: Mapping[str, Sequence[Step]], *, rounds: int = 220, seed: int = 42, wake_after: int = 1

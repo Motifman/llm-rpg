@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import re
-
 import pytest
 
 from tests.support.survival_island_play import (
@@ -22,12 +20,6 @@ _ENTER = {"move": "避難所に入る"}
 _BACK_AND_FORTH = walk(0, *["森の入口", "拠点"] * 7)
 _TAKE = "倒れた相手の持ち物を取る"
 _KAI = "派手な上着を着た、十代の人"
-
-
-def _body(run: IslandRun, name: str, line: str, tick: int) -> int:
-    found = re.search(rf"^  {line}: .*?（(\d+)/", run.scene(name, tick), re.MULTILINE)
-    assert found is not None
-    return int(found.group(1))
 
 
 class TestStormyNightInTheShelter:
@@ -79,14 +71,14 @@ class TestStormyNightInTheShelter:
             if after - before == 8
         )
 
-        assert _body(run, "エイダ", "疲労", asleep_from) - _body(run, "エイダ", "疲労", awake_at) == 24
-        assert _body(run, "ノア", "疲労", 24) - _body(run, "ノア", "疲労", 32) == 8
+        assert run.body("エイダ", "疲労", asleep_from) - run.body("エイダ", "疲労", awake_at) == 24
+        assert run.body("ノア", "疲労", 24) - run.body("ノア", "疲労", 32) == 8
 
     def test_storm_hurts_only_those_left_in_the_open(self, run: IslandRun) -> None:
         """嵐が過ぎたとき、外にいた人は HP を 12 失い、避難所で眠っていた人と、洞窟の入口にいた人は減っていない。"""
-        assert _body(run, "ノア", "HP", 48) == 88
-        assert _body(run, "エイダ", "HP", 48) == 100
-        assert _body(run, "リオ", "HP", 48) == 100
+        assert run.body("ノア", "HP", 48) == 88
+        assert run.body("エイダ", "HP", 48) == 100
+        assert run.body("リオ", "HP", 48) == 100
 
     def test_person_felled_by_the_storm_stays_down_until_it_passes(self, run: IslandRun) -> None:
         """嵐の痛手で倒れた人は、嵐が続いても倒れたままでいて、run は止まらない。"""
@@ -104,7 +96,7 @@ class TestStormyNightInTheShelter:
     def test_first_aid_on_oneself_says_what_happened(self, run: IslandRun) -> None:
         """救急用品で自分の手当てをすると、HP が 88 から上限の 100 まで戻り、使い切ったことが文で届き、品物は無くなる。"""
         assert run.told("ノア", "薬を塗り、包帯を巻いた。痛みが引いていく。包帯と薬は使い切った。")
-        assert _body(run, "ノア", "HP", 53) == 100
+        assert run.body("ノア", "HP", 53) == 100
         assert '"救急用品"' not in run.scene("ノア", 53)
 
 
@@ -135,10 +127,11 @@ class TestBelongingsOfTheDead:
         run = play_island(island, plans, rounds=46)
 
         scene = run.scene("エイダ", 34)
-        operations = dict(re.findall(r'^"([^"]+)": (.+)$', scene, re.MULTILINE))
+        operations = run.offered("エイダ", 34)
         assert f'"{noah}" (死亡している) 持ち物: 火打ち石' in scene
         assert _TAKE in operations[noah]
-        assert _TAKE not in operations[rio]
+        assert f'"{rio}"' in scene
+        assert rio not in operations
         assert run.told("エイダ", "倒れた相手の持ち物から、品を取り出した。")
         assert run.told("リオ", f"倒れた{noah}の持ち物を探っている。")
         assert run.told("エイダ", "流木に火が回り、煙が空へ上がった。")

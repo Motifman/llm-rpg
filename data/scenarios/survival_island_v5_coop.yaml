@@ -76,6 +76,9 @@ spots:
             - not: { weather_is: storm }
         text: 北東の遠くに、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。
       - { when: *clear_view, text: 浜の北に、森の緑が広がっている。 }
+      - &crab_on_the_flats
+        when: { all_of: [*clear_view, { not: { flag_is_raised: high_tide } }, { not: { monster_killed: crab_at_low_tide } }] }
+        text: 隣の干潟の岩の間を、ひと抱えもあるカニが歩いている。
       - &smoke_on_the_mountain
         when: { all_of: [*clear_view, { object_value_is: { key: signal_platform.lit, value: true } }] }
         text: 山の頂から、煙が空へ上がっている。
@@ -572,6 +575,7 @@ spots:
     description: 干潟の奥、岩陰に隠れた小さな入江。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 岩肌に当たる波の音 }
     distant_views:
+      - *crab_on_the_flats
       - *ship_passing_by
       - *ship_coming_for_people
     objects:
@@ -753,7 +757,7 @@ spots:
 
   deep_forest:
     name: 深い森
-    description: 木々が密集した、昼でも薄暗い森の奥。倒木がいくつも横たわっている。
+    description: 木々が密集した、昼でも薄暗い森の奥。倒木がいくつも横たわっている。幹の低いところに、獣の毛と爪の跡がある。
     atmosphere: { lighting: dusky, outdoor: true, temperature: normal, ambient_sound: 湿った落ち葉の崩れる音と、枝のきしむ音 }
     objects:
       north_mushrooms:
@@ -1261,7 +1265,7 @@ spots:
 
   swamp:
     name: 沼地
-    description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。
+    description: 湿った泥と倒木が広がる沼。蔓が枝から垂れ下がっている。泥に、太いものが這った新しい跡が幾筋も残っている。
     atmosphere: { lighting: dusky, outdoor: true, temperature: warm, ambient_sound: 泥の泡のはじける音 }
     objects:
       vine_thicket:
@@ -1382,6 +1386,79 @@ spots:
             perceived_as:
               witness: { clear: "{actor}が朽ちた机を漁った。" }
               sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
+      crumbling_beam:
+        name: 崩れた梁
+        description: 天井から半分崩れ落ち、棚にのしかかった太い梁。
+        state_keys:
+          propped: { kind: flag, initial: false }
+          searched: { kind: flag, initial: false }
+        looks:
+          - { when: { all_of: [{ object_value_is: { key: crumbling_beam.propped, value: true } }, { object_value_is: { key: crumbling_beam.searched, value: true } }] }, text: 流木のつっかいで止まっていて、棚の奥は空だ }
+          - { when: { object_value_is: { key: crumbling_beam.propped, value: true } }, text: 流木のつっかいで止まっている。下の隙間の奥、棚の端に紙が見える }
+          - { when: { object_value_is: { key: crumbling_beam.searched, value: true } }, text: 梁がずり落ちていて、棚の奥は空だ }
+          - { when: { all_of: [] }, text: 支えが無く、軋んで揺れている。下の隙間の奥、棚の端に紙が見える }
+        interactions:
+          prop_beam:
+            display_label: 流木をつっかいにして梁を支える
+            hidden_while_unmet: true
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: crumbling_beam.propped, value: true } }
+                  failure_text: 梁はもう流木で支えられていた。
+                - not: { object_value_is: { key: crumbling_beam.searched, value: true } }
+                  failure_text: 棚の奥には、もう何も無かった。
+                - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                  failure_text: 支えになる物を持っていなかった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: driftwood, count: 1 }
+                  - set_object_value: { key: crumbling_beam.propped, value: true }
+            success_text: 流木を梁の下に立ててつっかいにすると、揺れが止まった。
+            perceived_as:
+              witness: { clear: "{actor}が流木で梁を支えた。" }
+              sound: { loudness: normal, clear: 木を打ち込む音がした。, muffled: かすかに木の当たる音がした。 }
+          crawl_under_loose_beam:
+            display_label: 軋む梁の下を這って、棚の奥に手を伸ばす
+            hidden_while_unmet: true
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: crumbling_beam.propped, value: true } }
+                  failure_text: 梁はもう流木で支えられていた。
+                - not: { object_value_is: { key: crumbling_beam.searched, value: true } }
+                  failure_text: 棚の奥には、もう何も無かった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: crumbling_beam.searched, value: true }
+                  - give_item: { who: actor, item_spec: chart_fragment, count: 1 }
+                  - damage: { who: actor, amount: 15 }
+                  - add_status_effect: { who: actor, status_effect: bleeding, ticks: 12 }
+            success_text: 棚の奥の紙をつかんだとたん、梁がずり落ちて肩を打った。引き出した紙は、海図の切れ端だった。
+            perceived_as:
+              witness: { clear: "{actor}が、軋む梁の下に潜り込み、ずり落ちた梁に肩を打たれた。" }
+              sound: { loudness: loud, clear: 重い木の崩れ落ちる音がした。, muffled: どこかで、重い物の落ちる音がした。 }
+          crawl_under_propped_beam:
+            display_label: 支えた梁の下を這って、棚の奥に手を伸ばす
+            hidden_while_unmet: true
+            precondition:
+              all_of:
+                - object_value_is: { key: crumbling_beam.propped, value: true }
+                  failure_text: 梁は支えられていなかった。
+                - not: { object_value_is: { key: crumbling_beam.searched, value: true } }
+                  failure_text: 棚の奥には、もう何も無かった。
+              failure_text: うまくいかなかった。
+            effect:
+              sequence:
+                steps:
+                  - set_object_value: { key: crumbling_beam.searched, value: true }
+                  - give_item: { who: actor, item_spec: chart_fragment, count: 1 }
+            success_text: 梁は動かなかった。棚の奥から、海図の切れ端を引き出した。
+            perceived_as:
+              witness: { clear: "{actor}が、支えた梁の下に潜り、棚の奥を探った。" }
+              sound: { loudness: whisper, clear: 何かを探る物音がした。, muffled: かすかな物音がした。 }
       wall_photo:
         name: 壁の写真
         description: 壁に画鋲で留められた、色あせた集合写真。
@@ -1490,6 +1567,7 @@ passages:
   deep_to_swamp: { name: 湿った坂道, description: 深い森と沼地をつなぐ、ぬかるんだ坂道。, ends: [deep_forest, swamp], travel_ticks: 1 }
   swamp_to_wreck:
     name: 草の踏み分け道
+    description: 犬の足跡が、墜落機のほうへ何度も行き来している。
     ends: [swamp, plane_wreck]
     travel_ticks: 2
     states: *sound_fades
@@ -1518,7 +1596,7 @@ passages:
     ends: [summit, cliff_lookout]
     travel_ticks: 2
     states: *gusty
-  wreck_to_spring: { name: 斜面の踏み跡, description: 手をつきながら登り下りする急な斜面。, ends: [plane_wreck, highland_spring], travel_ticks: 2 }
+  wreck_to_spring: { name: 斜面の踏み跡, description: 手をつきながら登り下りする急な斜面。墜落機の側に、犬の毛と食い散らかした骨が落ちている。, ends: [plane_wreck, highland_spring], travel_ticks: 2 }
   river_upper_to_deep_forest: { name: 川辺の茂みの道, ends: [river_upper, deep_forest], travel_ticks: 1 }
   berry_to_oak: { name: 木立の間道, ends: [berry_grove, tall_oak], travel_ticks: 1 }
 
@@ -1690,7 +1768,7 @@ item_specs:
     description: 曇った文字盤の縁に、小さく「S.E.-7」と刻まれている。1996 年の日付らしい数字も残る。
   first_aid:
     name: 救急用品
-    description: 古い包帯と薬。一人ぶんしか無い。倒れている人を起こすことも、自分の傷の手当てに使うこともできる。
+    description: 古い包帯と薬。一人ぶんしか無い。倒れている人を起こすことも、自分や仲間の傷と毒の手当てに使うこともできる。
     interactions:
       treat_self:
         display_label: 自分の手当てをする
@@ -1699,6 +1777,8 @@ item_specs:
           sequence:
             steps:
               - take_item: { who: actor, item_spec: first_aid, count: 1 }
+              - cure_status_effect: { who: actor, status_effect: bleeding }
+              - cure_status_effect: { who: actor, status_effect: poison }
               - heal: { who: actor, amount: 30 }
         success_text: 薬を塗り、包帯を巻いた。痛みが引いていく。包帯と薬は使い切った。
         perceived_as:
@@ -1722,6 +1802,82 @@ item_specs:
   chart_fragment:
     name: 海図の切れ端
     description: ちぎれた海図の一部。島が描かれているはずの一角は欠けている。裏に鉛筆で「S.E.-7 / 観測点跡」と走り書きがある。
+
+status_effects:
+  bleeding:
+    name: 出血
+    damage_per_tick: 1
+    feels: 傷口から血が流れ続けている。
+    began_text: 傷口から血が流れはじめた。
+    ended_text: 傷口の血が止まった。
+    seen_as: 傷口から血を流している
+  poison:
+    name: 毒
+    damage_per_tick: 2
+    feels: 噛まれた所が熱く腫れ、吐き気がする。
+    began_text: 噛まれた所から、焼けるような熱が体に広がりはじめた。
+    ended_text: 体の熱と吐き気が引いた。
+    seen_as: 青ざめて、脂汗をかいている
+
+monster_kinds:
+  island_wolf:
+    name: 野犬
+    description: 痩せて毛の逆立った大きな犬。人を見ると低く唸る。
+    max_hp: 30
+    attack: { damage: 15, every: 2, add_status_effect: { status_effect: bleeding, ticks: 12, chance: 0.5 } }
+    senses: { sees_in_dark: true, hears_from: very_loud }
+    temperament: hostile
+    flees_below: 0.35
+    gives_up_after: 4
+  swamp_snake:
+    name: 大蛇
+    description: 胴が人の腕ほどもある蛇。鎌首をもたげている。
+    max_hp: 20
+    attack: { damage: 20, every: 2, add_status_effect: { status_effect: poison, ticks: 10, chance: 0.6 } }
+    senses: { sees_in_dark: true, hears_from: very_loud }
+    temperament: territorial
+    flees_below: never
+    gives_up_after: 4
+  feral_dog:
+    name: 片耳の野犬
+    description: 片耳のちぎれた、がっしりした犬。
+    max_hp: 25
+    attack: { damage: 12, every: 2, add_status_effect: { status_effect: bleeding, ticks: 12, chance: 0.5 } }
+    senses: { sees_in_dark: true, hears_from: very_loud }
+    temperament: territorial
+    flees_below: never
+    gives_up_after: 4
+  giant_crab:
+    name: 大きなカニ
+    description: 甲羅がひと抱えもあるカニ。動きは鈍いが、はさみは太い。
+    max_hp: 40
+    attack: { damage: 10, every: 3, add_status_effect: { status_effect: bleeding, ticks: 8, chance: 0.35 } }
+    senses: { sees_in_dark: true, hears_from: very_loud }
+    temperament: territorial
+    flees_below: never
+    gives_up_after: 4
+
+monster_spawns:
+  # 倒した獣が戻らないよう、倒されていないことも条件に書く。書かないと、次に条件が揃ったとき別の個体が湧く
+  wolf_at_night:
+    kind: island_wolf
+    count: 1
+    home: deep_forest
+    territory: [deep_forest, forest_stream]
+    present_while: { all_of: [&after_dark { any_of: [{ time_of_day_is: night }, { time_of_day_is: predawn }] }, { not: { monster_killed: wolf_at_night } }] }
+  snake_at_night:
+    kind: swamp_snake
+    count: 1
+    home: swamp
+    territory: [swamp]
+    present_while: { all_of: [*after_dark, { not: { monster_killed: snake_at_night } }] }
+  dog_at_wreck: { kind: feral_dog, count: 1, home: plane_wreck, territory: [plane_wreck] }
+  crab_at_low_tide:
+    kind: giant_crab
+    count: 1
+    home: tidal_pools
+    territory: [tidal_pools]
+    present_while: { all_of: [{ not: { flag_is_raised: high_tide } }, { not: { monster_killed: crab_at_low_tide } }] }
 
 characters:
   ada:
@@ -1780,6 +1936,7 @@ characters:
 person_interactions:
   treat_with_first_aid:
     display_label: 薬と包帯で手当てして起こす
+    hidden_while_unmet: true
     precondition:
       all_of:
         - is_down: target
@@ -1791,12 +1948,38 @@ person_interactions:
       sequence:
         steps:
           - take_item: { who: actor, item_spec: first_aid, count: 1 }
+          - cure_status_effect: { who: target, status_effect: bleeding }
+          - cure_status_effect: { who: target, status_effect: poison }
           - revive: { who: target, hp_rate: 0.4 }
           - heal: { who: target, amount: 30 }
     success_text: 包帯と薬を使い切って手当てすると、相手が目を覚ました。
     perceived_as:
       witness: { clear: "{actor}が{target}を包帯と薬で手当てした。" }
       target: { clear: "{actor}が包帯と薬で手当てしてくれた。" }
+      sound: null
+  treat_the_wounded:
+    display_label: 包帯と薬で、立っている相手の手当てをする
+    hidden_while_unmet: true
+    precondition:
+      all_of:
+        - has_item: { who: actor, item_spec: first_aid, count: 1 }
+          failure_text: 手当てに使える物を持っていなかった。
+        - not: { is_down: target }
+          failure_text: 相手は倒れていて、まず起こさなければならなかった。
+        - any_of: [{ has_status_effect: { who: target, status_effect: bleeding } }, { has_status_effect: { who: target, status_effect: poison } }]
+          failure_text: 相手には、手当ての要る出血も毒の様子も無かった。
+      failure_text: 手当てはできなかった。
+    effect:
+      sequence:
+        steps:
+          - take_item: { who: actor, item_spec: first_aid, count: 1 }
+          - cure_status_effect: { who: target, status_effect: bleeding }
+          - cure_status_effect: { who: target, status_effect: poison }
+          - heal: { who: target, amount: 30 }
+    success_text: 薬を塗り、包帯を固く巻いた。相手の顔色が戻ってきた。包帯と薬は使い切った。
+    perceived_as:
+      witness: { clear: "{actor}が{target}の傷に薬を塗り、包帯を巻いた。" }
+      target: { clear: "{actor}が薬を塗り、包帯を巻いてくれた。" }
       sound: null
   take_from_the_fallen:
     display_label: 倒れた相手の持ち物を取る
@@ -1959,6 +2142,24 @@ happenings:
       announcement_to:
         audience: *in_cave
         text: 海水が引き、洞窟の通路がまた通れるようになった。
+  wolf_howls_before_dark:
+    condition: { all_of: [&an_hour_before_dark { tick_modulo: { divisor: 48, remainder: 22 } }, { not: { monster_killed: wolf_at_night } }] }
+    once: false
+    effect: no_effect
+    notice:
+      sound_from:
+        spot: deep_forest
+        sound: { loudness: very_loud, clear: 森のほうから、獣の長い遠吠えが響いた。, muffled: 遠くで、獣の遠吠えがした。 }
+        salience: notable
+  snake_moves_before_dark:
+    condition: { all_of: [*an_hour_before_dark, { not: { monster_killed: snake_at_night } }] }
+    once: false
+    effect: no_effect
+    notice:
+      sound_from:
+        spot: swamp
+        sound: { loudness: loud, clear: 沼のほうで、重いものが泥を這う音がした。, muffled: 遠くで、泥の鳴る音がした。 }
+        salience: notable
   bird_calls:
     condition:
       all_of:

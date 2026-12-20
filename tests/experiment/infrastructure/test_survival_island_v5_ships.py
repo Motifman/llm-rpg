@@ -106,13 +106,13 @@ class TestShipInView:
     def test_ship_is_in_view_from_every_shore_until_it_leaves(self, tmp_path_factory: pytest.TempPathFactory) -> None:
         """船が来る前は誰にも見えず、来ているあいだは、干潟・入江・岩礁・見張り台の人にも、船が現れたあとに山頂へ着き、知らせを受け取っていない人にも見え、去ったあとは見えない。"""
         people = {
-            "ada": Standing("tidal_pools"),
+            "ada": Standing("hidden_cove"),
             "rio": Standing("rocky_shore"),
             "noah": Standing("cliff_lookout"),
             "kai": Standing("mountain_path"),
         }
         island = _island_whose_ships_come_on_day_two_and_three(tmp_path_factory.mktemp("view"), people, CLEAR_ALL_ALONG)
-        plans = {"エイダ": walk(48, "隠し入江"), "リオ": [], "ノア": [], "カイ": walk(47, "山頂")}
+        plans = {"エイダ": walk(49, "干潟"), "リオ": [], "ノア": [], "カイ": walk(47, "山頂")}
 
         run = play_island(island, plans, rounds=58)
 
@@ -382,3 +382,4 @@ class TestFromTheShipwreckToTheLastRescue:
         assert run.told("エイダ", _PROMISE) == ["Day 4 8:00"]
         assert run.told("エイダ", _RESCUED) == ["Day 5 12:00"]
         assert run.last_tick == 204
+        assert all(run.told(name, "襲われた") == [] for name in plans)
