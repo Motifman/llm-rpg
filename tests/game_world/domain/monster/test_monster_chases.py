@@ -114,7 +114,7 @@ class TestHostileBeastChasesAndAttacks:
         beast = _sensed(_beast(), _DEN, senses, 1)
 
         assert beast.state() == Chasing(prey=_HARU)
-        assert beast.next_move(_DEN, senses, WorldTick(1)) == AttackPerson(_HARU, Damage(15))
+        assert beast.next_move(_DEN, senses, WorldTick(1)) == AttackPerson(_HARU, _spec().attack)
 
     def test_beast_attacking_every_tick_attacks_again_next_tick(self) -> None:
         """tick 1 に襲った獣 (every 1) は、tick 2 にもう一度襲う。"""
@@ -122,7 +122,7 @@ class TestHostileBeastChasesAndAttacks:
         beast = _beast(Chasing(prey=_HARU))
         beast.remember_attack_on(_HARU, WorldTick(1))
 
-        assert beast.next_move(_DEN, senses, WorldTick(2)) == AttackPerson(_HARU, Damage(15))
+        assert beast.next_move(_DEN, senses, WorldTick(2)) == AttackPerson(_HARU, _spec().attack)
 
     def test_beast_attacking_every_two_ticks_waits_a_tick(self) -> None:
         """every 2 の獣は、tick 1 に襲ったら tick 2 は襲わずにとどまり、tick 3 に襲う。"""
@@ -131,7 +131,9 @@ class TestHostileBeastChasesAndAttacks:
         beast.remember_attack_on(_HARU, WorldTick(1))
 
         assert beast.next_move(_DEN, senses, WorldTick(2)) == StayPut()
-        assert beast.next_move(_DEN, senses, WorldTick(3)) == AttackPerson(_HARU, Damage(15))
+        assert beast.next_move(_DEN, senses, WorldTick(3)) == AttackPerson(
+            _HARU, MonsterAttack(damage=Damage(15), every=Ticks(2))
+        )
 
     def test_beast_picks_one_of_two_people_by_the_draw(self) -> None:
         """ねぐらに haru と mio が立っていると、くじ 0.6 なら 2 人目の mio を、くじ 0.0 なら 1 人目の haru を追う。"""

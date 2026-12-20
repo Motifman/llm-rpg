@@ -6,12 +6,28 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.exception.status_effect_exception import (
     BlankStatusEffectTextException,
     PersonNamedInStatusEffectTextException,
+    StatusEffectTicksBelowTwoException,
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
-from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, StatusEffectType, WorldTick
+from ai_rpg_world.game_world.domain.value_object import (
+    Damage,
+    DisplayName,
+    PersonId,
+    StatusEffectType,
+    Ticks,
+    WorldTick,
+)
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.perception.bodily_stimulus import BodilyStimulus
+
+
+def require_status_effect_ticks(ticks: Ticks) -> None:
+    # 1 だと、毎 tick 付け直す場所で、終わった知らせとかかった知らせが毎 tick 並ぶ
+    if ticks < Ticks(2):
+        raise StatusEffectTicksBelowTwoException(
+            f"a status effect lasts at least 2 ticks, got {ticks.value}; write damage for a single blow"
+        )
 
 
 @final

@@ -11,7 +11,11 @@ from ai_rpg_world.game_world.domain.declaration.character import (
     GroupingDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.initial_world import StartingPerson
-from ai_rpg_world.game_world.domain.declaration.monster import MonsterSpawnDeclaration, MonsterSpecDeclaration
+from ai_rpg_world.game_world.domain.declaration.monster import (
+    MonsterSpawnDeclaration,
+    MonsterSpecDeclaration,
+    StatusEffectFromAttack,
+)
 from ai_rpg_world.game_world.domain.declaration.object_and_item import (
     ItemSpecDeclaration,
     ObjectDeclaration,
@@ -484,7 +488,16 @@ class DeclaredNouns:
                 drop.item_spec.value, self._monster_specs.location(spec, f"drops[{index}].item_spec")
             )
         ]
-        return unknown_drops + self._monster_specs_named_alike_flaws()
+        unknown_status_effects = [
+            flaw
+            for spec in self._monster_specs
+            if isinstance(spec.attack.status_effect, StatusEffectFromAttack)
+            for flaw in self._status_effects.flaws_if_unknown(
+                spec.attack.status_effect.status_effect.value,
+                self._monster_specs.location(spec, "attack.add_status_effect.status_effect"),
+            )
+        ]
+        return unknown_drops + unknown_status_effects + self._monster_specs_named_alike_flaws()
 
     def _monster_specs_named_alike_flaws(self) -> list[DesignFlaw]:
         # 番号は種類ごとに数えるので、呼び名の重なる種類が居合わせると同じ呼び名が並び、選び分けられない (D2420)
