@@ -19,7 +19,6 @@ from ai_rpg_world.game_world.domain.value_object.monster_id import MonsterId
 from ai_rpg_world.game_world.domain.value_object.monster_number import MonsterNumber
 from ai_rpg_world.game_world.domain.value_object.monster_spawn_id import MonsterSpawnId
 from ai_rpg_world.game_world.domain.value_object.monster_spec_id import MonsterSpecId
-from ai_rpg_world.game_world.domain.value_object.multiplier import Multiplier
 from ai_rpg_world.game_world.domain.value_object.object_id import ObjectId
 from ai_rpg_world.game_world.domain.value_object.outcome_id import OutcomeId
 from ai_rpg_world.game_world.domain.value_object.passage_id import PassageId
@@ -60,7 +59,6 @@ __all__ = [
     "MonsterNumber",
     "MonsterSpawnId",
     "MonsterSpecId",
-    "Multiplier",
     "ObjectId",
     "OutcomeId",
     "StatusEffectType",

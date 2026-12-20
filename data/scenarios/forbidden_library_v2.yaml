@@ -11,6 +11,9 @@ introduction:
     - 暗くなった場所では、本や紙の文字は読めない。
     - 沈黙錠に誤った語や誤った順で唱えると、錠が書庫の灯を吸い、灯が一段早く弱まる。
 
+rules:
+  hunger: null
+
 time: { day_night: null, weather: null }
 
 flags:

@@ -68,7 +68,6 @@ class _HandingOver:
     def offer(self, stimulus: Stimulus, perceiver: Perceiver, senses: PerceptionSenses, tally: _StimulusTally) -> None:
         person = perceiver.person
         chosen = self._chosen.get(person) if stimulus.counts_toward_one_per_person else None
-        # 伝えうる量で先に絞る。試すと、見える刺激はこっそりの見落としの抽選で乱数を引く
         if chosen is not None and not stimulus.always_delivered and stimulus.most_it_can_convey() <= chosen.conveys:
             self._not_perceived(person, NotPerceivedReason.ALREADY_PERCEIVED, tally)
             return

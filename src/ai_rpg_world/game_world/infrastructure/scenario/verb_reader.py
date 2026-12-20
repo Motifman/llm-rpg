@@ -82,7 +82,6 @@ _INTERACTION_FIELDS = (
     "perceived_as",
     "reaches_unseen",
     "duration",
-    "allows_stealth",
     "arguments",
     "hidden_while_unmet",
 )
@@ -238,7 +237,9 @@ class VerbReader:
         )
 
     def interaction(self, name: str, node: YamlNode, has_target: bool) -> InteractionDeclaration:
-        fields = self._defaults.fill("interaction", node).fields(*_INTERACTION_FIELDS)
+        fields = self._defaults.fill("interaction", node).fields(
+            *_INTERACTION_FIELDS, retired=retired_fields.INTERACTION
+        )
         return node.build(
             lambda: InteractionDeclaration(
                 interaction_id=InteractionId(name),
@@ -251,7 +252,6 @@ class VerbReader:
                 perceived_as=self._perceptions.perception(fields.nested("perceived_as"), has_target),
                 reaches_unseen=fields.required("reaches_unseen").boolean(),
                 duration=duration(fields.required("duration")),
-                allows_stealth=fields.required("allows_stealth").boolean(),
                 arguments=tuple(
                     ArgumentDeclaration(name=ArgumentName(argument_name), kind=_argument_kind(kind))
                     for argument_name, kind in fields.required("arguments").entries()

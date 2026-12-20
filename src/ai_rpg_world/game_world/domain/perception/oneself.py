@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.people import (
 )
 from ai_rpg_world.game_world.domain.person import Busy
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
+from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule, NoHunger
 from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
     DisplayName,
@@ -79,7 +80,7 @@ class Oneself:
     belongings: tuple[CarriedKind, ...]
     hp: HitPoints
     hunger: HungerAmount
-    hunger_limit: HungerAmount
+    hunger_rule: HungerRule | NoHunger
     fatigue: FatigueAmount
     fatigue_limit: FatigueAmount
     fatigue_felt: DisplayName | None
@@ -116,7 +117,7 @@ class Oneself:
             ),
             hp=vitals.hp(),
             hunger=vitals.hunger(),
-            hunger_limit=rules.hunger.limit,
+            hunger_rule=rules.hunger,
             fatigue=vitals.fatigue(),
             fatigue_limit=rules.fatigue.limit,
             fatigue_felt=rules.fatigue.level_of(vitals.fatigue()).felt_as,
@@ -148,7 +149,6 @@ class Oneself:
         ]
 
     def _body_lines(self, wording: SceneTexts) -> list[str]:
-        needs = wording.need_tiers
         return [
             wording.body,
             wording.hit_points.format(
@@ -157,14 +157,9 @@ class Oneself:
                 maximum=self.hp.maximum,
                 change=_change(self.change.hp, wording),
             ),
-            wording.hunger.format(
-                tier=needs.name_of(self.hunger.value, self.hunger_limit.value).text,
-                amount=self.hunger.value,
-                limit=self.hunger_limit.value,
-                change=_change(self.change.hunger, wording),
-            ),
+            *self.hunger_rule.lines_of(self.hunger, _change(self.change.hunger, wording), wording),
             wording.fatigue.format(
-                tier=needs.name_of(self.fatigue.value, self.fatigue_limit.value).text,
+                tier=wording.need_tiers.name_of(self.fatigue.value, self.fatigue_limit.value).text,
                 amount=self.fatigue.value,
                 limit=self.fatigue_limit.value,
                 change=_change(self.change.fatigue, wording),

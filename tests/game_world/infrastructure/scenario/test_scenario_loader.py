@@ -25,6 +25,7 @@ from ai_rpg_world.game_world.domain.exception.world_design_exception import Worl
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople, Unidentified
 from ai_rpg_world.game_world.domain.perception import NoTarget
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
+from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule, NoHunger
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
     DescriptionText,
@@ -1062,6 +1063,19 @@ class TestRetiredFieldsStopTheLoad:
                 _mine("world", "world", "surroundings_texts.darkening"),
                 "time.day_night.phases.<phase>.announcement",
             ),
+            (
+                _LIFT_LANDING.replace(
+                    "            display_label: 鍵を差して昇降機を動かす\n",
+                    "            display_label: 鍵を差して昇降機を動かす\n            allows_stealth: true\n",
+                ),
+                _mine("object", "lift_panel", "interactions.start_lift.allows_stealth"),
+                "Delete the line",
+            ),
+            (
+                _LIFT_LANDING + "rules:\n  stealth: { attentive_bonus: 0.2 }\n",
+                _mine("world", "world", "rules.stealth"),
+                "Delete the line",
+            ),
         ],
         ids=[
             "flag_meaning",
@@ -1072,6 +1086,8 @@ class TestRetiredFieldsStopTheLoad:
             "world_stage_description",
             "weather_announce_changes",
             "surroundings_darkening",
+            "interaction_allows_stealth",
+            "rules_stealth",
         ],
     )
     def test_retired_field_stops_the_load_at_that_field_with_how_to_fix_it(
@@ -1086,6 +1102,17 @@ class TestRetiredFieldsStopTheLoad:
             True,
             True,
         )
+
+
+class TestWorldWithoutHunger:
+    """シナリオの rules.hunger に null を書くと、共通の部品が空腹の決まりを書いていても、空腹の無い世界になることを保証する。"""
+
+    def test_null_hunger_replaces_the_common_rule(self, tmp_path: Path) -> None:
+        """hunger: null は共通の部品の空腹の決まりを打ち消して NoHunger になり、書かなければ共通の部品の決まりのまま。"""
+        without = _load(tmp_path, _LIFT_LANDING + "rules: { hunger: null }\n").design.world_rules
+        untouched = _load(tmp_path).design.world_rules
+
+        assert (without.hunger, isinstance(untouched.hunger, HungerRule)) == (NoHunger(), True)
 
 
 class TestTimeMustBeWritten:

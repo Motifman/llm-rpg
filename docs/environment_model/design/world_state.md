@@ -87,7 +87,7 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def take_damage(self, amount: Damage, now: WorldTick, cause: FallCause) -> None: ...   # FallCause: 殴られた、飢え、出来事 など
     def heal(self, amount: HealAmount) -> None: ...
     def revive(self, hp_rate: Rate, now: WorldTick) -> None: ...   # HP は最大 × hp_rate を切り捨て、1 は戻す
-    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule, fatigue: FatigueRule, travelled: bool) -> None: ...
+    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule | NoHunger, fatigue: FatigueRule, travelled: bool) -> None: ...
         # 倒れてから death.grace が過ぎたら Dead (Down.fell_at から数える。別のタイマーは持たない)
         # 順は 空腹と飢えの痛手 → 状態の痛手 (種類の名前の順。倒れたら残りは受けない) → 期限の来た状態を外す → 疲れが取れる → 猶予切れの死 (D2014、D2615)
         # 起きているあいだだけ空腹を進め、限界のあいだは飢えの痛手 (PersonDamagedEvent)。段階が変わったら HungerLevelChangedEvent
@@ -97,6 +97,7 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def die_where_fallen(self, now: WorldTick) -> None: ...   # Down の人だけ受け、その場で Dead。同じ効果の途中で倒れた人への kill が呼ぶ (D2604)
     def add_status_effect(self, effect: StatusEffect) -> None: ...   # 倒れた人にも付く。死んだ人は断る。同じ種類は期限の遅いほうを残す (D2014)
     def felt_status_effects(self) -> tuple[StatusEffect, ...]: ...   # 本人が感じている状態。動けない人は空
+    def grow_hungry(self, now: WorldTick, rule: HungerRule) -> None: ...   # pass_time から HungerRule.grow_in を通して呼ばれる。NoHunger は呼ばない (D2628)
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
     def exert(self, rule: FatigueRule) -> None: ...      # 段階が変わったら FatigueLevelChangedEvent
     def rest(self, amount: FatigueAmount, rule: FatigueRule) -> None: ...   # 段階が変わったら FatigueLevelChangedEvent

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import final
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import (
     NoFailureWitness,
     PerceptionDeclaration,
@@ -48,7 +47,6 @@ class SeenArriving:
             {"destination": destination},
             at,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
             kind=StimulusKindInDeliveryOrder.PERSON_TELEPORTED_IN,

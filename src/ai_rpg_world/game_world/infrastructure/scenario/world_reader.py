@@ -57,7 +57,6 @@ from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldI
 from ai_rpg_world.game_world.domain.declaration.world_map import WorldMapWording
 from ai_rpg_world.game_world.domain.declaration.world_words import WorldWords
 from ai_rpg_world.game_world.domain.lighting import Lighting
-from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesClearly, SeesNothing, SeesShapes, SightQuality
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueLevel, FatigueLevelName, FatigueRule
@@ -65,9 +64,9 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerLevel,
     HungerLevelName,
     HungerRule,
+    NoHunger,
     NoStarvationDamage,
 )
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending, TendRule
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.sound.hearing_values import HearingValues
@@ -81,8 +80,6 @@ from ai_rpg_world.game_world.domain.value_object import (
     FatigueAmount,
     HitPoints,
     HungerAmount,
-    Multiplier,
-    Probability,
     Rate,
 )
 from ai_rpg_world.game_world.infrastructure.scenario import retired_fields
@@ -100,17 +97,11 @@ _RULE_FIELDS = (
     "departed_persons_act",
     "name_tags",
     "hearing",
-    "stealth",
     "action_durations",
     "person_max_hp",
     "pack_capacity",
     "person_attack_damage",
 )
-_SIGHT_QUALITIES: dict[str, SightQuality] = {
-    "sees_clearly": SeesClearly(),
-    "sees_shapes": SeesShapes(),
-    "sees_nothing": SeesNothing(),
-}
 _EVERYONE_AWAKE = "everyone_awake"
 
 _Key = TypeVar("_Key")
@@ -119,18 +110,18 @@ _Enum = TypeVar("_Enum", bound=Enum)
 
 
 def world_rules(node: YamlNode) -> WorldRules:
-    fields = node.fields(*_RULE_FIELDS)
+    fields = node.fields(*_RULE_FIELDS, retired=retired_fields.RULES)
     tend = fields.required("tend")
+    hunger = fields.required("hunger")
     return node.build(
         lambda: WorldRules(
             tend=NoTending() if tend.is_null() else _tend(tend),
             fatigue=_fatigue(fields.required("fatigue")),
-            hunger=_hunger(fields.required("hunger")),
+            hunger=NoHunger() if hunger.is_null() else _hunger(hunger),
             death=DeathRule(grace=ticks(fields.required("death").fields("grace").required("grace"))),
             departed_persons_act=fields.required("departed_persons_act").boolean(),
             name_tags=fields.required("name_tags").boolean(),
             hearing=_hearing(fields.required("hearing")),
-            stealth=_stealth(fields.required("stealth")),
             action_durations=_by_enum(fields.required("action_durations"), ActionKind, ticks),
             person_max_hp=_full_hp(fields.required("person_max_hp")),
             pack_capacity=_capacity(fields.required("pack_capacity")),
@@ -564,28 +555,6 @@ def _hearing(node: YamlNode) -> HearingValues:
     )
 
 
-def _stealth(node: YamlNode) -> StealthRule:
-    fields = node.fields("notice_by_bystander", "notice_by_target", "attentive_bonus", "duration_multiplier")
-    multiplier = fields.required("duration_multiplier")
-    return node.build(
-        lambda: StealthRule(
-            notice_by_bystander=_by_sight(fields.required("notice_by_bystander")),
-            notice_by_target=_by_sight(fields.required("notice_by_target")),
-            attentive_bonus=_probability(fields.required("attentive_bonus")),
-            duration_multiplier=multiplier.build(lambda: Multiplier(multiplier.number())),
-        )
-    )
-
-
-def _by_sight(node: YamlNode) -> dict[SightQuality, Probability]:
-    chances: dict[SightQuality, Probability] = {}
-    for name, chance in node.entries():
-        if name not in _SIGHT_QUALITIES:
-            raise chance.unreadable(f"expected one of {sorted(_SIGHT_QUALITIES)}, got {name!r}")
-        chances[_SIGHT_QUALITIES[name]] = _probability(chance)
-    return chances
-
-
 def _by_enum(node: YamlNode, enum_type: type[_Enum], read: Callable[[YamlNode], _Value]) -> dict[_Enum, _Value]:
     return {YamlNode(name, value.path).enum(enum_type): read(value) for name, value in node.entries()}
 
@@ -657,10 +626,6 @@ def _damage(node: YamlNode) -> Damage:
 
 def _capacity(node: YamlNode) -> Capacity:
     return node.build(lambda: Capacity(node.integer()))
-
-
-def _probability(node: YamlNode) -> Probability:
-    return node.build(lambda: Probability(node.number()))
 
 
 def _amount(node: YamlNode, amount_type: Callable[[int], _Value]) -> _Value:

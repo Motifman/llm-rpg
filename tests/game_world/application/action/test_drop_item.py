@@ -4,7 +4,6 @@ from ai_rpg_world.game_world.application.action.action_reply import ActionDone, 
 from ai_rpg_world.game_world.application.action.drop_item import DropItem, DropItemCommand
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemDropAttempt
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import ItemNotCarriedException
 from tests.game_world.application.action.world_for_item_actions import ALICE, BOB, ROPE, WorldForItemActions
@@ -18,7 +17,7 @@ class TestDropItem:
         world = WorldForItemActions(alice_carries=(ROPE.item_spec_id,))
         [rope] = world.carried_by(ALICE)
 
-        reply = DropItem(world.carry_out)(DropItemCommand(ItemDropAttempt(ALICE, rope, Openly())))
+        reply = DropItem(world.carry_out)(DropItemCommand(ItemDropAttempt(ALICE, rope)))
 
         assert isinstance(reply, ActionDone)
         assert world.carried_by(ALICE) == ()
@@ -29,7 +28,7 @@ class TestDropItem:
         world = WorldForItemActions(alice_carries=(ROPE.item_spec_id,))
         [rope] = world.carried_by(ALICE)
 
-        reply = DropItem(world.carry_out)(DropItemCommand(ItemDropAttempt(BOB, rope, Openly())))
+        reply = DropItem(world.carry_out)(DropItemCommand(ItemDropAttempt(BOB, rope)))
 
         assert isinstance(reply, ActionRefused)
         assert reply.refusal.reason == WorldStateRefusal(RefusalCode(ItemNotCarriedException.error_code))

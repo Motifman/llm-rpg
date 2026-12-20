@@ -36,7 +36,6 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
     SomeoneInTheDark,
 )
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.speech import OrdinaryVoice, SpeechContent
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
@@ -169,7 +168,7 @@ class TestReach:
 
     def test_object_reachable_only_from_section_is_out_of_reach_from_outside(self) -> None:
         """籠の中からしか届かないレバーに、同じ場所の籠の外から触ろうとすると OutOfReach で断る。"""
-        attempt = ObjectInteractionAttempt(ALICE, LEVER, PULL, ChosenArguments(), Openly())
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, PULL, ChosenArguments())
 
         assert _reason(attempt, _world()) == OutOfReach()
 
@@ -177,7 +176,7 @@ class TestReach:
         """籠の中にいれば、籠の中からしか届かないレバーに触れる。"""
         world = _world()
         world.aggregates().whereabouts().enter_section(PersonBody(ALICE), CAGE, frozenset())
-        attempt = ObjectInteractionAttempt(ALICE, LEVER, PULL, ChosenArguments(), Openly())
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, PULL, ChosenArguments())
 
         assert _reason(attempt, world) is None
 
@@ -185,7 +184,7 @@ class TestReach:
         """別の場所にある物に触ろうとすると、区画より先に NotTogether で断る。"""
         world = _world()
         world.aggregates().whereabouts().teleport(PersonBody(ALICE), SHORE, _NOW)
-        attempt = ObjectInteractionAttempt(ALICE, LEVER, PULL, ChosenArguments(), Openly())
+        attempt = ObjectInteractionAttempt(ALICE, LEVER, PULL, ChosenArguments())
 
         assert _reason(attempt, world) == NotTogether()
 
@@ -201,7 +200,7 @@ class TestReach:
         world = _world()
         lamp = ItemInstanceId("lamp_1")
         world.aggregates().ground_items(SHORE.spot_id).place(lamp)
-        attempt = GroundItemPickupAttempt(ALICE, lamp, Openly())
+        attempt = GroundItemPickupAttempt(ALICE, lamp)
 
         assert _reason(attempt, world) == NotTogether()
         world.aggregates().whereabouts().teleport(PersonBody(ALICE), SHORE, _NOW)
@@ -238,12 +237,8 @@ class TestStage:
     def test_interaction_is_checked_by_interaction_id(self) -> None:
         """段階が人への操作のうち InteractionId("bite") だけを許すとき、噛む操作は断らず、殴る操作は NotAllowedInThisStage で断る。"""
         world = _world_in_stage(_stage(frozenset({InteractionId("bite"), ActionKind.INTERACT_WITH_OBJECT})))
-        bite = PersonInteractionAttempt(
-            ALICE, BOB, InteractionForTests(InteractionId("bite")), ChosenArguments(), Openly()
-        )
-        hit = PersonInteractionAttempt(
-            ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments(), Openly()
-        )
+        bite = PersonInteractionAttempt(ALICE, BOB, InteractionForTests(InteractionId("bite")), ChosenArguments())
+        hit = PersonInteractionAttempt(ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments())
 
         assert _reason(bite, world) is None
         assert _reason(hit, world) == NotAllowedInThisStage(_TOLD)
@@ -251,17 +246,13 @@ class TestStage:
     def test_interaction_kind_allows_every_interaction_of_that_kind(self) -> None:
         """段階が INTERACT_WITH_PERSON を許すとき、名前を書いていない殴る操作も断らない。"""
         world = _world_in_stage(_stage(frozenset({ActionKind.INTERACT_WITH_PERSON})))
-        hit = PersonInteractionAttempt(
-            ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments(), Openly()
-        )
+        hit = PersonInteractionAttempt(ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments())
 
         assert _reason(hit, world) is None
 
     def test_offered_lists_an_interaction_whose_kind_the_stage_allows(self) -> None:
         """段階が INTERACT_WITH_PERSON を許すとき、offered は殴る操作を Doable で返し (【選べる操作】に出す)、INTERACT_WITH_OBJECT だけを許す段階では NotInThisStage で返す。"""
-        hit = PersonInteractionAttempt(
-            ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments(), Openly()
-        )
+        hit = PersonInteractionAttempt(ALICE, BOB, InteractionForTests(InteractionId("hit")), ChosenArguments())
         allowing = _world_in_stage(_stage(frozenset({ActionKind.INTERACT_WITH_PERSON})))
         other_kind = _world_in_stage(_stage(frozenset({ActionKind.INTERACT_WITH_OBJECT})))
 
@@ -326,9 +317,7 @@ class TestActorCannotAct:
         world.aggregates().whereabouts().place(DepartedPerson(ALICE), SHORE)
         haunt = InteractionForTests(InteractionId("haunt"), actor_requirement=LivingOrDeparted())
 
-        assert (
-            _reason(ObjectInteractionAttempt(ALICE, LEVER, haunt, ChosenArguments(), Openly()), world) == NotTogether()
-        )
+        assert _reason(ObjectInteractionAttempt(ALICE, LEVER, haunt, ChosenArguments()), world) == NotTogether()
 
     def test_dead_person_cannot_act_where_departed_persons_do_not_act(self) -> None:
         """departed_persons_act が偽の世界では、死んだ人は移動も ActorCannotAct で断る。"""
@@ -426,7 +415,7 @@ _TAP = InteractionForTests(InteractionId("tap"), reaches_unseen=True)
 
 
 def _tap_in_the_dark() -> PersonInteractionAttempt:
-    return PersonInteractionAttempt(ALICE, SomeoneInTheDark(), _TAP, ChosenArguments(), Openly())
+    return PersonInteractionAttempt(ALICE, SomeoneInTheDark(), _TAP, ChosenArguments())
 
 
 def _world_of_three(fractions: tuple[float, ...] = (), **overrides: object) -> WorldSession:
@@ -446,7 +435,7 @@ class TestCleared:
     def test_attempt_with_named_target_is_returned_as_it_is(self) -> None:
         """相手を名指しした人への操作は、そのままの試みが返る。"""
         world = _world()
-        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments())
 
         assert _CHECK.cleared(attempt, CommonRulesOnly(), world.facts(), TEXTS) == attempt
 
@@ -491,7 +480,7 @@ class TestCleared:
         world.aggregates().whereabouts().place(DepartedPerson(ALICE), SHORE)
         world.aggregates().whereabouts().teleport(PersonBody(BOB), SHORE, _NOW)
         tap = InteractionForTests(InteractionId("tap"), reaches_unseen=True, actor_requirement=LivingOrDeparted())
-        attempt = PersonInteractionAttempt(ALICE, SomeoneInTheDark(), tap, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(ALICE, SomeoneInTheDark(), tap, ChosenArguments())
 
         assert _CHECK.cleared(attempt, CommonRulesOnly(), world.facts(), TEXTS).target == BOB
 
@@ -523,14 +512,14 @@ class TestClearedPrecondition:
     def test_met_precondition_returns_attempt(self) -> None:
         """行為ごとの前提が欠けていなければ、試みがそのまま返る。"""
         world = _world()
-        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments())
 
         assert _CHECK.cleared(attempt, _PreconditionForTests(None), world.facts(), TEXTS) == attempt
 
     def test_failure_with_text_raises_precondition_refusal_with_that_text(self) -> None:
         """前提が理由の文つきで欠けると、その FailureReason を持つ PreconditionRefusal と、理由の文そのままの断りを持つ ActionRefusedException を投げる。"""
         world = _world()
-        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments())
         text = TextAboutPeople(TextWithUnassignedPeople("{actor}はつるはしを持っていない。"), {"actor": ALICE})
         failure = FailureReason(ConditionPath.root(), text)
 
@@ -542,7 +531,7 @@ class TestClearedPrecondition:
     def test_hidden_failure_raises_precondition_refusal_with_hidden_text(self) -> None:
         """前提が伏せた理由で欠けると、その HiddenFailure を持つ PreconditionRefusal と、伏せた理由の共通の文「今はできない。」の断りを投げる。"""
         world = _world()
-        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments(), Openly())
+        attempt = PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments())
         failure = HiddenFailure(ConditionPath.root())
 
         with pytest.raises(ActionRefusedException) as refused:
@@ -561,7 +550,7 @@ class TestClearedPrecondition:
 
         _CHECK.cleared(_tap_in_the_dark(), precondition, world.facts(), TEXTS)
 
-        assert precondition.asked == [PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments(), Openly())]
+        assert precondition.asked == [PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments())]
 
     def test_broken_common_rule_refuses_without_asking_precondition(self) -> None:
         """共通の決まり Busy に当たると、行為ごとの前提を確かめずに Busy の断りを投げる。"""
@@ -571,7 +560,7 @@ class TestClearedPrecondition:
 
         with pytest.raises(ActionRefusedException) as refused:
             _CHECK.cleared(
-                PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments(), Openly()),
+                PersonInteractionAttempt(ALICE, BOB, _TAP, ChosenArguments()),
                 precondition,
                 world.facts(),
                 TEXTS,

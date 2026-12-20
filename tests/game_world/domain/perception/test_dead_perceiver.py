@@ -4,7 +4,6 @@ from collections.abc import Callable
 
 import pytest
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
@@ -31,7 +30,6 @@ from ai_rpg_world.game_world.domain.perception.scene_conditions import SceneCond
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.surroundings import NeighborContents, SpotContents, VisibleSurroundings
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, Loudness, SoundLevel, SoundReach
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 from tests.game_world.domain.perception._builders import ALICE, BOB, SQUARE, VIEW, about, awake
@@ -52,12 +50,6 @@ class _BrightSquareWhereEverySoundCarries:
 
     def view_for(self, viewer: PersonId) -> PeopleAsSeen:
         return VIEW
-
-    def random(self) -> RandomSource:
-        return FractionsInOrder(())
-
-    def stealth(self) -> StealthRule:
-        return _RULES.stealth
 
     def hearing(self) -> HearingValues:
         return _RULES.hearing
@@ -88,7 +80,6 @@ def _door_broken_in_the_square() -> SightStimulus:
         ),
         target=NoTarget(),
         seen_in_dark=True,
-        manner=Openly(),
         actor_departed=False,
         involved=(BOB, ALICE),
         salience=Notable(),

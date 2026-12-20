@@ -8,7 +8,6 @@ class NotPerceivedReason(Enum):
     OUT_OF_EARSHOT = "out_of_earshot"
     TOO_QUIET = "too_quiet"
     TOO_DARK = "too_dark"
-    STEALTH_UNNOTICED = "stealth_unnoticed"
     ACTOR_UNSEEN = "actor_unseen"
     UNCONSCIOUS = "unconscious"
     NOT_OWN_BODY = "not_own_body"

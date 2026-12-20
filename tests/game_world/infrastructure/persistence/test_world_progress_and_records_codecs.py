@@ -11,7 +11,6 @@ import pytest
 
 from ai_rpg_world.game_world.domain.action.action_arguments import ChosenArguments
 from ai_rpg_world.game_world.domain.action.interaction_attempts import ObjectInteractionAttempt
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal
 from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.subject import Anyone
@@ -105,9 +104,7 @@ def _latest_actions() -> LatestActionsMemento:
         WorldTick(4),
     )
     latest.note(
-        ObjectInteractionAttempt(
-            _BOB, thing("lever", "landing"), InteractionForTests(_PULL_LEVER), ChosenArguments(), Openly()
-        ),
+        ObjectInteractionAttempt(_BOB, thing("lever", "landing"), InteractionForTests(_PULL_LEVER), ChosenArguments()),
         situation_for_tests(),
         PeopleWhoWereThere(),
         WorldTick(6),
@@ -177,7 +174,6 @@ def _scenario_progress() -> ScenarioProgressMemento:
             obj=thing(lever, "shaft"),
             interaction=InteractionForTests(_PUSH),
             arguments=ChosenArguments(),
-            manner=Openly(),
         )
         progress.note_joint_action_part_done(attempt, (levers,), WorldTick(at))
     return progress.memento()

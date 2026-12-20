@@ -93,7 +93,8 @@ class Requirements:
     closes_group_decisions: frozenset[GroupDecisionDeclaration]   # CloseGroupDecisionEffect
     may_hide_membership: bool                        # IsMember が、行う人に知りえない所属を見うる (伏せた所属)
     reads_who_took_part_in_joint_action: bool        # TookPartInJointAction。揃いの行為の決着のきっかけでしか答えられない
-    # 後ろの 6 つは、きっかけに要るものではなく、compose が宣言どうしを照らし合わせる材料。木のどこかにあれば根で答える
+    uses_hunger: bool                                # HungerAtLeast、SatisfyHungerEffect
+    # 後ろの 7 つは、きっかけに要るものではなく、compose が宣言どうしを照らし合わせる材料。木のどこかにあれば根で答える
 
     @classmethod
     def nothing(cls) -> Requirements: ...

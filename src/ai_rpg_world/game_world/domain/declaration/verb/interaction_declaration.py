@@ -30,7 +30,6 @@ class InteractionDeclaration:
     perceived_as: PerceptionDeclaration
     reaches_unseen: bool
     duration: Ticks | DefaultDuration
-    allows_stealth: bool
     arguments: tuple[ArgumentDeclaration, ...]
     hidden_while_unmet: bool
 
@@ -39,10 +38,6 @@ class InteractionDeclaration:
         if len(set(names)) != len(names):
             raise DuplicateArgumentNameException(
                 f"InteractionDeclaration {self.interaction_id.value} declares the same argument name twice"
-            )
-        if self.allows_stealth:
-            self.perceived_as.require_seen_by_someone(
-                f"{self.interaction_id.value} allows stealth, which only someone watching may notice"
             )
         self._refuse_arguments_writing_the_same_words()
 
