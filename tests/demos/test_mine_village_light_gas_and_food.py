@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.support.ticks_without_rollback_copies import advance_ticks_without_rollback_copies
 
 from ai_rpg_world.application.llm.services.world_llm_turn.escape_tools import (
     offered_tools_from_payload,
@@ -73,8 +74,7 @@ def _place(runtime, pid: PlayerId, spot: str) -> None:
 
 
 def _ticks(runtime, n: int) -> None:
-    for _ in range(n):
-        runtime.advance_tick()
+    advance_ticks_without_rollback_copies(runtime, n)
 
 
 def _count(runtime, pid: PlayerId, item: str) -> int:

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.support.ticks_without_rollback_copies import advance_ticks_without_rollback_copies
 
 from ai_rpg_world.application.trace import NullTraceRecorder, TraceEventKind
 from ai_rpg_world.application.world_graph.world_flag_state import (
@@ -92,8 +93,7 @@ def _try(runtime, pid: PlayerId, spot: str, obj: str, action: str) -> tuple[str,
 
 
 def _ticks(runtime, n: int) -> None:
-    for _ in range(n):
-        runtime.advance_tick()
+    advance_ticks_without_rollback_copies(runtime, n)
 
 
 def _passable(runtime, connection: str) -> bool:

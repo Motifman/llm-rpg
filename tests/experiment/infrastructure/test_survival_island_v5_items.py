@@ -19,8 +19,8 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.support.survival_island_with_fewer_people import SURVIVAL_ISLAND, write_survival_island_without
 
-_ISLAND = Path(__file__).parents[3] / "data" / "scenarios" / "survival_island_v5_coop.yaml"
 _Step = tuple[str, dict[str, Any]]
 
 
@@ -120,12 +120,12 @@ def _at(prompts: list[str], spot: str) -> list[str]:
     return [prompt for prompt in prompts if re.search(rf"^現在地: {spot}", prompt, re.MULTILINE)]
 
 
-def _play(plans: Mapping[str, list[_Step]], rounds: int) -> dict[str, list[str]]:
+def _play(plans: Mapping[str, list[_Step]], rounds: int, island: Path = SURVIVAL_ISLAND) -> dict[str, list[str]]:
     choosing = _FollowingPlans(plans)
     GameWorldPlay(
-        scenario_path=_ISLAND,
-        scenario=load_scenario(_ISLAND),
-        scenario_hash=hashlib.sha256(_ISLAND.read_bytes()).hexdigest(),
+        scenario_path=island,
+        scenario=load_scenario(island),
+        scenario_hash=hashlib.sha256(island.read_bytes()).hexdigest(),
         settings=GameWorldPlaySettings(random_seed=42),
         writers=GameWorldWriters(
             action_choosing=choosing,
@@ -138,8 +138,17 @@ def _play(plans: Mapping[str, list[_Step]], rounds: int) -> dict[str, list[str]]
 
 
 @pytest.fixture(scope="module")
-def prompts() -> dict[str, list[str]]:
-    return _play(_PLANS, rounds=78)
+def prompts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[str]]:
+    """カイとエイダだけの島で、嵐が過ぎるまで回した run のプロンプト。"""
+    island = write_survival_island_without({"noah", "rio"}, tmp_path_factory.mktemp("kai_and_ada"))
+    return _play(_PLANS, rounds=78, island=island)
+
+
+@pytest.fixture(scope="module")
+def cave_prompts(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[str]]:
+    """ノアとリオだけの島で、2 人が洞窟の内部に着くまで回した run のプロンプト。"""
+    island = write_survival_island_without({"kai", "ada"}, tmp_path_factory.mktemp("noah_and_rio"))
+    return _play(_PLANS, rounds=40, island=island)
 
 
 class TestFishing:
@@ -172,16 +181,16 @@ class TestFishing:
 class TestTorchInTheCave:
     """洞窟の内部にある物が、灯りの有無で見えたり見えなかったりすることを、本物の run の配線で保証する。"""
 
-    def test_person_without_a_light_does_not_see_the_chest(self, prompts: dict[str, list[str]]) -> None:
+    def test_person_without_a_light_does_not_see_the_chest(self, cave_prompts: dict[str, list[str]]) -> None:
         """灯りを持たずに洞窟の内部へ着いた人の最初の場面には、宝箱も壁画も出ない。"""
-        arrived = _at(prompts["ノア"], "洞窟の内部")[0]
+        arrived = _at(cave_prompts["ノア"], "洞窟の内部")[0]
 
         assert "古い宝箱" not in arrived
         assert "古い壁画" not in arrived
 
-    def test_torch_shows_the_chest_and_lets_it_be_opened(self, prompts: dict[str, list[str]]) -> None:
+    def test_torch_shows_the_chest_and_lets_it_be_opened(self, cave_prompts: dict[str, list[str]]) -> None:
         """流木と枯れ葉と火打ち石で作ったたいまつを手に持って入った人には、宝箱と壁画が見え、宝箱を開けて中の物を取り出せる。"""
-        inside = _at(prompts["リオ"], "洞窟の内部")
+        inside = _at(cave_prompts["リオ"], "洞窟の内部")
 
         assert "古い宝箱" in inside[0]
         assert "古い壁画" in inside[0]

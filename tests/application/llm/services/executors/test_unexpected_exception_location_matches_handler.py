@@ -179,7 +179,10 @@ def _collect_value_position_references() -> list[str]:
     """
     violations: list[str] = []
     for path in sorted(_SRC_DIR.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        source = path.read_text(encoding="utf-8")
+        if _HELPER_NAME not in source:
+            continue
+        tree = ast.parse(source)
         helper_names = _local_names_bound_to_the_helper(tree)
         # 直接呼び出しの func に当たるノードは許す。ノードの同一性で持つ。
         called_funcs = {

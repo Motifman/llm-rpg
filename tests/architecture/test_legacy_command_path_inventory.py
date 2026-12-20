@@ -211,8 +211,10 @@ def test_production_import_graph_does_not_construct_legacy_uow_clients() -> None
     for module in _production_reachable_application_modules():
         if module in legacy_client_modules:
             continue
-        path = module_paths[module]
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        source = module_paths[module].read_text(encoding="utf-8")
+        if not any(name in source for name in legacy_class_names):
+            continue
+        tree = ast.parse(source)
         legacy_constructor_aliases = {
             alias.asname or alias.name
             for node in ast.walk(tree)
