@@ -52,9 +52,9 @@ def memo_field_property(*, episode_source_offered: bool, known_source_offered: b
             '消す: {"do": "remove", "id": "m_…"}。やることが済んだら消す。'
             f"文は {MEMO_TEXT_MAX_LENGTH} 字まで。件数の上限は {_LIMITS_TEXT} で、"
             "上限に達したら消すか書き換える。"
-            '例: [{"do": "add", "kind": "todo", "text": "事務所で鍵を取る"}]。'
-            '例: [{"do": "add", "kind": "fact", "text": "水門の弁は目盛りが関係するかも", '
-            '"source": "heard", "certainty": "guess", "from": "門番"}, '
+            '例: [{"do": "add", "kind": "todo", "text": "これからすることの中身"}]。'
+            '例: [{"do": "add", "kind": "fact", "text": "聞いた話の中身", '
+            '"source": "heard", "certainty": "guess", "from": "教えてくれた人の名前"}, '
             '{"do": "remove", "id": "m_3f2a7b"}]。'
         ),
         "items": {

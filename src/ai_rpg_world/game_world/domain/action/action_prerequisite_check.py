@@ -73,7 +73,7 @@ class ActionPrerequisiteCheck:
         refusal_texts: RefusalTexts,
     ) -> tuple[AvailableAction | HiddenAction, ...]:
         failure = precondition.unmet_precondition(attempt, facts)
-        # 条件で切り替わる操作 (水門を開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても候補から伏せる
+        # 条件で切り替わる操作 (開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても候補から伏せる
         if attempt.hidden_while_unmet() and isinstance(failure, FailureReason):
             # 段階や手が離せないことで断るときは、伏せた操作の理由よりそちらが先に効く
             if self.refusal(attempt, facts, refusal_texts) is not None:

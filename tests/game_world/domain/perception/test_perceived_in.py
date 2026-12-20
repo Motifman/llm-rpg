@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.lighting import Lighting, SeesClearly, SeesShapes
 from ai_rpg_world.game_world.domain.people import PersonRef
@@ -26,7 +25,6 @@ from ai_rpg_world.game_world.domain.perception.perceived_quality import Felt, To
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import NotWhispered
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.what_perceived_conveys import WhatPerceivedConveys
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, HearsClearly, Loudness, SoundLevel, SoundReach
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId, SpotId, WorldTick
 from tests.game_world.domain.perception._builders import (
@@ -68,12 +66,6 @@ class _Senses:
     def view_for(self, viewer: PersonId) -> PeopleAsSeen:
         return self._views.get(viewer, VIEW)
 
-    def random(self) -> RandomSource:
-        return FractionsInOrder(())
-
-    def stealth(self) -> StealthRule:
-        return _RULES.stealth
-
     def hearing(self) -> HearingValues:
         return _RULES.hearing
 
@@ -100,7 +92,6 @@ class TestSightStimulusPerceivedIn:
             ),
             target=NoTarget(),
             seen_in_dark=False,
-            manner=Openly(),
             actor_departed=False,
             involved=(BOB,),
             salience=Notable(),

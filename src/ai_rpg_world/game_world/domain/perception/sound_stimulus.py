@@ -196,7 +196,7 @@ class SoundStimulus:
         return False
 
     def leave_sound_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
-        # 人に届けるのと同じ届く範囲を書く。届き方の計算を人と獣で 2 か所に分けないため
+        # 人に届けるのと同じ届く範囲を書く。届き方の計算を人とモンスターで 2 か所に分けないため
         sounds.note(self.origin, senses.reach_of(self.origin, self.loudness), self.at, self.made_by)
 
     def delivery_rank(self) -> DeliveryRank:

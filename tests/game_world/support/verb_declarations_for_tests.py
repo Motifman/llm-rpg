@@ -67,7 +67,6 @@ def pull_lever(arguments: tuple[ArgumentDeclaration, ...]) -> InteractionDeclara
         perceived_as=lever_pulled_quietly(),
         reaches_unseen=False,
         duration=DefaultDuration(),
-        allows_stealth=False,
         hidden_while_unmet=False,
         arguments=arguments,
     )

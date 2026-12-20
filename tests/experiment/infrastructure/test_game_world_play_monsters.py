@@ -54,7 +54,7 @@ class _RecordingMurmurs(MurmuringActionChoosing):
 
 
 def test_beast_attacks_a_person_every_tick_and_the_victim_is_told(tmp_path: Path) -> None:
-    """ハルとミオが立つ北の竪坑口にねぐらのある坑道の獣は、1 巡り目のあとの時間の進みで 1 人を 15 襲う。2 巡り目のプロンプトで、襲われた人には「坑道の獣に襲われた。」と HP 85/100 (前回 -15) が、そばの人には襲いかかった文が、離れた 2 人には唸り声が届く。"""
+    """ハルとミオが立つ北の竪坑口にねぐらのある坑道の獣は、1 巡り目のあとの時間の進みで 1 人を 15 襲う。2 巡り目のプロンプトで、襲われた人には「坑道の獣に襲われた。」と HP 85/100 (前回 -15) が、そばの人には襲いかかった文が、離れた 2 人にはぶつかる音が届く。"""
     mine_with_beasts(tmp_path, _ONE_BEAST_AT_THE_SHAFT_HEAD)
     scenario = tmp_path / "mine_with_beasts.yaml"
     murmurs = _RecordingMurmurs()
@@ -81,7 +81,7 @@ def test_beast_attacks_a_person_every_tick_and_the_victim_is_told(tmp_path: Path
         "] 坑道の獣がミオに襲いかかった。" in prompt or "] 坑道の獣がハルに襲いかかった。" in prompt
         for prompt in second_round
     )
-    assert sum("] どこかで獣の唸り声がした。" in prompt for prompt in second_round) == 2
+    assert sum("] どこかで何かがぶつかる音がした。" in prompt for prompt in second_round) == 2
 
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"

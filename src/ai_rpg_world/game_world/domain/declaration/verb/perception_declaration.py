@@ -4,7 +4,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import final
 
-from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
 from ai_rpg_world.game_world.domain.declaration.verb.noticed_on_waking import NoticedOnWaking
 from ai_rpg_world.game_world.domain.declaration.verb.sight_texts_declaration import SightTextsDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.sound_declaration import SoundDeclaration
@@ -70,7 +69,6 @@ class PerceptionDeclaration:
         at: WorldTick,
         *,
         target: PersonId | NoTarget,
-        manner: Manner,
         source: SoundSource,
         present: PeoplePresent,
         kind: StimulusKindInDeliveryOrder,
@@ -86,7 +84,6 @@ class PerceptionDeclaration:
                     target=self._sight_target(where, target, people, names),
                     witness=self.witness.about_named(people, names),
                     seen_in_dark=self.seen_in_dark,
-                    manner=manner,
                     actor_departed=actor.is_departed(),
                     involved=tuple(people.values()),
                     salience=self.salience,
@@ -123,7 +120,6 @@ class PerceptionDeclaration:
                     target=self._sight_target(where, target, people, names),
                     witness=self.witness.about_named(people, names),
                     seen_in_dark=self.seen_in_dark,
-                    manner=Openly(),
                     actor_departed=False,
                     involved=tuple(people.values()),
                     salience=self.salience,
@@ -147,7 +143,6 @@ class PerceptionDeclaration:
         at: WorldTick,
         *,
         target: PersonId | NoTarget,
-        manner: Manner,
     ) -> tuple[Stimulus, ...]:
         if isinstance(self.on_failure, NoFailureWitness):
             return ()
@@ -159,7 +154,6 @@ class PerceptionDeclaration:
                 witness=self.on_failure.about_named(people, names),
                 target=NoTarget(),
                 seen_in_dark=self.seen_in_dark,
-                manner=manner,
                 actor_departed=actor.is_departed(),
                 involved=tuple(people.values()),
                 salience=self.salience,

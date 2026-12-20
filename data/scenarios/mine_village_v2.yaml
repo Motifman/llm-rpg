@@ -858,14 +858,20 @@ item_specs:
     state_keys:
       burning: { kind: flag, initial: true }
     lights_up: { key: burning, value: true }
-    lasts: { ticks: 16, ended_text: カンテラの灯が燃え尽きた。 }
+    lasts:
+      ticks: 16
+      ended_text: カンテラの灯が燃え尽きた。
+      left: &flame_left
+        - { at_least: 0.66, text: まだ十分に燃えている }
+        - { at_least: 0.33, text: 半分ほど }
+        - { at_least: 0, text: 残りわずか }
   torch:
     name: たいまつ
     description: 布を巻いて油を染ませた棒。手に持って燃えているあいだは辺りが見える。
     state_keys:
       burning: { kind: flag, initial: true }
     lights_up: { key: burning, value: true }
-    lasts: { ticks: 24, ended_text: 火が燃え尽き、手もとには焦げた棒だけが残った。 }
+    lasts: { ticks: 24, ended_text: 火が燃え尽き、手もとには焦げた棒だけが残った。, left: *flame_left }
   canary:
     name: カナリアの籠
     description: 小さなカナリアの入った鳥籠。
@@ -908,6 +914,26 @@ monster_kinds:
     temperament: hostile
     flees_below: never
     gives_up_after: 4
+
+monster_doing:
+  investigating: 辺りを嗅ぎ回っている
+monster_perceptions:
+  appeared:
+    witness: { dim: 暗がりから、何か大きなものが近づいてきた。 }
+    sound: { clear: 重い足音が近づいてきた。, muffled: どこかで重い足音がした。 }
+  left:
+    witness: { dim: 暗がりで、何か大きなものが遠ざかっていった。 }
+    sound: { clear: 重い足音が遠ざかっていった。, muffled: どこかで重い足音がした。 }
+  attacked:
+    sound: { clear: 獣の唸り声と、何かがぶつかる鈍い音がした。, muffled: どこかで獣の唸り声がした。 }
+  fled:
+    witness: { dim: 暗がりで、何か大きなものが身を翻した。 }
+  died:
+    witness: { dim: 暗がりで、何か大きなものが倒れた。 }
+  emerged:
+    witness: { dim: 暗がりに、何か大きなものが姿を現した。 }
+  vanished:
+    witness: { dim: 暗がりから、何か大きなものの気配が消えた。 }
 
 monster_spawns:
   north_beast: { kind: mine_beast, count: 1, home: north_tunnel, territory: [north_shaft_bottom, north_tunnel, miners_rest] }
@@ -1027,12 +1053,11 @@ person_interactions:
         - not: { is_in_section: { who: target, section: cage } }
           failure_text: 籠の中の相手には手が届かなかった。
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: pickpocket }, ticks: 3, since: last_done }
-          failure_text: 続けて手を伸ばせば気づかれそうだった。
+          failure_text: まだ次に手を伸ばす間が無かった。
       failure_text: 荷に手が届かなかった。
     effect:
       move_item: { from_who: target, to_who: actor, item: random_item_of }
     success_text: 相手の荷から何かを抜き取った。
-    allows_stealth: true
     perceived_as:
       witness:
         clear: "{actor}が{target}の荷から何かを抜き取った。"

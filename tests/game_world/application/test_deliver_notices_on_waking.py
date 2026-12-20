@@ -20,7 +20,6 @@ from ai_rpg_world.game_world.application.open_world import OpenWorld, OpenWorldC
 from ai_rpg_world.game_world.application.perception.handlers.deliver_notices_on_waking_handler import (
     DeliverNoticesOnWakingHandler,
 )
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import (
     Notable,
@@ -75,7 +74,6 @@ def _collapse() -> SightStimulus:
         ),
         target=NoTarget(),
         seen_in_dark=False,
-        manner=Openly(),
         actor_departed=False,
         involved=(_ALICE,),
         salience=Notable(),

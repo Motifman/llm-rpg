@@ -218,7 +218,17 @@ def test_code_does_not_mention_scenario_names(package: str) -> None:
 
 
 _SECTIONS_WITHOUT_IDS = frozenset(
-    {"includes", "introduction", "rules", "refusal_texts", "time", "initial_stage", "ending"}
+    {
+        "includes",
+        "introduction",
+        "rules",
+        "refusal_texts",
+        "time",
+        "initial_stage",
+        "ending",
+        "monster_doing",
+        "monster_perceptions",
+    }
 )
 
 

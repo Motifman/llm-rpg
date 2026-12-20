@@ -15,6 +15,6 @@ class PassageTraversalDeclaration:
 
     def keeps_monsters_out(self) -> bool:
         requirements = self.condition.requirements()
-        # 人を読む条件 (荷・鍵・体) は獣には当てはめようがないので、通れないものとする。作者が人だけの抜け道を書けるように (monster.md)。
-        # くじの条件も通れないものとする。獣が道を探すたびにくじを引くと、獣のいる世界の乱数の並びが道の探し方に左右される
+        # 人を読む条件 (荷・鍵・体) はモンスターには当てはめようがないので、通れないものとする。作者が人だけの抜け道を書けるように (monster.md)。
+        # くじの条件も通れないものとする。モンスターが道を探すたびにくじを引くと、モンスターのいる世界の乱数の並びが道の探し方に左右される
         return bool(requirements.subjects) or requirements.uses_chance

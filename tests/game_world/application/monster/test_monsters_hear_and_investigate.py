@@ -252,7 +252,7 @@ def test_footsteps_after_time_passes_are_heard_on_the_next_tick(design: WorldDes
 
 
 def test_people_see_the_beasts_leave_and_arrive(tmp_path: Path) -> None:
-    """打たれるまで人を追わない獣 (Retaliating) のとき、叫んだあと、北の坑道のサヨには獣が 2 匹とも詰所の方へ去るのが見え、次の tick に暗い詰所のゲンには何か大きなものが近づくのが形だけ見え、場面には暗がりに何かがいる。"""
+    """打たれるまで人を追わない獣 (Retaliating) のとき、叫んだあと、北の坑道のサヨには獣が 2 匹とも詰所の方へ去るのが見え、次の tick に暗い詰所のゲンには何かが近づくのが形だけ見え、場面には暗がりに何かがいる。"""
     design = mine_with_beasts(tmp_path / "scenarios", beasts=_RETALIATING_BEASTS)
     mine = _Mine(design, tmp_path / "world.sqlite", sayo_at=_DEN)
     mine.gen_says(Shout())
@@ -267,8 +267,8 @@ def test_people_see_the_beasts_leave_and_arrive(tmp_path: Path) -> None:
         "坑道の獣 (2)が「坑夫の詰所」の方へ去っていった。",
     ]
     assert mine.observations.texts_of(_GEN)[-2:] == [
-        "暗がりから、何か大きなものが近づいてきた。",
-        "暗がりから、何か大きなものが近づいてきた。",
+        "暗がりから、何かが近づいてきた。",
+        "暗がりから、何かが近づいてきた。",
     ]
     assert mine.scene_lines_of(_GEN).count("  - 暗がりに何かがいる") == 2
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import Final, final
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration import PerceptionDeclaration
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterPerceptionNotFittingException,
@@ -111,14 +110,13 @@ class MonsterPerceptions:
         )
 
     def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
-        # 倒した人も、獣が倒れるのを見る。倒した手応えはこの文でしか伝わらない
+        # 倒した人も、モンスターが倒れるのを見る。倒した手応えはこの文でしか伝わらない
         return self.died.seen_at(
             where,
             PersonBody(killed_by),
             {"monster": called},
             at,
             target=NoTarget(),
-            manner=Openly(),
             source=Noise(),
             present=WhoeverIsThere(),
             kind=StimulusKindInDeliveryOrder.MONSTER_DIED,

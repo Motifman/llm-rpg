@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.objects_and_items.where_item_was import CarriedBy, LyingAt
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.perception import (
@@ -44,7 +43,6 @@ class TestItemRanOutNotice:
             ),
             target=NoTarget(),
             seen_in_dark=False,
-            manner=Openly(),
             actor_departed=False,
             involved=(),
             salience=Background(),

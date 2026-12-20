@@ -50,7 +50,7 @@ from ai_rpg_world.game_world.domain.person.status_effect import (
 )
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueRule
-from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule
+from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule, NoHunger
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     FatigueAmount,
@@ -213,10 +213,15 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         self._add(PersonRevivedEvent, revived_at=now, hp_after=self._hp)
 
     def pass_time(
-        self, now: WorldTick, death: DeathRule, hunger: HungerRule, fatigue: FatigueRule, travelled: bool
+        self,
+        now: WorldTick,
+        death: DeathRule,
+        hunger: HungerRule | NoHunger,
+        fatigue: FatigueRule,
+        travelled: bool,
     ) -> None:
         if isinstance(self._life_state, Alive):
-            self._grow_hungry(now, hunger)
+            hunger.grow_in(self, now)
         # 痛手を先にするので、期限の tick にも 1 回受け、書いた tick の数だけ痛む
         self._suffer_status_effects(now)
         self._end_expired_status_effects(now)
@@ -247,6 +252,12 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
             return
         self._status_effects[effect.kind] = effect
         self._add(StatusEffectAddedEvent, effect=effect, replaced=replaced, felt=self.can_act())
+
+    def grow_hungry(self, now: WorldTick, rule: HungerRule) -> None:
+        self._require_alive("grow hungry")
+        self._change_hunger(min(self._hunger + rule.per_tick, rule.limit), rule)
+        if self._hunger >= rule.limit and isinstance(rule.starvation_damage, Damage):
+            self.take_damage(rule.starvation_damage, now, Starvation())
 
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None:
         self._require_alive("eat")
@@ -354,11 +365,6 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
 
     def fatigue_reached_limit(self, rule: FatigueRule) -> bool:
         return self._fatigue >= rule.limit
-
-    def _grow_hungry(self, now: WorldTick, rule: HungerRule) -> None:
-        self._change_hunger(min(self._hunger + rule.per_tick, rule.limit), rule)
-        if self._hunger >= rule.limit and isinstance(rule.starvation_damage, Damage):
-            self.take_damage(rule.starvation_damage, now, Starvation())
 
     def _suffer_status_effects(self, now: WorldTick) -> None:
         for effect in self._status_effects_in_order():

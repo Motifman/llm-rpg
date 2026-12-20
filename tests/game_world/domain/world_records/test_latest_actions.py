@@ -9,7 +9,6 @@ from ai_rpg_world.game_world.domain.action.action_refusal import ActionRefusal, 
 from ai_rpg_world.game_world.domain.action.actor_situation import ActorSituation
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import TooTired
 from ai_rpg_world.game_world.domain.action.interaction_attempts import ObjectInteractionAttempt
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.subject import Anyone
 from ai_rpg_world.game_world.domain.exception.game_world_exception import RepeatedMementoKeyException
@@ -42,7 +41,7 @@ _PULL_LEVER = InteractionId("pull_lever")
 _ALICE_SEARCHES = ActionAttemptForTests(actor_id=_ALICE, action_kind=ActionKind.SEARCH)
 _BOB_SEARCHES = ActionAttemptForTests(actor_id=_BOB, action_kind=ActionKind.SEARCH)
 _ALICE_PULLS_LEVER = ObjectInteractionAttempt(
-    _ALICE, thing("lever", "lift_landing"), InteractionForTests(_PULL_LEVER), ChosenArguments(), Openly()
+    _ALICE, thing("lever", "lift_landing"), InteractionForTests(_PULL_LEVER), ChosenArguments()
 )
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
 

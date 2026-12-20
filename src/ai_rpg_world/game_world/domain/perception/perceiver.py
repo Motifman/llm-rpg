@@ -5,7 +5,6 @@ from typing import final
 
 from typing_extensions import assert_never
 
-from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.exception.perception_exception import DeadPersonCannotPerceiveAsLivingException
 from ai_rpg_world.game_world.domain.lighting.lighting import Lighting
 from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesClearly, SeesNothing, SightQuality
@@ -23,7 +22,7 @@ from ai_rpg_world.game_world.domain.sound.hearing_quality import HearingQuality,
 from ai_rpg_world.game_world.domain.sound.hearing_values import HearingValues
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.sound.sound_network import NotReached, SoundReach
-from ai_rpg_world.game_world.domain.value_object import PersonId, Probability, SpotId
+from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId
 from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, Location, TravelInProgress
 
 
@@ -75,11 +74,6 @@ class LivingPerceiver:
             return NothingInView()
         return _spot_in_view(self.location)
 
-    def notices_stealthy_act(self, chance: Probability, attentive_bonus: Probability, random: RandomSource) -> bool:
-        if self.attentive:
-            chance = chance + attentive_bonus
-        return random.next_fraction() < chance.value
-
     def hears(self, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues) -> HearingQuality:
         return values.quality(self.location.sound_level_from(origin, loudness, reach, values), self.attentive)
 
@@ -128,9 +122,6 @@ class DepartedPerceiver:
     def spot_in_view(self) -> SpotId | NothingInView:
         return _spot_in_view(self.location)
 
-    def notices_stealthy_act(self, chance: Probability, attentive_bonus: Probability, random: RandomSource) -> bool:
-        return True
-
     def hears(self, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues) -> HearingQuality:
         if isinstance(self.location.sound_level_from(origin, loudness, reach, values), NotReached):
             return HearsNothing()
@@ -177,9 +168,6 @@ class DeadPerceiver:
 
     def spot_in_view(self) -> SpotId | NothingInView:
         return NothingInView()
-
-    def notices_stealthy_act(self, chance: Probability, attentive_bonus: Probability, random: RandomSource) -> bool:
-        return False
 
     def hears(self, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues) -> HearingQuality:
         return HearsNothing()
@@ -232,9 +220,6 @@ class PersonWhoLeftTheWorld:
     def spot_in_view(self) -> SpotId | NothingInView:
         return NothingInView()
 
-    def notices_stealthy_act(self, chance: Probability, attentive_bonus: Probability, random: RandomSource) -> bool:
-        return False
-
     def hears(self, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues) -> HearingQuality:
         return HearsNothing()
 
@@ -281,9 +266,6 @@ class PersonGoneFromThePlace:
 
     def spot_in_view(self) -> SpotId | NothingInView:
         return NothingInView()
-
-    def notices_stealthy_act(self, chance: Probability, attentive_bonus: Probability, random: RandomSource) -> bool:
-        return False
 
     def hears(self, origin: SpotId, loudness: Loudness, reach: SoundReach, values: HearingValues) -> HearingQuality:
         return HearsNothing()

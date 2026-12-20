@@ -5,7 +5,6 @@ from ai_rpg_world.game_world.application.action.hand_over_items import HandOverI
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.built_in_attempts import ItemHandOverAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotTogether
-from ai_rpg_world.game_world.domain.action.manner import Openly
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.exception.objects_and_items_exception import InventoryFullException
 from ai_rpg_world.game_world.domain.exception.person_exception import PersonNotAliveException
@@ -29,7 +28,7 @@ class TestHandOverItems:
         world = WorldForItemActions(alice_carries=TWO_ITEMS)
         items = world.carried_by(ALICE)
 
-        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, BOB, items, Openly())))
+        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, BOB, items)))
 
         assert isinstance(reply, ActionDone)
         assert world.carried_by(ALICE) == ()
@@ -40,7 +39,7 @@ class TestHandOverItems:
         world = WorldForItemActions(alice_carries=TWO_ITEMS)
         items = world.carried_by(ALICE)
 
-        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, CAROL, items, Openly())))
+        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, CAROL, items)))
 
         assert isinstance(reply, ActionRefused)
         assert reply.refusal.reason == NotTogether()
@@ -52,7 +51,7 @@ class TestHandOverItems:
         world = WorldForItemActions(alice_carries=TWO_ITEMS, bob_capacity=1)
         items = world.carried_by(ALICE)
 
-        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, BOB, items, Openly())))
+        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, BOB, items)))
 
         assert isinstance(reply, ActionRefused)
         assert reply.refusal.reason == WorldStateRefusal(RefusalCode(InventoryFullException.error_code))
@@ -65,7 +64,7 @@ class TestHandOverItems:
         items = world.carried_by(ALICE)
         world.fell(BOB)
 
-        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, BOB, items, Openly())))
+        reply = HandOverItems(world.carry_out)(HandOverItemsCommand(ItemHandOverAttempt(ALICE, BOB, items)))
 
         assert isinstance(reply, ActionRefused)
         assert reply.refusal.reason == WorldStateRefusal(RefusalCode(PersonNotAliveException.error_code))

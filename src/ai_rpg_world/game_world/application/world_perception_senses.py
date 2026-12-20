@@ -2,14 +2,12 @@ from __future__ import annotations
 
 from typing import final
 
-from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.lighting import Lighting, LightingConditions
 from ai_rpg_world.game_world.domain.people import PeopleSeenBy
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
 from ai_rpg_world.game_world.domain.perception import Perceiver
 from ai_rpg_world.game_world.domain.perception.perceiver_in_world import perceiver_in_world
-from ai_rpg_world.game_world.domain.rules.stealth_rule import StealthRule
 from ai_rpg_world.game_world.domain.sound import HearingValues, Loudness, SoundNetwork, SoundReach
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId
 
@@ -38,12 +36,6 @@ class WorldPerceptionSenses:
 
     def view_for(self, viewer: PersonId) -> PeopleAsSeen:
         return PeopleSeenBy.in_world(viewer, self._facts)
-
-    def random(self) -> RandomSource:
-        return self._facts.random()
-
-    def stealth(self) -> StealthRule:
-        return self._facts.rules().stealth
 
     def hearing(self) -> HearingValues:
         return self._facts.rules().hearing

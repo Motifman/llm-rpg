@@ -575,6 +575,7 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     "PersonVitals.add_status_effect": lambda: _with(
         _vitals(), lambda v: v.add_status_effect(status_effect("bleeding", expires_at=10))
     ),
+    "PersonVitals.grow_hungry": lambda: _with(_vitals(), lambda v: v.grow_hungry(WorldTick(1), _hunger_rule())),
     "PersonVitals.satisfy_hunger": lambda: _with(
         _hungry(), lambda v: v.satisfy_hunger(HungerAmount(2), _hunger_rule())
     ),

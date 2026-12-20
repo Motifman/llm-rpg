@@ -1339,7 +1339,13 @@ item_specs:
     state_keys:
       burning: { kind: flag, initial: true }
     lights_up: { key: burning, value: true }
-    lasts: { ticks: 24, ended_text: たいまつが燃え尽きて崩れた。 }
+    lasts:
+      ticks: 24
+      ended_text: たいまつが燃え尽きて崩れた。
+      left:
+        - { at_least: 0.66, text: まだ十分に燃えている }
+        - { at_least: 0.33, text: 半分ほど }
+        - { at_least: 0, text: 残りわずか }
   dry_leaves:
     name: 枯れ葉の束
     description: よく乾いた枯れ葉。火が付きやすい。

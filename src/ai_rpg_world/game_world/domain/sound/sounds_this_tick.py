@@ -54,7 +54,7 @@ class SoundsThisTick:
 
     @classmethod
     def at_start(cls, world_id: WorldId, nouns: DeclaredNouns) -> tuple[SoundsThisTick, ...]:
-        # 獣のいない世界は帳簿の行を持たない。行の無い古い world.sqlite を続きから回せるようにするため (D2421)
+        # モンスターのいない世界は帳簿の行を持たない。行の無い古い world.sqlite を続きから回せるようにするため (D2421)
         if not nouns.all_monster_spawns():
             return ()
         return (cls.start(world_id),)

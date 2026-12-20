@@ -76,7 +76,7 @@ def _listed(rest: str) -> list[_Listed]:
 
 @dataclass(frozen=True)
 class CandidateTable:
-    """``under_names`` は「"カンテラ": …」の行、``under_tools`` は「vote "決めごと": …」「"籠": … (set_sub_location)」の行。
+    """``under_names`` は「"<物の名前>": …」の行、``under_tools`` は「vote "決めごと": …」「"<場所の名前>": … (set_sub_location)」の行。
 
     ``here`` は「現在地:」の場所、``open_destinations`` は接続先のうち（通行可）の行き先。
     """
@@ -262,7 +262,7 @@ class RandomActionChoosing(ActionChoosingCompletion):
         )
 
     def _places_not_yet_visited(self, system_text: str, user_text: str) -> list[str]:
-        # 行き先を場面の名前から選ぶだけだと、坑道の奥まで歩き通す並びがまず出ない (#2536)。
+        # 行き先を場面の名前から選ぶだけだと、遠い場所まで歩き通す並びがまず出ない (#2536)。
         # 誰の訪れた場所かは、人ごとに変わらない system の文で見分ける。名札やスレッドに頼ると、シードとプロンプトだけで並びが決まらない
         table = CandidateTable.read(user_text)
         visited = self._visited.setdefault(system_text, [])

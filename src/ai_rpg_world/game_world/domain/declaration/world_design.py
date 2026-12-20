@@ -311,7 +311,7 @@ class WorldDesign:
         joint_actions = tuple(joint_actions)
         person_interactions = tuple(person_interactions)
 
-        review = WorldDesignReview(DeclaredWorldTime.of(initial_stage, day_night, weather))
+        review = WorldDesignReview(DeclaredWorldTime.of(initial_stage, day_night, weather), world_rules)
         for declared in object_interactions:
             review.interaction(
                 RulePlacement.in_action(
@@ -767,7 +767,7 @@ class WorldDesign:
     ) -> tuple[Stimulus, ...]:
         if isinstance(origin, Teleported):
             return ()
-        # 着いた tick のうちに条件が外れた獣は、届けるときにはもう個体が無いので、湧きの帳簿に聞く
+        # 着いた tick のうちに条件が外れたモンスターは、届けるときにはもう個体が無いので、湧きの帳簿に聞く
         records = facts.monster_spawn_records()
         return self.monster_perceptions_of(records.spec_of(arriving.monster, self._nouns)).appeared_at(
             where,
@@ -1004,7 +1004,7 @@ class _WaysForMonsters:
         return self._passable_by_territory[within]
 
     def _passable_now(self) -> frozenset[PassageId]:
-        # 獣が道を探すときに初めて通れる通路を確かめる。獣のいない世界や動かない tick では条件を読まない
+        # モンスターが道を探すときに初めて通れる通路を確かめる。モンスターのいない世界や動かない tick では条件を読まない
         if self._passable is None:
             self._passable = self._design.passable_for_monsters(self._facts)
         return self._passable

@@ -27,7 +27,6 @@ from ai_rpg_world.game_world.domain.action.action_outcome_for_actor import Nothi
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NoOneFoundInTheDark, NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.declared_section_access import DeclaredSectionAccess
 from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords, NoIntroductionWords
-from ai_rpg_world.game_world.domain.action.manner import Manner, Openly
 from ai_rpg_world.game_world.domain.action.offered_action import (
     ATTACK_MONSTER_HOW,
     BALLOT,
@@ -210,7 +209,6 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
             perception=self._perception(design),
             names=self._names(design, situation),
             target=self._witnessed_target(),
-            manner=self._witnessed_manner(),
             source=Noise(),
         )
 
@@ -228,9 +226,6 @@ class _BuiltInAttempt(TriggerAnswersNothingByDefault, ABC):
 
     def _witnessed_target(self) -> PersonId | NoTarget:
         return NoTarget()
-
-    def _witnessed_manner(self) -> Manner:
-        return Openly()
 
 
 class _OnOneItem(_BuiltInAttempt):
@@ -373,7 +368,6 @@ class SpeechAttempt(_BuiltInAttempt):
             perception=design.built_in_action_perceptions.speech(self.reach),
             names={"speech": content},
             target=self.reach.listener(),
-            manner=Openly(),
             source=self.reach.voice_saying(self.actor, content, design.name_learning_texts.learned),
         )
 
@@ -427,7 +421,6 @@ class IntroductionAttempt(_BuiltInAttempt):
             perception=self.words.perceived_through(design.built_in_action_perceptions),
             names=self._names(design, situation),
             target=NoTarget(),
-            manner=Openly(),
             source=Voice(NotWhispered(), (Introduction(self.actor, design.name_learning_texts.learned),)),
         )
 
@@ -578,7 +571,6 @@ class ItemHandOverAttempt(_BuiltInAttempt):
     actor: PersonId
     to: PersonId
     items: tuple[ItemInstanceId, ...]
-    manner: Manner
 
     def __post_init__(self) -> None:
         if not self.items:
@@ -600,9 +592,6 @@ class ItemHandOverAttempt(_BuiltInAttempt):
 
     def _witnessed_target(self) -> PersonId | NoTarget:
         return self.to
-
-    def _witnessed_manner(self) -> Manner:
-        return self.manner
 
     def person_as(self, kind: SubjectKind) -> PersonId:
         if kind is SubjectKind.TARGET:
@@ -629,16 +618,12 @@ class GroundItemPickupAttempt(_OnOneItem):
 
     actor: PersonId
     item: ItemInstanceId
-    manner: Manner
 
     def exertion(self) -> Exertion:
         return UsesBody()
 
     def copresence_requirements(self) -> tuple[CopresenceRequirement, ...]:
         return (WithGroundItem(self.item),)
-
-    def _witnessed_manner(self) -> Manner:
-        return self.manner
 
 
 @final
@@ -652,13 +637,9 @@ class ItemDropAttempt(_OnOneItem):
 
     actor: PersonId
     item: ItemInstanceId
-    manner: Manner
 
     def exertion(self) -> Exertion:
         return UsesBody()
-
-    def _witnessed_manner(self) -> Manner:
-        return self.manner
 
 
 @final

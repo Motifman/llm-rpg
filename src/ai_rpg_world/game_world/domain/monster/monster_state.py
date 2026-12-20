@@ -154,11 +154,11 @@ class MonsterSurroundings:
         return self.move_to(self._one_of(neighbours))
 
     def _within(self) -> frozenset[SpotId]:
-        # どの気性の獣も縄張りの外へは道を選ばない。縄張りの外は、その獣には無いのと同じ (D2453)
+        # どの気性のモンスターも縄張りの外へは道を選ばない。縄張りの外は、そのモンスターには無いのと同じ (D2453)
         return frozenset(self.territory)
 
     def _one_of(self, choices: tuple[_Choice, ...]) -> _Choice:
-        # 1 つしか無いときはくじを引かない。獣のそばに人が 1 人しかいない run で乱数の並びを変えない
+        # 1 つしか無いときはくじを引かない。モンスターのそばに人が 1 人しかいない run で乱数の並びを変えない
         if len(choices) == 1:
             return choices[0]
         return choices[int(self.random.next_fraction() * len(choices))]

@@ -109,8 +109,8 @@ class TestHungerRuleDeclaration:
         with pytest.raises(RuleLimitBelowOneException):
             _rule((_level(0, "満腹"),), limit=0)
 
-    def test_per_tick_of_zero_is_accepted_for_a_world_without_hunger(self) -> None:
-        """腹が減らない世界のため、per_tick 0 を受け付ける。"""
+    def test_per_tick_of_zero_is_accepted_for_hunger_that_does_not_grow(self) -> None:
+        """空腹はあるが時間では進まない世界のため、per_tick 0 を受け付ける。"""
         rule = _rule(_LEVELS, per_tick=0)
 
         assert rule.per_tick == HungerAmount(0)

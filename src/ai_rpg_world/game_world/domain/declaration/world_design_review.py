@@ -35,6 +35,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.discoverable_declaration im
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation, DesignWarning
 from ai_rpg_world.game_world.domain.effect.effect import Effect
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
 
 
@@ -112,8 +113,9 @@ _NAMEABLE_IN_SECTION_ACCESS_PERCEPTION = frozenset({"actor", "section"})
 
 
 class WorldDesignReview:
-    def __init__(self, world_time: DeclaredWorldTime) -> None:
+    def __init__(self, world_time: DeclaredWorldTime, world_rules: WorldRules) -> None:
         self._world_time = world_time
+        self._world_rules = world_rules
         self.flaws: list[DesignFlaw] = []
         self.warnings: list[DesignWarning] = []
         self._read: list[tuple[DesignLocation, Requirements]] = []
@@ -140,6 +142,7 @@ class WorldDesignReview:
     def requirements(self, placement: RulePlacement, requirements: Requirements) -> None:
         self.flaws += placement.flaws_of(requirements)
         self.flaws += self._world_time.flaws_of(placement.location, requirements)
+        self.flaws += self._world_rules.flaws_of(placement.location, requirements)
         self._read.append((placement.location, requirements))
 
     def notice(self, placement: RulePlacement, notice: HappeningNotice | NoNotice) -> None:

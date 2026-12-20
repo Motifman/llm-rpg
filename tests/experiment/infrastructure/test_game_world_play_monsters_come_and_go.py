@@ -142,7 +142,7 @@ def test_snake_comes_at_night_and_goes_in_the_morning_across_a_resume(tmp_path: 
 @pytest.mark.parametrize(
     ("doing", "told"),
     [
-        ({3: "配電を復旧する"}, "暗がりから、何か大きなものの気配が消えた。"),
+        ({3: "配電を復旧する"}, "暗がりから、何かの気配が消えた。"),
         ({2: "灯りだけをつける", 4: "配電を復旧する"}, "大蛇の姿が見えなくなった。"),
     ],
     ids=["light_and_condition_by_one_act", "seen_in_the_light_first"],

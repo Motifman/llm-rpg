@@ -17,6 +17,6 @@ class StimuliInDeliveryOrder:
         return iter(self._stimuli)
 
     def leave_sounds_in(self, sounds: SoundsThisTick | NoMonsterListening, senses: PerceptionSenses) -> None:
-        # 獣は同じ大きさの音なら先に書かれた方へ向かうので、書く順もイベントの出た順に任せない (D2553)
+        # モンスターは同じ大きさの音なら先に書かれた方へ向かうので、書く順もイベントの出た順に任せない (D2553)
         for stimulus in self._stimuli:
             stimulus.leave_sound_in(sounds, senses)

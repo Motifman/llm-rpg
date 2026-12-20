@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
@@ -88,10 +88,10 @@ class SatisfyHungerEffect:
         person = self.who.person_in(trigger)
         if fell_midway(person, world):
             return
-        world.vitals(person).satisfy_hunger(self.amount, facts.rules().hunger)
+        facts.rules().hunger.satisfy_in(world.vitals(person), self.amount)
 
     def requirements(self) -> Requirements:
-        return self.who.requirements()
+        return replace(self.who.requirements(), uses_hunger=True)
 
 
 @final
