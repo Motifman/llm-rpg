@@ -310,7 +310,7 @@ class DeclaredNouns:
         return tuple(self._monster_spawns)
 
     def monster_called(self, spec_id: MonsterSpecId, number: MonsterNumber) -> DisplayName:
-        # 居合わせた数でなく世界の数で決める。場所によって同じ獣の呼び名が変わらないように (D2420)
+        # 居合わせた数でなく世界の数で決める。場所によって同じモンスターの呼び名が変わらないように (D2420)
         name = self.monster_spec_of(spec_id).name
         same_kind = sum(spawn.count.value for spawn in self._monster_spawns if spawn.spec == spec_id)
         return name if same_kind == 1 else DisplayName(f"{name.text} ({number.value})")

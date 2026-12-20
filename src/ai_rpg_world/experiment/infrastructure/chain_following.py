@@ -97,7 +97,7 @@ class WayFinding:
                 self._closed.add((here, neighbour))
         came_from = self._ways_from(here, world_map)
         if goal not in came_from:
-            # よそで見た塞がりは、水が引くなどして開いているかもしれない。行き場が無いまま止まらないよう、見直しに行く
+            # よそで見た塞がりは、あとで開いているかもしれない。行き場が無いまま止まらないよう、見直しに行く
             self._closed = {way for way in self._closed if way[0] == here}
             came_from = self._ways_from(here, world_map)
         if goal not in came_from or goal == here:

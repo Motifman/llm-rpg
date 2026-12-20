@@ -430,7 +430,7 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
         # **executor を `with` で囲まない。** `with` の退出は
         # `shutdown(wait=True)` なので、cap で例外を投げても下位の call が
         # 終わるまでブロックし、「hard cap」が実質無効だった (実測: cap 0.5s /
-        # call 3s で、例外は 0.5s・退出は 3.0s)。供物競争 run では cap 95s に
+        # call 3s で、例外は 0.5s・退出は 3.0s)。ある run では cap 95s に
         # 対して 13 件が待ち切っており、run 時間の 16% を占めていた。
         ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         try:

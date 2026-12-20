@@ -15,7 +15,7 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     clock = session.clock()
     clock.advance(facts.day_night())
     now = clock.now()
-    # 獣が見るのは移動を進めたあとの居場所。1 tick の通路を行った人は進めると向こうに着いているので、出ていく姿は進める前に控える
+    # モンスターが見るのは移動を進めたあとの居場所。1 tick の通路を行った人は進めると向こうに着いているので、出ていく姿は進める前に控える
     leaving = world.whereabouts().people_leaving()
     world.whereabouts().advance_travels(facts.passages().closed_passages(), now)
     rules = facts.rules()

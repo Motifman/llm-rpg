@@ -21,8 +21,8 @@ def _require_text(field_name: str, value: object) -> None:
 class BeingAttachment:
     """同時に入れる環境は 1 つまで (``Being.attach``)。離れても経験は Being に残る。
 
-    - ``environment_id``: 環境が付けた識別子 (例: ``mine_village_v1#1``)。照合にだけ使う
-    - ``environment_name``: 環境の表示の名前 (例: 廃坑の山村)。エピソードに書く名前と同じ
+    - ``environment_id``: 環境が付けた識別子。照合にだけ使う
+    - ``environment_name``: 環境の表示の名前。エピソードに書く名前と同じ
     - ``known_facts``: この世界で知っていること。人柄に混ぜると、別の世界へ持ち越してしまう (D2222)
     """
 
