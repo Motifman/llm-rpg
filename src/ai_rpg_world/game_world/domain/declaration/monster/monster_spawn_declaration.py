@@ -37,7 +37,7 @@ class MonsterSpawnDeclaration:
     def disconnected_territory_flaws(
         self, at: Callable[[str], DesignLocation], passages: Iterable[PassageDeclaration]
     ) -> list[DesignFlaw]:
-        # 獣は縄張りの外へ道を選ばない (D2453)。ねぐらと行き来できない場所は、獣が着けないか、着いたら帰れない
+        # モンスターは縄張りの外へ道を選ばない (D2453)。ねぐらと行き来できない場所は、モンスターが着けないか、着いたら帰れない
         inside = [passage for passage in passages if set(passage.ends) <= set(self.territory)]
         from_home = _reached_from(self.home, inside, forward=True)
         to_home = _reached_from(self.home, inside, forward=False)

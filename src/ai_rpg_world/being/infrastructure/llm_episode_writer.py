@@ -35,7 +35,7 @@ SYSTEM_PROMPT = f"""\
 
 【1 件に書くこと】
 - about: どんな記憶か。{INDEX_TEXT_MAX_LENGTH} 字まで
-- recall_when: どんな時に思い出すとよいか。{INDEX_TEXT_MAX_LENGTH} 字まで。「金庫や鍵の話が出たとき」のように場面で書く
+- recall_when: どんな時に思い出すとよいか。{INDEX_TEXT_MAX_LENGTH} 字まで。「約束の話が出たとき」のように場面で書く
 - body: 本文。{BODY_MAX_LENGTH} 字まで。そのとき見たこと・したこと・感じたことを、そのときの自分の言葉で書く。後から分かったことは混ぜない
 
 【書かないこと】

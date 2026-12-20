@@ -21,7 +21,7 @@ class DisplayName:
             raise MultilineDisplayNameException(f"DisplayName must be a single line, got {self.text!r}")
 
     def is_called_in(self, words: str) -> bool:
-        # 語の切れ目が取りにくいので、名前の端と同じ文字種が前後に続くときは、長い語の一部とみなす (「ハルカ」に「ハル」は無い)
+        # 語の切れ目が取りにくいので、名前の端と同じ文字種が前後に続くときは、長い語の一部とみなす
         name = self.text
         start = words.find(name)
         while start != -1:

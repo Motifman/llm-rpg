@@ -111,7 +111,7 @@ class MonsterPerceptions:
         )
 
     def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
-        # 倒した人も、獣が倒れるのを見る。倒した手応えはこの文でしか伝わらない
+        # 倒した人も、モンスターが倒れるのを見る。倒した手応えはこの文でしか伝わらない
         return self.died.seen_at(
             where,
             PersonBody(killed_by),

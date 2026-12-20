@@ -46,7 +46,7 @@ def episode_index_revision_parameters() -> dict[str, Any]:
             ABOUT: {"type": "string", "description": "どんな記憶か。"},
             RECALL_WHEN: {
                 "type": "string",
-                "description": "どんな時に思い出すとよいか。「金庫や鍵の話が出たとき」のように場面で書く。",
+                "description": "どんな時に思い出すとよいか。「約束の話が出たとき」のように場面で書く。",
             },
         },
         "required": [HANDLE, ABOUT, RECALL_WHEN],

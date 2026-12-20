@@ -41,7 +41,7 @@ class FreeText:
 
 @dataclass(frozen=True, kw_only=True)
 class Candidate:
-    """``shown_under`` は、道筋の最初の段の候補を並べて見せるときに頭に置く名前 (例: 籠に乗り込むの、昇降機の籠)。"""
+    """``shown_under`` は、道筋の最初の段の候補を並べて見せるときに頭に置く名前。"""
 
     label: str | PersonInText
     values: Sequence[ChoiceValue] = field(default_factory=tuple)
@@ -62,7 +62,7 @@ class Candidate:
 
 @dataclass(frozen=True, kw_only=True)
 class PickOne:
-    """``writes`` は、候補を並べないときに、何を書くかを伝える言葉 (例: 奪う品の名前)。
+    """``writes`` は、候補を並べないときに、何を書くかを伝える言葉。
     ``omission_note`` は、この値を省いてもよいときの、省くとどうなるかを伝える文 (例: choice を省くと棄権)。
     """
 

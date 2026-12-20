@@ -454,8 +454,8 @@ class TestBeingTold:
         assert (on_the_way, swamp.in_world()) == (NotAtSpot(), [])
         assert not [text for text in (*swamp.told(_HARU), *swamp.told(_MIO)) if "見えなくなった" in text]
 
-    def test_dark_swamp_tells_only_that_something_big_came_and_went(self, tmp_path: Path) -> None:
-        """夜が暗い沼では、湧いたとき「暗がりに、何か大きなものが姿を現した。」、消えたとき「暗がりから、何か大きなものの気配が消えた。」が届き、大蛇とは分からない。"""
+    def test_dark_swamp_tells_only_that_something_came_and_went(self, tmp_path: Path) -> None:
+        """夜が暗い沼では、湧いたとき「暗がりに、何かが姿を現した。」、消えたとき「暗がりから、何かの気配が消えた。」が届き、大蛇とは分からない。"""
         swamp = _Swamp(
             tmp_path,
             SWAMP_AT_NIGHT.replace(
@@ -466,8 +466,8 @@ class TestBeingTold:
         swamp.pass_time(5)
 
         told = swamp.told(_HARU)
-        assert "暗がりに、何か大きなものが姿を現した。" in told
-        assert "暗がりから、何か大きなものの気配が消えた。" in told
+        assert "暗がりに、何かが姿を現した。" in told
+        assert "暗がりから、何かの気配が消えた。" in told
         assert not [text for text in told if "大蛇" in text]
 
     @pytest.mark.parametrize(
@@ -478,7 +478,7 @@ class TestBeingTold:
     def test_one_never_made_out_in_the_dark_is_not_named_when_it_goes_as_it_lightens(
         self, tmp_path: Path, scenario: str
     ) -> None:
-        """暗くて正体の分からなかった獣が、沼の明るくなる tick に消えると、明るくなった理由が時間帯・天候・同じ tick の出来事のどれでも、届くのは「暗がりから、何か大きなものの気配が消えた。」で、名前は一度も出ない。"""
+        """暗くて正体の分からなかった獣が、沼の明るくなる tick に消えると、明るくなった理由が時間帯・天候・同じ tick の出来事のどれでも、届くのは「暗がりから、何かの気配が消えた。」で、名前は一度も出ない。"""
         swamp = _Swamp(tmp_path, scenario)
         swamp.pass_time(4)
         before = swamp.lighting_of(_SWAMP)
@@ -487,7 +487,7 @@ class TestBeingTold:
         told = swamp.told(_HARU)
         assert (before, swamp.lighting_of(_SWAMP)) == (Lighting.DARK, Lighting.DUSKY)
         assert "暗闇から何かに襲われた。" in told
-        assert [text for text in told if "消えた" in text] == ["暗がりから、何か大きなものの気配が消えた。"]
+        assert [text for text in told if "消えた" in text] == ["暗がりから、何かの気配が消えた。"]
         assert not [text for text in told if "大蛇" in text]
 
     def test_one_seen_in_the_light_is_named_when_it_goes_as_it_darkens(self, tmp_path: Path) -> None:
@@ -506,7 +506,7 @@ class TestBeingTold:
     @pytest.mark.parametrize(
         ("lit", "becomes", "told"),
         [
-            ("dark", Lighting.BRIGHT, "暗がりから、何か大きなものの気配が消えた。"),
+            ("dark", Lighting.BRIGHT, "暗がりから、何かの気配が消えた。"),
             ("bright", Lighting.DARK, "大蛇の姿が見えなくなった。"),
         ],
         ids=["lightened", "darkened"],
