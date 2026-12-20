@@ -131,7 +131,7 @@ class RandomItemOf:                         # 見えない荷の中から世界�
     pass
 ```
 
-誰の持ち物から選ぶかは `MoveItemEffect.from_who` だけが持つ。選び方にも持たせると、手放す人を 2 か所に書けて食い違うため (D2024)。
+誰の持ち物から選ぶかは `MoveItemEffect.from_who` だけが持つ。選び方にも持たせると、手放す人を 2 か所に書けて食い違うため (D2024)。エージェントに見せる品物の候補も、この `from_who` の人の見えている持ち物から出す (D2637)。
 
 盗みは作者が書く操作。起きている相手の荷からは `RandomItemOf`、手の物は見えているので `ItemByArgument(..., InHands)`、倒れた人と死んだ人は全部見えるので `ItemByArgument(..., Anywhere)`。荷が空なら集約が断り、盗もうとした人に「荷は空だった」が届く。
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration, TextArgument
@@ -22,6 +22,7 @@ from ai_rpg_world.game_world.domain.action.unfound_listener import (
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.people import PeopleAsSeen, PeopleSeenBy, PersonRef
 from ai_rpg_world.game_world.domain.people.person_handle import PersonHandle
+from ai_rpg_world.game_world.domain.perception import NoTarget
 from ai_rpg_world.game_world.domain.perception.names_in_world import NamesInWorld
 from ai_rpg_world.game_world.domain.perception.nothing_in_view import NothingInView
 from ai_rpg_world.game_world.domain.perception.surroundings import VisibleSurroundings
@@ -29,7 +30,9 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 
 if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.condition.subject import Subject
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
+    from ai_rpg_world.game_world.domain.declaration.verb.interaction_declaration import InteractionDeclaration
     from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 
 _SOMEONE_IN_THE_DARK = DisplayName("暗がりの誰か")
@@ -51,7 +54,9 @@ class ChoiceWording:
         self.design = design
         self.facts = facts
         self.people = people
-        self._items_seen_on = items_seen_on
+        self._items_seen_on: dict[PersonId | NoTarget, tuple[ItemInstanceId, ...]] = dict(
+            (*items_seen_on.items(), (actor, facts.inventory(actor).items()))
+        )
 
     @classmethod
     def for_person(cls, actor: PersonId, facts: WorldFacts, design: WorldDesign) -> ChoiceWording:
@@ -135,24 +140,20 @@ class ChoiceWording:
     def item(self, value: OfferedValue, item: ItemInstanceId) -> OfferedStep:
         return OfferedStep(value, NamesInWorld(self.facts).item_name(item), item)
 
-    # 品物の引数がどの品物を指すかは、まだ宣言に書かれていない (#2247)。人への操作は相手の見えている持ち物、
-    # 暗がりの相手は持ち物が見えないので無し、ほかは自分の持ち物から出す。決め方を変えるときはこの 3 つだけを直す。
-    def arguments_on_things(self, declared: tuple[ArgumentDeclaration, ...]) -> tuple[OfferedInput, ...]:
-        return self._arguments(declared, self.facts.inventory(self._actor).items())
-
-    def arguments_toward(self, declared: tuple[ArgumentDeclaration, ...], person: PersonId) -> tuple[OfferedInput, ...]:
-        return self._arguments(declared, self._items_seen_on.get(person, ()))
-
-    def arguments_toward_unseen(self, declared: tuple[ArgumentDeclaration, ...]) -> tuple[OfferedInput, ...]:
-        return self._arguments(declared, ())
-
-    def _arguments(
-        self, declared: tuple[ArgumentDeclaration, ...], items: tuple[ItemInstanceId, ...]
+    def arguments(
+        self, interaction: InteractionDeclaration, person_seen_as: Callable[[Subject], PersonId | NoTarget]
     ) -> tuple[OfferedInput, ...]:
-        return tuple(self._argument(argument, items) for argument in declared)
+        return tuple(self._argument(argument, interaction, person_seen_as) for argument in interaction.arguments)
 
-    def _argument(self, argument: ArgumentDeclaration, items: tuple[ItemInstanceId, ...]) -> OfferedInput:
+    def _argument(
+        self,
+        argument: ArgumentDeclaration,
+        interaction: InteractionDeclaration,
+        person_seen_as: Callable[[Subject], PersonId | NoTarget],
+    ) -> OfferedInput:
         value = OfferedValue(argument.name.value, argument.writes.text)
         if isinstance(argument.kind, TextArgument):
             return OfferedFreeText(value, writes=argument.writes)
+        (giver,) = interaction.givers_of_item(argument.name)
+        items = self._items_seen_on.get(person_seen_as(giver), ())
         return OfferedItemPick(value, tuple(self.item(value, item) for item in items), argument.writes)

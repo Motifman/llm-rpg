@@ -394,7 +394,7 @@ class InteractionDeclaration:
 @dataclass(frozen=True)
 class ArgumentDeclaration:
     name: ArgumentName
-    kind: TextArgument | ItemArgument       # TextArgument: 文 (書く内容、合言葉) / ItemArgument: 場面に見えている品物から 1 つ
+    kind: TextArgument | ItemArgument       # TextArgument: 文 (書く内容、合言葉) / ItemArgument: 効果がその品物を手放させる人の、見えている持ち物から 1 つ (D2637)
 
 @final
 @dataclass(frozen=True)
@@ -882,6 +882,7 @@ infrastructure: YAML を読む (scenario_format.md)
 - 断りの文の表 (`RefusalTexts`)、組み込みの行為の知覚の文 (`BuiltInActionPerceptions`)、場面と知らせの文 (`SurroundingsTexts`) の既定は、コードではなくデータ (共通のシナリオの部品) として 1 つ用意し、シナリオはそれを取り込んで必要な行だけ書き換える。起きうる理由や、世界で行える組み込みの行為が表に無ければ `DesignFlaw`
 - 理由が誰かに届く条件 (操作の前提、区画に入る条件、通路を通る条件) の根に `failure_text` が無ければ `DesignFlaw`。出来事・反応・終わり・見つかる物の条件には求めない
 - 効果と条件が読む引数の名前が、操作の宣言の `arguments` に無ければ `DesignFlaw`
+- 品物の引数を効果が手放させる人が、選ぶ時点でちょうど 1 人に決まらなければ `DesignFlaw`。どの効果も使わない、効果の枝によって違う人から取る、`each_person` から取る、のどれも断る (D2637)
 - `WorldStage`・昼夜・天候を宣言していない世界で、それを見る条件を書いていれば `DesignFlaw`。昼夜に宣言していない段階の名前を見る条件も同じ
 - 空腹の無い世界 (`NoHunger`) で、空腹を見る条件か満たす効果を書いていれば `DesignFlaw` (D2628)
 - 行う人に知りえない所属 ([condition.md](condition.md) の伏せた所属) を見る前提は `DesignWarning`。前提は、操作の前提、区画の入る条件、通路の通り方の条件

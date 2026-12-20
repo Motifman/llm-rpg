@@ -7,19 +7,25 @@ from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration, ItemArgument
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.offered_action import OfferedItemPick, OfferedStep, OfferedValue
+from ai_rpg_world.game_world.domain.condition.subject import Actor, Target
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.effect.item_effects import Anywhere, ItemByArgument, MoveItemEffect
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.verb_declarations_for_tests import pull_lever
 from tests.game_world.support.world_design_for_tests import character, compose_world, item_spec, nouns, spot
 
 _WORLD = WorldId("wording_world")
 _ALICE = PersonId("alice")
 _BOB = PersonId("bob")
 _ROPE = item_spec("rope")
-_LOOT = (ArgumentDeclaration(ArgumentName("loot"), ItemArgument(writes=DisplayName("品物の名前"))),)
+_LOOT = replace(
+    pull_lever((ArgumentDeclaration(ArgumentName("loot"), ItemArgument(writes=DisplayName("品物の名前"))),)),
+    effect=MoveItemEffect(Target(), Actor(), ItemByArgument(ArgumentName("loot"), Anywhere())),
+)
 _LOOT_VALUE = OfferedValue("loot", "品物の名前")
 
 
@@ -45,7 +51,7 @@ class TestChoiceWordingForPerson:
 
         wording = ChoiceWording.for_person(_ALICE, session.facts(), design)
 
-        assert wording.arguments_toward(_LOOT, _BOB) == (
+        assert wording.arguments(_LOOT, lambda _: _BOB) == (
             OfferedItemPick(
                 _LOOT_VALUE, (OfferedStep(_LOOT_VALUE, DisplayName("rope"), rope),), DisplayName("品物の名前")
             ),
@@ -58,4 +64,6 @@ class TestChoiceWordingForPerson:
 
         wording = ChoiceWording.for_person(_ALICE, session.facts(), design)
 
-        assert wording.arguments_toward(_LOOT, _BOB) == (OfferedItemPick(_LOOT_VALUE, (), DisplayName("品物の名前")),)
+        assert wording.arguments(_LOOT, lambda _: _BOB) == (
+            OfferedItemPick(_LOOT_VALUE, (), DisplayName("品物の名前")),
+        )

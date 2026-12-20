@@ -110,7 +110,7 @@ from ai_rpg_world.game_world.domain.condition.condition import NoText
 from ai_rpg_world.game_world.domain.condition.connectives import AllOfCondition, NotCondition
 from ai_rpg_world.game_world.domain.condition.flag_conditions import FlagIsRaisedCondition
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
-from ai_rpg_world.game_world.domain.condition.subject import Target
+from ai_rpg_world.game_world.domain.condition.subject import Actor, Target
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.character.group_declaration import (
     GroupDeclaration,
@@ -133,6 +133,7 @@ from ai_rpg_world.game_world.domain.declaration.verb.noun_interaction_declaratio
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.effect.body_effects import DamageEffect
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
+from ai_rpg_world.game_world.domain.effect.item_effects import Anywhere, ItemByArgument, MoveItemEffect
 from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregates
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ActionNotOfferedException,
@@ -704,7 +705,9 @@ _GRAB = replace(
     pull_lever((ArgumentDeclaration(ArgumentName("loot"), ItemArgument(writes=DisplayName("品物の名前"))),)),
     interaction_id=InteractionId("grab"),
     display_label=DisplayName("持ち物をつかむ"),
+    effect=MoveItemEffect(Target(), Actor(), ItemByArgument(ArgumentName("loot"), Anywhere())),
 )
+_HAND_IN = replace(_GRAB, effect=MoveItemEffect(Actor(), Actor(), ItemByArgument(ArgumentName("loot"), Anywhere())))
 
 
 class TestOfferedActions:
@@ -757,12 +760,12 @@ class TestOfferedActions:
         )
 
     def test_item_argument_of_an_object_interaction_offers_the_actors_items(self) -> None:
-        """物への操作の品物の引数は、行う人 (alice) の持ち物 (ランプと石) を候補にする。"""
-        mine = _Mine(object_interactions=(_GRAB,))
+        """行う人 (alice) が手放す、物への操作の品物の引数は、alice の持ち物 (ランプと石) を候補にする。"""
+        mine = _Mine(object_interactions=(_HAND_IN,))
         door, lamp, rock = mine.design.nouns.object_of(_DOOR.object_id), mine.lamp(), mine.rock()
         loot = OfferedValue("loot", "品物の名前")
 
-        offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _GRAB, ArgumentsNotChosen()))
+        offered = mine.offered(ObjectInteractionAttempt(_ALICE, door, _HAND_IN, ArgumentsNotChosen()))
 
         assert offered.inputs == (
             OfferedItemPick(
@@ -773,7 +776,7 @@ class TestOfferedActions:
         )
 
     def test_item_argument_of_a_person_interaction_offers_the_items_seen_on_the_target(self) -> None:
-        """人への操作の品物の引数は、相手に見えている持ち物だけを候補にする。"""
+        """相手が手放す操作の品物の引数は、相手に見えている持ち物だけを候補にする。"""
         mine = _Mine(person_interactions=(_GRAB,))
         rock = mine.rock()
         loot = OfferedValue("loot", "品物の名前")
@@ -793,7 +796,7 @@ class TestOfferedActions:
         assert offered.steps[0] == OfferedStep(INTERACTION_TARGET, DisplayName("暗がりの誰か"))
 
     def test_someone_in_the_dark_offers_no_items_for_an_item_argument(self) -> None:
-        """暗がりの誰かへの、品物の引数を取る操作は、相手の持ち物が見えないので品物の候補が無い。"""
+        """暗がりの誰かが手放す操作は、相手の持ち物が見えないので品物の候補が無い。"""
         mine = _Mine(Lighting.DARK, person_interactions=(replace(_GRAB, reaches_unseen=True),))
         grab = replace(_GRAB, reaches_unseen=True)
         loot = OfferedValue("loot", "品物の名前")
