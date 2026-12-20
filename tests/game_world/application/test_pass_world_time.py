@@ -41,7 +41,6 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     WeatherState,
 )
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
-from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_transitions import WeatherTransitions
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
 from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import NoEnding
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -88,6 +87,7 @@ from tests.game_world.domain.whereabouts._builders import CLOSED, door
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
+    CLEAR_TURNS_CLOUDY_ONE_IN_FOUR,
     character,
     clock_wording,
     compose_world,
@@ -634,7 +634,7 @@ class TestAcceptWorldTimePassageWeather:
 
     def test_weather_changes_only_at_multiples_of_its_ticks(self) -> None:
         """3 tick ごとに変わる天候は、1, 2 tick 目には引かず、3 tick 目に 1 回引いた値 (0.8 は晴れの次の曇り) で変わる。"""
-        world = _World(weather=_weather(ChangesEvery(Ticks(3), WeatherTransitions.default())), fractions=(0.8,))
+        world = _World(weather=_weather(ChangesEvery(Ticks(3), CLEAR_TURNS_CLOUDY_ONE_IN_FOUR)), fractions=(0.8,))
 
         world.pass_ticks(2)
         before = _weather_now(world)

@@ -55,44 +55,8 @@ class WeatherTransitions:
         if len(set(currents)) != len(currents):
             raise WeatherTransitionDuplicatedException(f"a weather has two odds: {currents}")
 
-    @classmethod
-    def default(cls) -> WeatherTransitions:
-        return cls(
-            odds=tuple(
-                NextWeatherOdds(
-                    current=current,
-                    candidates=tuple(WeightedWeather(weather=w, weight=n) for w, n in candidates),
-                )
-                for current, candidates in _DEFAULT_WEIGHTS
-            )
-        )
-
     def next_after(self, current: WeatherType, roll: Probability) -> WeatherType:
         for odds in self.odds:
             if odds.current == current:
                 return odds.pick(roll)
         return current
-
-
-_DEFAULT_WEIGHTS: tuple[tuple[WeatherType, tuple[tuple[WeatherType, int], ...]], ...] = (
-    (WeatherType.CLEAR, ((WeatherType.CLEAR, 70), (WeatherType.CLOUDY, 25), (WeatherType.FOG, 5))),
-    (
-        WeatherType.CLOUDY,
-        (
-            (WeatherType.CLEAR, 30),
-            (WeatherType.CLOUDY, 40),
-            (WeatherType.RAIN, 15),
-            (WeatherType.SNOW, 5),
-            (WeatherType.FOG, 10),
-        ),
-    ),
-    (
-        WeatherType.RAIN,
-        ((WeatherType.CLOUDY, 30), (WeatherType.RAIN, 40), (WeatherType.HEAVY_RAIN, 20), (WeatherType.STORM, 10)),
-    ),
-    (WeatherType.HEAVY_RAIN, ((WeatherType.RAIN, 50), (WeatherType.HEAVY_RAIN, 30), (WeatherType.STORM, 20))),
-    (WeatherType.SNOW, ((WeatherType.CLOUDY, 40), (WeatherType.SNOW, 50), (WeatherType.BLIZZARD, 10))),
-    (WeatherType.BLIZZARD, ((WeatherType.SNOW, 60), (WeatherType.BLIZZARD, 40))),
-    (WeatherType.FOG, ((WeatherType.CLEAR, 40), (WeatherType.CLOUDY, 30), (WeatherType.FOG, 30))),
-    (WeatherType.STORM, ((WeatherType.RAIN, 40), (WeatherType.HEAVY_RAIN, 30), (WeatherType.STORM, 30))),
-)
