@@ -10,7 +10,7 @@ introduction:
 rules:
   hunger: { starvation_damage: 2 }
 
-# 始まる時刻、天候の順と間隔は、互いに合わせて決めている。変えたら、出来事の storm_* と tide_* の時刻と文も見直す。
+# 始まる時刻、天候の順と間隔は、互いに合わせて決めている。変えたら、出来事の storm_*、tide_*、ship*、hope_runs_out の時刻と文も見直す。
 time:
   day_night:
     ticks_per_day: 48
@@ -76,6 +76,16 @@ spots:
             - not: { weather_is: storm }
         text: 北東の遠くに、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。
       - { when: *clear_view, text: 浜の北に、森の緑が広がっている。 }
+      - &smoke_on_the_mountain
+        when: { all_of: [*clear_view, { object_value_is: { key: signal_platform.lit, value: true } }] }
+        text: 山の頂から、煙が空へ上がっている。
+      - &fire_on_the_mountain
+        when:
+          all_of:
+            - any_of: [{ time_of_day_is: night }, { time_of_day_is: predawn }]
+            - not: { weather_is: storm }
+            - object_value_is: { key: signal_platform.lit, value: true }
+        text: 山の頂に、火の明かりが見える。
     objects:
       driftwood_pile:
         name: 流木の山
@@ -192,14 +202,22 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 遠い波音と森のざわめき }
     distant_views:
       - { when: *clear_view, text: 北東に、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       fire_pit:
         name: 焚き火跡
         description: 張り出した岩の陰に石を組んだ焚き火跡。流木と枯れ葉の束に火打ち石で火を付ければ、火を起こせそうだ。
         state_keys:
           lit: { kind: flag, initial: false }
+          fuel: { kind: count, initial: 0 }
         looks:
-          - { when: { object_value_is: { key: fire_pit.lit, value: true } }, text: 火が燃えている }
+          - when:
+              all_of:
+                - object_value_is: { key: fire_pit.lit, value: true }
+                - object_count_at_least: { key: fire_pit.fuel, count: 5 }
+            text: 火が燃えている
+          - { when: { object_value_is: { key: fire_pit.lit, value: true } }, text: 火が小さくなり、燃え尽きかけている }
           - { when: { all_of: [] }, text: 火は消えている }
         interactions:
           build_fire:
@@ -221,9 +239,30 @@ spots:
                   - take_item: { who: actor, item_spec: driftwood, count: 1 }
                   - take_item: { who: actor, item_spec: dry_leaves, count: 1 }
                   - set_object_value: { key: fire_pit.lit, value: true }
+                  - set_object_value: { key: fire_pit.fuel, value: 12 }
             success_text: 枯れ葉に火打ち石で火種を移し、流木に火が回った。焚き火が燃えはじめた。
             perceived_as:
               witness: { clear: "{actor}が焚き火を起こした。" }
+              sound: null
+          feed_fire:
+            display_label: 焚き火に流木をくべる
+            precondition:
+              all_of:
+                - object_value_is: { key: fire_pit.lit, value: true }
+                  failure_text: 焚き火は燃えていなかった。
+                - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                  failure_text: くべる流木を持っていなかった。
+                - not: { object_count_at_least: { key: fire_pit.fuel, count: 25 } }
+                  failure_text: 焚き火には、もう流木を足す隙間が無かった。
+              failure_text: 流木はくべられなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: driftwood, count: 1 }
+                  - add_to_object_count: { key: fire_pit.fuel, amount: 12 }
+            success_text: 流木をくべると、焚き火がまた大きくなった。
+            perceived_as:
+              witness: { clear: "{actor}が焚き火に流木をくべた。" }
               sound: null
           cook_fish:
             display_label: 魚を焼く
@@ -303,6 +342,8 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩の間に海水の寄せる音 }
     distant_views:
       - { when: *clear_view, text: 北の空に、切り立った山の影が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       shellfish_rocks:
         name: 貝の岩棚
@@ -342,6 +383,8 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 岩を砕く波音 }
     distant_views:
       - { when: *clear_view, text: 北東の遠くに、切り立った山の影が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       deep_fishing_point:
         name: 沖の釣り場
@@ -483,6 +526,8 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 葉ずれの音 }
     distant_views:
       - { when: *clear_view, text: 北東に、切り立った山がそびえている。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       coconut_palm:
         name: 椰子の木
@@ -516,12 +561,14 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 風に揺れる葉のざわめき }
     distant_views:
       - { when: *clear_view, text: 木々の切れ間から、北東の空に切り立った山が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       fallen_leaves:
         name: 積もった枯れ葉
         description: 張り出した枝の下に、風が吹き寄せる枯れ葉。雨に濡れない。
         state_keys:
-          left: { kind: { stock: { capacity: 2, refills_every: 24 } }, initial: 2 }
+          left: { kind: { stock: { capacity: 3, refills_every: 12 } }, initial: 3 }
         looks:
           - { when: { object_stock_at_least: { key: fallen_leaves.left, amount: 1 } }, text: 集められそうな枯れ葉がある }
           - { when: { all_of: [] }, text: 今は、乾いた枯れ葉は残っていない }
@@ -555,6 +602,8 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 茂みの葉が擦れ合う音 }
     distant_views:
       - { when: *clear_view, text: 北東の空に、切り立った山が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       berry_bush_east:
         name: 東の野いちごの茂み
@@ -755,6 +804,8 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 川と海が交わる水音 }
     distant_views:
       - { when: *clear_view, text: 川の上手、北東に、切り立った山がそびえている。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       river_edge:
         name: 河口の水辺
@@ -794,6 +845,8 @@ spots:
     distant_views:
       - { when: *clear_view, text: 北東に山頂がそびえている。頂に石を積んだ台が見える。 }
       - { when: *clear_view, text: 南西の低いところに、森と白い砂浜が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       spring_source:
         name: 湧水の口
@@ -827,6 +880,8 @@ spots:
     atmosphere: { lighting: bright, outdoor: true, temperature: normal, ambient_sound: 山風と、小石の転がる音 }
     distant_views:
       - { when: *clear_view, text: 北東の上のほうに、石を積んだ台のある山頂が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
     objects:
       trail_cairn:
         name: 石積みの目印
@@ -864,6 +919,8 @@ spots:
     distant_views:
       - { when: *clear_view, text: 北のすぐ上に、石を積んだ台のある山頂が見える。 }
       - { when: *clear_view, text: 南西の低いところに、湿地と、白い砂浜が見える。 }
+      - *smoke_on_the_mountain
+      - *fire_on_the_mountain
 
   mountain_path:
     name: 山道
@@ -937,6 +994,151 @@ spots:
       signal_platform:
         name: 古い石組みの台
         description: 風よけの石を積んだ古い台。真ん中のくぼみが黒く煤けている。
+        state_keys:
+          lit: { kind: flag, initial: false }
+          wood: { kind: count, initial: 0 }
+          leaves: { kind: count, initial: 0 }
+          fuel: { kind: count, initial: 0 }  # あと何 tick 燃えるか
+          soaked: { kind: count, initial: 0 }  # 今の火が、合わせて何 tick 雨に打たれたか
+        looks:
+          - when:
+              all_of:
+                - object_value_is: { key: signal_platform.lit, value: true }
+                - object_count_at_least: { key: signal_platform.soaked, count: 1 }
+                - not: { object_count_at_least: { key: signal_platform.fuel, count: 9 } }
+            text: 雨を浴びて火が弱り、流木も燃え尽きかけている
+          - when:
+              all_of:
+                - object_value_is: { key: signal_platform.lit, value: true }
+                - object_count_at_least: { key: signal_platform.soaked, count: 1 }
+            text: 雨を浴びて、火が弱っている
+          - when:
+              all_of:
+                - object_value_is: { key: signal_platform.lit, value: true }
+                - object_count_at_least: { key: signal_platform.fuel, count: 9 }
+            text: 火が燃え、煙が空へ上がっている
+          - { when: { object_value_is: { key: signal_platform.lit, value: true } }, text: 煙は上がっているが、流木が燃え尽きかけている }
+          - when: { all_of: [] }
+            text:
+              text: 火は付いていない。流木が {wood} 本、枯れ葉が {leaves} 束積まれている
+              reads: { wood: { object_value: signal_platform.wood }, leaves: { object_value: signal_platform.leaves } }
+        interactions:
+          stack_driftwood:
+            display_label: 流木を積む
+            precondition:
+              all_of:
+                - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                  failure_text: 積める流木を持っていなかった。
+                - not: { object_count_at_least: { key: signal_platform.wood, count: 6 } }
+                  failure_text: 台にはもう流木を積む隙間が無かった。
+              failure_text: 流木は積めなかった。
+            effect:
+              sequence:
+                steps:  # 持っている流木を、台に積める 6 本まで 1 本ずつ置く
+                  - &put_one_driftwood
+                    conditional:
+                      condition:
+                        all_of:
+                          - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                          - not: { object_count_at_least: { key: signal_platform.wood, count: 6 } }
+                      then: { deposit_item_to_object: { who: actor, item_spec: driftwood, key: signal_platform.wood } }
+                      otherwise: no_effect
+                  - *put_one_driftwood
+                  - *put_one_driftwood
+                  - *put_one_driftwood
+                  - *put_one_driftwood
+                  - *put_one_driftwood
+            success_text:
+              text: 流木を台に組んだ。積まれた流木は {wood} 本になった。
+              reads: { wood: { object_value: signal_platform.wood } }
+            perceived_as:
+              witness: { clear: "{actor}が石組みの台に流木を積んだ。" }
+              sound: null
+          lay_leaves:
+            display_label: 枯れ葉を敷く
+            precondition:
+              all_of:
+                - has_item: { who: actor, item_spec: dry_leaves, count: 1 }
+                  failure_text: 敷ける枯れ葉を持っていなかった。
+                - not: { object_count_at_least: { key: signal_platform.leaves, count: 4 } }
+                  failure_text: 台にはもう枯れ葉を敷く隙間が無かった。
+              failure_text: 枯れ葉は敷けなかった。
+            effect:
+              sequence:
+                steps:  # 持っている枯れ葉を、台に敷ける 4 束まで 1 束ずつ置く
+                  - &put_one_bundle_of_leaves
+                    conditional:
+                      condition:
+                        all_of:
+                          - has_item: { who: actor, item_spec: dry_leaves, count: 1 }
+                          - not: { object_count_at_least: { key: signal_platform.leaves, count: 4 } }
+                      then: { deposit_item_to_object: { who: actor, item_spec: dry_leaves, key: signal_platform.leaves } }
+                      otherwise: no_effect
+                  - *put_one_bundle_of_leaves
+                  - *put_one_bundle_of_leaves
+                  - *put_one_bundle_of_leaves
+            success_text:
+              text: 枯れ葉を台に敷いた。敷かれた枯れ葉は {leaves} 束になった。
+              reads: { leaves: { object_value: signal_platform.leaves } }
+            perceived_as:
+              witness: { clear: "{actor}が石組みの台に枯れ葉を敷いた。" }
+              sound: null
+          light_signal:
+            display_label: 狼煙を上げる
+            precondition:
+              all_of:
+                - not: { object_value_is: { key: signal_platform.lit, value: true } }
+                  failure_text: 狼煙はもう上がっていた。
+                - not: &raining { any_of: [{ weather_is: rain }, { weather_is: storm }, { weather_is: heavy_rain }] }
+                  failure_text: 雨で枯れ葉が湿り、何度打っても火は移らなかった。
+                - object_count_at_least: { key: signal_platform.wood, count: 3 }
+                  failure_text: 積まれた流木が少なすぎて、煙を上げられるほどの火にはならなかった。
+                - object_count_at_least: { key: signal_platform.leaves, count: 2 }
+                  failure_text: 敷かれた枯れ葉が少なすぎて、火は流木まで回らなかった。
+                - has_item: { who: actor, item_spec: flint, count: 1 }
+                  failure_text: 火打ち石を持っていなかった。
+                - people_count_at_least:
+                    people:
+                      where:
+                        all_of:
+                          - is_at_spot: { who: each_person, spot: summit }
+                          - is_alive: each_person
+                          - not: { is_down: each_person }
+                    count: 2
+                  failure_text: 風が強く、一人では火花を守りきれなかった。風を塞ぐ人がもう一人要りそうだった。
+              failure_text: 狼煙は上げられなかった。
+            effect:
+              sequence:
+                steps:
+                  - subtract_from_object_count: { key: signal_platform.wood, amount: 3 }
+                  - subtract_from_object_count: { key: signal_platform.leaves, amount: 2 }
+                  - set_object_value: { key: signal_platform.lit, value: true }
+                  - set_object_value: { key: signal_platform.fuel, value: 24 }
+                  - set_object_value: { key: signal_platform.soaked, value: 0 }
+            success_text: 風を塞いでもらいながら、枯れ葉に火を移した。流木に火が回り、煙が空へ上がった。
+            perceived_as:
+              witness: { clear: "{actor}が石組みの台に火を付け、煙が空へ上がった。" }
+              sound: null
+          feed_signal:
+            display_label: 燃えている火に流木をくべる
+            precondition:
+              all_of:
+                - object_value_is: { key: signal_platform.lit, value: true }
+                  failure_text: 台の火は燃えていなかった。
+                - has_item: { who: actor, item_spec: driftwood, count: 1 }
+                  failure_text: くべる流木を持っていなかった。
+                - not: { object_count_at_least: { key: signal_platform.fuel, count: 41 } }
+                  failure_text: 火の上には、もう流木を足す隙間が無かった。
+              failure_text: 流木はくべられなかった。
+            effect:
+              sequence:
+                steps:
+                  - take_item: { who: actor, item_spec: driftwood, count: 1 }
+                  - add_to_object_count: { key: signal_platform.fuel, amount: 8 }
+            success_text: 流木をくべると、煙がまた太くなった。
+            perceived_as:
+              witness: { clear: "{actor}が狼煙の火に流木をくべた。" }
+              sound: null
 
   swamp:
     name: 沼地
@@ -1464,6 +1666,10 @@ person_interactions:
       target: { clear: "{actor}が包帯と薬で手当てしてくれた。" }
       sound: null
 
+outcomes:
+  rescued: { announcement: "{each_person}は迎えに拾われ、島を離れた。" }
+  stranded: { announcement: "{each_person}は島に取り残された。" }
+
 reactions:
   storm_closes_exposed_paths:
     condition: { weather_is: storm }
@@ -1594,3 +1800,220 @@ happenings:
       announcement_to:
         audience: *in_cave
         text: 海水が引き、洞窟の通路がまた通れるようになった。
+  fire_burns:
+    condition: { object_value_is: { key: fire_pit.lit, value: true } }
+    once: false
+    effect: { subtract_from_object_count: { key: fire_pit.fuel, amount: 1 } }
+  fire_burns_out:
+    condition:
+      all_of:
+        - object_value_is: { key: fire_pit.lit, value: true }
+        - not: { object_count_at_least: { key: fire_pit.fuel, count: 1 } }
+    once: false
+    effect: { set_object_value: { key: fire_pit.lit, value: false } }
+    notice:
+      announcement_to:
+        audience: { where: { is_at_spot: { who: each_person, spot: campsite } } }
+        text: 流木が燃え尽き、焚き火が消えた。
+  signal_burns:
+    condition: { object_value_is: { key: signal_platform.lit, value: true } }
+    once: false
+    effect:
+      sequence:
+        steps:
+          - subtract_from_object_count: { key: signal_platform.fuel, amount: 1 }
+          - conditional:
+              condition: *raining
+              then: { add_to_object_count: { key: signal_platform.soaked, amount: 1 } }
+              otherwise: no_effect
+  signal_burns_out:
+    condition:
+      all_of:
+        - object_value_is: { key: signal_platform.lit, value: true }
+        - not: { object_count_at_least: { key: signal_platform.fuel, count: 1 } }
+    once: false
+    effect: { set_object_value: { key: signal_platform.lit, value: false } }
+    notice:
+      announcement_to:
+        audience: &on_the_summit { where: { is_at_spot: { who: each_person, spot: summit } } }
+        text: 流木が燃え尽き、狼煙が消えた。
+  signal_is_drowned:
+    condition:
+      all_of:
+        - object_value_is: { key: signal_platform.lit, value: true }
+        - object_count_at_least: { key: signal_platform.soaked, count: 4 }
+        - object_count_at_least: { key: signal_platform.fuel, count: 1 }  # 燃え尽きた tick に、消えた知らせを 2 つ出さない
+    once: false
+    effect: { set_object_value: { key: signal_platform.lit, value: false } }
+    notice:
+      announcement_to:
+        audience: *on_the_summit
+        text: 雨に打たれ続け、狼煙が消えた。
+# 船は日の出に現れ、6 tick のあいだ沖に見えている。気付いてから 4 tick で、山頂へ迎えが来る
+  ship1_appears:
+    condition: { tick_at_least: 144 }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: &sea_watchers
+          where:
+            any_of:
+              - is_at_spot: { who: each_person, spot: shipwreck_beach }
+              - is_at_spot: { who: each_person, spot: tidal_pools }
+              - is_at_spot: { who: each_person, spot: rocky_shore }
+              - is_at_spot: { who: each_person, spot: hidden_cove }
+              - is_at_spot: { who: each_person, spot: cliff_lookout }
+              - is_at_spot: { who: each_person, spot: summit }
+        text: 水平線に、船が一隻見えた。島の沖をゆっくり横切っていく。
+  ship1_sees_smoke:
+    condition:
+      all_of:
+        - happening_has_fired: ship1_appears
+        - not: { tick_at_least: 150 }
+        - object_value_is: { key: signal_platform.lit, value: true }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers
+        text: 沖の船が汽笛を鳴らし、煙の上がる山頂のほうへ向きを変えた。
+  ship1_leaves:
+    condition:
+      all_of:
+        - happening_has_fired: ship1_appears
+        - tick_at_least: 150
+        - not: { happening_has_fired: ship1_sees_smoke }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers
+        text: 船は島に気付かないまま、水平線の向こうへ消えた。
+  ship1_takes_people:
+    condition:
+      all_of:
+        - ticks_since_happening_at_least: { happening: ship1_sees_smoke, ticks: 4 }
+        - not: { happening_has_fired: ship1_finds_no_one }
+        - &someone_on_the_summit
+          people_count_at_least:
+            people: &living_on_the_summit { where: { all_of: [{ is_at_spot: { who: each_person, spot: summit } }, { is_alive: each_person }] } }
+            count: 1
+    once: true
+    effect: { for_everyone: { people: *living_on_the_summit, effect: { set_outcome: { who: each_person, outcome: rescued } } } }
+    notice:
+      announcement_to:
+        audience: &sea_watchers_below
+          where:
+            any_of:
+              - is_at_spot: { who: each_person, spot: shipwreck_beach }
+              - is_at_spot: { who: each_person, spot: tidal_pools }
+              - is_at_spot: { who: each_person, spot: rocky_shore }
+              - is_at_spot: { who: each_person, spot: hidden_cove }
+              - is_at_spot: { who: each_person, spot: cliff_lookout }
+        text: 船から飛び立ったヘリコプターが山頂に降り、そこにいた人を乗せて去っていった。
+  ship1_finds_no_one:
+    condition:
+      all_of:
+        - ticks_since_happening_at_least: { happening: ship1_sees_smoke, ticks: 4 }
+        - not: { happening_has_fired: ship1_takes_people }
+        - not: *someone_on_the_summit
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers_below
+        text: 船から飛び立ったヘリコプターが山頂の上を回り、人影を見つけられずに去っていった。
+  ship1_promises_to_return:
+    condition:
+      all_of:
+        - happening_has_fired: ship1_takes_people
+        - not: all_outcomes_decided
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *outdoors
+        text: 頭上を飛び去るヘリコプターから、拡声器の声がした。「まだ島にいる人は、明日の昼までに山頂へ来てくれ。もう一度迎えに来る」
+  ship2_returns:
+    condition: { all_of: [{ tick_at_least: 192 }, { happening_has_fired: ship1_takes_people }] }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers
+        text: 沖に、きのうの船が戻ってきた。島の近くに止まり、迎えの支度をしている。
+  ship2_appears:
+    condition: { all_of: [{ tick_at_least: 192 }, { not: { happening_has_fired: ship1_takes_people } }] }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers
+        text: 水平線に、船が一隻見えた。島の沖をゆっくり横切っていく。
+  ship2_sees_smoke:
+    condition:
+      all_of:
+        - happening_has_fired: ship2_appears
+        - not: { tick_at_least: 198 }
+        - object_value_is: { key: signal_platform.lit, value: true }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers
+        text: 沖の船が汽笛を鳴らし、煙の上がる山頂のほうへ向きを変えた。
+  ship2_leaves:
+    condition:
+      all_of:
+        - happening_has_fired: ship2_appears
+        - tick_at_least: 198
+        - not: { happening_has_fired: ship2_sees_smoke }
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers
+        text: 船は島に気付かないまま、水平線の向こうへ消えた。
+  ship2_takes_people:
+    condition:
+      all_of:
+        - any_of:
+            - ticks_since_happening_at_least: { happening: ship2_sees_smoke, ticks: 4 }
+            - ticks_since_happening_at_least: { happening: ship2_returns, ticks: 12 }
+        - not: { happening_has_fired: ship2_finds_no_one }
+        - *someone_on_the_summit
+    once: true
+    effect: { for_everyone: { people: *living_on_the_summit, effect: { set_outcome: { who: each_person, outcome: rescued } } } }
+    notice:
+      announcement_to:
+        audience: *sea_watchers_below
+        text: 船から飛び立ったヘリコプターが山頂に降り、そこにいた人を乗せて去っていった。
+  ship2_finds_no_one:
+    condition:
+      all_of:
+        - any_of:
+            - ticks_since_happening_at_least: { happening: ship2_sees_smoke, ticks: 4 }
+            - ticks_since_happening_at_least: { happening: ship2_returns, ticks: 12 }
+        - not: { happening_has_fired: ship2_takes_people }
+        - not: *someone_on_the_summit
+    once: true
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience: *sea_watchers_below
+        text: 船から飛び立ったヘリコプターが山頂の上を回り、人影を見つけられずに去っていった。
+  hope_runs_out:
+    condition: { tick_at_least: 216 }
+    once: true
+    effect:
+      for_everyone:
+        people:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: rescued } }
+        effect: { set_outcome: { who: each_person, outcome: stranded } }
+
+ending:
+  ends_when: all_outcomes_decided
