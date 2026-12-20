@@ -311,7 +311,7 @@ class WorldDesign:
         joint_actions = tuple(joint_actions)
         person_interactions = tuple(person_interactions)
 
-        review = WorldDesignReview(DeclaredWorldTime.of(initial_stage, day_night, weather))
+        review = WorldDesignReview(DeclaredWorldTime.of(initial_stage, day_night, weather), world_rules)
         for declared in object_interactions:
             review.interaction(
                 RulePlacement.in_action(

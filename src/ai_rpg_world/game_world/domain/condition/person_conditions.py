@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.condition.condition import NoText
@@ -153,7 +153,7 @@ class HungerAtLeastCondition(LeafCondition):
         return facts.vitals(self.who.person_in(trigger)).hunger() >= self.value
 
     def _requirements_besides_text(self) -> Requirements:
-        return self.who.requirements()
+        return replace(self.who.requirements(), uses_hunger=True)
 
 
 @final

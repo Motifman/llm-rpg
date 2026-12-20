@@ -443,13 +443,13 @@ class TestHowPeopleLook:
 
 
 def test_oneself_takes_each_limit_from_its_own_rule() -> None:
-    """疲れの上限が 50 の世界で alice の身体を読むと、疲労の上限は 50、空腹の上限は空腹の規則の 100 になる。"""
+    """疲れの上限が 50 の世界で alice の身体を読むと、疲労の上限は 50、空腹は世界の空腹の規則のまま読む。"""
     world = _World(Lighting.BRIGHT, fatigue=replace(_TIRING, limit=FatigueAmount(50), levels=_TIRING.levels[:1]))
     read: list[Oneself] = []
 
     world.change(lambda s: read.append(Oneself.of(_ALICE, s.facts(), world.design.action_texts)))
 
-    assert (read[0].fatigue_limit, read[0].hunger_limit) == (FatigueAmount(50), HungerAmount(100))
+    assert (read[0].fatigue_limit, read[0].hunger_rule) == (FatigueAmount(50), world.design.world_rules.hunger)
 
 
 def test_oneself_feels_the_fatigue_level_reached() -> None:

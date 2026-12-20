@@ -33,6 +33,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, OpenArea
 from tests.game_world.domain.perception._surroundings_builders import conditions, contents, passage, person, spot
 from tests.game_world.support.world_design_for_tests import clock_wording, surroundings_texts, world_words
+from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 _VIEWER = PersonId("viewer")
 
@@ -41,7 +42,7 @@ _ONESELF = Oneself(
     belongings=(),
     hp=HitPoints(current=100, maximum=100),
     hunger=HungerAmount(0),
-    hunger_limit=HungerAmount(100),
+    hunger_rule=world_rules_for_tests().hunger,
     fatigue=FatigueAmount(0),
     fatigue_limit=FatigueAmount(100),
     fatigue_felt=None,

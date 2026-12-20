@@ -558,7 +558,7 @@ class ChangesEvery:
 class WorldRules:
     tend: TendRule | NoTending              # NoTending なら介抱の行為が無い
     fatigue: FatigueRule
-    hunger: HungerRule
+    hunger: HungerRule | NoHunger           # NoHunger なら空腹の無い世界 (D2628)
     death: DeathRule
     departed_persons_act: bool
     name_tags: bool                         # 名札の世界。真なら、見る人は知り合いでなくても相手の名前が分かる
@@ -612,7 +612,7 @@ class FatigueLevel:
 @final
 @dataclass(frozen=True)
 class HungerRule:
-    per_tick: HungerAmount                      # 1。0 なら腹が減らない世界
+    per_tick: HungerAmount                      # 1。0 なら、空腹はあるが時間では進まない世界。空腹の無い世界は NoHunger
     limit: HungerAmount                         # 1 以上。空腹はここで止まる
     starvation_damage: Damage | NoStarvationDamage   # 限界のあいだ毎 tick。NoStarvationDamage なら飢えても痛手が無い
     levels: tuple[HungerLevel, ...]             # FatigueRule.levels と同じ決まり
@@ -895,6 +895,7 @@ infrastructure: YAML を読む (scenario_format.md)
 - 理由が誰かに届く条件 (操作の前提、区画に入る条件、通路を通る条件) の根に `failure_text` が無ければ `DesignFlaw`。出来事・反応・終わり・見つかる物の条件には求めない
 - 効果と条件が読む引数の名前が、操作の宣言の `arguments` に無ければ `DesignFlaw`
 - `WorldStage`・昼夜・天候を宣言していない世界で、それを見る条件を書いていれば `DesignFlaw`。昼夜に宣言していない段階の名前を見る条件も同じ
+- 空腹の無い世界 (`NoHunger`) で、空腹を見る条件か満たす効果を書いていれば `DesignFlaw` (D2628)
 - 行う人に知りえない所属 ([condition.md](condition.md) の伏せた所属) を見る前提は `DesignWarning`。前提は、操作の前提、区画の入る条件、通路の通り方の条件
 - 条件が読む出来事の ID (`HappeningHasFiredCondition` などは宣言ではなく `HappeningId` を持つ。自分を読む出来事を作れるようにするため) が宣言に無ければ `DesignFlaw` (#2057)
 - 出来事・反応・見つかる物・二人で合わせる操作の ID が重なれば `DesignFlaw`。`ScenarioProgress` などが ID で記録するので、重なると 2 つが混ざる

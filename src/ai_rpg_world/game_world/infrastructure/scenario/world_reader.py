@@ -64,6 +64,7 @@ from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerLevel,
     HungerLevelName,
     HungerRule,
+    NoHunger,
     NoStarvationDamage,
 )
 from ai_rpg_world.game_world.domain.rules.tend_rule import NoTending, TendRule
@@ -111,11 +112,12 @@ _Enum = TypeVar("_Enum", bound=Enum)
 def world_rules(node: YamlNode) -> WorldRules:
     fields = node.fields(*_RULE_FIELDS, retired=retired_fields.RULES)
     tend = fields.required("tend")
+    hunger = fields.required("hunger")
     return node.build(
         lambda: WorldRules(
             tend=NoTending() if tend.is_null() else _tend(tend),
             fatigue=_fatigue(fields.required("fatigue")),
-            hunger=_hunger(fields.required("hunger")),
+            hunger=NoHunger() if hunger.is_null() else _hunger(hunger),
             death=DeathRule(grace=ticks(fields.required("death").fields("grace").required("grace"))),
             departed_persons_act=fields.required("departed_persons_act").boolean(),
             name_tags=fields.required("name_tags").boolean(),

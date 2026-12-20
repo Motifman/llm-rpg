@@ -40,6 +40,7 @@ from tests.game_world.domain.perception._surroundings_builders import (
     thing,
 )
 from tests.game_world.support.world_design_for_tests import clock_wording, surroundings_texts, world_words
+from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 _ITEM_NAMES = {"oil_1": "ランプの油", "oil_2": "ランプの油", "rope": "縄"}
 
@@ -70,7 +71,7 @@ _ONESELF = Oneself(
     belongings=(),
     hp=HitPoints(current=100, maximum=100),
     hunger=HungerAmount(0),
-    hunger_limit=HungerAmount(100),
+    hunger_rule=world_rules_for_tests().hunger,
     fatigue=FatigueAmount(0),
     fatigue_limit=FatigueAmount(100),
     fatigue_felt=None,

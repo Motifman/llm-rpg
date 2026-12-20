@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import pytest
+
 from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.acting_person import NoActingPerson
 from ai_rpg_world.game_world.domain.action.trigger import HappeningFired
@@ -16,6 +18,7 @@ from ai_rpg_world.game_world.domain.effect.body_effects import (
     ReviveEffect,
     SatisfyHungerEffect,
 )
+from ai_rpg_world.game_world.domain.exception.rules_exception import HungerNotDeclaredException
 from ai_rpg_world.game_world.domain.person import (
     Alive,
     Dead,
@@ -25,6 +28,7 @@ from ai_rpg_world.game_world.domain.person import (
     StruckByPerson,
     WorldHappening,
 )
+from ai_rpg_world.game_world.domain.rules.hunger_rule import NoHunger
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     FatigueAmount,
@@ -233,6 +237,20 @@ class TestSatisfyHungerAndRestEffect:
         )
 
         assert world.aggregates().vitals(ALICE).hunger() == HungerAmount(1)
+
+    def test_feeding_in_a_world_without_hunger_raises(self) -> None:
+        """空腹の無い世界で食べさせる効果が届くと、黙って何もしないのではなく HungerNotDeclaredException を投げる。"""
+        world = world_in_memory(
+            world=WORLD,
+            rules=replace(world_rules_for_tests(), hunger=NoHunger()),
+            people=(ALICE,),
+            vitals=(vitals(ALICE),),
+        )
+
+        with pytest.raises(HungerNotDeclaredException):
+            SatisfyHungerEffect(Actor(), HungerAmount(2)).apply(
+                world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=ALICE)
+            )
 
     def test_rest_lowers_fatigue(self) -> None:
         """疲れ 4 の Alice が 3 休むと、疲れは 1 になる。"""

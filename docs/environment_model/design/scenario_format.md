@@ -97,7 +97,7 @@ precondition:
 | `reactions.<名前>` | `condition`, `when_becomes_true`, `when_becomes_false` |
 | `joint_actions.<名前>` | `required` (`{ object, interaction }` の一覧), `window`, `distinct_people`, `on_complete`, `on_timeout`, `complete_notice`, `timeout_notice` |
 | `time` (必須) | `day_night` (`null` か `{ ticks_per_day, starts_at, phases: { <段階>: { begins_at, dark, announcement, audience } } }`。`announcement` には人の穴を書けない (時間帯には当てる人がいない。書けば読み込みが止まる、#2510)。`audience` は人の選び方 `{ where }` か `everyone_awake`。共通の部品の `defaults.day_phase` で `everyone_awake` にしてある), `weather` (`null` か `{ initial, changes, obscuring }`。`changes` は `null` か `{ ticks, transitions }`、`transitions` は `{ <今>: { <次>: 重み } }`。天候が変わる世界では作者が必ず書く (D2621-2))。天候と昼夜の無い世界でも `null` と書き、欄そのものが無ければ `DesignFlaw`。書き忘れを「無い」として通さないため、`defaults:` でも埋めない |
-| `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger`, `death`, `departed_persons_act`, `name_tags`, `hearing`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
+| `rules` | `tend` (`null` か `{ revive_hp_rate }`), `fatigue`, `hunger` (`null` か空腹の決まり), `death`, `departed_persons_act`, `name_tags`, `hearing`, `action_durations`, `person_max_hp`, `pack_capacity`, `person_attack_damage` |
 
 書いても世界で何も起こさなかったので無くした欄 (#2504): `flags.*.meaning`、`groupings.*.name`、`groupings.*.groups.*.name`・`shared_description`、`outcomes.*.name`、`world_stages.*.name`・`description`、`monster_kinds.*.wander_chance`、`time.weather.announce_changes`、`surroundings_texts.darkening`。こっそりの欄 (`allows_stealth`、`rules.stealth`) も同じ理由で無くした (#2625)。書くと、その欄の場所で、直し方を言って読み込みが止まる。
 
@@ -183,7 +183,7 @@ perception_defaults:
 
 日本語の世界の共通の部品は `data/scenarios/common/ja_default.yaml`。`rules`、`refusal_texts`、`built_in_action_perceptions`、`surroundings_texts`、`briefing_headings`、`perception_defaults`、`defaults` を書き、シナリオは `includes: [common/ja_default.yaml]` で取り込んで、変えたい行だけを書く。
 
-- `rules` の値は [world_design.md](world_design.md) の `WorldRules` に書いた既定。介抱 (`tend`) のある世界にしてあり、介抱の無い世界は `tend: null` と書く
+- `rules` の値は [world_design.md](world_design.md) の `WorldRules` に書いた既定。介抱 (`tend`) のある世界にしてあり、介抱の無い世界は `tend: null` と書く。空腹も同じで、空腹の無い世界は `hunger: null` と書く。身体の状態に空腹の行が出ず、`hunger_at_least` と `satisfy_hunger` は読み込みで断る (D2628)
 - `refusal_texts.world_state` には、遊んでいる最中に世界の状態が変わって起きうる集約の断り (拾おうとした品物がもう無い、籠が満員など) の `error_code` を載せる。宣言を作るときの検査や、実装の誤りでしか起きない `error_code` は載せない。断りの文の人のプレースホルダーは `{actor}` だけ
 - `built_in_action_perceptions` の文には、人のほかに、行為が扱う物・行き先・話した中身の呼び名を書ける。刺激に変える役が埋める (#2058)
 - `surroundings_texts` の `people_here`・`down_here`・`dead_here` は `{people}` をちょうど 1 回だけ書く。`{people}` には場所にいる人が 1 人ずつの穴に分かれて `joiner` でつながって入る。`waking` には穴を書けない (#2174)。`scene` は毎ターン渡す場面の文の見出しと決まった言い回し (`heading`、`objects`、`destinations`、`ground_items`、`count_mark`、`pitch_dark`) で、どれも空でない 1 行 (D2241)。同じ場所の獣は `monsters` の見出しの下に、`monster` (`{monster}`・`{health}`・`{doing}`)、死んでいれば `monster_dead` (`{monster}`)、暗くて形しか見えなければ `monster_in_the_dark` (穴なし) の行で出る。獣のいない場所には見出しも出さない (D2420)
