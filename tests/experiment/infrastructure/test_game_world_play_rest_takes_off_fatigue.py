@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 
 _SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 _HARU = "ハル"
+_MIO = "ミオ"
 _RULES = "  hunger: { starvation_damage: 1 }\n"
 _SHAFT_HEAD = (
     "    atmosphere: { lighting: bright, outdoor: true, temperature: cold,"
@@ -56,11 +57,12 @@ _AT_THE_LIMIT = "  → 疲労が限界。体を使う行動ができない。体
 
 @final
 class _HaruFollowsMoves(ActionChoosingCompletion):
-    """ハルは書かれた手を順に選び、尽きたら待つ。ほかの人は待つ。ハルに届いたプロンプトを残す。"""
+    """ハルは書かれた手を順に選び、尽きたら待つ。ほかの人は待つ。ハルと、そばのミオに届いたプロンプトを残す。"""
 
     def __init__(self, *moves: tuple[str, dict[str, str]]) -> None:
         self._moves = list(moves)
         self.prompts: list[str] = []
+        self.prompts_of_mio: list[str] = []
         self._calls = 0
 
     def choose_action(
@@ -72,6 +74,8 @@ class _HaruFollowsMoves(ActionChoosingCompletion):
             self.prompts.append(messages[-1]["content"])
             if self._moves:
                 tool_name, arguments = self._moves.pop(0)
+        elif f"あなたは{_MIO}" in messages[0]["content"]:
+            self.prompts_of_mio.append(messages[-1]["content"])
         return ActionChoosingReply(
             tool_call=ToolCallReply(tool_name=tool_name, arguments=dict(arguments), call_id=f"call_{self._calls}")
         )
@@ -138,3 +142,13 @@ class TestGameWorldPlayRestTakesOffFatigue:
         assert choosing.fatigue_shown()[:4] == [0, 100, 99, 100]
         assert [_AT_THE_LIMIT in prompt for prompt in choosing.prompts[:4]] == [False, True, False, True]
         assert list(result.refused_actions.values()) == [1]
+
+    def test_person_at_the_limit_is_not_seen_as_unable_to_move_while_pushing(self, tmp_path: Path) -> None:
+        """限界の疲れで岩を押しているハルは、そばのミオに、疲れ切ってふらついていると見え、動けないとは見えない。"""
+        choosing = _HaruFollowsMoves(_PUSHES)
+
+        _play(tmp_path, choosing, rounds=1, per_exertion=100)
+
+        looks = [line for line in choosing.prompts_of_mio[0].splitlines() if line.startswith('  - "ハル"')]
+        assert "ハルが岩を押している。" in choosing.prompts_of_mio[0]
+        assert looks == ['  - "ハル" (限界。疲れ切って足元がふらついている)']
