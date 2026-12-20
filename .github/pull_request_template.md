@@ -7,12 +7,9 @@
 ## 設計判断
 
 
-## 決まりとシナリオ
+## 足したもの
 
-ゲームやエージェントの振る舞いを変えない PR は、この 2 行を消して `該当なし: <理由>` と書く。
-
-- 決まりを 1 文で:
-- 別のシナリオの例を 1 つ:
+<!-- python3 scripts/pr_additions.py list が出す欄を貼って、問いに答える。何も出なければ、この見出しごと消す -->
 
 詳細: [docs/scenario_free_rule_review.md](https://github.com/Motifman/llm-rpg/blob/main/docs/scenario_free_rule_review.md)
 

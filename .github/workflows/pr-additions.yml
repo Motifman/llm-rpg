@@ -1,0 +1,23 @@
+name: PR additions
+
+# 本文だけを直したとき (edited) にも走らせる。ci.yml に足すと、本文を直すたびに全部の試験が回る。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  pr-additions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # checkout されるのは main との合流コミット。1 つ目の親が base なので、2 つ分あれば差が取れる
+          fetch-depth: 2
+
+      - name: Check that the body explains everything this PR adds
+        env:
+          # 本文は誰でも書けるので、run の中に直接埋め込まない
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/body.md"
+          python3 scripts/pr_additions.py check --base HEAD^1 --body-file "$RUNNER_TEMP/body.md"
