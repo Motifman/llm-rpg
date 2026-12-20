@@ -37,6 +37,7 @@ _TYPE_QUESTIONS = (
 )
 _JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-龠]")
 _WRITTEN_ITEM = re.compile(rf"`((?:{'|'.join(_KINDS)}) [^`]+)`")
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n(?:.*?\n)??[ \t]*\2[ \t]*(?=\n|\Z)", re.DOTALL)
 _BLOCKED = 2
 
 
@@ -252,11 +253,8 @@ def _form(items: list[str]) -> str:
 
 def _hook(payload: dict) -> int:
     command, directory = payload["tool_input"]["command"], Path(payload["cwd"])
-    try:
-        words = shlex.split(command)
-    except ValueError:
-        # "$(cat <<EOF …)" の本文に引用符があると切り分けられない。本文は読めないが、止めるかどうかは決められる
-        words = command.split()
+    # ヒアドキュメントの中の文に「gh pr create」や引用符があっても、コマンドと取り違えないよう外す
+    words = shlex.split(_HEREDOC.sub(r"<< \3", command))
     starts = [i for i in range(len(words)) if words[i : i + 3] == ["gh", "pr", "create"]]
     if not starts:
         return 0

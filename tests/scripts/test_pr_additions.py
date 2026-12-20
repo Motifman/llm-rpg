@@ -253,6 +253,7 @@ class TestHook:
         "--body-file ~/body.md",
         "--body-file -",
         "--fill",
+        "--body-file new.md",
     )
 
     @pytest.mark.parametrize("arguments", _UNREADABLE)
@@ -273,6 +274,26 @@ class TestHook:
         repository.commit({"README.md": "x"})
 
         assert self._run(f"gh pr create --title t {arguments}", repository.root).returncode == 0
+
+    @pytest.mark.parametrize("text", ["run gh pr create by hand", "it's done. then run gh pr create by hand"])
+    def test_a_note_mentioning_the_command_is_not_blocked(self, repository: _Repository, text: str) -> None:
+        """ヒアドキュメントで書く文の中に gh pr create とあるだけのコマンドは、PR を作らないので通す。"""
+        self._add_a_type(repository)
+
+        result = self._run(f"cat > note.md <<'EOF'\n{text}\nEOF\n", repository.root)
+
+        assert (result.returncode, result.stderr) == (0, "")
+
+    def test_a_command_after_writing_the_body_is_still_seen(self, repository: _Repository) -> None:
+        """本文をヒアドキュメントで書いてから同じコマンドで gh pr create をすると、本文のファイルはまだ無いので止める。"""
+        self._add_a_type(repository)
+
+        result = self._run(
+            "cat > body.md <<EOF\nit's done\nEOF\ngh pr create --title t --body-file body.md", repository.root
+        )
+
+        assert result.returncode == 2
+        assert "hook が本文を読めない" in result.stderr
 
     @pytest.mark.parametrize("arguments", ["--repo other/repository", "--head another-branch"])
     def test_leaves_another_repository_or_branch_to_ci(self, repository: _Repository, arguments: str) -> None:
