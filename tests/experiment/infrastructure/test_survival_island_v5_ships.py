@@ -352,21 +352,21 @@ class TestFromTheShipwreckToTheLastRescue:
     """何も書き換えていない無人島で、浜に流れ着いた 4 人が材料を集めて狼煙を上げ、2 日に分かれて全員が助かるまでを、本物の run の配線で通す。"""
 
     def test_four_people_gather_light_the_signal_and_leave_the_island(self) -> None:
-        """3 人が流木と枯れ葉を山頂へ運んで狼煙を上げ、1 回目の船で助かる。森に残った 1 人は呼びかけを聞いて山頂へ行き、翌日の 12:00 に助かって、tick 204 で run が終わる。"""
+        """3 人が流木と枯れ葉を山頂へ運んで狼煙を上げ、椰子の実で飢えをしのいで、1 回目の船で助かる。森に残った 1 人は呼びかけを聞いて山頂へ行き、翌日の 12:00 に助かって、tick 204 で run が終わる。"""
         coconut = [do(0, "椰子の木", "落ちた椰子の実を拾う")]
         eat = Step(60, "use_item", {"item": "椰子の実"})
         leaves = [do(0, "積もった枯れ葉", "枯れ葉を集める")]
         wood = [do(0, "流木の山", "流木を拾う")]
         to_the_palms = walk(0, "拠点", "森の入口")
         to_the_summit = walk(0, "深い森", "川の上流", "高地の泉", "山麓", "山道", "山頂")
-        carrying = [*wood, *to_the_palms, *walk(0, "森の広場"), *leaves, *to_the_summit]
+        carrying_leaves = [*wood, *to_the_palms, *coconut, *walk(0, "森の広場"), *leaves, *to_the_summit]
+        carrying_wood = [*wood, *to_the_palms, *coconut, *walk(0, "森の広場"), *to_the_summit]
         plans = {
-            "リオ": [*carrying, *_stack(62), _light(130)],
-            "ノア": [*carrying, *_stack(66)],
-            "カイ": [*carrying, *_stack(70)],
+            "リオ": [*carrying_leaves, *_stack(0), eat, _light(130)],
+            "ノア": [*carrying_leaves, *_stack(0), eat],
+            "カイ": [*carrying_wood, do(0, _PLATFORM, "流木を積む"), eat],
             "エイダ": [
                 *to_the_palms,
-                *coconut,
                 *coconut,
                 eat,
                 Step(120, "use_item", {"item": "椰子の実"}),
@@ -378,6 +378,7 @@ class TestFromTheShipwreckToTheLastRescue:
 
         for name in ("リオ", "ノア", "カイ"):
             assert run.told(name, _RESCUED) == ["Day 4 8:00"]
+            assert "HP: 良好" in run.scene(name, 144)
         assert run.told("エイダ", _PROMISE) == ["Day 4 8:00"]
         assert run.told("エイダ", _RESCUED) == ["Day 5 12:00"]
         assert run.last_tick == 204
