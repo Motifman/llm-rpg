@@ -394,6 +394,7 @@ class TestLookAround:
 
 _TIRING = FatigueRule(
     per_exertion=FatigueAmount(60),
+    recovery_per_tick=FatigueAmount(1),
     limit=FatigueAmount(100),
     levels=(
         FatigueLevel(FatigueAmount(0), FatigueLevelName("元気")),
@@ -443,7 +444,7 @@ class TestHowPeopleLook:
 
 def test_oneself_takes_each_limit_from_its_own_rule() -> None:
     """疲れの上限が 50 の世界で alice の身体を読むと、疲労の上限は 50、空腹の上限は空腹の規則の 100 になる。"""
-    world = _World(Lighting.BRIGHT, fatigue=FatigueRule(FatigueAmount(2), FatigueAmount(50), _TIRING.levels[:1]))
+    world = _World(Lighting.BRIGHT, fatigue=replace(_TIRING, limit=FatigueAmount(50), levels=_TIRING.levels[:1]))
     read: list[Oneself] = []
 
     world.change(lambda s: read.append(Oneself.of(_ALICE, s.facts(), world.design.action_texts)))
@@ -455,6 +456,7 @@ def test_oneself_feels_the_fatigue_level_reached() -> None:
     """一言「重い」を持つ段階まで疲れた alice の身体は、その一言を持つ。"""
     felt = FatigueRule(
         per_exertion=FatigueAmount(60),
+        recovery_per_tick=FatigueAmount(1),
         limit=FatigueAmount(100),
         levels=(
             FatigueLevel(FatigueAmount(0), FatigueLevelName("元気")),

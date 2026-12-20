@@ -111,7 +111,6 @@ _SIGHT_QUALITIES: dict[str, SightQuality] = {
     "sees_shapes": SeesShapes(),
     "sees_nothing": SeesNothing(),
 }
-_DEFAULT_TRANSITIONS = "default"
 _EVERYONE_AWAKE = "everyone_awake"
 
 _Key = TypeVar("_Key")
@@ -502,10 +501,11 @@ def _tend(node: YamlNode) -> TendRule:
 
 
 def _fatigue(node: YamlNode) -> FatigueRule:
-    fields = node.fields("per_exertion", "limit", "levels")
+    fields = node.fields("per_exertion", "recovery_per_tick", "limit", "levels")
     return node.build(
         lambda: FatigueRule(
             per_exertion=_amount(fields.required("per_exertion"), FatigueAmount),
+            recovery_per_tick=_amount(fields.required("recovery_per_tick"), FatigueAmount),
             limit=_amount(fields.required("limit"), FatigueAmount),
             levels=tuple(_fatigue_level(level) for level in fields.required("levels").items()),
         )
@@ -615,13 +615,9 @@ def _day_phase_audience(node: YamlNode, conditions: ConditionReader) -> PeopleSe
 
 def _changes_every(node: YamlNode) -> ChangesEvery:
     fields = node.fields("ticks", "transitions")
-    transitions = fields.required("transitions")
     return node.build(
         lambda: ChangesEvery(
-            ticks=ticks(fields.required("ticks")),
-            transitions=(
-                WeatherTransitions.default() if transitions.value == _DEFAULT_TRANSITIONS else _transitions(transitions)
-            ),
+            ticks=ticks(fields.required("ticks")), transitions=_transitions(fields.required("transitions"))
         )
     )
 

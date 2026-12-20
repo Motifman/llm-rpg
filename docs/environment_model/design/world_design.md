@@ -549,7 +549,7 @@ class EveryoneAwake: ...                        # 倒れていない全員。死
 @dataclass(frozen=True)
 class ChangesEvery:
     ticks: Ticks
-    transitions: WeatherTransitions        # 書かなければ既定の表
+    transitions: WeatherTransitions        # 既定の表は無い。作者が必ず書く (D2621-2)
     def weather_at(self, now: WorldTick, current: WeatherType, random: RandomSource) -> WeatherType: ...
         # now が ticks の倍数のときだけ random から 1 回引いて transitions で選ぶ。NoChange.weather_at は引かずに current を返す
     # WeatherTransitions(odds: tuple[NextWeatherOdds, ...]): 今の天候ごとに、次の天候と 1 以上の重み (WeightedWeather) の見込み。roll で重みの累積から選ぶ。見込みの無い天候は変わらない
@@ -599,6 +599,7 @@ class TendRule:
 @dataclass(frozen=True)
 class FatigueRule:
     per_exertion: FatigueAmount                 # 2。0 なら疲れない世界
+    recovery_per_tick: FatigueAmount            # 1。体を使わずに過ごした 1 tick に取れる量。0 なら休んでも取れない世界 (D2615)
     limit: FatigueAmount                        # 100。1 以上。疲れはここで止まる。達すると体を使う行為を断る (TooTired)
     levels: tuple[FatigueLevel, ...]            # 段階の境目と呼び名。1 つ以上、最初の境目は 0、境目は狭義の昇順で limit 以下、呼び名は重ならない
 

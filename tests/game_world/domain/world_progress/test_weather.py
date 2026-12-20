@@ -6,12 +6,12 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     NoWeather,
     WeatherDeclaration,
     WeatherState,
-    WeatherTransitions,
     WeatherType,
 )
 from ai_rpg_world.game_world.domain.value_object import Ticks, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import Weather, WeatherChangedEvent
 from tests.game_world.support.memento_for_tests import rebuilt_from_memento
+from tests.game_world.support.world_design_for_tests import CLEAR_TURNS_CLOUDY_ONE_IN_FOUR
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
 _WORLD = WorldId("island")
@@ -114,7 +114,7 @@ class TestWeatherPassTime:
         """1 tick ごとに変わる宣言で、晴れから 0.8 を引くと曇りに変わり、WeatherChangedEvent が 1 つたまる。"""
         declared = WeatherDeclaration(
             initial=WeatherType.CLEAR,
-            changes=ChangesEvery(Ticks(1), WeatherTransitions.default()),
+            changes=ChangesEvery(Ticks(1), CLEAR_TURNS_CLOUDY_ONE_IN_FOUR),
             obscuring=frozenset(),
         )
         weather = Weather.from_declaration(_WORLD, declared)

@@ -87,10 +87,11 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def take_damage(self, amount: Damage, now: WorldTick, cause: FallCause) -> None: ...   # FallCause: 殴られた、飢え、出来事 など
     def heal(self, amount: HealAmount) -> None: ...
     def revive(self, hp_rate: Rate, now: WorldTick) -> None: ...   # HP は最大 × hp_rate を切り捨て、1 は戻す
-    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule) -> None: ...
+    def pass_time(self, now: WorldTick, death: DeathRule, hunger: HungerRule, fatigue: FatigueRule, travelled: bool) -> None: ...
         # 倒れてから death.grace が過ぎたら Dead (Down.fell_at から数える。別のタイマーは持たない)
-        # 順は 空腹と飢えの痛手 → 状態の痛手 (種類の名前の順。倒れたら残りは受けない) → 期限の来た状態を外す → 猶予切れの死 (D2014)
+        # 順は 空腹と飢えの痛手 → 状態の痛手 (種類の名前の順。倒れたら残りは受けない) → 期限の来た状態を外す → 疲れが取れる → 猶予切れの死 (D2014、D2615)
         # 起きているあいだだけ空腹を進め、限界のあいだは飢えの痛手 (PersonDamagedEvent)。段階が変わったら HungerLevelChangedEvent
+        # 疲れは、起きていて、体を使う行為の途中でも移動の途中でもないときだけ recovery_per_tick 取れる (D2615)
         # 世界から外れた人には呼ばない (pass_one_tick が PersonOutcomes.people_in_world の人にだけ呼ぶ)。外れた人の体は止まり、死なない (D2211)
     def die_on_the_spot(self, now: WorldTick) -> None: ...   # 倒れずにその場で Dead。HP は 0。効果 kill が呼ぶ (D2556)
     def die_where_fallen(self, now: WorldTick) -> None: ...   # Down の人だけ受け、その場で Dead。同じ効果の途中で倒れた人への kill が呼ぶ (D2604)
@@ -99,8 +100,8 @@ class PersonVitals:                                 # 人ごと。体力 (HP) �
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None: ...   # 段階が変わったら HungerLevelChangedEvent
     def exert(self, rule: FatigueRule) -> None: ...      # 段階が変わったら FatigueLevelChangedEvent
     def rest(self, amount: FatigueAmount, rule: FatigueRule) -> None: ...   # 段階が変わったら FatigueLevelChangedEvent
-    def start_action(self, until: WorldTick) -> None: ...   # 行っているあいだは、話す以外の行為を断る (Busy)。PersonBecameBusyEvent
-    def start_acting(self, exertion: Exertion, until: WorldTick, rule: FatigueRule) -> None: ...   # 疲れさせ、start_action。行っている最中に始めた行為 (話すこと) は、いまの行為の終わりを早めない
+    def start_action(self, busy: Busy) -> None: ...   # 行っているあいだは、話す以外の行為を断る (Busy)。PersonBecameBusyEvent
+    def start_acting(self, busy: Busy, rule: FatigueRule) -> None: ...   # Busy は終わる tick・していることの文・exertion。疲れさせ、start_action。行っている最中に始めた行為 (話すこと) は、いまの行為の終わりを早めない
     def is_busy(self, now: WorldTick) -> bool: ...
     def hp(self) -> HitPoints: ...
     def hunger(self) -> HungerAmount: ...

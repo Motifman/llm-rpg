@@ -15,15 +15,16 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     clock = session.clock()
     clock.advance(facts.day_night())
     now = clock.now()
-    # モンスターが見るのは移動を進めたあとの居場所。1 tick の通路を行った人は進めると向こうに着いているので、出ていく姿は進める前に控える
+    # 1 tick の通路を行った人は進めると向こうに着いているので、出ていく姿と、移動していた人は、進める前に控える
     leaving = world.whereabouts().people_leaving()
+    travelled = world.whereabouts().people_travelling()
     world.whereabouts().advance_travels(facts.passages().closed_passages(), now)
     rules = facts.rules()
     people_in_world = facts.outcomes().people_in_world()
     life_states = {}
     for person in people_in_world:
         vitals = world.vitals(person)
-        vitals.pass_time(now, rules.death, rules.hunger)
+        vitals.pass_time(now, rules.death, rules.hunger, rules.fatigue, person in travelled)
         life_states[person] = vitals.life_state()
     WorldCatchesUpWithDeaths.catch_up(life_states, facts, world)
     items = ItemsRunningOut(world)

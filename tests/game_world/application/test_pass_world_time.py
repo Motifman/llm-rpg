@@ -41,7 +41,6 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
     WeatherState,
 )
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.everyone_awake import EveryoneAwake
-from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_transitions import WeatherTransitions
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.weather_type import WeatherType
 from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import NoEnding
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -62,6 +61,7 @@ from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     DisplayName,
+    FatigueAmount,
     HungerAmount,
     OutcomeId,
     PersonId,
@@ -87,6 +87,7 @@ from tests.game_world.domain.whereabouts._builders import CLOSED, door
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.verb_declarations_for_tests import ANONYMOUS_START, everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
+    CLEAR_TURNS_CLOUDY_ONE_IN_FOUR,
     character,
     clock_wording,
     compose_world,
@@ -178,6 +179,12 @@ class _World:
             lambda session: (session.facts().vitals(person).life_state(), session.facts().vitals(person).hunger())
         )
 
+    def tire(self, person: PersonId) -> None:
+        self.scope.run(lambda session: session.aggregates().vitals(person).exert(session.facts().rules().fatigue))
+
+    def fatigue_of(self, person: PersonId) -> FatigueAmount:
+        return self.read(lambda session: session.facts().vitals(person).fatigue())
+
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
         self.events.extend(events)
 
@@ -220,6 +227,14 @@ def _weather_now(world: _World) -> WeatherState:
 
 def _haru_location(world: _World) -> Location:
     return world.read(lambda session: session.facts().whereabouts().location_of(PersonBody(_HARU)))
+
+
+def _tiring_rules() -> WorldRules:
+    base = world_rules_for_tests()
+    return replace(
+        base,
+        fatigue=replace(base.fatigue, per_exertion=FatigueAmount(10), recovery_per_tick=FatigueAmount(3)),
+    )
 
 
 def _now(session: WorldSession) -> WorldTick:
@@ -299,6 +314,40 @@ class TestAcceptWorldTimePassageVitals:
 
         died = world.events_of(PersonDiedEvent)
         assert [(event.person, event.died_at) for event in died] == [(_HARU, WorldTick(2))]
+
+    def test_person_staying_put_recovers_the_declared_amount_every_tick(self) -> None:
+        """体を 1 回使って疲れが 10 になった人は、1 tick に 3 取れる世界で 2 tick 過ごすと、疲れが 4 になる。"""
+        world = _World(characters=(character("haru", "plaza"),), rules=_tiring_rules())
+        world.tire(_HARU)
+
+        world.pass_ticks(2)
+
+        assert world.fatigue_of(_HARU) == FatigueAmount(4)
+
+    @pytest.mark.parametrize(
+        ("gate", "ends_at"),
+        [
+            (passage("road", ("plaza", "mine"), travel_ticks=1), "mine"),
+            (door("gate", "plaza", "mine", initial=CLOSED, ticks=3), "plaza"),
+        ],
+        ids=["arrives", "turned_back"],
+    )
+    def test_person_on_the_way_recovers_only_from_the_tick_after_travelling_ends(
+        self, gate: PassageDeclaration, ends_at: str
+    ) -> None:
+        """移動していた tick は、着いた tick も、閉じた扉で戻された tick も疲れが取れず、次の tick から取れる。"""
+        world = _World(characters=(character("haru", "plaza"),), passages=(gate,), rules=_tiring_rules())
+        world.tire(_HARU)
+        world.scope.run(
+            lambda session: session.aggregates().whereabouts().start_travel(PersonBody(_HARU), Route(_PLAZA, (gate,)))
+        )
+
+        world.pass_ticks(1)
+        at_the_end_of_travel = (_haru_location(world), world.fatigue_of(_HARU))
+        world.pass_ticks(1)
+
+        assert at_the_end_of_travel == (AtSpot(SpotId(ends_at), OpenArea()), FatigueAmount(10))
+        assert world.fatigue_of(_HARU) == FatigueAmount(7)
 
     def test_person_who_dies_has_death_as_outcome_without_any_handler(self) -> None:
         """死の反応のハンドラを 1 つも配線しなくても、ハルが飢えて死んだ 2 tick 目の時間の経過で、ハルの結末は Died に決まり、2 tick 目の PersonOutcomeDecidedEvent が出る。"""
@@ -585,7 +634,7 @@ class TestAcceptWorldTimePassageWeather:
 
     def test_weather_changes_only_at_multiples_of_its_ticks(self) -> None:
         """3 tick ごとに変わる天候は、1, 2 tick 目には引かず、3 tick 目に 1 回引いた値 (0.8 は晴れの次の曇り) で変わる。"""
-        world = _World(weather=_weather(ChangesEvery(Ticks(3), WeatherTransitions.default())), fractions=(0.8,))
+        world = _World(weather=_weather(ChangesEvery(Ticks(3), CLEAR_TURNS_CLOUDY_ONE_IN_FOUR)), fractions=(0.8,))
 
         world.pass_ticks(2)
         before = _weather_now(world)

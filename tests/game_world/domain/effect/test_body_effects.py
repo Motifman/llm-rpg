@@ -224,7 +224,9 @@ class TestSatisfyHungerAndRestEffect:
         world = _world(vitals(ALICE))
         rules = world.facts().rules()
         for tick in range(3):
-            world.aggregates().vitals(ALICE).pass_time(WorldTick(tick), rules.death, rules.hunger)
+            world.aggregates().vitals(ALICE).pass_time(
+                WorldTick(tick), rules.death, rules.hunger, rules.fatigue, travelled=False
+            )
 
         SatisfyHungerEffect(Actor(), HungerAmount(2)).apply(
             world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=ALICE)

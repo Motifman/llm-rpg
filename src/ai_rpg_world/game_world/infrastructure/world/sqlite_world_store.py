@@ -132,7 +132,7 @@ from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import 
 )
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 
-STORAGE_VERSION = 4
+STORAGE_VERSION = 5
 
 _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS world (

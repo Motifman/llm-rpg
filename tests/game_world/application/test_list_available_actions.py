@@ -391,7 +391,7 @@ class _Mine:
             lambda session: (
                 session.aggregates()
                 .vitals(_ALICE)
-                .start_acting(pull_lever(()).exertion, busy_until(_NOW + Ticks(5)), session.facts().rules().fatigue)
+                .start_acting(busy_until(_NOW + Ticks(5), pull_lever(()).exertion), session.facts().rules().fatigue)
             )
         )
 
