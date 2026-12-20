@@ -6,7 +6,6 @@ from typing import final
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 
 
@@ -38,13 +37,6 @@ class ReactionFiring:
 
 @final
 @dataclass(frozen=True)
-class JointActionSettling:
-    joint_action: JointActionId
-    completed: bool
-
-
-@final
-@dataclass(frozen=True)
 class TimePassed:
     pass
 
@@ -61,13 +53,4 @@ class UnnamedCause:
     event_kinds: tuple[str, ...]
 
 
-PerceptionCause = (
-    ActionTaken
-    | ActionFailed
-    | HappeningFiring
-    | ReactionFiring
-    | JointActionSettling
-    | TimePassed
-    | Waking
-    | UnnamedCause
-)
+PerceptionCause = ActionTaken | ActionFailed | HappeningFiring | ReactionFiring | TimePassed | Waking | UnnamedCause

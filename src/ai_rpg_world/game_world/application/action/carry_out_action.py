@@ -35,7 +35,6 @@ class CarryOutAction:
         self._scope = scope
         self._design = design
         self._texts = design.refusal_texts
-        self._joint_actions = design.joint_actions()
         self._check = ActionPrerequisiteCheck()
 
     def __call__(self, attempt: _Attempt, steps: ActionSteps[_Attempt]) -> ActionReply:
@@ -73,7 +72,6 @@ class CarryOutAction:
             Busy(until=now + busy_for, doing=fixed.ongoing, exertion=attempt.exertion()), facts.rules().fatigue
         )
         session.latest_actions().note(attempt, fixed.situation, fixed.present, now)
-        session.scenario_progress().note_joint_action_part_done(attempt, self._joint_actions, now)
         return ActionDone(attempt, ActionOutcomeForActor.of_done(attempt, self._design, fixed.situation, facts))
 
     def _note_refusal(self, refusal: ActionRefusal) -> ActionRefused:

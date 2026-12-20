@@ -133,9 +133,6 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
     def done_as(self) -> frozenset[ActionKind | InteractionId]:
         return frozenset({self.kind(), self.interaction.interaction_id})
 
-    def operates(self, obj: ObjectId, interaction: InteractionId) -> bool:
-        return False
-
     def hidden_while_unmet(self) -> bool:
         return self.interaction.hidden_while_unmet
 
@@ -251,9 +248,6 @@ class ObjectInteractionAttempt(_InteractionAttempt):
 
     def copresence_requirements(self) -> tuple[CopresenceRequirement, ...]:
         return (WithObject(self.obj.object_id),)
-
-    def operates(self, obj: ObjectId, interaction: InteractionId) -> bool:
-        return (self.obj.object_id, self.interaction.interaction_id) == (obj, interaction)
 
     def offered_as(self, wording: ChoiceWording) -> OfferedAction:
         declared = wording.design.interaction_on_object(self.obj.object_id, self.interaction.interaction_id)

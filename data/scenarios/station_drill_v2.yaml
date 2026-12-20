@@ -1811,32 +1811,6 @@ person_interactions:
       target: null
       sound: null
 
-joint_actions:
-  restore_frozen_fuel:
-    required:
-      - { object: fuel_thaw_valve, interaction: open_thaw_valve }
-      - { object: oil_feed_valve, interaction: open_oil_feed_valve }
-    window: 1
-    distinct_people: true
-    on_complete: { lower_flag: fuel_frozen }
-    on_timeout: no_effect
-    complete_notice:
-      announcement_to:
-        audience:
-          where:
-            all_of:
-              - is_alive: each_person
-              - not: { outcome_is: { who: each_person, outcome: ejected } }
-        text: 警報が止まった。二つの弁が開き、配管に熱が戻った。
-    timeout_notice:
-      announcement_to:
-        audience:
-          where:
-            all_of:
-              - took_part_in_joint_action: each_person
-              - is_alive: each_person
-        text: レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。
-
 happenings:
   power_went_out:
     condition:
@@ -2129,6 +2103,51 @@ happenings:
                     - is_alive: each_person
                     - not: { outcome_is: { who: each_person, outcome: ejected } }
               effect: { set_outcome: { who: each_person, outcome: crew_brought_down } }
+  fuel_valves_opened_together:
+    condition:
+      all_of:
+        - flag_is_raised: fuel_frozen
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_thaw_valve }, ticks: 2, since: last_done } }
+        - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_oil_feed_valve }, ticks: 2, since: last_done } }
+    once: false
+    effect: { lower_flag: fuel_frozen }
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - not: { outcome_is: { who: each_person, outcome: ejected } }
+        text: 警報が止まった。二つの弁が開き、配管に熱が戻った。
+  fuel_valve_fell_back:
+    # 凍結が話し合いで止まったあとも、開けた人にはレバーが戻ったと届くので、fuel_frozen は条件に書かない。
+    # 弁が揃ったときはもう一方の弁も 1 ターン以内に動いているので、2 ターン経った時点で 4 ターン以上動いていなければ揃わなかったと分かる
+    condition:
+      any_of:
+        - all_of:
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_thaw_valve }, ticks: 2, since: last_done }
+            - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_thaw_valve }, ticks: 3, since: last_done } }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_oil_feed_valve }, ticks: 4, since: last_done }
+        - all_of:
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_oil_feed_valve }, ticks: 2, since: last_done }
+            - not: { ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_oil_feed_valve }, ticks: 3, since: last_done } }
+            - ticks_since_last_action_at_least: { who: anyone, action: { interaction: open_thaw_valve }, ticks: 4, since: last_done }
+    once: false
+    effect: no_effect
+    notice:
+      announcement_to:
+        audience:
+          where:
+            all_of:
+              - is_alive: each_person
+              - any_of:
+                  - all_of:
+                      - ticks_since_last_action_at_least: { who: each_person, action: { interaction: open_thaw_valve }, ticks: 2, since: last_done }
+                      - not: { ticks_since_last_action_at_least: { who: each_person, action: { interaction: open_thaw_valve }, ticks: 3, since: last_done } }
+                  - all_of:
+                      - ticks_since_last_action_at_least: { who: each_person, action: { interaction: open_oil_feed_valve }, ticks: 2, since: last_done }
+                      - not: { ticks_since_last_action_at_least: { who: each_person, action: { interaction: open_oil_feed_valve }, ticks: 3, since: last_done } }
+        text: レバーが元に戻った。二人が同じ頃に開けなければ噛み合わない。
 
 ending:
   ends_when: all_outcomes_decided

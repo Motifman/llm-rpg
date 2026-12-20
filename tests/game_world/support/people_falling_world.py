@@ -23,7 +23,6 @@ from ai_rpg_world.game_world.domain.condition.world_time_conditions import TickA
 from ai_rpg_world.game_world.domain.declaration.spot.spot_declaration import SpotDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import EndingDeclaration
 from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
-from ai_rpg_world.game_world.domain.declaration.verb.joint_action_declaration import JointActionDeclaration
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import StimulusDeliveryResult
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
@@ -32,7 +31,6 @@ from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, Per
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
-from tests.game_world.support.joint_actions_for_tests import levers_at, pushing
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.world_design_for_tests import (
     character,
@@ -48,8 +46,6 @@ _WORLD = WorldId("people_falling_world")
 HARU, SAYO, GEN, NATSU, AKI, FUYU, MIO, KAI = (
     PersonId(name) for name in ("haru", "sayo", "gen", "natsu", "aki", "fuyu", "mio", "kai")
 )
-
-LEVERS = levers_at("square")
 
 
 def _spot_lit(name: str, lighting: Lighting) -> SpotDeclaration:
@@ -76,7 +72,7 @@ class ObservationsByPerson:
 
 
 class WorldOfEightPeople:
-    """明るい広場にハル・サヨ・ナツと 2 本のレバー、明るい広間にゲン、暗い穴蔵にアキとフユ、真っ暗な縦穴にミオとカイがいる。猶予は 2 巡り。
+    """明るい広場にハル・サヨ・ナツ、明るい広間にゲン、暗い穴蔵にアキとフユ、真っ暗な縦穴にミオとカイがいる。猶予は 2 巡り。
 
     確定したイベントを、刺激に変えて人に届ける受け手 (DeliverPerceptionOfCommittedEvents) が配線されている。
     """
@@ -86,7 +82,6 @@ class WorldOfEightPeople:
         *,
         departed_persons_act: bool = False,
         happenings: Iterable[HappeningDeclaration] = (),
-        joint_actions: Iterable[JointActionDeclaration] = (),
     ) -> None:
         self.design = compose_world(
             nouns(
@@ -106,11 +101,8 @@ class WorldOfEightPeople:
                     character("mio", "shaft"),
                     character("kai", "shaft"),
                 ],
-                objects=LEVERS,
             ),
-            object_interactions=pushing(LEVERS),
             happenings=happenings,
-            joint_actions=joint_actions,
             ending=EndingDeclaration(ends_when=TickAtLeastCondition(tick=WorldTick(40), failure_text=NoText())),
             world_rules=replace(
                 world_rules_for_tests(),

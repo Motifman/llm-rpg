@@ -14,7 +14,6 @@ from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.value_object import Count, PersonId, SpotId, WorldStageId, WorldTick
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 
 if TYPE_CHECKING:
@@ -29,11 +28,6 @@ class FiredHappening(Protocol):
 class FiredReaction(Protocol):
     @property
     def reaction_id(self) -> ReactionId: ...
-
-
-class SettledJointAction(Protocol):
-    @property
-    def joint_id(self) -> JointActionId: ...
 
 
 class _NotAnAction(TriggerAnswersNothingByDefault):
@@ -54,26 +48,6 @@ class HappeningFired(_NotAnAction):
 @dataclass(frozen=True)
 class ReactionFired(_NotAnAction):
     reaction: FiredReaction
-
-
-@final
-@dataclass(frozen=True)
-class JointActionCompleted(_NotAnAction):
-    joint: SettledJointAction
-    took_part: frozenset[PersonId]
-
-    def took_part_in_joint_action(self, person: PersonId) -> bool:
-        return person in self.took_part
-
-
-@final
-@dataclass(frozen=True)
-class JointActionTimedOut(_NotAnAction):
-    joint: SettledJointAction
-    took_part: frozenset[PersonId]
-
-    def took_part_in_joint_action(self, person: PersonId) -> bool:
-        return person in self.took_part
 
 
 @final
@@ -146,9 +120,6 @@ class EachPersonOf:
     def search_count_of(self, person: PersonId, spot: SpotId, facts: WorldFacts) -> Count:
         return self.outer.search_count_of(person, spot, facts)
 
-    def took_part_in_joint_action(self, person: PersonId) -> bool:
-        return self.outer.took_part_in_joint_action(person)
-
 
 @final
 @dataclass(frozen=True)
@@ -178,9 +149,6 @@ class SpotSearchInProgress:
             return self.count
         return self.outer.search_count_of(person, spot, facts)
 
-    def took_part_in_joint_action(self, person: PersonId) -> bool:
-        return self.outer.took_part_in_joint_action(person)
-
 
 Trigger = (
     ActionAttempt
@@ -189,8 +157,6 @@ Trigger = (
     | GroupDecisionResult
     | GroupDecisionUnresolved
     | WorldStageChanged
-    | JointActionCompleted
-    | JointActionTimedOut
     | WorldTimePassing
     | LookingAround
     | WorldConditionsSettling
