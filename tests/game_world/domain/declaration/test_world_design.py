@@ -17,7 +17,6 @@ from ai_rpg_world.game_world.domain.condition.happening_conditions import (
     HappeningHasFiredCondition,
     TicksSinceHappeningAtLeastCondition,
 )
-from ai_rpg_world.game_world.domain.condition.joint_action_conditions import TookPartInJointActionCondition
 from ai_rpg_world.game_world.domain.condition.membership_condition import IsMemberCondition
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.person_conditions import HungerAtLeastCondition, IsDownCondition
@@ -64,7 +63,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     InteractionDeclaration,
     ItemInteractionDeclaration,
     ItemUseDeclaration,
-    JointActionDeclaration,
     NoNotice,
     ObjectInteractionDeclaration,
     ObjectLook,
@@ -118,7 +116,6 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 from ai_rpg_world.game_world.domain.whereabouts.route import NoRoute, Route
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on, pull_lever
@@ -242,26 +239,6 @@ _PASSWORD = ArgumentDeclaration(name=ArgumentName("password"), kind=TextArgument
 _HURT_CHOSEN = DamageEffect(who=ChosenByGroup(), amount=Damage(1))
 
 
-_TO_WHO_TOOK_PART = AnnouncementTo(
-    audience=PeopleSelection(where=TookPartInJointActionCondition(who=EachPerson(), failure_text=NoText())),
-    text=TextWithUnassignedPeople("梃子が戻った。"),
-    salience=Notable(),
-)
-
-
-def _two_doors() -> JointActionDeclaration:
-    return JointActionDeclaration(
-        joint_id=JointActionId("two_doors"),
-        required=((ObjectId("door"), InteractionId("open")),),
-        window=Ticks(3),
-        distinct_people=True,
-        on_complete=ChangesNothing(),
-        on_timeout=ChangesNothing(),
-        complete_notice=NoNotice(),
-        timeout_notice=NoNotice(),
-    )
-
-
 class TestSubjectsOutsideActions:
     """行う人のいない場所 (出来事、集団の決定の結果) で使える主語を compose が確かめることを保証する。"""
 
@@ -293,22 +270,6 @@ class TestSubjectsOutsideActions:
         flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=to_actor),))
 
         assert [flaw.location for flaw in flaws] == [DesignLocation("happening", "bell", "notice")]
-
-    def test_joint_action_notices_may_ask_who_took_part(self) -> None:
-        """揃いの行為 two_doors の揃った知らせと時間切れの知らせの相手を、部分をした人で選んでも DesignFlaw は出ない。"""
-        joint = replace(_two_doors(), complete_notice=_TO_WHO_TOOK_PART, timeout_notice=_TO_WHO_TOOK_PART)
-
-        design = compose_world(object_interactions=(_open_door(),), joint_actions=(joint,))
-
-        assert design.joint_actions() == (joint,)
-
-    def test_happening_notice_cannot_ask_who_took_part(self) -> None:
-        """出来事 bell の知らせの相手を、揃いの行為の部分をした人で選ぶと、その出来事の notice の欄が DesignFlaw になる。"""
-        flaws = flaws_of_composing(happenings=(replace(_happening("bell"), notice=_TO_WHO_TOOK_PART),))
-
-        assert [(flaw.location, flaw.reason) for flaw in flaws] == [
-            (DesignLocation("happening", "bell", "notice"), "cannot ask who took part in a joint action here")
-        ]
 
     def test_day_phase_audience_cannot_refer_to_an_actor(self) -> None:
         """朝の知らせの相手を、行った人 (Actor) が倒れているかで選ぶと、行った人のいない時間帯の audience の欄が DesignFlaw になる。"""
@@ -639,23 +600,6 @@ class TestVerbsDeclaredOncePerNoun:
             DesignLocation("world_stage_effects", "dawn", "stage"),
         }
 
-    def test_joint_action_on_undeclared_interaction_is_a_flaw(self) -> None:
-        """二人で合わせる操作 two_valves が、宣言の無い操作 (valve の turn) を求めると DesignFlaw になる。"""
-        joint = JointActionDeclaration(
-            joint_id=JointActionId("two_valves"),
-            required=((ObjectId("door"), InteractionId("open")), (ObjectId("valve"), InteractionId("turn"))),
-            window=Ticks(3),
-            distinct_people=True,
-            on_complete=ChangesNothing(),
-            on_timeout=ChangesNothing(),
-            complete_notice=NoNotice(),
-            timeout_notice=NoNotice(),
-        )
-
-        flaws = flaws_of_composing(object_interactions=(_open_door(),), joint_actions=(joint,))
-
-        assert [flaw.location for flaw in flaws] == [DesignLocation("joint_action", "two_valves", "required[1]")]
-
 
 def _composed_village() -> tuple[WorldDesign, dict[str, object]]:
     hall, shaft = spot("hall"), spot("shaft")
@@ -803,7 +747,6 @@ class TestLookingUpVerbs:
 
         assert design.happenings() == (declared["cave_in"],)
         assert design.reactions() == ()
-        assert design.joint_actions() == ()
         assert design.discoverables_at(SpotId("shaft")) == (declared["found"],)
         assert design.discoverables_at(SpotId("hall")) == ()
 
@@ -1347,16 +1290,6 @@ def _every_placement() -> list[tuple[str, dict[str, object], DesignLocation]]:
         when_becomes_true=ChangesNothing(),
         when_becomes_false=ChangesNothing(),
     )
-    joint = JointActionDeclaration(
-        joint_id=JointActionId("two_doors"),
-        required=((ObjectId("door"), InteractionId("open")),),
-        window=Ticks(3),
-        distinct_people=True,
-        on_complete=ChangesNothing(),
-        on_timeout=ChangesNothing(),
-        complete_notice=NoNotice(),
-        timeout_notice=NoNotice(),
-    )
     found = DiscoverableDeclaration(
         discoverable_id=DiscoverableId("old_map"),
         spot_id=SpotId("shaft"),
@@ -1439,11 +1372,6 @@ def _every_placement() -> list[tuple[str, dict[str, object], DesignLocation]]:
             "discoverable",
             {"discoverables": (replace(found, condition=_READS_FOG),)},
             DesignLocation("discoverable", "old_map", "condition"),
-        ),
-        (
-            "joint_action",
-            {"object_interactions": (door,), "joint_actions": (replace(joint, on_timeout=_EFFECT_READING_FOG),)},
-            DesignLocation("joint_action", "two_doors", "on_timeout"),
         ),
         (
             "person_interaction",
@@ -1635,10 +1563,10 @@ class TestObjectLooksDeclared:
 
 
 class TestWorldWideIdsAreUnique:
-    """出来事・反応・見つかる物・二人で合わせる操作の ID が重ならないことを compose が確かめることを保証する。"""
+    """出来事・反応・見つかる物の ID が重ならないことを compose が確かめることを保証する。"""
 
     def test_world_wide_declarations_with_the_same_id_are_flaws(self) -> None:
-        """同じ ID の出来事・反応・見つかる物・二人で合わせる操作が 2 つずつあると、それぞれ ID の欄を場所とする DesignFlaw になる。"""
+        """同じ ID の出来事・反応・見つかる物が 2 つずつあると、それぞれ ID の欄を場所とする DesignFlaw になる。"""
         reaction = ReactionDeclaration(
             reaction_id=ReactionId("panic"),
             condition=AlwaysHolds(),
@@ -1653,30 +1581,18 @@ class TestWorldWideIdsAreUnique:
             when_found=ChangesNothing(),
             finding=Finding.ONCE_IN_WORLD,
         )
-        joint = JointActionDeclaration(
-            joint_id=JointActionId("two_doors"),
-            required=((ObjectId("door"), InteractionId("open")),),
-            window=Ticks(3),
-            distinct_people=True,
-            on_complete=ChangesNothing(),
-            on_timeout=ChangesNothing(),
-            complete_notice=NoNotice(),
-            timeout_notice=NoNotice(),
-        )
 
         flaws = flaws_of_composing(
             object_interactions=(_open_door(),),
             happenings=(_happening("cave_in"), _happening("cave_in")),
             reactions=(reaction, reaction),
             discoverables=(found, replace(found, spot_id=SpotId("hall"))),
-            joint_actions=(joint, joint),
         )
 
         assert {flaw.location for flaw in flaws} == {
             DesignLocation("happening", "cave_in", "happening_id"),
             DesignLocation("reaction", "panic", "reaction_id"),
             DesignLocation("discoverable", "old_map", "discoverable_id"),
-            DesignLocation("joint_action", "two_doors", "joint_id"),
         }
 
     def test_distinct_ids_are_allowed(self) -> None:

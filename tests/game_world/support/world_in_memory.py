@@ -175,7 +175,6 @@ def _design(
         happenings=(),
         reactions=(),
         discoverables=(),
-        joint_actions=(),
         person_interactions=(),
         ending=EndingDeclaration(ends_when=AlwaysHolds()),
         world_rules=rules if rules is not None else world_rules_for_tests(),

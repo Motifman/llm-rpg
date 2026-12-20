@@ -15,7 +15,6 @@ from ai_rpg_world.game_world.domain.declaration.spot import PassageStateDeclarat
 from ai_rpg_world.game_world.domain.sound import SoundLoss
 from ai_rpg_world.game_world.domain.value_object import DisplayName, InteractionId, PassageStateName
 from ai_rpg_world.game_world.domain.value_object.happening_id import HappeningId
-from ai_rpg_world.game_world.domain.value_object.joint_action_id import JointActionId
 from ai_rpg_world.game_world.domain.value_object.reaction_id import ReactionId
 
 
@@ -29,12 +28,6 @@ class HappeningForTests:
 @dataclass(frozen=True)
 class ReactionForTests:
     reaction_id: ReactionId
-
-
-@final
-@dataclass(frozen=True)
-class JointActionForTests:
-    joint_id: JointActionId
 
 
 @final
