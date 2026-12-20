@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.being.application.choose_action import ActionChoosingReply, ToolCallReply
+from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ActionChoosingReply, ToolCallReply
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
@@ -100,7 +100,7 @@ _BLACKOUT_AT_THE_SWAMP = (
 def _play(
     scenario: Path,
     files: Path,
-    murmurs: MurmuringActionChoosing,
+    murmurs: ActionChoosingCompletion,
     rounds: int,
     *,
     resuming: bool,

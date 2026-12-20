@@ -5,12 +5,27 @@ from __future__ import annotations
 from pathlib import Path
 
 from tests.experiment.infrastructure.test_game_world_play_monsters_come_and_go import _play, _PromptsOfHaru
+from tests.experiment.infrastructure.test_game_world_play_status_effects import _WAITS, _ByPerson, _line_of
 from tests.game_world.support.swamp_at_night import SWAMP_AT_NIGHT, swamp_at_night
 
 _BITTEN = "大蛇に襲われた。"
 _BEGAN = "体の奥から熱がこみ上げてきた。"
 _ENDED = "熱が引いた。"
 _FEELS = "  毒: 体が熱い。"
+_SEEN_AS = "    seen_as: 青ざめている\n"
+_TREATS = """person_interactions:
+  treat:
+    display_label: 手当てする
+    precondition:
+      has_status_effect: { who: target, status_effect: venom }
+      failure_text: 毒は回っていなかった。
+    effect: { cure_status_effect: { who: target, status_effect: venom } }
+    success_text: 手当てした。
+    perceived_as:
+      witness: { clear: "{actor}が{target}を手当てした。" }
+      target: { clear: "{actor}が手当てしてくれた。" }
+      sound: null
+"""
 
 
 def _swamp_with_venom(chance: float, ticks: int) -> str:
@@ -63,3 +78,23 @@ def test_resumed_run_draws_the_same_bites_as_an_unbroken_one(tmp_path: Path) -> 
     assert body(stopped.prompts) == body(unbroken.prompts)
     at_night = {_FEELS in prompt for prompt in unbroken.prompts if '"大蛇" (健康、' in prompt}
     assert at_night == {True, False}
+
+
+def test_bitten_mio_looks_pale_until_haru_treats_the_venom(tmp_path: Path) -> None:
+    """夜の沼で大蛇に噛まれ、40 tick の毒が回ったミオは、同じ沼のハルから青ざめて見える。大蛇の去ったあと、立っているミオをハルが手当てすると、見え方と症状の行が消え、終わりの文が 1 回届き、HP は手当て前の 79 のまま減らない。"""
+    scenario = _swamp_with_venom(chance=1, ticks=40).replace("spawn_spot: shore", "spawn_spot: swamp")
+    choosing = _ByPerson({"ハル": [_WAITS] * 4 + [("interact", {"target": "ミオ", "how": "手当てする"})]})
+
+    _play(swamp_at_night(tmp_path, scenario + _SEEN_AS + _TREATS), tmp_path, choosing, rounds=10, resuming=False)
+
+    seen = [_line_of("ミオ", prompt) for prompt in choosing.prompts["ハル"]]
+    assert seen[:2] == ['  - "ミオ"', '  - "ミオ" (青ざめている)']
+    assert seen[-1] == '  - "ミオ"'
+    felt = choosing.prompts["ミオ"]
+    assert _FEELS in felt[1]
+    last = felt[-1]
+    assert 0 < last.index("ハルが手当てしてくれた。") < last.index(_ENDED)
+    assert (last.count(_BEGAN), last.count(_ENDED)) == (1, 1)
+    assert _FEELS not in last
+    assert "（79/100）、前回 -2" in _hp_line(felt[-2])
+    assert "（79/100）" in _hp_line(last)
