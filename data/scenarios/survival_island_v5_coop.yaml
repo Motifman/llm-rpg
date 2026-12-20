@@ -342,7 +342,7 @@ spots:
               sound: null
       bedding:
         name: 葉を敷いた寝床
-        description: 避難所の奥に、乾いた葉を厚く敷いた寝床。
+        description: 避難所の奥に、乾いた葉を厚く敷いた寝床。避難所の中に入れば横になれる。
         interactions:
           sleep:
             display_label: 横になって眠る
@@ -1793,19 +1793,19 @@ person_interactions:
       target: { clear: "{actor}が包帯と薬で手当てしてくれた。" }
       sound: null
   take_from_the_fallen:
-    display_label: 倒れている相手の持ち物を取る
+    display_label: 倒れた相手の持ち物を取る
     hidden_while_unmet: true
     arguments: { item: { item: 取る品の名前 } }
     precondition:
       all_of:
-        - is_down: target
+        - any_of: [{ is_down: target }, { not: { is_alive: target } }]
           failure_text: 相手は倒れていなかった。
       failure_text: 持ち物は取れなかった。
     effect: { move_item: { from_who: target, to_who: actor, item: { argument: item, place: anywhere } } }
-    success_text: 倒れている相手の持ち物から、品を取り出した。
+    success_text: 倒れた相手の持ち物から、品を取り出した。
     perceived_as:
-      witness: { clear: "{actor}が倒れている{target}の持ち物を探っている。" }
-      target: { clear: "{actor}があなたの持ち物を探った。" }
+      witness: { clear: "{actor}が倒れた{target}の持ち物を探っている。" }
+      target: null
       sound: null
 
 outcomes:

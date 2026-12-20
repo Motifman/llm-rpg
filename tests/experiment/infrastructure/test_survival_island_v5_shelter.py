@@ -6,6 +6,7 @@ import pytest
 
 from tests.support.survival_island_play import (
     CLEAR_AFTER_THE_STORM,
+    CLEAR_ALL_ALONG,
     IslandRun,
     Standing,
     Step,
@@ -19,6 +20,7 @@ _STORM_ON_THE_FIRST_EVENING = ("rain", "{ clear: 1 }")
 _FRAME, _BED = "避難所", "葉を敷いた寝床"
 _ENTER = {"move": "避難所に入る"}
 _BACK_AND_FORTH = walk(0, *["森の入口", "拠点"] * 7)
+_TAKE = "倒れた相手の持ち物を取る"
 _KAI = "派手な上着を着た、十代の人"
 
 
@@ -50,7 +52,7 @@ class TestStormyNightInTheShelter:
                 do(20, _BED, "横になって眠る"),
                 do(21, _BED, "横になって眠る"),
                 do(22, _BED, "横になって眠る"),
-                do(48, _KAI, "倒れている相手の持ち物を取る", item="火打ち石"),
+                do(48, _KAI, _TAKE, item="火打ち石"),
             ],
             "ノア": [
                 Step(0, "set_sub_location", _ENTER),
@@ -93,13 +95,11 @@ class TestStormyNightInTheShelter:
 
     def test_flint_can_be_taken_only_from_someone_who_has_fallen(self, run: IslandRun) -> None:
         """立っている相手には出ない「持ち物を取る」が、倒れると出て、選んだ品だけが手に入り、見ていた人に伝わる。"""
-        take = "倒れている相手の持ち物を取る"
-
-        assert take not in run.scene("エイダ", 0)
-        assert take in run.scene("エイダ", 48)
+        assert _TAKE not in run.scene("エイダ", 0)
+        assert _TAKE in run.scene("エイダ", 48)
         assert '"火打ち石"' in run.scene("エイダ", 50)
         assert f'"{_KAI}" (倒れて動かない) 持ち物: 流木' in run.scene("ノア", 52)
-        assert run.told("ノア", f"倒れている{_KAI}の持ち物を探っている。")
+        assert run.told("ノア", f"倒れた{_KAI}の持ち物を探っている。")
 
     def test_first_aid_on_oneself_says_what_happened(self, run: IslandRun) -> None:
         """救急用品で自分の手当てをすると、HP が 88 から上限の 100 まで戻り、使い切ったことが文で届き、品物は無くなる。"""
@@ -108,22 +108,68 @@ class TestStormyNightInTheShelter:
         assert '"救急用品"' not in run.scene("ノア", 53)
 
 
+class TestBelongingsOfTheDead:
+    """火打ち石を持ったまま亡くなった人がいても、残った人が狼煙を上げられることを、本物の run の配線で保証する。"""
+
+    def test_flint_taken_from_the_dead_lights_the_signal(self, tmp_path_factory: pytest.TempPathFactory) -> None:
+        """亡くなった人には「持ち物を取る」が出て、火打ち石を取ると見ていた人に伝わり、その火打ち石で狼煙が付く。立っている人には出ない。"""
+        noah, rio = "背筋の伸びた、体格のいい二十代の人", "日に焼けた手をした、寡黙そうな三十代の人"
+        platform, mushroom = "古い石組みの台", "reddish_stemmed_mushroom"
+        people = {
+            "ada": Standing("summit", (*["driftwood"] * 3, *["dry_leaves"] * 2)),
+            "noah": Standing("summit", ("flint", mushroom), max_hp=10),
+            "rio": Standing("summit"),
+        }
+        island = write_arranged_island(tmp_path_factory.mktemp("dead"), people, CLEAR_ALL_ALONG)
+        plans = {
+            "エイダ": [
+                do(34, noah, _TAKE, item="火打ち石"),
+                do(34, platform, "流木を積む"),
+                do(34, platform, "枯れ葉を敷く"),
+                do(34, platform, "狼煙を上げる"),
+            ],
+            "ノア": [do(0, "軸の赤みがかったキノコ", "食べる")],
+            "リオ": [],
+        }
+
+        run = play_island(island, plans, rounds=46)
+
+        scene = run.scene("エイダ", 34)
+        operations = dict(re.findall(r'^"([^"]+)": (.+)$', scene, re.MULTILINE))
+        assert f'"{noah}" (死亡している) 持ち物: 火打ち石' in scene
+        assert _TAKE in operations[noah]
+        assert _TAKE not in operations[rio]
+        assert run.told("エイダ", "倒れた相手の持ち物から、品を取り出した。")
+        assert run.told("リオ", f"倒れた{noah}の持ち物を探っている。")
+        assert run.told("エイダ", "流木に火が回り、煙が空へ上がった。")
+
+
 class TestBirdsInTheForest:
-    """鳥の声が、晴れか曇りの日の朝と昼にだけ聞こえることを、本物の run の配線で保証する。"""
+    """鳥の声が、晴れか曇りの日の朝と昼にだけ聞こえることを、条件が揃えば必ず鳴くようにした写しと、本物の run の配線で保証する。"""
 
-    def test_birds_are_silent_at_night_and_in_the_rain(self, tmp_path_factory: pytest.TempPathFactory) -> None:
-        """曇りの Day 1 と晴れた Day 3 の 6:00 から 18:00 のあいだだけ、離れた浜にも鳥の声が届き、夜と、雨と嵐の Day 2 には届かない。"""
-        island = write_arranged_island(
-            tmp_path_factory.mktemp("birds"), {"ada": Standing("shipwreck_beach")}, CLEAR_AFTER_THE_STORM
-        )
+    @pytest.mark.parametrize(
+        ("weather", "days_with_birds"),
+        [(CLEAR_AFTER_THE_STORM, ["1", "3"]), (_STORM_ON_THE_FIRST_EVENING, [])],
+        ids=["cloudy_then_storm_by_day_then_clear", "rain_and_heavy_rain_by_day"],
+    )
+    def test_birds_sing_only_by_day_in_clear_or_cloudy_weather(
+        self, tmp_path_factory: pytest.TempPathFactory, weather: tuple[str, str], days_with_birds: list[str]
+    ) -> None:
+        """離れた浜に、曇りの Day 1 と晴れた Day 3 は、run の始まる tick を除いて、6:00 から 17:30 まで毎 tick 届く。同じ日の夜と、昼が嵐、雨、大雨の日には 1 度も届かない。"""
+        island = write_arranged_island(tmp_path_factory.mktemp("birds"), {"ada": Standing("shipwreck_beach")}, weather)
+        written = island.read_text(encoding="utf-8")
+        assert written.count("- chance: 0.08\n") == 1
+        island.write_text(written.replace("- chance: 0.08\n", "- chance: 1\n"), encoding="utf-8")
+        rounds = 140 if days_with_birds else 72
 
-        heard = play_island(island, {"エイダ": []}, rounds=140, wake_after=3).told(
+        heard = play_island(island, {"エイダ": []}, rounds=rounds, wake_after=12).told(
             "エイダ", "遠くで、鳥の鳴く声がした。"
         )
 
-        assert {when.split(" ")[:2][1] for when in heard} <= {"1", "3"}
-        assert {when.split(" ")[1] for when in heard} == {"1", "3"}
-        assert all(6 <= int(when.split(" ")[-1].split(":")[0]) < 18 for when in heard)
+        every_tick_by_day = [
+            f"Day {day} {hour}:{minute}" for day in days_with_birds for hour in range(6, 18) for minute in ("00", "30")
+        ]
+        assert heard == every_tick_by_day[1:]
 
 
 class TestLookoutRock:
