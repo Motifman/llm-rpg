@@ -3,12 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
+from ai_rpg_world.game_world.domain.declaration.status_effect_declaration import require_status_effect_ticks
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterAttackIntervalBelowOneException,
     MonsterDropCountBelowOneException,
 )
 from ai_rpg_world.game_world.domain.lighting.lighting import Lighting
 from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesNothing
+from ai_rpg_world.game_world.domain.person.life_state import StruckByMonster
+from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.value_object import (
     Count,
@@ -17,10 +20,13 @@ from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     HitPoints,
     ItemSpecId,
+    MonsterId,
     MonsterSpecId,
+    PersonId,
     Probability,
     Rate,
     SpotId,
+    StatusEffectType,
     Ticks,
 )
 
@@ -31,9 +37,39 @@ if TYPE_CHECKING:
 
 @final
 @dataclass(frozen=True)
+class NoStatusEffectFromAttack:
+    def may_take_hold_of(self, person: PersonId, facts: WorldFacts, world: WorldAggregates) -> None:
+        pass
+
+
+@final
+@dataclass(frozen=True)
+class StatusEffectFromAttack:
+    status_effect: StatusEffectType
+    ticks: Ticks
+    chance: Probability
+
+    def may_take_hold_of(self, person: PersonId, facts: WorldFacts, world: WorldAggregates) -> None:
+        if facts.random().next_fraction() >= self.chance.value:
+            return
+        declaration = facts.nouns().status_effect_of(self.status_effect)
+        world.vitals(person).add_status_effect(StatusEffect(declaration, expires_at=facts.now() + self.ticks))
+
+    def __post_init__(self) -> None:
+        require_status_effect_ticks(self.ticks)
+
+
+@final
+@dataclass(frozen=True)
 class MonsterAttack:
     damage: Damage
     every: Ticks
+    status_effect: StatusEffectFromAttack | NoStatusEffectFromAttack = NoStatusEffectFromAttack()
+
+    def land_on(self, person: PersonId, monster: MonsterId, facts: WorldFacts, world: WorldAggregates) -> None:
+        # 痛手を先にするので、この一撃で倒れた人には、状態の始まりの文が届かない
+        world.vitals(person).take_damage(self.damage, facts.now(), StruckByMonster(monster))
+        self.status_effect.may_take_hold_of(person, facts, world)
 
     def __post_init__(self) -> None:
         if self.every.value < 1:

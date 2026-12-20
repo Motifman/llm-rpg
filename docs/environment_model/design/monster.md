@@ -26,6 +26,14 @@ class MonsterSpecDeclaration:               # モンスターの種類。品物�
 class MonsterAttack:
     damage: Damage
     every: Ticks                            # 何 tick ごとに襲えるか。1 以上
+    status_effect: StatusEffectFromAttack | NoStatusEffectFromAttack   # 当たったときに付くことのある状態。書かなければ付かず、乱数も引かない (D2651)
+
+@final
+@dataclass(frozen=True)
+class StatusEffectFromAttack:
+    status_effect: StatusEffectType
+    ticks: Ticks                            # 2 以上。書いた数だけ痛手を受ける (D2014)
+    chance: Probability                     # 当たるたびに 1 回引く
 
 @final
 @dataclass(frozen=True)
@@ -89,7 +97,7 @@ class MonsterPerceptions:                   # モンスターのしたことが�
 - `present_while` の条件は、物の見え方と同じく世界の状態だけで決まるものに限る。きっかけから人を引く主語・`chance`・引数を読めば `DesignFlaw`
 - `home` が `territory` に無い、`territory` が空、`territory` の場所が宣言に無い、`territory` の場所が縄張りの中の通路で `home` と行き来できない、は `DesignFlaw`
 - 落とす物の `chance` は、死んだときに 1 つずつ `facts.random()` から引く
-- 落とす物の品物の種類・湧きの種類が宣言に無ければ `DesignFlaw`
+- 落とす物の品物の種類・攻撃で付く状態・湧きの種類が宣言に無ければ `DesignFlaw`
 
 ## 個体 (集約)
 
@@ -125,7 +133,7 @@ class LastKnownPlace:                             # 最後に獲物を見た・�
     left_by: PassageId | NotSeenLeaving           # 出ていくところを見ていれば、その通路
 
 MonsterMove = MoveAlong | AttackPerson | StayPut
-# MoveAlong(route: Route) / AttackPerson(person: PersonId) / StayPut()
+# MoveAlong(route: Route) / AttackPerson(person: PersonId, attack: MonsterAttack) / StayPut()
 
 @final
 @dataclass(frozen=True)
@@ -144,7 +152,7 @@ class SensedThisTick:
    1. 感じる: 同じ場所の人を、`LightingConditions` と夜目で見る。音は `SoundsThisTick` から、自分の場所に `hears_from` 以上で届いたものを聞く。見ていた人が出ていった通路も見る
    2. 覚える: `Monster.sense` が、最後に獲物を見た場所と状態を書き換える
    3. 決める: `Monster.next_move` が、することを 1 つ返す
-   4. 動く: `MoveAlong` は `Whereabouts.start_travel`、`AttackPerson` は `PersonVitals.take_damage(damage, now, StruckByMonster(monster))`、`StayPut` は何もしない
+   4. 動く: `MoveAlong` は `Whereabouts.start_travel`、`AttackPerson` は `MonsterAttack.land_on` (痛手 `PersonVitals.take_damage` のあと、見込みを引いて `add_status_effect`。D2651)、`StayPut` は何もしない
 3. `SoundsThisTick` を空にする
 
 状態の移り方:
@@ -240,4 +248,3 @@ class SeenMonster:
 
 - 第 2 段 (群れ): 群れの仲間が獲物を見たことを分け合い、頭について動く
 - 第 3 段 (生態系): 空腹、モンスターどうしの捕食、地面の食べ物を食べる、増える。死骸を物のように扱い、解体して素材を取る操作 (皮を剥ぐ、など)
-- 襲ったときの状態異常 (島の出血・毒) は、状態 (D2014) を獣の攻撃で付ける欄として足す

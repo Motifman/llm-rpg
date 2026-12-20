@@ -20,7 +20,9 @@ from ai_rpg_world.game_world.domain.declaration.monster import (
     MonsterSpawnDeclaration,
     MonsterSpecDeclaration,
     NeverFlees,
+    NoStatusEffectFromAttack,
     Retaliating,
+    StatusEffectFromAttack,
     Temperament,
     Territorial,
     Timid,
@@ -172,6 +174,7 @@ MONSTER_KIND_FIELDS = (
     "drops",
     "perceptions",
 )
+MONSTER_ATTACK_FIELDS = ("damage", "every", "add_status_effect")
 MONSTER_SPAWN_FIELDS = ("kind", "count", "home", "territory", "present_while")
 STATUS_EFFECT_FIELDS = ("name", "damage_per_tick", "feels", "began_text", "ended_text", "seen_as")
 _TEMPERAMENTS: dict[str, Temperament] = {
@@ -311,7 +314,12 @@ def _character_points_at(character: CharacterDeclaration) -> Iterable[tuple[str,
 
 
 def _monster_spec_points_at(spec: MonsterSpecDeclaration) -> Iterable[tuple[str, str]]:
-    return [("item_spec", drop.item_spec.value) for drop in spec.drops]
+    status_effect = spec.attack.status_effect
+    added = [status_effect] if isinstance(status_effect, StatusEffectFromAttack) else []
+    return [
+        *(("item_spec", drop.item_spec.value) for drop in spec.drops),
+        *(("status_effect", one.status_effect.value) for one in added),
+    ]
 
 
 def _monster_spawn_points_at(spawn: MonsterSpawnDeclaration) -> Iterable[tuple[str, str]]:
@@ -693,7 +701,7 @@ class NounReader:
         fields = self._defaults.fill("monster_kind", node).fields(
             *MONSTER_KIND_FIELDS, retired=retired_fields.MONSTER_KIND
         )
-        attack = fields.required("attack").fields("damage", "every")
+        attack = fields.required("attack").fields(*MONSTER_ATTACK_FIELDS)
         senses = fields.required("senses").fields("sees_in_dark", "hears_from")
         max_hp = fields.required("max_hp")
         damage = attack.required("damage")
@@ -705,7 +713,11 @@ class NounReader:
                 description=description(fields.required("description")),
                 max_hp=max_hp.build(lambda: HitPoints(max_hp.integer(), max_hp.integer())),
                 attack=attack.node.build(
-                    lambda: MonsterAttack(damage=damage.build(lambda: Damage(damage.integer())), every=ticks(every))
+                    lambda: MonsterAttack(
+                        damage=damage.build(lambda: Damage(damage.integer())),
+                        every=ticks(every),
+                        status_effect=_status_effect_from_attack(attack),
+                    )
                 ),
                 senses=MonsterSenses(
                     sees_in_dark=senses.required("sees_in_dark").boolean(),
@@ -767,6 +779,20 @@ def _passage_description(node: YamlNode) -> DescriptionText | NoPassageDescripti
     if node.is_null():
         return NoPassageDescription()
     return description(node)
+
+
+def _status_effect_from_attack(attack: YamlFields) -> StatusEffectFromAttack | NoStatusEffectFromAttack:
+    node = attack.optional("add_status_effect")
+    if node is None:
+        return NoStatusEffectFromAttack()
+    fields = node.fields("status_effect", "ticks", "chance")
+    return node.build(
+        lambda: StatusEffectFromAttack(
+            status_effect=StatusEffectType(fields.required("status_effect").text()),
+            ticks=ticks(fields.required("ticks")),
+            chance=_probability(fields.required("chance")),
+        )
+    )
 
 
 def _flees_below(node: YamlNode) -> Rate | NeverFlees:
