@@ -1,14 +1,6 @@
 from ai_rpg_world.game_world.domain.exception.game_world_exception import GameWorldDomainException
 
 
-class NoJointActionPartsException(GameWorldDomainException):
-    error_code = "GAME_WORLD.VERB_DECLARATION.NO_JOINT_ACTION_PARTS"
-
-
-class DuplicateJointActionPartException(GameWorldDomainException):
-    error_code = "GAME_WORLD.VERB_DECLARATION.DUPLICATE_JOINT_ACTION_PART"
-
-
 class DuplicateArgumentNameException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.DUPLICATE_ARGUMENT_NAME"
 

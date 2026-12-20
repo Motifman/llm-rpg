@@ -111,11 +111,6 @@ from ai_rpg_world.game_world.domain.world_progress.world_stage import (
     WorldStageChangedEvent,
     WorldStageChangesTookEffectEvent,
 )
-from ai_rpg_world.game_world.domain.world_records.joint_action_progress import (
-    JointActionCompletedEvent,
-    JointActionSettlement,
-    JointActionTimedOutEvent,
-)
 from ai_rpg_world.game_world.domain.world_records.latest_actions import (
     ActionAttemptFailedEvent,
     PersonActedEvent,
@@ -156,18 +151,6 @@ def _failed(event: ActionAttemptFailedEvent, design: WorldDesign) -> tuple[Stimu
 def _happened(event: HappeningFiredEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
     return design.happening(event.happening_id).stimuli_when_fired(
         event.refusal, event.audience, event.present, event.at
-    )
-
-
-def _joint_completed(event: JointActionCompletedEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
-    return design.joint_action(event.joint_id).stimuli_when_settled(
-        JointActionSettlement.COMPLETED, event.refusal, event.audience, event.present, event.at
-    )
-
-
-def _joint_timed_out(event: JointActionTimedOutEvent, design: WorldDesign) -> tuple[Stimulus, ...]:
-    return design.joint_action(event.joint_id).stimuli_when_settled(
-        JointActionSettlement.TIMED_OUT, event.refusal, event.audience, event.present, event.at
     )
 
 
@@ -262,8 +245,6 @@ _TRANSLATIONS: dict[type[DomainEvent], Callable[[Any, WorldDesign], tuple[Stimul
     PersonActedEvent: _acted,
     ActionAttemptFailedEvent: _failed,
     HappeningFiredEvent: _happened,
-    JointActionCompletedEvent: _joint_completed,
-    JointActionTimedOutEvent: _joint_timed_out,
     PersonOutcomeDecidedEvent: _outcome_decided,
 }
 

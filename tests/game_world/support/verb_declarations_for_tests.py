@@ -3,7 +3,7 @@ from __future__ import annotations
 from ai_rpg_world.game_world.domain.action.action_attempt import LivingOnly, UsesBody
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration
 from ai_rpg_world.game_world.domain.action.declared_interaction import DeclaredInteraction
-from ai_rpg_world.game_world.domain.action.trigger import FiredHappening, FiredReaction, SettledJointAction
+from ai_rpg_world.game_world.domain.action.trigger import FiredHappening, FiredReaction
 from ai_rpg_world.game_world.domain.condition.people_selection import PeopleSelection
 from ai_rpg_world.game_world.domain.condition.text_with_world_values import TextWithWorldValues
 from ai_rpg_world.game_world.domain.declaration.progress import GroupDecisionDeclaration
@@ -12,7 +12,6 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     GroupDecisionRulesDeclaration,
     HappeningDeclaration,
     InteractionDeclaration,
-    JointActionDeclaration,
     NoFailureWitness,
     PerceptionDeclaration,
     ReactionDeclaration,
@@ -101,8 +100,4 @@ def as_fired_happening(declaration: HappeningDeclaration) -> FiredHappening:
 
 
 def as_fired_reaction(declaration: ReactionDeclaration) -> FiredReaction:
-    return declaration
-
-
-def as_settled_joint_action(declaration: JointActionDeclaration) -> SettledJointAction:
     return declaration

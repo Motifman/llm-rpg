@@ -16,11 +16,10 @@ class ActionAttempt(Protocol):
     def can_start_while_busy(self) -> bool: ...               # 前の行為を行っているあいだに始められるか。話すことだけが真
     def refusal_in(self, stage: WorldStageDeclaration | NoWorldStages) -> NotAllowedInThisStage | None: ...   # 組み込みの行為は stage.refusal_of(ActionKind)、作者の操作は stage.refusal_of_interaction(自分の種類, InteractionId) に尋ねる。NoWorldStages はどの行為も断らない
     def done_as(self) -> frozenset[ActionKind | InteractionId]: ...   # 最後に行った行為として記録する鍵。組み込みの行為は {kind}、作者の操作は {kind, interaction_id}
-    def operates(self, obj: ObjectId, interaction: InteractionId) -> bool: ...   # その物体のその操作か。物体の操作だけが真を返す。二人で合わせる操作の帳簿が部分を決めるのに使う (D2173)
 
 
-Trigger = ActionAttempt | HappeningFired | ReactionFired | GroupDecisionResult | GroupDecisionUnresolved | WorldStageChanged | JointActionCompleted | JointActionTimedOut | WorldTimePassing | LookingAround | WorldConditionsSettling | EachPersonOf
-# どのきっかけも person_as、this_item、acting_person、argument、fall_cause_for、took_part_in_joint_action を持つ。took_part_in_joint_action は JointActionCompleted / JointActionTimedOut だけが答え、ほかは JointActionNotInTriggerException (D2516-2)。GroupDecisionResult は CHOSEN_BY_GROUP だけを答え、ほかの行為でないきっかけは何も答えない
+Trigger = ActionAttempt | HappeningFired | ReactionFired | GroupDecisionResult | GroupDecisionUnresolved | WorldStageChanged | WorldTimePassing | LookingAround | WorldConditionsSettling | EachPersonOf
+# どのきっかけも person_as、this_item、acting_person、argument、fall_cause_for を持つ。GroupDecisionResult は CHOSEN_BY_GROUP だけを答え、ほかの行為でないきっかけは何も答えない
 # 行為でないきっかけの acting_person は NoActingPerson、fall_cause_for は WorldHappening()。EachPersonOf は person_as(EACH_PERSON) のほかは外のきっかけに任せる
 
 @final
@@ -28,18 +27,6 @@ Trigger = ActionAttempt | HappeningFired | ReactionFired | GroupDecisionResult |
 class EachPersonOf:                         # ForEveryone などの中で、外のきっかけと「その人」を包む
     outer: Trigger
     person: PersonId                        # EACH_PERSON にはこの人を、ほかの主語と品物は outer が答える
-
-@final
-@dataclass(frozen=True)
-class JointActionCompleted:
-    joint: SettledJointAction               # joint_id を答える Protocol。JointActionDeclaration が満たす
-    took_part: frozenset[PersonId]          # 部分をした人。知らせの相手を選ぶ took_part_in_joint_action が読む
-
-@final
-@dataclass(frozen=True)
-class JointActionTimedOut:                  # 時間切れの効果のきっかけ。揃っていないので JointActionCompleted を流用しない
-    joint: SettledJointAction
-    took_part: frozenset[PersonId]
 
 @final
 @dataclass(frozen=True)

@@ -136,7 +136,7 @@ class RandomItemOf:                         # 見えない荷の中から世界�
 
 ## 途中で倒れた人
 
-1 つの効果を当て始めてから終わるまで (1 つの行為、1 つの出来事・反応・二人で合わせる操作、1 つの投票の結果、段階を出る・入る効果の 1 つ) の途中で倒れたか死んだ人への、続く `DamageEffect`・`HealEffect`・`SatisfyHungerEffect`・`RestEffect` は、何もせずに飛ばす。`KillEffect` は当て、倒れている人を `PersonVitals.die_where_fallen` で死なせる。始まる前から倒れていた人への効果は、今までどおり集約が断る (D2604)。
+1 つの効果を当て始めてから終わるまで (1 つの行為、1 つの出来事・反応、1 つの投票の結果、段階を出る・入る効果の 1 つ) の途中で倒れたか死んだ人への、続く `DamageEffect`・`HealEffect`・`SatisfyHungerEffect`・`RestEffect` は、何もせずに飛ばす。`KillEffect` は当て、倒れている人を `PersonVitals.die_where_fallen` で死なせる。始まる前から倒れていた人への効果は、今までどおり集約が断る (D2604)。
 
 見分けるのは `body_effects.py` の `_fell_midway`。いま動けず、`events_in_this_effect` にその人の `PersonFellEvent` か `PersonDiedEvent` があれば、途中で倒れた人。効果を当て始めるところは `for_one_effect` を通す。忘れると、体への効果を当てたところで、誰も倒れていなくても `EffectBeginningNotMarkedException` で run が止まる。
 
@@ -147,7 +147,7 @@ class RandomItemOf:                         # 見えない荷の中から世界�
 | きっかけ | 倒れた理由 |
 |---|---|
 | 人の行為 | 傷ついたのが本人以外なら `StruckByPerson(行った人)`、本人なら `WorldHappening()` (罠に触れた本人が傷つくなど) |
-| 出来事、反応、二人で合わせる操作、集団の決定、時間が進んだこと | `WorldHappening()` |
+| 出来事、反応、集団の決定、時間が進んだこと | `WorldHappening()` |
 | `EachPersonOf` | 外のきっかけに任せる |
 
 空腹で倒れる (`Starvation`) のは `PersonVitals.pass_time` が決めるので、ここには出てこない。
