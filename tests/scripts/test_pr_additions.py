@@ -245,25 +245,41 @@ class TestHook:
         assert (answered.returncode, answered.stderr) == (0, "")
         assert unanswered.returncode == 2
 
-    @pytest.mark.parametrize(
-        "arguments",
-        [
-            '--body-file "$PWD/body.md"',
-            "--body-file ~/body.md",
-            "--body-file -",
-            '--body "$(cat body.md)"',
-            "--fill",
-            "--body b --repo other/repository",
-            "--body b --head another-branch",
-        ],
+    _UNREADABLE = (
+        "--body \"$(cat <<'EOF'\n## なぜ\n足した。\nEOF\n)\"",
+        "--body \"$(cat <<'EOF'\n5\" の板と don't\nEOF\n)\"",
+        '--body "$BODY"',
+        '--body-file "$PWD/body.md"',
+        "--body-file ~/body.md",
+        "--body-file -",
+        "--fill",
     )
-    def test_leaves_what_it_cannot_read_to_ci(self, repository: _Repository, arguments: str) -> None:
-        """shell が展開する前の本文、標準入力、別のリポジトリや枝のように、本文か差分を確かに読めないときは、止めずに通す。"""
+
+    @pytest.mark.parametrize("arguments", _UNREADABLE)
+    def test_blocks_a_body_it_cannot_read_and_asks_for_a_file(self, repository: _Repository, arguments: str) -> None:
+        """足したものがあるのに、コマンドの置き換え、変数、標準入力などで本文を読めないときは、「本文に無い」ではなく、ファイルで渡すよう言って止め、ひな形も見せる。"""
         self._add_a_type(repository)
 
         result = self._run(f"gh pr create --title t {arguments}", repository.root)
 
-        assert (result.returncode, result.stderr) == (0, "")
+        assert result.returncode == 2
+        assert "hook が本文を読めないので、ファイルに書いて --body-file に絶対パスで渡してください" in result.stderr
+        assert "`型 Gathering(missing)`" in result.stderr
+        assert "本文に無い" not in result.stderr
+
+    @pytest.mark.parametrize("arguments", _UNREADABLE)
+    def test_passes_an_unreadable_body_when_nothing_was_added(self, repository: _Repository, arguments: str) -> None:
+        """足したものが無ければ、本文を読めなくても通す。"""
+        repository.commit({"README.md": "x"})
+
+        assert self._run(f"gh pr create --title t {arguments}", repository.root).returncode == 0
+
+    @pytest.mark.parametrize("arguments", ["--repo other/repository", "--head another-branch"])
+    def test_leaves_another_repository_or_branch_to_ci(self, repository: _Repository, arguments: str) -> None:
+        """別のリポジトリや枝を指した PR は、今いる枝の差分では判断できないので通す。"""
+        self._add_a_type(repository)
+
+        assert self._run(f"gh pr create --title t --body b {arguments}", repository.root).returncode == 0
 
     def test_passes_without_a_section_when_nothing_was_added(self, repository: _Repository) -> None:
         """足したものが無ければ、本文に欄が無くても通す。"""

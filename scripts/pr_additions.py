@@ -241,17 +241,22 @@ def _report(problems: list[str], items: list[str]) -> str:
             "PR の本文の「足したもの」が、今の差分と合っていません (docs/design_decisions/D2626.md)。",
             *(f"- {problem}" for problem in problems),
             "",
-            "本文をファイルに書いてから、gh pr create --body-file <ファイル> を単独で実行してください。",
-            "止めたコマンドは丸ごと動いていません。本文に貼る欄:",
-            "",
-            section_to_fill(items) if items else "(足したものは無いので、欄ごと消す)",
+            _form(items),
         ]
     )
 
 
+def _form(items: list[str]) -> str:
+    return f"本文に貼る欄:\n\n{section_to_fill(items)}" if items else "足したものは無いので、欄ごと消してください。"
+
+
 def _hook(payload: dict) -> int:
     command, directory = payload["tool_input"]["command"], Path(payload["cwd"])
-    words = shlex.split(command)
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        # "$(cat <<EOF …)" の本文に引用符があると切り分けられない。本文は読めないが、止めるかどうかは決められる
+        words = command.split()
     starts = [i for i in range(len(words)) if words[i : i + 3] == ["gh", "pr", "create"]]
     if not starts:
         return 0
@@ -265,21 +270,31 @@ def _hook(payload: dict) -> int:
     options.add_argument("--repo", "-R")
     options.add_argument("--head", "-H")
     given, _ = options.parse_known_args(words[starts[0] + 3 :])
-    # shell が展開する前の文字しか見えない。本文か差分を確かに読めないときは、止めずに CI に任せる
-    if given.repo or given.head or "$" in (given.body or ""):
-        return 0
-    if given.body_file and given.body_file.is_file():
-        body = given.body_file.read_text(encoding="utf-8")
-    elif given.body and not given.body_file:
-        body = given.body
-    else:
+    if given.repo or given.head:
         return 0
     items = additions_between(directory, f"origin/{given.base}")
-    problems = problems_in(body, items)
-    if problems:
-        print(_report(problems, items), file=sys.stderr)
-        return _BLOCKED
-    return 0
+    body = _readable_body(given.body, given.body_file)
+    if body is None:
+        blocked = items and (
+            "hook が本文を読めないので、ファイルに書いて --body-file に絶対パスで渡してください"
+            f" (変数や ~ は使わない)。\n\n{_form(items)}"
+        )
+    else:
+        problems = problems_in(body, items)
+        blocked = problems and _report(problems, items)
+    if not blocked:
+        return 0
+    print(
+        f"{blocked}\n\n止めたコマンドは丸ごと動いていません。gh pr create は単独で実行してください。", file=sys.stderr
+    )
+    return _BLOCKED
+
+
+def _readable_body(written: str | None, file: Path | None) -> str | None:
+    """hook に見えるのは shell が展開する前の文字なので、展開の要る本文は読めない。"""
+    if file is not None:
+        return file.read_text(encoding="utf-8") if file.is_file() else None
+    return None if written is None or "$" in written else written
 
 
 def main() -> int:
