@@ -86,7 +86,7 @@ def told(heard):
     except KeyError:
         pass
 """,
-                _SHARED: "waking: 目が覚めた。\nfell: 倒れた。\n",
+                _SHARED: "waking: 目が覚めた。\n# 倒れた人の文\nfell: 倒れた。\n",
             }
         )
 
@@ -120,12 +120,12 @@ def told(heard):
 
         assert repository.additions() == []
 
-    def test_what_main_added_after_the_fork_is_ignored(self, repository: _Repository) -> None:
-        """分かれたあとに main が足した型は、この PR の足したものに入らない。"""
+    def test_what_main_removed_after_the_fork_is_ignored(self, repository: _Repository) -> None:
+        """分かれたあとに main が消した型は、枝に残っていても、この PR の足したものに入らない。"""
         repository.git("switch", "-q", "-c", "topic")
         repository.commit({"README.md": "x"})
         repository.git("switch", "-q", "main")
-        repository.commit({_MODULE: _BEFORE + "\nclass AddedOnMain:\n    pass\n"})
+        repository.commit({_MODULE: "x = 1\n"})
         repository.git("update-ref", "refs/remotes/origin/main", "HEAD")
         repository.git("switch", "-q", "topic")
 
@@ -173,6 +173,12 @@ class TestProblemsInTheBody:
         assert problems_in(answered, [self._ITEMS[0]]) == [f"本文に無い: `{self._ITEMS[0]}`"]
         assert problems_in(commented, [self._ITEMS[0]]) == [f"本文に無い: `{self._ITEMS[0]}`"]
 
+    def test_the_choice_of_quotes_does_not_matter(self) -> None:
+        """Python の版で引用符の選び方が違っても、同じ項目と見る。"""
+        body = _filled([self._ITEMS[1]]).replace("'x'", '"x"')
+
+        assert problems_in(body, [self._ITEMS[1]]) == []
+
     def test_nothing_is_asked_when_nothing_was_added(self) -> None:
         """足したものが無い PR は、欄が無くても何も挙がらない。"""
         assert problems_in("## なぜ\n", []) == []
@@ -208,13 +214,15 @@ class TestHook:
         assert "試した書き方と、書けなかった理由" in result.stderr
 
     def test_passes_when_the_body_file_answers_everything(self, repository: _Repository) -> None:
-        """cd のあとの gh pr create でも、--body-file の本文が全部に答えていれば通す。"""
+        """--body-file の本文が全部に答えていれば通す。cd のあとに書いても、移った先の差分と本文を見る。"""
         self._add_a_type(repository)
         (repository.root / "body.md").write_text(_filled(repository.additions()), encoding="utf-8")
 
-        result = self._run(f"cd {repository.root} && gh pr create --title t --body-file body.md", _REPO_ROOT)
+        answered = self._run(f"cd {repository.root} && gh pr create --title t --body-file body.md", _REPO_ROOT)
+        unanswered = self._run(f"cd {repository.root} && gh pr create --title t --body-file none.md", _REPO_ROOT)
 
-        assert (result.returncode, result.stderr) == (0, "")
+        assert (answered.returncode, answered.stderr) == (0, "")
+        assert unanswered.returncode == 2
 
     def test_passes_without_a_section_when_nothing_was_added(self, repository: _Repository) -> None:
         """足したものが無ければ、本文に欄が無くても通す。"""
