@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 と、順 4 の 2 本目までは消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 と、順 4 の 3 本目までは消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -98,7 +98,7 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 |---|---|---|
 | 4-1 (済み) | ターンの進行と配線。`services/world_llm_turn` (`types.py` を除く)、`application/llm/wiring`、`infrastructure/llm`、スタブとでたらめのクライアント | 28 ファイル、6,716 行 |
 | 4-2 (済み) | プロンプトの組み立て | 18 ファイル、3,914 行 |
-| 4-3 | ツールの実行 (`services/executors`)、`application/intent` | 19 ファイル、5,524 行 |
+| 4-3 (済み) | ツールの実行 (`services/executors`)、`application/intent` | 19 ファイル、5,524 行 |
 | 4-4 | 引数の解決、失敗と繰り返しの扱い | 26 ファイル、6,914 行 |
 | 4-5 | `tool_catalog` と残り | 22 ファイル、3,350 行 |
 

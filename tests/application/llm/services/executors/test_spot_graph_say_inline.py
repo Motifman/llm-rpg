@@ -1,23 +1,7 @@
-"""``say_inline`` 短発話の回帰テスト (PR 5: #404 後続)。
-
-行動ツールの args に ``say_inline`` を渡したとき、
-speech_service.speak が SAY channel で呼ばれることを確認する。
-
-設計確認ポイント:
-- speech_service 未注入、または speak が断られたら NOT_DELIVERED を返す
-- 200 char 上限を超えると切り詰める
-- 空文字 / 未指定 / 型違反は NOTHING_TO_SAY
-- handler 単体は発言を出さない。dispatch の包みが行動の結果を問わず出す (D1601)
-"""
+"""行動ツールの定義が、任意の一言 (``say_inline``) を同じ形で持つことを保証する (#404)。"""
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
-
-from ai_rpg_world.application.llm.services.executors.spot_graph_tool_executor import (
-    SayInlineDelivery,
-    SpotGraphToolExecutor,
-)
 from ai_rpg_world.application.llm.services.tool_catalog.say_inline import (
     SAY_INLINE_DEFAULT_DESCRIPTION,
     SAY_INLINE_MAX_LENGTH,
@@ -51,144 +35,14 @@ from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_SPOT_GRAPH_VOTE,
     TOOL_NAME_SPOT_GRAPH_WAIT,
 )
-from ai_rpg_world.application.world_graph.spot_graph_world_services import (
-    SpotGraphWorldServices,
-)
-from ai_rpg_world.domain.player.enum.player_enum import SpeechChannel
 
 
-def _build_executor(*, speech_service, runtime=None):
-    services = SpotGraphWorldServices(
-        interaction=MagicMock(),
-        exploration=MagicMock(),
-        world_flags=MagicMock(as_frozen_set=MagicMock(return_value=frozenset())),
-        game_end_evaluator=MagicMock(),
-        exploration_progress=MagicMock(),
-        movement=MagicMock(),
-        simulation=None,
-    )
-    return SpotGraphToolExecutor(
-        spot_graph_world_services=services,
-        player_inventory_repository=MagicMock(),
-        item_repository=MagicMock(),
-        speech_service=speech_service,
-        runtime=runtime,
-    )
-
-
-class TestSpeakSayInline:
-    """``speak_say_inline`` が発言を出し、出せたかを返す境界条件を保証する。"""
-
-    def test_uninjected_speech_service_reports_not_delivered(self) -> None:
-        """speech_service が未注入のとき、例外を投げず NOT_DELIVERED を返す。"""
-        executor = _build_executor(speech_service=None)
-
-        delivery = executor.speak_say_inline(1, {"say_inline": "hello"})
-
-        assert delivery is SayInlineDelivery.NOT_DELIVERED
-
-    def test_missing_say_inline_does_not_speak(self) -> None:
-        """say_inline が無いとき、speak を呼ばず NOTHING_TO_SAY を返す。"""
-        speech = MagicMock()
-        executor = _build_executor(speech_service=speech)
-
-        delivery = executor.speak_say_inline(1, {})
-
-        assert delivery is SayInlineDelivery.NOTHING_TO_SAY
-        speech.speak.assert_not_called()
-
-    def test_blank_say_inline_does_not_speak(self) -> None:
-        """空文字と空白だけの say_inline は、speak を呼ばず NOTHING_TO_SAY を返す。"""
-        speech = MagicMock()
-        executor = _build_executor(speech_service=speech)
-
-        deliveries = [
-            executor.speak_say_inline(1, {"say_inline": ""}),
-            executor.speak_say_inline(1, {"say_inline": "   "}),
-        ]
-
-        assert deliveries == [SayInlineDelivery.NOTHING_TO_SAY] * 2
-        speech.speak.assert_not_called()
-
-    def test_non_string_say_inline_does_not_speak(self) -> None:
-        """JSON で数値や null が混ざった say_inline は、落ちずに NOTHING_TO_SAY を返す。"""
-        speech = MagicMock()
-        executor = _build_executor(speech_service=speech)
-
-        deliveries = [
-            executor.speak_say_inline(1, {"say_inline": 42}),  # type: ignore[dict-item]
-            executor.speak_say_inline(1, {"say_inline": None}),
-        ]
-
-        assert deliveries == [SayInlineDelivery.NOTHING_TO_SAY] * 2
-        speech.speak.assert_not_called()
-
-    def test_valid_say_inline_speaks_on_the_say_channel(self) -> None:
-        """有効な say_inline は宛先なしの SAY channel で speak され、SPOKEN を返す。"""
-        speech = MagicMock()
-        executor = _build_executor(speech_service=speech)
-
-        delivery = executor.speak_say_inline(1, {"say_inline": "先に行く"})
-
-        assert delivery is SayInlineDelivery.SPOKEN
-        speech.speak.assert_called_once()
-        cmd = speech.speak.call_args[0][0]
-        assert cmd.speaker_player_id == 1
-        assert cmd.content == "先に行く"
-        assert cmd.channel == SpeechChannel.SAY
-        assert cmd.target_player_id is None
-
-    def test_200_char_exactly_speaks_without_truncation(self) -> None:
-        """200 字ちょうどの say_inline は切り詰めず SAY channel で発話される。"""
-        speech = MagicMock()
-        executor = _build_executor(speech_service=speech)
-        text = "あ" * SAY_INLINE_MAX_LENGTH
-
-        executor.speak_say_inline(1, {"say_inline": text})
-
-        cmd = speech.speak.call_args[0][0]
-        assert cmd.content == text
-        assert len(cmd.content) == SAY_INLINE_MAX_LENGTH
-
-    def test_say_inline_over_the_cap_is_truncated(self) -> None:
-        """LLM が schema を無視して 201 字以上を返すと、200 字に切り詰めて発話する。"""
-        speech = MagicMock()
-        executor = _build_executor(speech_service=speech)
-        long_text = "あ" * (SAY_INLINE_MAX_LENGTH + 1)
-
-        executor.speak_say_inline(1, {"say_inline": long_text})
-
-        cmd = speech.speak.call_args[0][0]
-        assert len(cmd.content) == SAY_INLINE_MAX_LENGTH
+class TestSayInlineMaxLength:
+    """一言の長さの上限が、実測の段取りの発話を収めることを保証する。"""
 
     def test_cap_holds_a_typical_coordination_utterance(self) -> None:
         """実測の段取り発話が専用ターンへ戻らないよう、上限は speak 中央値 104 字を超える。"""
         assert SAY_INLINE_MAX_LENGTH >= 104
-
-    def test_refused_speak_reports_not_delivered(self) -> None:
-        """speech_service.speak が例外を投げると、例外を外へ出さず NOT_DELIVERED を返す。"""
-        speech = MagicMock()
-        speech.speak.side_effect = RuntimeError("speech boom")
-        executor = _build_executor(speech_service=speech)
-
-        delivery = executor.speak_say_inline(1, {"say_inline": "急ぐ"})
-
-        assert delivery is SayInlineDelivery.NOT_DELIVERED
-
-    def test_wait_handler_alone_does_not_speak(self) -> None:
-        """wait の handler 単体は発言を出さない。発言は dispatch の包みが 1 回だけ出す (D1601)。"""
-        speech = MagicMock()
-        runtime = MagicMock()
-        runtime.do_wait.return_value = 12
-        executor = _build_executor(speech_service=speech, runtime=runtime)
-
-        result = executor._wait(
-            1,
-            {"reason": "夜明けを待つ", "say_inline": "夜明けまでここで待とう", "inner_thought": "疲労を抑える"},
-        )
-
-        assert result.success is True
-        speech.speak.assert_not_called()
 
 
 class TestSayInlineToolDef:
