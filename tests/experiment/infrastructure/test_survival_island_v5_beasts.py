@@ -257,6 +257,27 @@ class TestTreatingBites:
         assert '"救急用品"' in run.scene("エイダ", 46)
         assert _RIO not in run.offered("エイダ", 46)
 
+    @pytest.mark.parametrize("treatment", [_WAKE, _TREAT], ids=["waking_the_fallen", "treating_the_standing"])
+    def test_every_treatment_of_the_dead_is_refused_for_the_same_reason(self, tmp_path: Path, treatment: str) -> None:
+        """亡くなった仲間に、救急用品のどちらの手当てを選んでも「相手はもう息をしていなかった。」と断られ、「倒れていなかった」とは言われない。救急用品は減らず、相手は死亡しているまま (#2689)。"""
+        people = {"rio": Standing("campsite"), "ada": Standing("campsite", ("first_aid",))}
+        island = write_arranged_island(tmp_path, people, CLEAR_ALL_ALONG)
+        written = island.read_text(encoding="utf-8")
+        assert written.count("\nhappenings:\n") == 1
+        rio_dies = (
+            "\nhappenings:\n  rio_dies:\n    condition: { tick_at_least: 1 }\n    once: true\n"
+            "    effect: { kill: { who: { named: rio } } }\n"
+        )
+        island.write_text(written.replace("\nhappenings:\n", rio_dies), encoding="utf-8")
+
+        run = play_island(island, {"リオ": [], "エイダ": [do(2, _RIO, treatment)]}, rounds=5)
+
+        scene = run.scene("エイダ", 4)
+        assert f"「{treatment}」は、いまできなかった。相手はもう息をしていなかった。" in run.lived["エイダ"]
+        assert "倒れていなかった" not in run.lived["エイダ"]
+        assert f'"{_RIO}" (死亡している)' in scene
+        assert '"救急用品"' in scene
+
 
 class TestCrumblingBeam:
     """観測拠点跡の梁が、そのまま潜る人を傷つけ、流木で支えれば傷つけず、海図の切れ端を 1 回だけ渡すことを、本物の run の配線で保証する。"""
