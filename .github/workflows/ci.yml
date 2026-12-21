@@ -46,12 +46,13 @@ jobs:
         # 手元の既定 (pytest.ini) には入れない。1 件だけ流したいときに
         # 邪魔になり、失敗時の出力も worker 単位に散って読みにくくなる。
         #
-        # worksteal は、重い試験が 1 つの worker に積み重なったとき、空いた
-        # worker が残りを引き取る。既定の load では重い 2 本が同じ worker に
-        # 順に並び、ほかの worker が先に手を空けていた。
+        # loadfile は、ファイルをまるごと 1 つの worker に渡す。1 件ずつ分けると、
+        # class に 1 回の重い準備が worker ごとに作り直される。ファイルは時間の
+        # かかる順に並んでいるので、件数の順に並べ直させない。軽いファイルが
+        # 最後に残り、worker が同じころに手を空ける (D2660)。
         #
         # 終わりに出る所要時間の一覧は、組の分け方を測り直す元になる (D2660)。
-        run: uv run --frozen pytest -n auto --dist=worksteal --durations=0 --durations-min=0.1 "@$RUNNER_TEMP/test_files"
+        run: uv run --frozen pytest -n auto --dist=loadfile --no-loadscope-reorder --durations=0 --durations-min=0.1 "@$RUNNER_TEMP/test_files"
 
   lint:
     # ruff の静的検査。テストとは別 job にして、落ちたときに「テストが壊れた」

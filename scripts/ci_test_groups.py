@@ -1,6 +1,6 @@
 """CI の試験を、ファイル単位で、時間のそろった組に分ける。
 
-files GROUP GROUPS   GROUPS 組に分けたうちの GROUP 組目 (1 から) のファイルを出す
+files GROUP GROUPS   GROUPS 組に分けたうちの GROUP 組目 (1 から) のファイルを、時間のかかる順に出す
 record LOG...        CI の試験の job のログから、ファイルごとの時間の記録を書き直す
 """
 
@@ -33,7 +33,7 @@ def split_into_groups(files: Iterable[str], seconds: Mapping[str, float], groups
         lightest = totals.index(min(totals))
         split[lightest].append(file)
         totals[lightest] += weights[file]
-    return [sorted(group) for group in split]
+    return split
 
 
 def seconds_in_logs(logs: Iterable[str]) -> dict[str, float]:
