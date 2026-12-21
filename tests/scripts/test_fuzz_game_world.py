@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,7 @@ from ai_rpg_world.being.application.action_tools import ActionTools  # noqa: E40
 from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply  # noqa: E402
 from ai_rpg_world.being.contract import Description  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
+from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
@@ -83,6 +85,15 @@ class TestFuzzActionsIgnoreStringHashing:
 
         assert first
         assert first == second
+
+
+def _describe_every_tool_as(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    definitions = ActionTools.definitions
+
+    def described(self: ActionTools) -> tuple[dict[str, Any], ...]:
+        return tuple({**tool, "function": {**tool["function"], "description": text}} for tool in definitions(self))
+
+    monkeypatch.setattr(ActionTools, "definitions", described)
 
 
 class TestFuzzInTheGameWorld:
@@ -178,15 +189,7 @@ class TestFuzzInTheGameWorld:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """送る文には出ず、ツールの説明にだけシナリオの ID (lift_key) が混ざっても、leak として見つける。"""
-        definitions = ActionTools.definitions
-
-        def naming_an_identifier(self: ActionTools) -> tuple[dict[str, Any], ...]:
-            return tuple(
-                {**tool, "function": {**tool["function"], "description": "lift_key を使う。"}}
-                for tool in definitions(self)
-            )
-
-        monkeypatch.setattr(ActionTools, "definitions", naming_an_identifier)
+        _describe_every_tool_as(monkeypatch, "lift_key を使う。")
 
         assert [(f.kind, f.detail) for f in _fuzz(ticks=1).findings] == [("leak", "lift_key を使う。")]
 
@@ -253,6 +256,86 @@ class TestFuzzInTheGameWorld:
 
         assert {a.who for a in result.actions} == {"ハル", "ミオ", "ゲン", "サヨ"}
         assert all(" P0 " not in a.describe() for a in result.actions)
+
+
+_SURVIVAL_ISLAND_V5 = _REPO_ROOT / "data" / "scenarios" / "survival_island_v5_coop.yaml"
+
+
+def _everyone_starts_together(tmp_path: Path, scenario: Path) -> Path:
+    shutil.copytree(scenario.parent / "common", tmp_path / "common")
+    before, characters = scenario.read_text(encoding="utf-8").split("\ncharacters:\n")
+    spots = re.findall(r"(?m)^    spawn_spot: .+$", characters)
+    together = tmp_path / scenario.name
+    together.write_text(
+        before + "\ncharacters:\n" + re.sub(r"(?m)^    spawn_spot: .+$", spots[0], characters), encoding="utf-8"
+    )
+    return together
+
+
+class TestFuzzFindsNamesOfStrangers:
+    """fuzz が、名前を知らない相手の名前が実際に送るプロンプトのどこかに出たら見つけることを保証する (#2680)。"""
+
+    @pytest.mark.parametrize("source", [_MINE_VILLAGE_V2, _SURVIVAL_ISLAND_V5])
+    def test_strangers_in_the_same_place_are_never_named(self, tmp_path: Path, source: Path) -> None:
+        """初対面の人のいるシナリオを、全員を同じ場所から始めて 6 巡り回しても、名前を知らない相手の名前はどこにも出ない。その相手は見た目で出ている。"""
+        scenario = _everyone_starts_together(tmp_path, source)
+
+        result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=6, profile_path=_PROFILE)
+
+        assert result.findings == []
+        assert result.strangers_seen > 0
+
+    def test_name_shown_for_a_stranger_is_found_with_who_read_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """人の見せ方を、知っているかを見ずに名前を出す形に壊すと、stranger_name として、読んだ人の名前つきで見つける。"""
+        monkeypatch.setattr(PeopleSeenBy, "_visible_name_of", lambda self, person: self.register.name_of(person))
+
+        result = run_random_agents_in_game_world(_SURVIVAL_ISLAND_V5, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert {f.kind for f in result.findings} == {"stranger_name"}
+        assert {f.detail.split(":")[0] for f in result.findings} == {"エイダ", "ノア", "リオ", "カイ"}
+
+    def test_name_shown_only_in_tool_definitions_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """送る文には出ず、ツールの説明にだけリオの名前を足すと、リオを知らない 3 人が読んだものとして見つける。"""
+        _describe_every_tool_as(monkeypatch, "リオと話せる。")
+
+        result = run_random_agents_in_game_world(_SURVIVAL_ISLAND_V5, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert {(f.kind, f.detail) for f in result.findings} == {
+            ("stranger_name", f"{reader}: リオと話せる。") for reader in ("エイダ", "ノア", "カイ")
+        }
+
+    def test_names_learned_during_the_run_are_not_found(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """初対面の 4 人が同じ場所で名乗り合うと、2 巡り目には互いの名前が文に出るが、知ったあとなので見つけたものにしない。"""
+        shown: list[str] = []
+
+        def introduce(rng: Any, user_text: str, tools: Any, lean_to: Any = ()) -> dict[str, Any]:
+            shown.append(user_text)
+            return {"name": "introduce_self", "arguments": {}}
+
+        monkeypatch.setattr(random_action_choosing, "choose_random_call", introduce)
+        scenario = _everyone_starts_together(tmp_path, _SURVIVAL_ISLAND_V5)
+
+        result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=2, profile_path=_PROFILE)
+
+        assert all(sum(name in text for name in ("エイダ", "ノア", "リオ", "カイ")) >= 3 for text in shown[-4:])
+        assert result.findings == []
+
+    def test_world_with_name_tags_is_reported_as_not_watched(self, tmp_path: Path) -> None:
+        """名札のある世界では、初対面の相手の名前が文に出ても見つけたものにせず、まとめに、見ていないと出る。"""
+        scenario = _everyone_starts_together(tmp_path, _SURVIVAL_ISLAND_V5)
+        common = tmp_path / "common" / "ja_default.yaml"
+        common.write_text(
+            common.read_text(encoding="utf-8").replace("name_tags: false", "name_tags: true"), encoding="utf-8"
+        )
+
+        result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert result.findings == []
+        assert "知らない名前の漏れ: 名札のある世界なので見ていない" in fuzz.summarize([result])
+
+    def test_summary_says_when_no_stranger_was_in_sight(self) -> None:
+        """名前を知らない人のいたターンが 0 のとき、まとめに、漏れを見ていないと出る。"""
+        assert "名前を知らない人がいたターン: 0 回 (知らない名前の漏れは見ていない)" in fuzz.summarize([_fuzz(ticks=1)])
 
 
 def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
