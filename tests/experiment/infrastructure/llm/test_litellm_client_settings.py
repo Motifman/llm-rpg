@@ -58,3 +58,26 @@ class TestLiteLlmClientSettings:
         """数でない値、範囲の外の値、知らない段階を書くと、鍵の名前を添えた ValueError で断る。"""
         with pytest.raises(ValueError, match=key):
             LiteLlmClientSettings.from_runtime_config({key: value})
+
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "https://someone:FAKEVALUE0123456789@example.invalid/v1",
+            "https://FAKEVALUE0123456789@example.invalid/v1",
+            "someone:FAKEVALUE0123456789@example.invalid/v1",
+            "https://someone:FAKEVALUE/0123456789@example.invalid/v1",
+            "https://example.invalid/v1?api_key=FAKEVALUE0123456789",
+        ],
+    )
+    def test_endpoint_holding_a_secret_is_refused_without_showing_it(self, url: str) -> None:
+        """接続先の URL に利用者名、合言葉、キーのどれかが入っていると断り、断る文に URL の中身を出さない。"""
+        with pytest.raises(ValueError, match="OPENAI_API_BASE") as refused:
+            LiteLlmClientSettings.from_runtime_config({"OPENAI_API_BASE": url})
+
+        assert "FAKEVALUE" not in str(refused.value) and "0123456789" not in str(refused.value)
+        assert refused.value.__context__ is None
+
+    @pytest.mark.parametrize("url", ["https://openrouter.ai/api/v1", "http://127.0.0.1:8000/v1"])
+    def test_endpoint_without_a_secret_is_read(self, url: str) -> None:
+        """利用者名もキーも無い接続先は、書いたとおりに読まれる。"""
+        assert LiteLlmClientSettings.from_runtime_config({"OPENAI_API_BASE": url}).api_base == url

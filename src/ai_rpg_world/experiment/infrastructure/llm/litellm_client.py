@@ -474,31 +474,29 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
         意図的に入れない (1 client の retry が他 client と衝突する状況は想定外
         で、ここでは入れると実験再現性が下がるだけ)。
         """
-        last_exc: BaseException | None = None
-        for attempt in range(self._rate_limit_retry_attempts + 1):
+        attempt = 0
+        while True:
             try:
                 return self._call_with_wall_cap(call_fn)
             except Exception as exc:
-                if not _is_retryable_transient_error(exc):
+                if not _is_retryable_transient_error(exc) or attempt >= self._rate_limit_retry_attempts:
                     raise
-                last_exc = exc
-                if attempt >= self._rate_limit_retry_attempts:
-                    break
-                sleep_for = min(
-                    self._rate_limit_retry_base_sleep * (2**attempt),
-                    _RATE_LIMIT_RETRY_MAX_SLEEP,
-                )
-                self._logger.warning(
-                    "Retryable LLM error (%s) attempt=%d/%d, sleeping %.1fs: %s",
-                    type(exc).__name__,
-                    attempt + 1,
-                    self._rate_limit_retry_attempts,
-                    sleep_for,
-                    self._masked(str(exc)),
-                )
-                time.sleep(sleep_for)
-        assert last_exc is not None
-        raise last_exc
+                transient = exc
+            # except の中で待つと、待ちを止めた例外の表示に、伏せていない元の例外が付く
+            sleep_for = min(
+                self._rate_limit_retry_base_sleep * (2**attempt),
+                _RATE_LIMIT_RETRY_MAX_SLEEP,
+            )
+            attempt += 1
+            self._logger.warning(
+                "Retryable LLM error (%s) attempt=%d/%d, sleeping %.1fs: %s",
+                type(transient).__name__,
+                attempt,
+                self._rate_limit_retry_attempts,
+                sleep_for,
+                self._masked(str(transient)),
+            )
+            time.sleep(sleep_for)
 
     def _build_extra_body(self, reasoning_override: Any = _NO_REASONING_OVERRIDE) -> dict[str, Any] | None:
         """litellm.completion に渡す ``extra_body`` を組み立てる。
@@ -533,8 +531,8 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
     def _masked(self, text: str) -> str:
         return mask_secrets(text, known_secret=self._lite_api_key())
 
-    def _log_failure(self, what: str) -> None:
-        self._logger.error("%s\n%s", what, self._masked(traceback.format_exc()))
+    def _log_failure(self, what: str, failure: Exception) -> None:
+        self._logger.error("%s\n%s", what, self._masked("".join(traceback.format_exception(failure))))
 
     def can_call(self) -> bool:
         return bool(self._lite_api_key())
@@ -635,8 +633,10 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
             effective_reasoning_effort if effective_reasoning_effort not in {"", "none"} else reasoning_effort
         )
         start_monotonic = time.monotonic()
+        completion_kw: dict[str, Any] = {}
+        failure: Exception | None = None
         try:
-            completion_kw: dict[str, Any] = {
+            completion_kw = {
                 "model": self._model,
                 "messages": messages,
                 "tools": tools,
@@ -666,20 +666,23 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
             # SDK 透過 retry は max_retries=0 で無効化済み。RateLimit / 一時 5xx の
             # みアプリ層で短い backoff retry する。
             response = self._call_with_selective_retry(lambda: litellm.completion(**completion_kw))
-        except Exception as e:
+        except Exception as error:
+            failure = error
+        if failure is not None:
+            # except の中で記録すると、書き込みの失敗や上に出す例外の表示に、伏せていない元の例外が付く
             wall_latency_ms = int((time.monotonic() - start_monotonic) * 1000)
             error_code = "LLM_API_CALL_FAILED"
-            if isinstance(e, LitellmAuthenticationError):
+            if isinstance(failure, LitellmAuthenticationError):
                 error_code = "LLM_AUTHENTICATION_ERROR"
-            elif isinstance(e, LitellmRateLimitError):
+            elif isinstance(failure, LitellmRateLimitError):
                 error_code = "LLM_RATE_LIMIT"
             elif (
                 effective_reasoning_effort not in {"", "none"}
                 and tool_choice == "required"
-                and "does not support this tool_choice" in str(e)
+                and "does not support this tool_choice" in str(failure)
             ):
                 error_code = "LLM_REASONING_REQUIRED_UNSUPPORTED"
-            error_detail = self._masked(str(e))
+            error_detail = self._masked(str(failure))
             if error_code == "LLM_REASONING_REQUIRED_UNSUPPORTED":
                 error_detail = (
                     "thinking を有効にした provider が tool_choice='required' を"
@@ -702,9 +705,9 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
             )
             self._record_prompt_capture(
                 prompt_capture_context,
-                request_kwargs=completion_kw if "completion_kw" in locals() else {},
+                request_kwargs=completion_kw,
                 response=None,
-                error=e,
+                error=failure,
                 output=None,
                 metrics={
                     "wall_latency_ms": wall_latency_ms,
@@ -721,13 +724,12 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
                     "phase": call_phase,
                 },
             )
-            self._log_failure("LiteLLM completion failed")
-            # 元の例外をつなげると、この例外を表示した所に、伏せていない文が出る
+            self._log_failure("LiteLLM completion failed", failure)
             raise LlmApiCallException(
                 f"LLM API call failed: {error_detail}",
                 error_code=error_code,
-                cause=e,
-            ) from None
+                cause=failure,
+            )
         wall_latency_ms = int((time.monotonic() - start_monotonic) * 1000)
         prompt_tokens, completion_tokens, cached_tokens = self._extract_token_usage(response)
         reasoning_tokens = self._extract_reasoning_tokens(response)
@@ -1103,18 +1105,20 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
             # SDK 透過 retry は max_retries=0 で無効化済み。RateLimit / 一時 5xx の
             # みアプリ層で短い backoff retry する。
             return self._call_with_selective_retry(lambda: litellm.completion(**request_kwargs))
-        except Exception as e:
-            self._log_failure("LiteLLM aux JSON completion failed")
-            error_code = "LLM_API_CALL_FAILED"
-            if isinstance(e, LitellmAuthenticationError):
-                error_code = "LLM_AUTHENTICATION_ERROR"
-            elif isinstance(e, LitellmRateLimitError):
-                error_code = "LLM_RATE_LIMIT"
-            raise LlmApiCallException(
-                f"LLM aux JSON completion failed: {self._masked(str(e))}",
-                error_code=error_code,
-                cause=e,
-            ) from None
+        except Exception as error:
+            failure = error
+        # except の中で上げると、上に出す例外に、伏せていない元の例外が付く
+        self._log_failure("LiteLLM aux JSON completion failed", failure)
+        error_code = "LLM_API_CALL_FAILED"
+        if isinstance(failure, LitellmAuthenticationError):
+            error_code = "LLM_AUTHENTICATION_ERROR"
+        elif isinstance(failure, LitellmRateLimitError):
+            error_code = "LLM_RATE_LIMIT"
+        raise LlmApiCallException(
+            f"LLM aux JSON completion failed: {self._masked(str(failure))}",
+            error_code=error_code,
+            cause=failure,
+        )
 
     @staticmethod
     def _parse_json_object(response: Any) -> dict[str, Any]:
