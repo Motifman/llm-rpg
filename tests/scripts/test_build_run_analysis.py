@@ -25,6 +25,7 @@ from ai_rpg_world.being.contract.observation import Route
 from ai_rpg_world.being.contract_json.observation_json import observation_to_json
 from ai_rpg_world.experiment.infrastructure import game_world_run
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
+from ai_rpg_world.experiment.infrastructure.recorded_end_state import EndOfPerson, Fate, with_who_left_early
 from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, rewrite_rows, told
 
 
@@ -395,9 +396,18 @@ class TestOccurrencesOfOneOrigin:
 
     def test_headline_names_the_person_when_as_many_people_read_you(self, tmp_path: Path) -> None:
         """「あなたが」で知った人と名前で知った人が同じ数なら、誰のことか分かる名前の文が見出しになる。"""
-        outstanding, _ = self._listed(tmp_path, told(0, {"a": "あなたが鐘を鳴らした。", "b": "アンが鐘を鳴らした。"}))
+        outstanding, _ = self._listed(
+            tmp_path, told(0, {"a": "あなたが鐘を鳴らした。", "b": "アンが鐘を鳴らした。"}, named_you="a")
+        )
 
         assert outstanding.startswith("1 巡り目[1 日目] アンが鐘を鳴らした。2 / 4 人")
+
+    def test_you_written_on_a_sign_does_not_move_the_headline(self, tmp_path: Path) -> None:
+        """「あなた」の字が入っていても、読む人を指していない文 (看板の文など) は、見出しを選ぶときに避けない。"""
+        sign = "鐘が鳴り、「あなたの番だ」と書かれた札が下りた。"
+        outstanding, _ = self._listed(tmp_path, told(0, {"b": "あなたの頭上で鐘が鳴った。", "a": sign}, named_you="b"))
+
+        assert outstanding.startswith(f"1 巡り目[1 日目] {sign}2 / 4 人")
 
     def test_what_people_were_told_of_their_own_action_is_not_an_event(self, tmp_path: Path) -> None:
         """自分の行為について本人に届いた文は、目立つとされていても出来事に入れない。流れの表にその人の手として出ているため。"""
@@ -444,6 +454,10 @@ class TestOccurrencesOfOneOrigin:
         assert why not in _page(record_run(tmp_path / "new", {"a": CHOOSING}, {}, observations=[told(0, {})])).text
 
 
+def _decided(person: str, outcome: str, world_tick: int, occurrence: int) -> dict[str, Any]:
+    return {"person": person, "outcome_id": outcome, "world_tick": world_tick, "occurrence": occurrence}
+
+
 class TestWhoLeftBeforeTheEnd:
     """世界が終わったときに一緒に結末が決まった人と、その前に離れた人が、シナリオの言葉に頼らず分かれることを保証する。"""
 
@@ -456,9 +470,9 @@ class TestWhoLeftBeforeTheEnd:
         return _page(run).text.partition("空いた所は手番が無かった。")[2].partition("目立つ出来事")[0]
 
     def test_who_was_out_before_the_last_outcome_left_early(self, tmp_path: Path) -> None:
-        """5 巡り目に世界が終わったとき、2 巡り目に結末が決まった人と、同じ 5 巡り目でも先に別の結末になった人は「途中で世界を離れた」、最後の結末の人は「生きて終わった」。決まった巡りに ◆ が付く。"""
-        decided = [("a", "out", 1), ("b", "out", 4), ("c", "won", 4), ("d", "won", 4)]
-        rows = [{"person": person, "outcome_id": outcome, "world_tick": tick} for person, outcome, tick in decided]
+        """5 巡り目に世界が終わったとき、2 巡り目に結末が決まった人と、同じ 5 巡り目でも先に別の出来事で決まった人は「途中で世界を離れた」、最後の出来事で決まった人は、勝ちでも負けでも「生きて終わった」。決まった巡りに ◆ が付く。"""
+        rows = [_decided("a", "out", 1, 0), _decided("b", "out", 4, 1), _decided("c", "won", 4, 2)]
+        rows += [_decided("d", "lost", 4, 2)]
 
         flow = self._flow(
             tmp_path,
@@ -466,7 +480,7 @@ class TestWhoLeftBeforeTheEnd:
             a="out",
             b="out",
             c="won",
-            d="won",
+            d="lost",
         )
 
         assert flow.endswith(
@@ -474,9 +488,25 @@ class TestWhoLeftBeforeTheEnd:
             "生きて終わった (5 巡り目)生きて終わった (5 巡り目)"
         )
 
+    def test_occurrences_of_a_resumed_run_are_not_taken_for_those_before(self) -> None:
+        """再開した run の出来事の番号は 0 から付き直すので、前の run の同じ番号の出来事で決まった人を、一緒に終わった人とみない。"""
+        ends = {
+            person: EndOfPerson(fate=Fate.REACHED_AN_OUTCOME_ALIVE, outcome_id="won", died_in_round=None)
+            for person in "ab"
+        }
+        before = {"outcome": "INTERRUPTED", "last_tick": 4, "outcomes_decided": [_decided("a", "won", 4, 0)]}
+        after = {"outcome": "WORLD_ENDED", "last_tick": 4, "outcomes_decided": [_decided("b", "won", 4, 0)]}
+
+        told_ends = with_who_left_early(ends, [before, after], {})
+
+        assert {person: end.fate for person, end in told_ends.items()} == {
+            "a": Fate.LEFT_BEFORE_THE_END,
+            "b": Fate.REACHED_AN_OUTCOME_ALIVE,
+        }
+
     def test_who_reached_an_outcome_while_the_world_went_on_left_early(self, tmp_path: Path) -> None:
         """世界が終わらず巡りの上限で止まった run では、結末になった人は、最後の巡りに決まっていても途中で離れた人になる。"""
-        rows = [{"person": "a", "outcome_id": "out", "world_tick": 4}]
+        rows = [_decided("a", "out", 4, 0)]
 
         flow = self._flow(
             tmp_path, {"outcome": "ROUND_LIMIT_REACHED", "last_tick": 4, "outcomes_decided": rows}, a="out"

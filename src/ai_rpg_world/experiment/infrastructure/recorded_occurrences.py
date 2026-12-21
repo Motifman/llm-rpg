@@ -5,7 +5,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, final
 
-from ai_rpg_world.being.application.names_for_people import YOU
 from ai_rpg_world.game_world.domain.perception.delivery_rank import Sense
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
@@ -25,6 +24,7 @@ class ToldOccurrence:
     stands_out: bool
     people_by_text: dict[str, set[str]]
     heard_only: frozenset[str]
+    names_reader: frozenset[str]
 
     @property
     def people(self) -> set[str]:
@@ -36,7 +36,7 @@ class ToldOccurrence:
 
     def _tells_better(self, text: str) -> tuple[bool, int, bool]:
         # 音だけで知った文 (「どこかで物音がした」) は、受け取った人が多くても何が起きたか分からない
-        return text not in self.heard_only, len(self.people_by_text[text]), YOU not in text
+        return text not in self.heard_only, len(self.people_by_text[text]), text not in self.names_reader
 
 
 def _line(observation: Mapping[str, Any]) -> str:
@@ -59,6 +59,7 @@ def occurrences_in(row: Mapping[str, Any]) -> Sequence[ToldOccurrence]:
         if one["route"] != "own_action":
             people_by_text[_line(one), _is_outstanding(one, by_person)].add(one["person_id"])
     heard_only = frozenset(_line(one) for one in row["observations"] if one["sense"] == Sense.SOUND.name)
+    names_reader = frozenset(_line(one) for one in row["observations"] if one["names_reader"])
     occurrences: list[ToldOccurrence] = []
     for (text, stands_out), people in people_by_text.items():
         same = next((one for one in occurrences if one.stands_out == stands_out and not one.people & people), None)
@@ -72,6 +73,7 @@ def occurrences_in(row: Mapping[str, Any]) -> Sequence[ToldOccurrence]:
                 stands_out=stands_out,
                 people_by_text={text: people},
                 heard_only=heard_only,
+                names_reader=names_reader,
             )
         )
     return occurrences

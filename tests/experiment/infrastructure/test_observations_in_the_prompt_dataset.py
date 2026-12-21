@@ -9,10 +9,19 @@ from scripts.run_scenario_experiment import main as run_experiment
 
 from ai_rpg_world.being.application.choose_action import ActionChoosingCompletion, ActionChoosingReply
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
-from ai_rpg_world.experiment.infrastructure import game_world_run
+from ai_rpg_world.experiment.infrastructure import game_world_run, observations_written
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCaptureSink
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
+from ai_rpg_world.experiment.infrastructure.recorded_end_state import Fate, ends_of_people, with_who_left_early
+from ai_rpg_world.game_world.domain.perception.perception_cause import (
+    ActionFailed,
+    ActionTaken,
+    PerceptionCause,
+    TimePassed,
+)
+from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
+from ai_rpg_world.game_world.domain.value_object import PersonId
 from tests.experiment.infrastructure.station_drill_near_the_end import (
     ENDING,
     PEOPLE,
@@ -77,6 +86,19 @@ class TestObservationsInThePromptDataset:
         decided = game_world_run.run_summary(result)["outcomes_decided"]
         assert len({one["person"] for one in decided}) == len(decided) == PEOPLE
         assert {one["world_tick"] for one in decided} == {ending["world_tick"]}
+        assert all(one["names_reader"] for one in told)
+
+    def test_everyone_who_stayed_lived_to_the_end_whichever_side_won(self, tmp_path: Path) -> None:
+        """点検が揃ってクルーが勝ち、インポスターが負けて世界が終わると、run の結果と world.sqlite から読む全員の終わりは「生きて終わった」になる。"""
+        play = station_drill_one_step_before_the_end(
+            tmp_path, _MoriFinishesTheLastTask(), ScriptedEpisodeWriter(), at_once=False
+        )
+        ending = game_world_run.run_summary(play.play())
+        ends = ends_of_people(tmp_path / "world.sqlite")
+
+        assert ends is not None and len(ends) == PEOPLE
+        assert len({end.outcome_id for end in ends.values()}) == 2
+        assert {end.fate for end in with_who_left_early(ends, [ending], {}).values()} == {Fate.REACHED_AN_OUTCOME_ALIVE}
 
     def test_failing_to_write_keeps_the_play_and_counts_it(self, tmp_path: Path) -> None:
         """observations.jsonl に書けなくても遊びは世界の終わりまで進み、書けなかった数が残る。"""
@@ -94,3 +116,38 @@ class TestObservationsInThePromptDataset:
 
         assert len(result.outcomes_decided) == PEOPLE
         assert result.observations_recorded == 0 and result.observations_not_recorded > 0
+
+    def test_failing_to_put_the_row_together_keeps_the_play_and_counts_it(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """届いた観測を行にする途中で例外が出ても、書けなかったときと同じく、遊びは世界の終わりまで進み、残せなかった数に入る。"""
+
+        def broken(_: object) -> str:
+            raise LookupError("no name")
+
+        monkeypatch.setattr(observations_written, "text_naming_people", broken)
+        play = station_drill_one_step_before_the_end(
+            tmp_path, _MoriFinishesTheLastTask(), ScriptedEpisodeWriter(), at_once=False
+        )
+        sink = PromptDatasetCaptureSink(run_dir=tmp_path, run_id="t", run_metadata={}, failure_policy="fail")
+
+        result = play.play(prompts=CountedPromptSink(sink), run_id="t")
+
+        assert len(result.outcomes_decided) == PEOPLE
+        assert result.observations_recorded == 0 and result.observations_not_recorded > 0
+
+
+class TestWhoseActAnObservationCameFrom:
+    """行の action_kind が、行えた行為にも断られた行為にも入ることを保証する。"""
+
+    @pytest.mark.parametrize(
+        ("cause", "kind"),
+        [
+            (ActionTaken(PersonId("ada"), ActionKind.PICK_UP), "PICK_UP"),
+            (ActionFailed(PersonId("ada"), ActionKind.PICK_UP), "PICK_UP"),
+            (TimePassed(), None),
+        ],
+    )
+    def test_refused_act_is_recorded_as_an_act_too(self, cause: PerceptionCause, kind: str | None) -> None:
+        """人の行為から届いた観測なら、断られた行為でもその種類を残す。人の行為でなければ None。"""
+        assert observations_written._action_kind(cause) == kind

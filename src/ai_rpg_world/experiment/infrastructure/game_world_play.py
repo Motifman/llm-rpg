@@ -49,6 +49,10 @@ from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     LlmCallLabel,
 )
 from ai_rpg_world.experiment.infrastructure.observations_written import ObservationsWritten
+from ai_rpg_world.experiment.infrastructure.outcomes_in_order_decided import (
+    OutcomeDecidedInOccurrence,
+    OutcomesInOrderDecided,
+)
 from ai_rpg_world.game_world.application.accept_world_time_passage import AcceptWorldTimePassage
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
@@ -191,7 +195,7 @@ class GameWorldPlayResult:
     choice_results_not_recorded: int = 0
     observations_recorded: int = 0
     observations_not_recorded: int = 0
-    outcomes_decided: tuple[PersonOutcomeDecidedEvent, ...] = ()
+    outcomes_decided: tuple[OutcomeDecidedInOccurrence, ...] = ()
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
@@ -199,14 +203,6 @@ class GameWorldPlayResult:
     refused_handlers: Mapping[tuple[str, str], int] = field(default_factory=dict)
     refused_actions: Mapping[tuple[str, str], int] = field(default_factory=dict)
     misfit_choices: Mapping[str, int] = field(default_factory=dict)
-
-
-class _OutcomesInOrderDecided(EventHandler[PersonOutcomeDecidedEvent]):
-    def __init__(self) -> None:
-        self.decided: list[PersonOutcomeDecidedEvent] = []
-
-    def handle(self, event: PersonOutcomeDecidedEvent) -> None:
-        self.decided.append(event)
 
 
 class _RefusedActionsCounted(EventHandler[ActionAttemptFailedEvent]):
@@ -375,8 +371,8 @@ class GameWorldPlay:
         _register_world_reactions(distributor, scope, design)
         self._refused_actions = _RefusedActionsCounted()
         distributor.register_handler(ActionAttemptFailedEvent, self._refused_actions)
-        self._outcomes = _OutcomesInOrderDecided()
-        distributor.register_handler(PersonOutcomeDecidedEvent, self._outcomes)
+        self._outcomes = OutcomesInOrderDecided()
+        distributor.register_receiver(self._outcomes)
         self._misfit_choices = _MisfitChoicesCounted()
 
         self._start = StartPlaySession(
@@ -520,7 +516,7 @@ class GameWorldPlay:
             choice_results_not_recorded=0 if self._capture.sink is None else self._capture.sink.turn_results_failed,
             observations_recorded=0 if self._capture.sink is None else self._capture.sink.observations_recorded,
             observations_not_recorded=0 if self._capture.sink is None else self._capture.sink.observations_failed,
-            outcomes_decided=tuple(self._outcomes.decided),
+            outcomes_decided=self._outcomes.decided,
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,
