@@ -136,9 +136,9 @@ Bounded Context として境界を守れているのは Being だけです。経
 2. 世界が、その人の場面 (`DescribeScene`) と選べる操作 (`OfferActionChoices`) を渡す
 3. Being の `ChooseAction` が、作業記憶 (`being/domain/working_memory.py`) からシステム / ユーザプロンプトを組み、LLM がツール呼び出しで 1 手を選ぶ。思い出す・目次を直すツールは Being の中で済み、世界には渡らない
 4. `TakeChosenAction` が、選んだ 1 手を世界で行う。結果は `DescribeActionTaken` が本人向けの文にし、`ReceiveActionTaken` が本人の短期記憶に残す
-5. ほかの人には、世界のドメインイベントが観測に変換されて (`DeliverPerceptionOfCommittedEvents`) 短期記憶へ入る。行動を選んでいる途中の人の分は、ターンの終わりまで `TurnRounds` が預かる
+5. 人には、世界のドメインイベントが観測に変換されて (`DeliverPerceptionOfCommittedEvents`) 短期記憶へ入る。行動を選んでいる途中の人の分は、ターンの終わりまで `TurnRounds` が預かる
 6. `EndBeingTurn` が Being のターンを終える。短期記憶の範囲が埋まると、裏でいきさつとエピソードを書き起こす。残りの出来事のエピソードは、環境を離れるときに書く (`LeaveEnvironment`)
-7. 全員のターンが終わると、巡りを閉じて世界の時間を 1 tick 進める (`AcceptWorldTimePassage`)
+7. この巡りにターンの回る人が全員終えると、巡りを閉じて世界の時間を 1 tick 進める (`AcceptWorldTimePassage`)。途中で世界が終わったときは、時間は進まない
 
 本命の run では、全員の場面を先に組んでから LLM を並べて呼び、返ってきた順に 4 以降を行う。詳細は `play_session/application/` の `play_rounds.py` と `beings_taking_turns.py`、`being/application/choose_action.py`。部品を組み立てる所は `experiment/infrastructure/game_world_play.py` の `GameWorldPlay`。
 
