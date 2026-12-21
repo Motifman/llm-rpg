@@ -15,7 +15,6 @@
 ## How to get to it (user POV)
 
 - run 後の `OUT/prompt_dataset/calls.jsonl` (user プロンプト)、`system_prompts.jsonl` (システムプロンプト)、`toolsets.jsonl` (ツール)
-- 古い世界では `OUT/prompt.html` でも読める
 
 ## Driving it with verify
 

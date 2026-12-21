@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.llm.services.world_llm_turn.speech_handler import (
@@ -13,26 +14,12 @@ from ai_rpg_world.application.llm.services.world_llm_turn.speech_handler import 
 )
 from ai_rpg_world.application.speech.exceptions import PlayerNotFoundException
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-)
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _SCENARIO_DIR = Path(__file__).resolve().parents[5] / "tests" / "fixtures" / "scenarios"
 
 
 def _session_with_shout(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    monkeypatch.setenv("SPOT_GRAPH_TICK_LOOP_ENABLED", "false")
-    mgr = GameRuntimeManager(
-        scenarios_dir=_SCENARIO_DIR,
-        characters_path=tmp_path / "characters.json",
-    )
-    char = mgr.create_character(CharacterCreateRequest(name="倒れた話し手"))
-    summary = mgr.create_session(SessionCreateRequest(world_id="control_panel_toggle", character_ids=[char.id]))
-    state = mgr._sessions[summary.session_id]
+    state = open_old_world_session(_SCENARIO_DIR / "control_panel_toggle.json", character_name="倒れた話し手")
     state.llm_wiring.llm_client = StubLlmClient(
         tool_call_to_return={
             "name": "speak",

@@ -107,13 +107,14 @@ class StrangerNamesWatched:
             return []
         strangers = self._names.keys() - self._knows[reader] - {reader}
         shown = "\n".join(texts)
-        if any(self._appearances[stranger] in shown for stranger in strangers):
-            self.turns_seeing_strangers += 1
-        return [
+        naming = [
             line.strip()
             for line, told_by_world in zip(shown.split("\n"), self._without_spoken_or_written(shown).split("\n"))
             if any(self._names[stranger].search(told_by_world) for stranger in strangers)
         ]
+        if naming or any(self._appearances[stranger] in shown for stranger in strangers):
+            self.turns_seeing_strangers += 1
+        return naming
 
     def _allow(self, words: str, surroundings: _Surroundings) -> None:
         if any(name.search(words) for name in self._names.values()):

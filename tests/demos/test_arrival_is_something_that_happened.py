@@ -88,15 +88,13 @@ class TestGoingWhereYouAlreadyAreIsNotAFailure:
         失敗にすると、その記録が履歴に残って繰り返しを招く (実 run で
         ドナが 5 回)。
         """
-        from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-            _WorldLlmWiring,
-        )
+        from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 
         class _Client:
             def invoke(self, messages, tools, tool_choice="required", **kwargs):
                 return {"name": "wait", "arguments": {}}
 
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=race,
             observation_buffer=race._obs_buffer,
             llm_client=_Client(),

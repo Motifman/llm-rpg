@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.executors.spot_graph_tool_executor import (
     SpotGraphToolExecutor,
@@ -21,13 +22,6 @@ from ai_rpg_world.domain.world_graph.exception.spot_graph_exception import (
     InteractionNotAllowedException,
 )
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-)
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _SCENARIO = Path(__file__).resolve().parents[1] / "fixtures" / "scenarios" / "item_interaction_demo.json"
 _OWNER, _OTHER = PlayerId(1), PlayerId(2)
@@ -107,19 +101,7 @@ def test_llm_handler_resolves_and_executes_the_held_item_target(
     tmp_path: Path,
 ) -> None:
     """実 handler は target_label を道具 ID へ解決し、executor まで運ぶ。"""
-    monkeypatch.setenv("SPOT_GRAPH_TICK_LOOP_ENABLED", "false")
-    manager = GameRuntimeManager(
-        scenarios_dir=_SCENARIO.parent,
-        characters_path=tmp_path / "characters.json",
-    )
-    character = manager.create_character(CharacterCreateRequest(name="通信士"))
-    summary = manager.create_session(
-        SessionCreateRequest(
-            world_id="item_interaction_demo",
-            character_ids=[character.id],
-        )
-    )
-    state = manager._sessions[summary.session_id]
+    state = open_old_world_session(_SCENARIO.parent / "item_interaction_demo.json", character_name="通信士")
     state.llm_wiring.llm_client = StubLlmClient(
         tool_call_to_return={
             "name": "interact",

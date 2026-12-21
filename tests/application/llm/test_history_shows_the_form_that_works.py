@@ -27,7 +27,6 @@ from ai_rpg_world.application.llm.services._argument_resolvers.spot_graph_resolv
     normalize_action_name_candidates,
 )
 from ai_rpg_world.application.llm.services.action_summary_format import (
-    CANONICAL_IDENTIFIERS_KEY,
     project_action_arguments_for_history,
 )
 
@@ -132,17 +131,14 @@ class TestTheWholePathWithARealWorld:
         return create_world_runtime("data/scenarios/offering_race_v1.json")
 
     def _dispatch(self, race, player_int: int, tool: str, args: dict[str, Any]):
-        from ai_rpg_world.application.llm.services.world_llm_turn import tool_dispatch
+        from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
         from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-        from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-            _WorldLlmWiring,
-        )
 
         class _Client:
             def invoke(self, messages, tools, tool_choice="required", **kwargs):
                 return {"name": "wait", "arguments": {}}
 
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=race,
             observation_buffer=race._obs_buffer,
             llm_client=_Client(),

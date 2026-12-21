@@ -1,5 +1,5 @@
 {
-  "_comment": "廃坑の山村のマップの骨組み (docs/mine_village_scenario_design.md)。座標とつなぎ方だけを持ち、scripts/check_mine_village_map.py で検算する。地下は地上の東隣に横へずらして描く。地上と地下をつなぐ竪坑と横坑は、座標の上では遠いが実際は短い。",
+  "_comment": "廃坑の山村のマップの骨組み (docs/mine_village_scenario_design.md)。座標とつなぎ方だけを持つ。地下は地上の東隣に横へずらして描く。地上と地下をつなぐ竪坑と横坑は、座標の上では遠いが実際は短い。",
   "spots": [
     {
       "id": "north_shaft_head",

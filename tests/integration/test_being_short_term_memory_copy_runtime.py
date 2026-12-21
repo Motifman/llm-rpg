@@ -8,6 +8,7 @@ from typing import Any
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.llm.services.world_llm_turn.types import WORLD_ACTION_HESITATION
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_EPISODE_RECALL,
     TOOL_NAME_SPOT_GRAPH_WAIT,
@@ -29,7 +30,6 @@ from ai_rpg_world.being.domain.short_term_memory import (
     ShortTermMemory,
 )
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 from tests.judgment_helpers import ScriptedJudgmentPort
 from tests.trace_helpers import RecordingTraceRecorder
 
@@ -42,14 +42,14 @@ _WAIT = {"name": TOOL_NAME_SPOT_GRAPH_WAIT, "arguments": {"inner_thought": "æ§˜å
 
 def _game(
     *, copy: bool = True, tool_call: dict[str, Any] | None = _WAIT
-) -> tuple[Any, _WorldLlmWiring, RecordingTraceRecorder]:
+) -> tuple[Any, WorldLlmWiring, RecordingTraceRecorder]:
     runtime = create_world_runtime(_DRILL, config=ResolvedLlmRuntimeConfig.for_tests())
     recorder = RecordingTraceRecorder()
     runtime.set_trace_recorder(recorder)
     if not copy:
         runtime._recent_event_store.remove_append_listener(runtime._being_short_term_memory_copy.on_appended)
         runtime._being_short_term_memory_copy = None
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(tool_call),
@@ -65,7 +65,7 @@ def _body_of(experience: object) -> str:
     return experience.response.body
 
 
-def _turn(wiring: _WorldLlmWiring) -> Any:
+def _turn(wiring: WorldLlmWiring) -> Any:
     return wiring.run_phase_b(wiring.run_phase_a(_ME))
 
 

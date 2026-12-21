@@ -17,10 +17,10 @@ from tests.support.trace_recorders import CollectingTraceRecorder
 from ai_rpg_world.application.llm.services.world_llm_turn.turn_trigger import (
     MAX_CONSECUTIVE_LLM_FAILURES,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.trace.events import TraceEventKind
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _SCENARIO = Path(__file__).resolve().parents[5] / "data" / "scenarios" / "mine_village_v1.json"
 _HARU = PlayerId(1)
@@ -47,12 +47,12 @@ class _ScriptedClient:
         return {"name": "wait", "arguments": {"inner_thought": "様子を見る"}}
 
 
-def _wiring(script: list[str]) -> tuple[_WorldLlmWiring, _ScriptedClient, CollectingTraceRecorder]:
+def _wiring(script: list[str]) -> tuple[WorldLlmWiring, _ScriptedClient, CollectingTraceRecorder]:
     runtime = create_world_runtime(_SCENARIO)
     recorder = CollectingTraceRecorder()
     runtime.set_trace_recorder(recorder)
     client = _ScriptedClient(script)
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -60,7 +60,7 @@ def _wiring(script: list[str]) -> tuple[_WorldLlmWiring, _ScriptedClient, Collec
     return wiring, client, recorder
 
 
-def _run_ticks(wiring: _WorldLlmWiring, n: int) -> None:
+def _run_ticks(wiring: WorldLlmWiring, n: int) -> None:
     """tick を進めずに手番の wave だけを n 回回す。観測で起こされる経路を混ぜない。"""
     for _ in range(n):
         wiring.llm_turn_trigger.run_scheduled_turns()

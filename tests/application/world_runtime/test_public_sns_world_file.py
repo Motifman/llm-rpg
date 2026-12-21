@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
 from tests.application.world_runtime.test_public_sns_runtime import make_runtime as make_runtime
 from tests.application.world_runtime.test_public_sns_runtime import wire
+from tests.support.old_world_session import snapshot_wiring_of
 
 from ai_rpg_world.application.being.experiment_snapshot_session import ExperimentSnapshotSession
 from ai_rpg_world.application.social.public_sns.contracts import PublicSnsUnavailableError
@@ -19,7 +19,7 @@ from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 def _session(runtime: Any, directory: Path) -> ExperimentSnapshotSession:
     runtime._wire_being_stack()
     return ExperimentSnapshotSession(
-        wiring_result=_wiring_stub_from_world_runtime(runtime),
+        wiring_result=snapshot_wiring_of(runtime),
         snapshot_dir=directory,
     )
 

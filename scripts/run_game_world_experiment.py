@@ -45,17 +45,8 @@ def run_game_world(
     config_source_path: Path | None,
     runtime_config_source: Mapping[str, str],
 ) -> int:
-    if args.snapshot_load_dir is not None or config_source.get("snapshot_save"):
+    if config_source.get("snapshot_save"):
         parser.error("the game world cannot save or load snapshots yet")
-    # make experiment は OUT を渡すといつも保存先を付けるので、それだけでは断らない。保存しないことは表示と run_start に残す
-    snapshot_save_skipped = args.snapshot_save_dir is not None
-    if snapshot_save_skipped:
-        print(
-            f"[warn] the game world does not save snapshots yet; {args.snapshot_save_dir} is left unwritten", flush=True
-        )
-        args.snapshot_save_dir = None
-    if args.publish_gist:
-        parser.error("the game world cannot publish a gist yet")
     if args.max_world_ticks < 1:
         parser.error(f"max_world_ticks must be >= 1 for the game world, got {args.max_world_ticks}")
     # 終わりの世界と記憶は OUT のファイルに残す。前の run のものが残っていると、どちらの終わりか分からなくなる
@@ -109,21 +100,16 @@ def run_game_world(
         scenario_path=args.scenario,
         trace_path=trace_path,
         report_path=report_path,
-        html_path=out_dir / "trace.html",
         config_source=config_source,
         config_source_path=config_source_path,
         runtime_config_source=runtime_config_source,
         resolved_config=settings,
         max_world_ticks=args.max_world_ticks,
-        snapshot_save_dir=None,
-        snapshot_load_dir=None,
-        no_html=True,
-        no_progress_jsonl=True,
         world=GAME_WORLD,
     )
     print(f"[run] world=game_world scenario={args.scenario.name} max_world_ticks={args.max_world_ticks}", flush=True)
     print(f"[out] {out_dir}", flush=True)
-    # LLM に渡した入力と返ってきた出力は、古い世界と同じく prompt_dataset/ に全文で残す (#2321)
+    # LLM に渡した入力と返ってきた出力は、prompt_dataset/ に全文で残す (#2321)
     prompts = CountedPromptSink(
         PromptDatasetCaptureSink(
             run_dir=out_dir,
@@ -144,7 +130,6 @@ def run_game_world(
         rec.record(
             _RUN_START,
             world=GAME_WORLD,
-            snapshot_save_skipped=snapshot_save_skipped,
             scenario=args.scenario.name,
             scenario_sha256=scenario_hash,
             max_world_ticks=args.max_world_ticks,

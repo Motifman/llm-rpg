@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
+from tests.support.old_world_session import snapshot_wiring_of
 
 from ai_rpg_world.application.being.world_state_snapshot import WorldStateSnapshot, WorldStateSnapshotCoverageError
 from ai_rpg_world.application.being.world_state_snapshot_service import WorldStateSnapshotService
@@ -307,22 +308,17 @@ def test_failed_read_exposes_request_source_without_relabeling_old_screen(make_r
 
 def test_missing_world_file_fails_closed_in_actual_snapshot_session(make_runtime, tmp_path):
     """実際の再開入口でもworld.json欠落を拒み、既存SNS識別子を空worldへ結び直さない。"""
-    from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
 
     from ai_rpg_world.application.being.experiment_snapshot_session import ExperimentSnapshotSession
 
     runtime = make_runtime()
     runtime._wire_being_stack()
-    session = ExperimentSnapshotSession(
-        wiring_result=_wiring_stub_from_world_runtime(runtime), snapshot_dir=tmp_path / "snapshot"
-    )
+    session = ExperimentSnapshotSession(wiring_result=snapshot_wiring_of(runtime), snapshot_dir=tmp_path / "snapshot")
     with pytest.raises(WorldStateSnapshotCoverageError):
         session.restore_world_from_dir(runtime, tmp_path / "missing", current_scenario="world")
     disabled = make_runtime(enabled=False)
     disabled._wire_being_stack()
-    legacy = ExperimentSnapshotSession(
-        wiring_result=_wiring_stub_from_world_runtime(disabled), snapshot_dir=tmp_path / "legacy"
-    )
+    legacy = ExperimentSnapshotSession(wiring_result=snapshot_wiring_of(disabled), snapshot_dir=tmp_path / "legacy")
     assert legacy.restore_world_from_dir(disabled, tmp_path / "missing", current_scenario="world") is None
 
 

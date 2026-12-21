@@ -29,13 +29,11 @@ from ai_rpg_world.application.llm.services.world_llm_turn.escape_tools import (
 from ai_rpg_world.application.llm.services.world_llm_turn.tool_name_rescue import (
     NO_MATCH_OPTION,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.trace.events import TraceEventKind
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    _LlmPhaseAResult,
-    _WorldLlmWiring,
-)
 
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 
@@ -46,8 +44,8 @@ class _StubClient:
     """LLM は呼ばない。dispatch だけを見る。"""
 
 
-def _wiring(runtime) -> _WorldLlmWiring:
-    return _WorldLlmWiring(
+def _wiring(runtime) -> WorldLlmWiring:
+    return WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_StubClient(),
@@ -142,14 +140,14 @@ def _phase_b_calling(name: str, *, port: ITypedJudgmentPort | None):
     runtime.call_emergency_meeting(_MORI)
     trace = _RecordingTrace()
     runtime.set_trace_recorder(trace)
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_StubClient(),
         typed_judgment_port=port,
     )
     payload = wiring._build_tools_payload(_MORI)
-    phase_a = _LlmPhaseAResult(
+    phase_a = LlmPhaseAResult(
         player_id=_MORI,
         prompt={
             "messages": [],

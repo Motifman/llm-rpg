@@ -24,11 +24,11 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.enum.player_outcome_enum import PlayerOutcomeEnum
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world_graph.enum.game_phase import GamePhase
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _SCENARIO = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "scenarios" / "darkened_station.json"
 
@@ -123,7 +123,7 @@ class TestVotingClosesTheMeeting:
     def test_llm_payload_hides_vote_after_the_player_voted(self, runtime) -> None:
         """実際に LLM へ渡すツール一覧でも、投票済み本人の vote を隠す。"""
         runtime.cast_vote(_MORI, _KUZE)
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=StubLlmClient(None),
@@ -166,7 +166,7 @@ class TestVotingClosesTheMeeting:
     def test_execution_guard_uses_the_voters_own_toolset(self, runtime) -> None:
         """投票済み本人の直接呼び出しも、同じ露出入口で実行前に拒否する。"""
         runtime.cast_vote(_MORI, _KUZE)
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=StubLlmClient(None),

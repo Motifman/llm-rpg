@@ -24,18 +24,6 @@ def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def test_experiment_and_server_entrypoints_use_world_runtime() -> None:
-    """The experiment/server path is still GameRuntimeManager -> world_runtime."""
-    experiment = _read(_REPO_ROOT / "scripts/run_scenario_experiment.py")
-    app = _read(_SRC / "ai_rpg_world/presentation/spot_graph_game/app.py")
-    manager = _read(_SRC / "ai_rpg_world/presentation/spot_graph_game/runtime_manager.py")
-
-    assert "GameRuntimeManager" in experiment
-    assert "GameRuntimeManager" in app
-    assert "create_world_runtime" in manager
-    assert "create_spot_graph_wiring" not in experiment
-
-
 def test_full_wiring_is_retired() -> None:
     """full wiring (create_llm_agent_wiring / create_spot_graph_wiring /
     LlmAgentOrchestrator / LlmAgentTurnRunner / DefaultLlmTurnTrigger) is retired.

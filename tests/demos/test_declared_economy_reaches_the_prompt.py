@@ -12,9 +12,9 @@ import json
 from pathlib import Path
 from typing import Any
 
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 _MORI = PlayerId(1)
@@ -35,7 +35,7 @@ class _PromptCaptureClient:
 
 def _prompt_of(runtime, player_id: PlayerId) -> str:
     client = _PromptCaptureClient()
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -138,7 +138,7 @@ _TRADE_TOOLS = ("trade_offer", "trade_accept", "trade_decline")
 def _tool_names_of(runtime, player_id: PlayerId) -> list:
     """その人にいま出ているツール名の一覧。"""
     client = _PromptCaptureClient()
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,

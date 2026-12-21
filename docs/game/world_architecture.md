@@ -20,7 +20,6 @@
 | 攻撃の調整 | [`SpotAttackOrchestrator`](../../src/ai_rpg_world/application/world_graph/spot_attack_orchestrator.py) |
 | 観測するイベントの集合 | [`observed_event_registry.py`](../../src/ai_rpg_world/application/observation/services/observed_event_registry.py) |
 | 配信先と観測文 | [`recipient_strategies/`](../../src/ai_rpg_world/application/observation/services/recipient_strategies/)と[`formatters/`](../../src/ai_rpg_world/application/observation/services/formatters/) |
-| WebSocket・RESTの入口 | [`presentation/spot_graph_game/`](../../src/ai_rpg_world/presentation/spot_graph_game/) |
 
 現在状態はスポットグラフのスナップショットから組み立てる。
 旧 `WorldQueryService` やタイル向けの `DefaultCurrentStateFormatter` は削除済み。

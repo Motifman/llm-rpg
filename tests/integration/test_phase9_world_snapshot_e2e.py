@@ -37,9 +37,7 @@ deterministic な fixed response を返すので、テスト全体が determinis
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -54,6 +52,7 @@ from ai_rpg_world.application.world_graph.world_flag_state import (
     WorldFlagMutationContext,
     WorldFlagMutationSource,
 )
+from tests.support.old_world_session import open_old_world_session, snapshot_wiring_of
 
 _SCENARIOS_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "scenarios"
 _SCENARIO_FILE = "decay_demo.json"
@@ -66,33 +65,19 @@ _SETUP_FLAG_CONTEXT = WorldFlagMutationContext(
 def _build_runtime_session(out_dir: Path, monkeypatch: pytest.MonkeyPatch):
     """``WorldRuntime`` を 1 つ立てて ``ExperimentSnapshotSession`` を返す。
 
-    既存の ``scripts/run_scenario_experiment.py`` の wiring 構築を再現するが、
-    完全には呼び出さない (= LLM turn loop は走らせない、scenario 起動のみ)。
+    シナリオを開くだけで、LLM のターンは回さない。
 
     Phase 9-5 code-review HIGH 2 対応: ``os.environ`` 直書きでなく
     ``monkeypatch.setenv`` で test 後に自動 restore する (= test 間干渉防止)。
     """
-    from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-        GameRuntimeManager,
-    )
-    from ai_rpg_world.presentation.spot_graph_game.schemas import (
-        CharacterCreateRequest,
-        SessionCreateRequest,
-    )
 
     monkeypatch.setenv("LLM_CLIENT", "stub")
-    monkeypatch.setenv("SPOT_GRAPH_TICK_LOOP_ENABLED", "false")
 
-    chars_path = out_dir / "characters.json"
-    mgr = GameRuntimeManager(scenarios_dir=_SCENARIOS_DIR, characters_path=chars_path)
-    char = mgr.create_character(CharacterCreateRequest(name="e2e-test"))
     world_id = Path(_SCENARIO_FILE).stem
-    summary = mgr.create_session(SessionCreateRequest(world_id=world_id, character_ids=[char.id]))
-    state = mgr._sessions[summary.session_id]
+    state = open_old_world_session(_SCENARIOS_DIR / f"{world_id}.json", character_name="e2e-test")
     runtime = state.runtime
 
-    # snapshot session を組むためには aux Being stack の初期化が必要
-    # (= scripts/run_scenario_experiment.py の経路と同じ)。
+    # snapshot session を組むためには aux Being stack の初期化が必要。
     if hasattr(runtime, "_wire_being_stack"):
         runtime._wire_being_stack()
     for pid in runtime.get_player_ids():
@@ -100,17 +85,12 @@ def _build_runtime_session(out_dir: Path, monkeypatch: pytest.MonkeyPatch):
         if provisioning is not None:
             provisioning.ensure_attached(pid)
 
-    from scripts.run_scenario_experiment import (
-        _wiring_stub_from_world_runtime,
-    )
-
-    wiring_stub = _wiring_stub_from_world_runtime(runtime)
+    wiring_stub = snapshot_wiring_of(runtime)
     session = ExperimentSnapshotSession(
         wiring_result=wiring_stub,
         snapshot_dir=out_dir / "snapshots",
     )
-    # mgr を保持しないと session の終わり際で GC される (= scenario 状態が失われる)
-    return runtime, session, mgr
+    return runtime, session
 
 
 def _normalize_world_json(path: Path) -> dict:
@@ -132,7 +112,7 @@ class TestE2ECaptureRestoreRoundTrip:
         """
         # --- src 環境
         src_dir = tmp_path / "src"
-        src_runtime, src_session, _src_mgr = _build_runtime_session(src_dir, monkeypatch)
+        src_runtime, src_session = _build_runtime_session(src_dir, monkeypatch)
         src_session.capture_world(
             src_runtime,
             source_scenario=Path(_SCENARIO_FILE).stem,
@@ -142,7 +122,7 @@ class TestE2ECaptureRestoreRoundTrip:
 
         # --- dst 環境 (= fresh runtime)
         dst_dir = tmp_path / "dst"
-        dst_runtime, dst_session, _dst_mgr = _build_runtime_session(dst_dir, monkeypatch)
+        dst_runtime, dst_session = _build_runtime_session(dst_dir, monkeypatch)
         # まず src で取った snapshot を dst の snapshots/ に配置
         (dst_dir / "snapshots").mkdir(parents=True, exist_ok=True)
         (dst_dir / "snapshots" / "world.json").write_text(
@@ -184,7 +164,7 @@ class TestE2ECaptureRestoreRoundTrip:
         テスト名から件数も外した。件数は set 比較の結果に含まれるうえ、
         名前に埋めると subsystem を足すたびにリネームが要る。
         """
-        runtime, session, _mgr = _build_runtime_session(tmp_path, monkeypatch)
+        runtime, session = _build_runtime_session(tmp_path, monkeypatch)
         session.capture_world(
             runtime,
             source_scenario=Path(_SCENARIO_FILE).stem,
@@ -221,7 +201,7 @@ class TestE2ECaptureRestoreRoundTrip:
         )
 
         src_dir = tmp_path / "src"
-        src_runtime, src_session, _mgr = _build_runtime_session(src_dir, monkeypatch)
+        src_runtime, src_session = _build_runtime_session(src_dir, monkeypatch)
 
         # === mutate phase ===
         # 1. world_tick: advance を 4 回 (= 0 でない値にする)
@@ -298,7 +278,7 @@ class TestE2ECaptureRestoreRoundTrip:
 
         # === restore + recapture (= bit-identical 確認) ===
         dst_dir = tmp_path / "dst"
-        dst_runtime, dst_session, _dst_mgr = _build_runtime_session(dst_dir, monkeypatch)
+        dst_runtime, dst_session = _build_runtime_session(dst_dir, monkeypatch)
         (dst_dir / "snapshots").mkdir(parents=True, exist_ok=True)
         (dst_dir / "snapshots" / "world.json").write_text(
             (src_dir / "snapshots" / "world.json").read_text(encoding="utf-8"),
@@ -331,7 +311,7 @@ class TestE2EPostRestoreRuntime:
         不能」になる。本 test は **「resume が機能する」最後の守り**。
         """
         # src で snapshot を取り、dst で restore
-        src_runtime, src_session, _src_mgr = _build_runtime_session(tmp_path / "src", monkeypatch)
+        src_runtime, src_session = _build_runtime_session(tmp_path / "src", monkeypatch)
         src_session.capture_world(
             src_runtime,
             source_scenario=Path(_SCENARIO_FILE).stem,
@@ -339,7 +319,7 @@ class TestE2EPostRestoreRuntime:
         )
 
         dst_dir = tmp_path / "dst"
-        dst_runtime, dst_session, _dst_mgr = _build_runtime_session(dst_dir, monkeypatch)
+        dst_runtime, dst_session = _build_runtime_session(dst_dir, monkeypatch)
         (dst_dir / "snapshots").mkdir(parents=True, exist_ok=True)
         (dst_dir / "snapshots" / "world.json").write_text(
             (tmp_path / "src" / "snapshots" / "world.json").read_text(encoding="utf-8"),
@@ -364,7 +344,7 @@ class TestE2EPostRestoreRuntime:
         scenario の「30 tick の続きから」を成立させる土台。
         """
         # src で tick を進める
-        src_runtime, src_session, _src_mgr = _build_runtime_session(tmp_path / "src", monkeypatch)
+        src_runtime, src_session = _build_runtime_session(tmp_path / "src", monkeypatch)
         for _ in range(5):
             src_runtime.advance_tick()
         src_tick = int(src_runtime.current_tick())
@@ -378,7 +358,7 @@ class TestE2EPostRestoreRuntime:
 
         # dst で restore して tick が src_tick に揃うことを確認
         dst_dir = tmp_path / "dst"
-        dst_runtime, dst_session, _dst_mgr = _build_runtime_session(dst_dir, monkeypatch)
+        dst_runtime, dst_session = _build_runtime_session(dst_dir, monkeypatch)
         assert int(dst_runtime.current_tick()) == 0  # 初期状態
         (dst_dir / "snapshots").mkdir(parents=True, exist_ok=True)
         (dst_dir / "snapshots" / "world.json").write_text(
@@ -406,14 +386,14 @@ class TestE2EFailFast:
         名 (= ``decay_demo`` / ``regrowth_demo``) で検証する。将来
         ``capture_world`` 側で scenario の実在検証が入っても test が崩れない。
         """
-        runtime, session, _mgr = _build_runtime_session(tmp_path / "src", monkeypatch)
+        runtime, session = _build_runtime_session(tmp_path / "src", monkeypatch)
         session.capture_world(
             runtime,
             source_scenario="decay_demo",  # 実 runtime と一致 (= 正常 save)
             world_tick=int(runtime.current_tick()),
         )
         # 別 scenario (= regrowth_demo) で load 試行
-        dst_runtime, dst_session, _dst_mgr = _build_runtime_session(tmp_path / "dst", monkeypatch)
+        dst_runtime, dst_session = _build_runtime_session(tmp_path / "dst", monkeypatch)
         dst_dir = tmp_path / "dst" / "snapshots"
         dst_dir.mkdir(parents=True, exist_ok=True)
         (dst_dir / "world.json").write_text(
@@ -429,7 +409,7 @@ class TestE2EFailFast:
 
     def test_legacy_snapshot_dir_world_json_skips_world(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         """world.json なし (= Phase 6 までの旧 snapshot) でも restore は no-op で動く。"""
-        runtime, session, _mgr = _build_runtime_session(tmp_path, monkeypatch)
+        runtime, session = _build_runtime_session(tmp_path, monkeypatch)
         legacy_dir = tmp_path / "legacy_no_world"
         legacy_dir.mkdir()
         # world.json なしの dir に対する restore → ``None`` で no-op

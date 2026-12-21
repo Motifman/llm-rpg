@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[5] / "data" / "scenarios" / "station_drill.json"
 
@@ -21,7 +21,7 @@ def test_wiring_without_llm_client_cannot_be_built() -> None:
     runtime = create_world_runtime(_DRILL)
 
     with pytest.raises(TypeError, match="llm_client"):
-        _WorldLlmWiring(
+        WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
         )
