@@ -41,7 +41,11 @@ from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 class ReplyToAttempt(Protocol):
     def succeeded(self) -> bool: ...
 
+    def summary_texts(self) -> tuple[TextAboutPeople, ...]: ...
+
     def warned(self, warnings: tuple[str, ...]) -> Self: ...
+
+    def after_saying(self, said: tuple[TextAboutPeople, ...]) -> Self: ...
 
 
 _Reply = TypeVar("_Reply", bound=ReplyToAttempt)
@@ -65,9 +69,11 @@ class ChosenActionAttempts:
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         # 主の行為で居場所や姿が変わる前に、選んだ場所で言う (D2690)
-        left_unsaid = [s for s in self.inline_speech if not s.entered_through(entrances).succeeded()]
-        warnings = (*self.warnings, INLINE_SPEECH_LEFT_UNSAID) if left_unsaid else self.warnings
-        reply = self.main.entered_through(entrances)
+        speeches = [s.entered_through(entrances) for s in self.inline_speech]
+        said = [speech for speech in speeches if speech.succeeded()]
+        warnings = (*self.warnings, INLINE_SPEECH_LEFT_UNSAID) if len(said) < len(speeches) else self.warnings
+        words = tuple(text for speech in said for text in speech.summary_texts())
+        reply = self.main.entered_through(entrances).after_saying(words)
         return reply.warned(warnings if reply.succeeded() else (*warnings, *self.told_if_refused))
 
 

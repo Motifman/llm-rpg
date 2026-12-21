@@ -40,7 +40,7 @@ button{font:inherit;font-size:.9rem;color:var(--accent);background:none;border:1
 padding:.35rem .7rem;margin:.4rem .75rem}
 .events td:first-child{width:5.2rem}.events p{margin:0}.star{color:var(--star)}
 .flow th a.star{display:block;height:auto;min-width:0;line-height:1.5;font-size:1rem;background:none;color:var(--star)}
-.died{font-size:1.1rem}
+.died{font-size:1.1rem}blockquote{margin:.4rem 0;padding-left:.7rem;border-left:3px solid var(--line);font-size:.9rem}
 tr:target,details:target{outline:2px solid var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 """
 

@@ -27,11 +27,14 @@ class DescribeActionTakenCommand:
 @final
 @dataclass(frozen=True)
 class ActionTakenForActor:
-    """``noticed`` は、その行為について本人が知ったことの観測。``warnings`` は、行為に使わなかった引数の警告の観測。"""
+    """``noticed`` は、その行為について本人が知ったことの観測。``warnings`` は、行為に使わなかった引数の警告の観測。
+    ``said`` は、その行為をしながら言った一言の観測。
+    """
 
     taken: ActionTaken
     noticed: Observation | None
     warnings: tuple[Observation, ...] = ()
+    said: tuple[Observation, ...] = ()
 
 
 @final
@@ -65,4 +68,5 @@ class DescribeActionTaken:
             taken=taken,
             noticed=reply.noticed_for_actor(view, time, order),
             warnings=reply.warnings_for_actor(time, order),
+            said=reply.said_by_actor(view, time, order),
         )

@@ -39,7 +39,7 @@ from ai_rpg_world.game_world.application.action.use_item import UseItem, UseItem
 from ai_rpg_world.game_world.application.action.wait import Wait, WaitCommand
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.list_available_actions import ListAvailableActions
-from ai_rpg_world.game_world.application.observation_exit import own_action_observation
+from ai_rpg_world.game_world.application.observation_exit import own_action_observation, text_with_people
 from ai_rpg_world.game_world.application.settle_world_conditions import (
     SettleWorldConditions,
     SettleWorldConditionsCommand,
@@ -77,6 +77,7 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
 from ai_rpg_world.game_world.domain.condition.settling_occasion import SettlingOccasion
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
+from ai_rpg_world.game_world.domain.people import TextAboutPeople
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
 from ai_rpg_world.game_world.domain.value_object import PersonId
 from ai_rpg_world.game_world.domain.value_object.world_tick import WorldTick
@@ -90,6 +91,7 @@ class TurnGuidance:
     summary: str
     at: WorldTick
     warnings: tuple[str, ...] = ()
+    said: tuple[TextAboutPeople, ...] = ()
 
     def was_waiting(self) -> bool:
         return False
@@ -108,6 +110,15 @@ class TurnGuidance:
 
     def warned(self, warnings: tuple[str, ...]) -> Self:
         return replace(self, warnings=warnings)
+
+    def summary_texts(self) -> tuple[TextAboutPeople, ...]:
+        return ()
+
+    def after_saying(self, said: tuple[TextAboutPeople, ...]) -> Self:
+        return replace(self, said=said)
+
+    def said_by_actor(self, view: PeopleAsSeen, time: ObservedTime, order: OccurrenceOrder) -> tuple[Observation, ...]:
+        return tuple(own_action_observation(text_with_people(words.seen_by(view)), time, order) for words in self.said)
 
     def warnings_for_actor(self, time: ObservedTime, order: OccurrenceOrder) -> tuple[Observation, ...]:
         return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
