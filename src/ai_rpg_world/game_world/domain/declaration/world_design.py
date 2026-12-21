@@ -665,7 +665,11 @@ class WorldDesign:
         return self._person_perceptions.fell_at(fell.happened, fell.person, fell.fell_at, self._nouns)
 
     def person_died_stimuli(self, died: PersonDiedEvent) -> tuple[Stimulus, ...]:
-        return self._person_perceptions.died_at(died.happened, died.person, died.died_at, died.how, self._nouns)
+        perceptions = self._person_perceptions
+        return (
+            *perceptions.died_at(died.happened, died.person, died.died_at, died.how, self._nouns),
+            perceptions.own_death(died.person, died.died_at, died.how),
+        )
 
     def status_effect_began_stimuli(self, added: StatusEffectAddedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         if isinstance(added.replaced, StatusEffect) or not added.felt:

@@ -716,6 +716,8 @@ def person_perceptions() -> PersonPerceptions:
             ),
             salience=Notable(),
         ),
+        own_death_after_falling=TextWithUnassignedPeople("あなたは倒れて動けないまま、息を引き取った。"),
+        own_death_on_the_spot=TextWithUnassignedPeople("あなたはその場で息絶えた。"),
     )
 
 

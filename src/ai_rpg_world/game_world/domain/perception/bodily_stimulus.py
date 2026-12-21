@@ -31,6 +31,7 @@ class BodilyStimulus:
     salience: Salience
     kind: StimulusKindInDeliveryOrder
     at: WorldTick
+    reaches_the_dead: bool = False
 
     @classmethod
     def on_waking(cls, person: PersonId, waking: TextWithUnassignedPeople, at: WorldTick) -> BodilyStimulus:
@@ -40,6 +41,17 @@ class BodilyStimulus:
             salience=Notable(),
             kind=StimulusKindInDeliveryOrder.PERSON_WOKE_UP,
             at=at,
+        )
+
+    @classmethod
+    def on_dying(cls, person: PersonId, dying: TextWithUnassignedPeople, at: WorldTick) -> BodilyStimulus:
+        return cls(
+            person=person,
+            text=dying.about({}),
+            salience=Notable(),
+            kind=StimulusKindInDeliveryOrder.OWN_DEATH,
+            at=at,
+            reaches_the_dead=True,
         )
 
     @property
@@ -71,7 +83,7 @@ class BodilyStimulus:
         return self.perceived_by(perceiver, senses.view_for(perceiver.person))
 
     def perceived_by(self, perceiver: Perceiver, view: PeopleAsSeen) -> PerceptionOutcome:
-        if not perceiver.feels_body_of(self.person):
+        if not perceiver.feels_body_of(self.person, even_after_death=self.reaches_the_dead):
             return NotPerceived(NotPerceivedReason.NOT_OWN_BODY)
         return Perceived(
             perceiver=perceiver.person,

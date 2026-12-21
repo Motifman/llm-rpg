@@ -382,6 +382,8 @@ person_perceptions:
     witness: { clear: "「{destination}」へ向かう途中の{actor}が倒れ、そのまま息絶えた。", dim: 暗がりで、誰かが倒れ、息をしなくなった。 }
     sound: null
     salience: notable
+  own_death_after_falling: あなたは倒れて動けないまま、息を引き取った。
+  own_death_on_the_spot: あなたはその場で息絶えた。
 briefing_headings:
   premises: 世界の前提
   title: "- 舞台のタイトル: {title}"

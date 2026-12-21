@@ -169,6 +169,7 @@ class BodilyStimulus:                     # 行った本人の結果もこれ。
     salience: Salience
     kind: StimulusKindInDeliveryOrder
     at: WorldTick
+    reaches_the_dead: bool = False        # 自分が死んだことだけ真
 
     def perceived_by(self, perceiver: Perceiver, view: PeopleAsSeen) -> PerceptionOutcome: ...
 
@@ -236,13 +237,13 @@ class PersonGoneFromThePlace:             # 出来事・行為の効果の前に
 SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 ```
 
-死んだ人が去った人として行為をしない世界 (`departed_persons_act` が偽) の死んだ人は `DeadPerceiver` になり、何も知覚しない。どの場所にもおらず、体も感じず、周りに気づかないので、どの刺激も `NotPerceived` になり、見渡しても `NothingInView`。
+死んだ人が去った人として行為をしない世界 (`departed_persons_act` が偽) の死んだ人は `DeadPerceiver` になり、自分が死んだこと (`BodilyStimulus.on_dying`) のほかは何も知覚しない。どの場所にもおらず、周りに気づかないので、ほかの刺激は `NotPerceived` になり、見渡しても `NothingInView`。
 
 | 刺激 | `LivingPerceiver` (`Alive`) | `LivingPerceiver` (`Down`) | `DepartedPerceiver` | `DeadPerceiver` | `PersonWhoLeftTheWorld` |
 |---|---|---|---|---|---|
 | 見える | 明るさで決まる | 自分が関わるものは `NoticedLater`、ほかは `NotPerceived` | 見える | `NotPerceived` | `NotPerceived` |
 | 聞こえる | 音の届き方で決まる | 同上 | 聞こえる | `NotPerceived` | `NotPerceived` |
-| 本人の体 | 感じる | 感じる (気を失っていても痛みや寒さは体に残る。#1974 の 6.) | 体が無いので無い | `NotPerceived` | `NotPerceived` |
+| 本人の体 | 感じる | 感じる (気を失っていても痛みや寒さは体に残る。#1974 の 6.) | 体が無いので、自分が死んだこと (`reaches_the_dead`) だけ感じる | 同左 | `NotPerceived` |
 | 世界の知らせ | 届く | `NoticedLater` (知らせの文をそのままためる)。時間帯の知らせは、倒れている人を相手から外すので届かない | 届く | `NotPerceived` | 結末の知らせ (`reaches_who_left_the_world`) だけ届く。倒れていれば `NoticedLater` |
 
 - 去った人は、同じ場所の見える刺激を、明るさに関わらず `SeesClearly` で clear の文で見る。音は、その場所に届いていれば `HearsClearly` で聞く。ただし宛先でないささやきは、生きている人と同じくかすか。去った人も行為ができるので、生きている人どうしの秘密が筒抜けにならないようにする
@@ -250,8 +251,9 @@ SurroundingsAwareness = Aware | AwareOnWaking | Unaware
 - 去った人の行為を生きている人が見るときは、明るさの規則はふだんどおりで、文は `unseen_actor`。`SeesShapes` なら `unidentified()` で当てる
 - 誰にも見えない操作 (`witness: unseen`、`PerceptionDeclaration.witness` が `SeenByNoOne`) は、見える刺激 (`SightStimulus`) を作らない。同じ場所の生きている人にも、去った人にも、倒れている人 (起きてから気づく `noticed_later`) にも、操作したところは届かない。書いた音 (`SoundStimulus`) は今どおり作って届け、効果が起こした出来事・反応の知らせも今どおり届く。本人には成功の文が行為の結末として返る (D2486)
 - 人が倒れたこと (`PersonFellEvent`) は、倒れた人の体のある場所の見える刺激として、共通の文 `person_perceptions.fell` (`PersonPerceptions`) で届ける。倒れ方 (獣、人の行為、飢え、仕掛け) では分けない。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「{actor}が倒れ、動かなくなった。」、暗ければ「暗がりで、誰かが倒れた。」、真っ暗なら届かない。殴った・刺した本人にも届く。倒れた本人と、ほかに倒れている人には届かず、ためもしない (`withheld_from`、起きてから知る文が無い)。体がどの場所にも無ければ作らない。殴る・刺す行為では作者の目撃の文と同じまとまりになるので、`always_delivered` で重ねて届け、作者の文の後ろに並ぶ。獣の攻撃と飢えは時間の経過のまとまりなので、もともと別のまとまりになる (D2547)
-- 倒れた人が猶予を使い切って死んだこと (`PersonDiedEvent`) は、死んだ人の体のある場所の見える刺激として、共通の文 `person_perceptions.died` (`PersonPerceptions`) で届ける。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「倒れていた{actor}が、息を引き取った。」、暗ければ「暗がりで、倒れていた人影が息をしなくなった。」、真っ暗なら届かない。倒れている人には起きてから知る文が無いので届かず、ためもしない。死んだ本人には、去った人として同じ場所にいても渡さない (`withheld_from`)。体がどの場所にも無ければ作らない。死は時間の経過のまとまりで起きるので、倒した行為の目撃の文とは別のまとまりになり、重ねて届く (D2542)
-- 人が倒れる間も無くその場で死んだこと (効果 `kill`、`PersonDiedEvent` の `how` が `DiedOnTheSpot`) は、共通の文 `person_perceptions.died_on_the_spot` で届ける。明るければ「{actor}が倒れ、そのまま息絶えた。」、暗ければ「暗がりで、誰かが倒れ、息をしなくなった。」。誰に届くかは倒れてから死んだ文と同じで、死んだ本人には渡さない。殺した行為と同じまとまりになるので、倒れた文と同じく `always_delivered` で作者の目撃の文に重ねて届ける。倒れた文 (`fell`) は出ない (D2556)
+- 倒れた人が猶予を使い切って死んだこと (`PersonDiedEvent`) は、死んだ人の体のある場所の見える刺激として、共通の文 `person_perceptions.died` (`PersonPerceptions`) で届ける。明るさ・去った人・倒れている人の扱いはふつうの目撃と同じで、明るければ「倒れていた{actor}が、息を引き取った。」、暗ければ「暗がりで、倒れていた人影が息をしなくなった。」、真っ暗なら届かない。倒れている人には起きてから知る文が無いので届かず、ためもしない。死んだ本人には、去った人として同じ場所にいても渡さない (`withheld_from`)。本人には次の項の文が届く。体がどの場所にも無ければ作らない。死は時間の経過のまとまりで起きるので、倒した行為の目撃の文とは別のまとまりになり、重ねて届く (D2542)
+- 人が倒れる間も無くその場で死んだこと (効果 `kill`、`PersonDiedEvent` の `how` が `DiedOnTheSpot`) は、共通の文 `person_perceptions.died_on_the_spot` で届ける。明るければ「{actor}が倒れ、そのまま息絶えた。」、暗ければ「暗がりで、誰かが倒れ、息をしなくなった。」。誰に届くかは倒れてから死んだ文と同じで、死んだ本人には渡さない。本人には次の項の文が届く。殺した行為と同じまとまりになるので、倒れた文と同じく `always_delivered` で作者の目撃の文に重ねて届ける。倒れた文 (`fell`) は出ない (D2556)
+- 死んだ本人には、死んだこと (`PersonDiedEvent`) を本人の体の刺激 (`BodilyStimulus.on_dying`) で 1 回だけ届ける。その場で死んだら `person_perceptions.own_death_on_the_spot`「あなたはその場で息絶えた。」、倒れてから死んだら `own_death_after_falling`「あなたは倒れて動けないまま、息を引き取った。」。誰に、何でやられたかは言わず、文に人の名前は書けない。明るさ、体の居場所、`departed_persons_act` によらず届き、`always_delivered` で作者の相手の文の後ろに並ぶ (D2699-2)
 - 移動の途中で倒れた・その場で死んだときは、共通の文 `person_perceptions.fell_on_the_way`・`died_on_the_way` を使い、「「{destination}」へ向かう途中の{actor}が倒れ、動かなくなった。」と道のりの行き先を言う。暗ければ、誰かも行き先も言わない。届くのは、体が横たわる区間の出発点にいる人 (D2687、D2583)
 - 倒れた・死んだこと、獣が死んだ・逃げた・襲ったことは、イベントが持つ起きた場所と居合わせた人 (`WhereItHappened`) で届ける。同じ確定で体や見ていた人が移されても、起きた場所にいた人に届く (D2583)
 
