@@ -142,7 +142,7 @@ infrastructure/ ← 保存 (SQLite)、シナリオの読み込み、LLM での�
 - `game_world` は、Being の中身を知りません。使ってよいのは `being/contract` だけです
 - `play_session` は、世界と Being の両方を、決まった入口から呼びます。どの Being が世界のどの人を動かしているかは、`Cast` が持ちます
 
-`BeingId` をキーに持つ保存先を足すときは、同じ PR で、run を止めて再開しても残るところまで配線します。記憶は `being/domain` の集約として作り、状態を値で返す `memento`、JSON との変換 (`being/infrastructure/persistence/` の `BEING_CODECS` に登録)、`BeingSession` のリポジトリの 3 つを揃えます。どれかを忘れると、`tests/architecture/test_every_being_aggregate_has_a_memento.py`、`test_every_being_aggregate_has_a_codec.py`、`test_every_being_kind_is_wired_to_the_session.py` のどれかが落ちます。集約にせず、サービスの属性などに記憶を持つと、どの検査も気づかず、再開したときに記憶が静かに途切れます。
+`BeingId` をキーに持つ保存先を足すときは、同じ PR で、run を止めて再開しても残るところまで配線します。記憶は `being/domain` の集約として作り、状態を値で返す `memento`、JSON との変換 (`being/infrastructure/persistence/` の `BEING_CODECS` に登録)、`BeingSession` のリポジトリの 3 つを揃えます。どれかを忘れると、`tests/architecture/test_every_being_aggregate_has_a_memento.py`、`test_every_being_aggregate_has_a_codec.py`、`test_every_being_kind_is_wired_to_the_session.py` のどれかが落ちます。集約にせず、サービスの属性などに記憶を持つと、どの検査も気づかず、再開したときに記憶が静かに途切れます。すでにある記憶の保存の形を変えるときは、その codec の `version` と保存先の `STORAGE_VERSION` を両方上げ、前の形で止めた run は、読み替えずに LLM を呼ぶ前に断ります (D2602、D2615、D2624)。
 
 エージェントの 1 ターンの流れ:
 
