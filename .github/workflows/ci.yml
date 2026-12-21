@@ -9,7 +9,8 @@ on:
 jobs:
   test:
     # 1 台では収集と重い試験の偏りで約 6.8 分かかっていた (2026-10-19、#1652)。
-    # .test_durations の時間で 3 組に分け、組ごとの所要時間をそろえる。
+    # .ci_test_file_seconds.json の時間で、ファイル単位で 3 組に分ける。組ごとの
+    # 所要時間をそろえ、どの worker も自分の組のファイルだけを読む (D2660)。
     # 1 組が落ちても残りの組の結果を見られるよう、fail-fast は切る。
     name: test (${{ matrix.group }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
@@ -35,6 +36,9 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --extra export
 
+      - name: Choose the test files of this group
+        run: python scripts/ci_test_groups.py files ${{ matrix.group }} ${{ strategy.job-total }} > "$RUNNER_TEMP/test_files"
+
       - name: Run tests
         # -n auto は runner の実コア数へ合わせる。数値を固定すると runner の
         # 種類が変わったときに余らせるか、逆に取り合って遅くなる。
@@ -45,7 +49,9 @@ jobs:
         # worksteal は、重い試験が 1 つの worker に積み重なったとき、空いた
         # worker が残りを引き取る。既定の load では重い 2 本が同じ worker に
         # 順に並び、ほかの worker が先に手を空けていた。
-        run: uv run --frozen pytest -n auto --dist=worksteal --splits 3 --group "${{ matrix.group }}"
+        #
+        # 終わりに出る所要時間の一覧は、組の分け方を測り直す元になる (D2660)。
+        run: uv run --frozen pytest -n auto --dist=worksteal --durations=0 --durations-min=0.1 "@$RUNNER_TEMP/test_files"
 
   lint:
     # ruff の静的検査。テストとは別 job にして、落ちたときに「テストが壊れた」

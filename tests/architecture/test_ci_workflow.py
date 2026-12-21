@@ -131,20 +131,23 @@ def test_the_test_job_spreads_pytest_across_the_runner_cores() -> None:
     assert "--dist=worksteal" in arguments
 
 
-def test_every_split_group_has_its_own_matrix_job() -> None:
-    """``--splits`` の組の数と matrix の組が 1 から N まで一致し、どの試験も
-    どれか 1 台で 1 回だけ走る。
+def test_every_group_of_test_files_has_its_own_matrix_job() -> None:
+    """matrix の組は 1 から N まで続き、各 job は、N 組に分けた自分の組のファイルだけを pytest に渡す。
 
     組が matrix から抜けると、その組の試験は CI のどこでも走らないまま緑になる。
     """
     job = _workflow()["jobs"]["test"]
-    arguments = _test_job_pytest_arguments()
+    groups = job["strategy"]["matrix"]["group"]
 
-    splits = int(_option_value(arguments, "--splits"))
-    assert _option_value(arguments, "--group") == "${{ matrix.group }}"
-    assert job["strategy"]["matrix"]["group"] == [str(group) for group in range(1, splits + 1)]
+    assert groups == [str(group) for group in range(1, len(groups) + 1)]
+    assert list(job["strategy"]["matrix"]) == ["group"]
     assert job["strategy"]["fail-fast"] == "false"
-    assert (_REPO_ROOT / ".test_durations").is_file()
+    choose = "python scripts/ci_test_groups.py files ${{ matrix.group }} ${{ strategy.job-total }}"
+    assert f'{choose} > "$RUNNER_TEMP/test_files"' in _run_commands(job)
+    assert [a for a in _test_job_pytest_arguments()[4:] if not a.startswith("-")] == [
+        "auto",
+        "@$RUNNER_TEMP/test_files",
+    ]
 
 
 def test_the_quality_job_regenerates_goldens_without_parallel_workers() -> None:
