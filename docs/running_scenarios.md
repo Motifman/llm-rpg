@@ -9,7 +9,7 @@
 3. `make experiment SCENARIO=data/scenarios/<シナリオ>.yaml MAX_WORLD_TICKS=3` で、スタブの run を回し、プロンプトの出方を見る (実 LLM なし)
 4. 実 LLM で回すときは、`"world": "game_world"` と `"scenario"` を書いた profile を `data/experiment_profiles/` に作り、名前を付けて回す
 
-回せるのは YAML のシナリオだけ。`data/scenarios/*.json` は古い世界のもので、渡すと run は始まらずに止まる。
+回せるのは YAML のシナリオだけ。古い世界の JSON のシナリオ 19 本は消した (#2668)。中身はタグ `before-old-world-removal` から読める。
 
 ## 記録を読む
 

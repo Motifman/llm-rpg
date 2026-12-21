@@ -419,7 +419,7 @@ where kind = 'memo_book' and being_id = 'haru';
 ### 置き換わったもの
 
 - run の終わりに書いていた `OUT/beings/<person_id>.json` (#2322) は、#2346 で消した。記憶は `beings.sqlite` を上の読み方で読む
-- 新しい世界は `BeingMemorySnapshotService` を使わなくなった。古い世界の Snapshot そのものは #2236 で消す
+- 新しい世界は `BeingMemorySnapshotService` を使わなくなった。古い世界の Snapshot そのものも #2668 で消した
 
 ### run_end に残すもの
 

@@ -1,6 +1,6 @@
 # 漂流島 v2 シナリオ・ウォークスルー
 
-> 実装本体: [`data/scenarios/survival_island_v2.json`](../../data/scenarios/survival_island_v2.json)
+> 実装本体: `data/scenarios/survival_island_v2.json`。古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。新しい世界の無人島は `survival_island_v5_coop.yaml`
 > 設計原典: [`survival_v2_design.md`](./survival_v2_design.md)
 >
 > このドキュメントは v2 シナリオで **「何が起きうるか」「どんなギミックが仕込まれているか」「何がメカニカルに保証され、何が LLM の判断に委ねられるか」** を網羅する。実走確認 (LLM simulation) 前のチェックリストとしても使う。

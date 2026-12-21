@@ -1,5 +1,7 @@
 # spot グラフのマップ設計方法論
 
+> この文書は、古い世界の JSON のシナリオに向けて書いた当時の記録。下に出てくる `survival_island_v3_coop` などの JSON のシナリオと `reactive_bindings`、マップを検査するコード、trace viewer は、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。「現状」「既存」は、書いた当時のことを指す。
+
 ## 目的
 
 spot グラフのシナリオを、手書きでも将来の LLM 生成でも破綻しにくく作るための方法論を定める。
