@@ -31,6 +31,7 @@ from ai_rpg_world.experiment.infrastructure.run_analysis import (
     costs_of,
 )
 from ai_rpg_world.experiment.infrastructure.run_analysis_page_assets import SCRIPT, STYLE
+from ai_rpg_world.experiment.infrastructure.written_analysis import WrittenAnalysis, WrittenPoint
 
 _NO_RESULTS = "この run には記録が無い"
 _CONTENT_POLICY = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
@@ -75,15 +76,24 @@ _TOOL_MARKS = {
 }
 
 
-def page_of(analysis: RunAnalysis, compared: RunAnalysis | None = None) -> str:
+def page_of(analysis: RunAnalysis, compared: RunAnalysis | None = None, written: WrittenAnalysis | None = None) -> str:
     title = f"run の分析: {analysis.last_run.run_id}"
     body = [
         f"<h1>{escape(title)}</h1>",
+        _written_card("どんな run だったか", None if written is None else written.overview),
         *_overview(analysis),
         *_flow(analysis),
+        _written_card("転機", None if written is None else written.turning_points),
         '<h2 id="midokoro">面白かった所と直したい所</h2>',
-        _unwritten("面白かった所"),
-        _unwritten("直したい所"),
+        _written_card("面白かった所", None if written is None else written.interesting),
+        *(
+            [_written_card("直したい所", None)]
+            if written is None
+            else [
+                _written_card("直したい所: 世界の側", written.world_to_fix),
+                _written_card("直したい所: エージェントの側", written.agents_to_fix),
+            ]
+        ),
         '<h2 id="suji">詳しい数字</h2>',
         '<h3 id="joken">run の条件</h3>',
         f'<div class="card">{_facts({**conditions_of(analysis), "手の数": _hand_count(analysis)})}</div>',
@@ -136,7 +146,6 @@ def _overview(analysis: RunAnalysis) -> list[str]:
     elif analysis.hands and analysis.hands[0].world_round > 1:
         notes.append(f"{analysis.hands[0].world_round - 1} 巡り目までの手は、この記録に入っていない")
     return [
-        _unwritten("どんな run だったか"),
         f'<div class="card">{_facts(facts)}</div>',
         *(f'<p class="note lack">{escape(note)}</p>' for note in notes),
     ]
@@ -198,7 +207,6 @@ def _flow(analysis: RunAnalysis) -> list[str]:
         *(f'<th scope="col">{escape(name)}</th>' for name in people.values()),
         f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>",
         *_notable(analysis, outstanding, [event for event in events if not event.stands_out]),
-        _unwritten("転機"),
     ]
 
 
@@ -542,8 +550,23 @@ def _link(hand: RecordedCall) -> str:
     return f'<a href="#{hand.anchor}">{hand.world_round} 巡り目 {escape(hand.name)}</a>'
 
 
-def _unwritten(title: str) -> str:
-    return f'<div class="card unwritten"><b>{title}</b><p>まだ書いていない。分析を頼まれたときに、AI がここに書く。</p></div>'
+def _written_card(title: str, points: Sequence[WrittenPoint] | None) -> str:
+    if points is None:
+        return f'<div class="card unwritten"><b>{title}</b><p>まだ書いていない。分析を頼まれたときに、AI がここに書く。</p></div>'
+    body = "".join(map(_point, points)) or "<p>挙げるものは無かった。</p>"
+    return f'<div class="card"><b>{title}</b> <span class="note">AI が書いた</span>{body}</div>'
+
+
+def _point(point: WrittenPoint) -> str:
+    quotes = "".join(
+        f'<blockquote>「{escape(quote.words)}」<span class="note"> {quote.said_as}、{_link(quote.call)}</span></blockquote>'
+        for quote in point.quotes
+    )
+    rest = {"推測": point.guess, "直し方の案": point.proposal}
+    return (
+        f"<h3>{escape(point.title)}</h3><p>{escape(point.confirmed)}</p>{quotes}"
+        f"{''.join(f'<p><b>{name}</b>: {escape(text)}</p>' for name, text in rest.items() if text)}"
+    )
 
 
 def _facts(facts: Mapping[str, str]) -> str:

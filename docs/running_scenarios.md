@@ -16,6 +16,7 @@
 `OUT` を省くと `var/runs/<シナリオ名>-<時刻>/` に残る。
 
 - どんな run だったか: `uv run python scripts/build_run_analysis.py <OUT>` で `<OUT>/analysis.html` を作る。LLM は呼ばない。`--compare-with <別の OUT>` で、数を並べて見られる
+- 要約、転機、面白かった所、直したい所の文も要るとき: `/trace-analysis <OUT>`。AI が run を通読して書き、同じ画面に入れる
 - プロンプトと選ばれた行動: `uv run python scripts/build_prompt_viewer.py <OUT>` で HTML にする。元は `prompt_dataset/calls.jsonl`
 - 選んだ行動がどうなったか: `prompt_dataset/turn_results.jsonl`。欄の意味は [D2672](design_decisions/D2672.md)
 - 何が起きて、誰にどの文が届いたか: `prompt_dataset/observations.jsonl`。欄の意味は [D2672-4](design_decisions/D2672-4.md)

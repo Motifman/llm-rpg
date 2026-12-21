@@ -304,6 +304,5 @@
 "tests/scripts/test_run_scenario_experiment_resume.py": 11.3,
 "tests/scripts/test_run_scenario_experiment_snapshot.py": 9.2,
 "tests/scripts/test_snapshot_load_reports_removed_legacy_keys.py": 3.8,
-"tests/scripts/test_test_naming_conventions.py": 0.2,
-"tests/skills/trace_analysis/test_market_metrics.py": 0.2
+"tests/scripts/test_test_naming_conventions.py": 0.2
 }
