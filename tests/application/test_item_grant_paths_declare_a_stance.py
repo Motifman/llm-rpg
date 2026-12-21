@@ -8,7 +8,7 @@
 十八本ある」と信じたまま拾い続けていた。
 
 **穴が空いていること自体より、足した人が気づけないことが問題**である。
-`pickup_item` / `give_item` / `buy_item` / 市場 / 同席取引は、それぞれ別の PR で
+`pickup_item` / `give_item` / `buy_item` は、それぞれ別の PR で
 個別に塞がれてきた。次に品を渡す経路を足す人は、この歴史を知らない。
 
 そこで、品を入れる経路を持つモジュールを表に載せ、**満杯のときどうするかを
@@ -49,15 +49,11 @@ _STANCE: dict[str, str] = {
     # ── 塞がっている ──────────────────────────────────────────────
     "application/world_graph/spot_graph_item_transfer_service.py": _REFUSE,
     "application/world_graph/spot_graph_merchant_trade_service.py": _REFUSE,
-    "application/trade/services/market_service.py": _REFUSE,
-    "application/trade/services/player_trade_service.py": _REFUSE,
     # ── 効果として与える経路: 足元へ落とす ────────────────────────
     "application/world_graph/spot_interaction_application_service.py": _DROP,
     "application/world_graph/spot_exploration_application_service.py": _DROP,
     "application/world_graph/spot_graph_scenario_event_stage_service.py": _DROP,
     "application/world_graph/player_interaction_application_service.py": _DROP,
-    # ── 現行経路から到達しない (旧実装) ──────────────────────────
-    "application/trade/services/trade_command_service.py": _NOT_REACHABLE,
     # ── 付与の実装そのもの ────────────────────────────────────────
     "application/world_graph/spot_inventory_helpers.py": _INFRASTRUCTURE,
 }
@@ -134,10 +130,8 @@ class TestTheToolFacingPathsStillDeclareThatTheyRefuse:
 
     - `pickup_item` / `give_item`: `tests/demos/` の受け渡し系
     - `buy_item`: 商人との売買 (経済統合 Phase 1)
-    - 市場の約定: `tests/application/trade/services/test_market_service.py`
-    - 同席取引: `tests/demos/test_a_trade_never_makes_goods_vanish.py`
 
-    ここが守るのは「4 経路のどれかを未対処へ**格下げ**したら気づく」ことで、
+    ここが守るのは「2 経路のどれかを未対処へ**格下げ**したら気づく」ことで、
     ガードの実在ではない。
     """
 
@@ -145,12 +139,10 @@ class TestTheToolFacingPathsStillDeclareThatTheyRefuse:
     _TOOL_FACING = (
         "application/world_graph/spot_graph_item_transfer_service.py",
         "application/world_graph/spot_graph_merchant_trade_service.py",
-        "application/trade/services/market_service.py",
-        "application/trade/services/player_trade_service.py",
     )
 
     def test_none_of_them_is_downgraded_to_unguarded(self) -> None:
-        """ツールが受け取る 4 経路の宣言が、どれも事前拒否のままになっている。"""
+        """ツールが受け取る 2 経路の宣言が、どれも事前拒否のままになっている。"""
         downgraded = [m for m in self._TOOL_FACING if _STANCE.get(m) != _REFUSE]
 
         assert not downgraded, f"ツールが受け取る経路の構えが事前拒否から変わっています: {downgraded}"
