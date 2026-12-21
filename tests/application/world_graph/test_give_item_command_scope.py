@@ -12,7 +12,7 @@ from tests.application.world_graph.test_spot_graph_item_transfer_service import 
     _make_graph_with_player,
     _make_item_spec,
 )
-from tests.domain.player.aggregate.test_player_status_aggregate import (
+from tests.support.player_status_examples import (
     create_test_status_aggregate,
 )
 

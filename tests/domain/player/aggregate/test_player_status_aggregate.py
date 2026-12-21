@@ -1,4 +1,11 @@
 import pytest
+from tests.support.player_status_examples import (
+    create_test_base_stats,
+    create_test_exp_table,
+    create_test_growth,
+    create_test_stat_growth_factor,
+    create_test_status_aggregate,
+)
 
 from ai_rpg_world.domain.player.aggregate.player_status_aggregate import PlayerStatusAggregate
 from ai_rpg_world.domain.player.enum.player_enum import SpeechChannel
@@ -25,110 +32,13 @@ from ai_rpg_world.domain.player.exception import (
     PlayerNotDownedException,
     SpeechValidationException,
 )
-from ai_rpg_world.domain.player.value_object.base_stats import BaseStats
-from ai_rpg_world.domain.player.value_object.exp_table import ExpTable
 from ai_rpg_world.domain.player.value_object.gold import Gold
-from ai_rpg_world.domain.player.value_object.growth import Growth
 from ai_rpg_world.domain.player.value_object.hp import Hp
 from ai_rpg_world.domain.player.value_object.mp import Mp
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.player.value_object.stamina import Stamina
-from ai_rpg_world.domain.player.value_object.stat_growth_factor import StatGrowthFactor
 from ai_rpg_world.domain.world.value_object.coordinate import Coordinate
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
-
-
-# テスト用のヘルパー関数
-def create_test_base_stats(
-    max_hp: int = 100,
-    max_mp: int = 50,
-    attack: int = 20,
-    defense: int = 15,
-    speed: int = 10,
-    critical_rate: float = 0.05,
-    evasion_rate: float = 0.03,
-) -> BaseStats:
-    """テスト用のBaseStatsを作成"""
-    return BaseStats(
-        max_hp=max_hp,
-        max_mp=max_mp,
-        attack=attack,
-        defense=defense,
-        speed=speed,
-        critical_rate=critical_rate,
-        evasion_rate=evasion_rate,
-    )
-
-
-def create_test_stat_growth_factor(
-    hp_factor: float = 0.1,
-    mp_factor: float = 0.1,
-    attack_factor: float = 0.1,
-    defense_factor: float = 0.1,
-    speed_factor: float = 0.1,
-    critical_rate_factor: float = 0.01,
-    evasion_rate_factor: float = 0.01,
-) -> StatGrowthFactor:
-    """テスト用のStatGrowthFactorを作成"""
-    return StatGrowthFactor(
-        hp_factor=hp_factor,
-        mp_factor=mp_factor,
-        attack_factor=attack_factor,
-        defense_factor=defense_factor,
-        speed_factor=speed_factor,
-        critical_rate_factor=critical_rate_factor,
-        evasion_rate_factor=evasion_rate_factor,
-    )
-
-
-def create_test_exp_table() -> ExpTable:
-    """テスト用のExpTableを作成"""
-    # base_exp=50, exponent=1.5, level_offset=0.0
-    # これによりレベル2: 50*(1^1.5)=50, レベル3: 50*(2^1.5)=50*2.828=141, レベル4: 50*(3^1.5)=50*5.196=259, レベル5: 50*(4^1.5)=50*8=400
-    return ExpTable(base_exp=50.0, exponent=1.5, level_offset=0.0)
-
-
-def create_test_growth(level: int = 1, total_exp: int = 0) -> Growth:
-    """テスト用のGrowthを作成"""
-    exp_table = create_test_exp_table()
-    return Growth(level=level, total_exp=total_exp, exp_table=exp_table)
-
-
-def create_test_status_aggregate(
-    player_id: int = 1,
-    base_stats: BaseStats = None,
-    stat_growth_factor: StatGrowthFactor = None,
-    growth: Growth = None,
-    gold: int = 100,
-    hp: int = 100,
-    mp: int = 50,
-    stamina: int = 100,
-    is_down: bool = False,
-    current_spot_id=None,
-) -> PlayerStatusAggregate:
-    """テスト用のPlayerStatusAggregateを作成"""
-    if base_stats is None:
-        base_stats = create_test_base_stats()
-    if stat_growth_factor is None:
-        stat_growth_factor = create_test_stat_growth_factor()
-    if growth is None:
-        growth = create_test_growth()
-
-    exp_table = create_test_exp_table()
-
-    return PlayerStatusAggregate(
-        player_id=PlayerId(player_id),
-        base_stats=base_stats,
-        stat_growth_factor=stat_growth_factor,
-        exp_table=exp_table,
-        growth=growth,
-        gold=Gold.create(gold),
-        hp=Hp.create(hp, base_stats.max_hp),
-        mp=Mp.create(mp, base_stats.max_mp),
-        stamina=Stamina.create(stamina, stamina),  # max_stamina = stamina
-        is_down=is_down,
-        current_spot_id=current_spot_id,
-    )
 
 
 class TestPlayerStatusAggregate:
@@ -900,25 +810,10 @@ class TestPlayerStatusAggregate:
         assert events[0].content == "hello"
 
     class TestStatusEffects:
-        def test_effective_stats_with_multiplicative_buffs_via_domain_service(self):
-            # 実効ステータスはアプリ層で compute_effective_stats を使用する
+        def test_cleanup_keeps_only_unexpired_effects(self):
+            """期限切れと期限内の効果を 1 つずつ持つとき、清掃すると期限内の効果だけが残る。"""
             from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
             from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-            from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
-            from ai_rpg_world.domain.common.value_object import WorldTick
-
-            aggregate = create_test_status_aggregate(base_stats=create_test_base_stats(attack=20))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(100)))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.2, WorldTick(100)))
-
-            effective_stats = compute_effective_stats(aggregate.base_stats, aggregate.active_effects, WorldTick(10))
-            assert effective_stats.attack == 36  # 20 * 1.5 * 1.2
-
-        def test_effective_stats_filters_expired_effects_via_domain_service(self):
-            """期限切れを計算から除外し、清掃後は期限内の効果だけを保持する。"""
-            from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
-            from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-            from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
             from ai_rpg_world.domain.common.value_object import WorldTick
 
             aggregate = create_test_status_aggregate(base_stats=create_test_base_stats(attack=20))
@@ -926,24 +821,9 @@ class TestPlayerStatusAggregate:
             active_effect = StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(20))
             aggregate.add_status_effect(active_effect)
 
-            effective_stats = compute_effective_stats(aggregate.base_stats, aggregate.active_effects, WorldTick(10))
-            assert effective_stats.attack == 30  # 20 * 1.5 のみ（期限切れは除外）
             aggregate.cleanup_expired_effects(WorldTick(10))
             assert len(aggregate.active_effects) == 1
             assert aggregate.active_effects == [active_effect]
-
-        def test_buff_and_debuff_stacking_via_domain_service(self):
-            from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
-            from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-            from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
-            from ai_rpg_world.domain.common.value_object import WorldTick
-
-            aggregate = create_test_status_aggregate(base_stats=create_test_base_stats(attack=20))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(100)))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_DOWN, 0.5, WorldTick(100)))
-
-            effective_stats = compute_effective_stats(aggregate.base_stats, aggregate.active_effects, WorldTick(10))
-            assert effective_stats.attack == 15  # 20 * 1.5 * 0.5
 
 
 class TestPlayerStatusAttentionLevel:

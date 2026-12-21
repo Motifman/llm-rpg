@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番の案。作業はまだ始めていない。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -44,6 +44,17 @@
 
 「関係する試験」は、消すものを import しているファイルの数。前の順で数えたものは含めない。まるごと消すものと、直して残すものの両方が入る。
 
+### 順 1 で消したもの
+
+129 ファイル、14,455 行。試験は 93 ファイルのうち 66 ファイルを消し、15 ファイルを直して残し、12 ファイルはそのまま残した。対象が新しい世界にも要る決まりだった試験は無かった。
+
+一覧の 135 ファイルのうち 6 ファイルは残した。残る対象の試験が使うため:
+
+| 残したもの | 消す順 |
+|---|---|
+| `in_memory_spot_repository.py`、`in_memory_guild_repository.py`、`in_memory_quest_repository.py`、`in_memory_trade_command_repository_provider.py`、`in_memory_recent_trade_read_model_repository.py` | 使っている試験の対象と一緒に、順 4〜6 |
+| `unit_of_work_factory_impl.py` の `InMemoryUnitOfWorkFactory` (環境変数で SQLite に切り替える関数は消した) | SNS の試験が使うので、SNS と一緒 |
+
 ### 1 本が大きいとき
 
 順 3〜7 は、消すだけでも 1 本が大きい。さらに切るときは、使われていないモジュールから順に取る。決まりは「残るファイルのどれからも import されていないファイルだけを消す」。たとえば順 4 は、ツールを実行する部分 (`services/executors`)、プロンプトの組み立て、配線 (`wiring`) の順に切れないかをまず見る。
@@ -53,7 +64,7 @@
 - 消すファイルを import している試験を、消すか直す
 - `pyproject.toml` の mypy の `files` から、空になったフォルダを外す。外さないと mypy が止まる
 - `.ci_test_file_seconds.json` は、消した試験のファイルの行が残っても動く。順 7 のあとに測り直す (D2660)
-- 試験どうしの借りも切る。`tests/domain/player/aggregate/test_player_status_aggregate.py` の補助の関数は、`application/world_graph` などの試験 9 ファイルが借りているのに、自分は順 1 で消えるものを import している。先に補助の関数を `tests/support/` へ出す
+- 試験どうしの借りも切る。消す試験の補助の関数を、残る試験が借りていたら、先に `tests/support/` へ出す
 
 ### 順 2 の中身
 

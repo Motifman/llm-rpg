@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from unittest.mock import Mock
 
 import pytest
-from tests.domain.player.aggregate.test_player_status_aggregate import (
+from tests.support.player_status_examples import (
     create_test_status_aggregate,
 )
 

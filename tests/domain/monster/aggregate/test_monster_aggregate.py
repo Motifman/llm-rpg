@@ -2,7 +2,6 @@ from dataclasses import replace
 
 import pytest
 
-from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.monster.aggregate.monster_aggregate import MonsterAggregate
 from ai_rpg_world.domain.monster.enum.monster_enum import (
@@ -915,10 +914,7 @@ class TestMonsterAggregate(MonsterAggregateFixtures):
             monster.clear_events()
 
             tick_11 = WorldTick(11)
-            regen_stats = compute_effective_stats(
-                monster.get_base_stats_with_growth(tick_11), monster.active_effects, tick_11
-            )
-            monster.on_tick(tick_11, regen_stats=regen_stats, regen_rate=None)
+            monster.on_tick(tick_11, regen_stats=monster.get_base_stats_with_growth(tick_11), regen_rate=None)
 
             assert monster.hp.value == 50
             assert monster.mp.value == 10
@@ -942,26 +938,8 @@ class TestMonsterAggregate(MonsterAggregateFixtures):
                 monster.use_mp(1)
 
     class TestStatusEffects:
-        def test_effective_stats_with_multiplicative_buffs_via_domain_service(
-            self, monster: MonsterAggregate, spot_id: SpotId
-        ):
-            monster.spawn(spot_id, WorldTick(0))
-            from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
-            from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-
-            monster.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(100)))
-            monster.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.2, WorldTick(100)))
-
-            tick = WorldTick(10)
-            effective_stats = compute_effective_stats(
-                monster.get_base_stats_with_growth(tick), monster.active_effects, tick
-            )
-            assert effective_stats.attack == 36  # 20 * 1.5 * 1.2
-
-        def test_effective_stats_filters_expired_effects_via_domain_service(
-            self, monster: MonsterAggregate, spot_id: SpotId
-        ):
-            """期限切れを計算から除き、整理後の公開一覧には期限内の効果だけを残す。"""
+        def test_cleanup_keeps_only_unexpired_effects(self, monster: MonsterAggregate, spot_id: SpotId):
+            """期限切れと期限内の効果を 1 つずつ持つとき、整理すると公開一覧には期限内の効果だけが残る。"""
             monster.spawn(spot_id, WorldTick(0))
             from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
             from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
@@ -971,31 +949,12 @@ class TestMonsterAggregate(MonsterAggregateFixtures):
             monster.add_status_effect(expired_effect)
             monster.add_status_effect(active_effect)
 
-            tick = WorldTick(10)
-            effective_stats = compute_effective_stats(
-                monster.get_base_stats_with_growth(tick), monster.active_effects, tick
-            )
-            assert effective_stats.attack == 30  # 20 * 1.5 のみ
-            monster.cleanup_expired_effects(tick)
+            monster.cleanup_expired_effects(WorldTick(10))
             assert len(monster.active_effects) == 1
             assert monster.active_effects == [active_effect]
 
-        def test_buff_and_debuff_stacking_via_domain_service(self, monster: MonsterAggregate, spot_id: SpotId):
-            monster.spawn(spot_id, WorldTick(0))
-            from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
-            from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-
-            monster.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(100)))
-            monster.add_status_effect(StatusEffect(StatusEffectType.ATTACK_DOWN, 0.5, WorldTick(100)))
-
-            tick = WorldTick(10)
-            effective_stats = compute_effective_stats(
-                monster.get_base_stats_with_growth(tick), monster.active_effects, tick
-            )
-            assert effective_stats.attack == 15  # 20 * 1.5 * 0.5
-
     class TestGrowthStages:
-        """成長段階（get_current_growth_multiplier / get_base_stats_with_growth + compute_effective_stats）のテスト"""
+        """成長段階（get_current_growth_multiplier / get_base_stats_with_growth）のテスト"""
 
         @pytest.fixture
         def template_with_growth_stages(

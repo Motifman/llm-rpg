@@ -134,7 +134,7 @@ _RECEIVER_HINTS: dict[str, tuple[str, ...]] = {
     "OngoingConditionDef": ("condition",),
     "ItemSpecDefinition": ("item_def", "spec", "definition"),
     "InitialItemSpec": ("initial", "initial_item"),
-    "ScenarioLootTableDefinition": ("loot_table", "table"),
+    "ScenarioLootTableDefinition": ("loot_table", "table", "lt_def"),
     "ScenarioMonsterTemplate": ("template", "monster_template", "st"),
     "ScenarioLootEntry": ("loot_entry",),
     "ScenarioMerchantDefinition": ("merchant",),

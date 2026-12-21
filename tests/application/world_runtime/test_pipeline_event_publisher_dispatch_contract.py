@@ -21,15 +21,12 @@ side handler」が 6 サイトに集中すると分かった。その即時性�
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from ai_rpg_world.application.player.handlers.player_downed_outcome_handler import (
     PlayerDownedOutcomeHandler,
-)
-from ai_rpg_world.application.player.handlers.player_revived_outcome_handler import (
-    PlayerRevivedOutcomeHandler,
 )
 from ai_rpg_world.application.player.services.player_death_grace_timer import (
     PlayerDeathGraceTimer,
@@ -231,45 +228,6 @@ class TestExplicitHandlerImmediacy:
         publisher.publish(_make_downed_event(1))
 
         assert timer.is_pending(PlayerId(1)) is True
-
-    def test_player_revived_cancels_grace_synchronously_on_publish(self) -> None:
-        """PlayerRevivedEvent を publish すると、戻った時点で grace timer から解除済み。"""
-        recorder: list[str] = []
-        timer = PlayerDeathGraceTimer()
-        timer.register(PlayerId(1), downed_at_tick=10)
-        handler = PlayerRevivedOutcomeHandler(grace_timer=timer)
-        publisher = PipelineEventPublisher(_FakeRuntime(recorder))
-        publisher.register_handler(PlayerRevivedEvent, handler)
-        assert timer.is_pending(PlayerId(1)) is True
-
-        publisher.publish(_make_revived_event(1))
-
-        assert timer.is_pending(PlayerId(1)) is False
-
-    def test_downed_then_revived_sequence_ends_not_pending(self) -> None:
-        """同一timerへ明示登録したhandlerはdowned→revivedを順に処理する。"""
-        recorder: list[str] = []
-        reg = PlayerOutcomeRegistry.new_for_players([PlayerId(1)])
-        timer = PlayerDeathGraceTimer()
-        publisher = PipelineEventPublisher(_FakeRuntime(recorder))
-        publisher.register_handler(
-            PlayerDownedEvent,
-            PlayerDownedOutcomeHandler(
-                outcome_registry=reg,
-                grace_timer=timer,
-                current_tick_provider=lambda: 10,
-            ),
-        )
-        publisher.register_handler(
-            PlayerRevivedEvent,
-            PlayerRevivedOutcomeHandler(grace_timer=timer),
-        )
-
-        publisher.publish(_make_downed_event(1))
-        assert timer.is_pending(PlayerId(1)) is True
-        publisher.publish(_make_revived_event(1))
-
-        assert timer.is_pending(PlayerId(1)) is False
 
 
 class TestProductionLifecycleBoundary:

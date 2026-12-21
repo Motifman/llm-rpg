@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from ai_rpg_world.application.common.command_scope import CommandContext, CommandScope
@@ -23,15 +21,10 @@ from ai_rpg_world.infrastructure.repository.in_memory_item_spec_repository impor
 from ai_rpg_world.infrastructure.repository.in_memory_spot_graph_repository import (
     InMemorySpotGraphRepository,
 )
-from ai_rpg_world.infrastructure.repository.sqlite_interaction_command_repository_provider import (
-    SqliteInteractionCommandRepositoryProviderFactory,
-)
 from ai_rpg_world.infrastructure.unit_of_work.command_scope_transaction_adapter import (
     InMemoryUnitOfWorkTransactionAdapter,
-    SqliteUnitOfWorkTransactionAdapter,
 )
 from ai_rpg_world.infrastructure.unit_of_work.in_memory_unit_of_work import InMemoryUnitOfWork
-from ai_rpg_world.infrastructure.unit_of_work.sqlite_unit_of_work import SqliteUnitOfWork
 
 
 class _NoOpDispatcher:
@@ -74,48 +67,3 @@ def test_in_memory_factory_rejects_a_different_transaction_kind() -> None:
 
     with pytest.raises(TypeError, match="InMemoryUnitOfWorkTransactionAdapter"):
         _in_memory_factory().create(context, object())  # type: ignore[arg-type]
-
-
-def test_sqlite_provider_uses_one_active_connection_without_independent_commit(
-    tmp_path: Path,
-) -> None:
-    """SQLiteの6repositoryは同じ接続を共有し、書込み側は独自commitしない。"""
-    database = tmp_path / "game.db"
-    unit_of_work = SqliteUnitOfWork(database)
-    dispatcher = _NoOpDispatcher()
-    scope = CommandScope(
-        SqliteUnitOfWorkTransactionAdapter(unit_of_work),
-        sync_dispatcher=dispatcher,
-        after_commit_handoff=dispatcher,
-        repository_provider_factory=SqliteInteractionCommandRepositoryProviderFactory(),
-    )
-
-    with scope as context:
-        provider = context.repositories
-        repositories = (
-            provider.spot_graph,
-            provider.spot_interiors,
-            provider.player_inventories,
-            provider.player_statuses,
-            provider.items,
-            provider.item_specs,
-        )
-        assert {
-            id(repository._repository._conn)  # type: ignore[attr-defined]
-            for repository in repositories
-        } == {id(unit_of_work.connection)}
-        assert all(
-            repository._repository._commits_after_write is False  # type: ignore[attr-defined]
-            for repository in repositories[:-1]
-        )
-
-
-def test_sqlite_factory_rejects_a_different_transaction_kind() -> None:
-    """SQLite providerと別永続化方式の誤配線は開始時に停止する。"""
-    context = CommandContext(DomainEventCollector())
-
-    with pytest.raises(TypeError, match="SqliteUnitOfWorkTransactionAdapter"):
-        SqliteInteractionCommandRepositoryProviderFactory().create(
-            context,
-            object(),  # type: ignore[arg-type]
-        )
