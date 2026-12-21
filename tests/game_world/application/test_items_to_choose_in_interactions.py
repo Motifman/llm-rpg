@@ -25,6 +25,7 @@ from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 _WORLD = WorldId("world")
@@ -115,7 +116,11 @@ class _TwoPeople:
 
     def fell(self, person: PersonId) -> None:
         self._scope.run(
-            lambda session: session.aggregates().vitals(person).take_damage(Damage(999), WorldTick(0), WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
+            )
         )
 
     def loses_everything(self, person: PersonId) -> None:

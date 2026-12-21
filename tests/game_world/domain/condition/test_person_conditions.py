@@ -61,6 +61,7 @@ from tests.game_world.domain.condition._builders import ALICE, BOB, CAROL, WORLD
 from tests.game_world.domain.whereabouts._builders import path, section, spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.status_effects_for_tests import status_effect_declaration
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -123,9 +124,9 @@ def _carry(a_world: WorldSession, spec: ItemSpecDeclaration, *, hold: bool = Fal
 
 
 def _kill_alice(a_world: WorldSession) -> None:
-    a_world.aggregates().vitals(ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB))
+    a_world.aggregates().vitals(ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB), happened=UNWATCHED)
     a_world.aggregates().vitals(ALICE).pass_time(
-        WorldTick(0), DeathRule(grace=Ticks(0)), _HUNGER, _FATIGUE, travelled=False
+        WorldTick(0), DeathRule(grace=Ticks(0)), _HUNGER, _FATIGUE, travelled=False, happened=UNWATCHED
     )
 
 
@@ -297,7 +298,7 @@ class TestLifeAndBody:
     def test_down_person_is_down_and_alive(self) -> None:
         """倒れた alice は、倒れている条件でも生きている条件でも真。"""
         a_world = _world()
-        a_world.aggregates().vitals(ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB))
+        a_world.aggregates().vitals(ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB), happened=UNWATCHED)
 
         assert IsDownCondition(who=Actor(), failure_text=NoText()).holds(a_world.facts(), _BY_ALICE)
         assert IsAliveCondition(who=Actor(), failure_text=NoText()).holds(a_world.facts(), _BY_ALICE)
@@ -330,7 +331,7 @@ class TestLifeAndBody:
             )
 
         assert (holds(bleeding), holds(venom), holds(bleeding, Target())) == (True, False, False)
-        alice.take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB))
+        alice.take_damage(Damage(5), WorldTick(0), StruckByPerson(BOB), happened=UNWATCHED)
         assert holds(bleeding)
 
     def test_hunger_and_fatigue_at_least(self) -> None:
@@ -338,7 +339,7 @@ class TestLifeAndBody:
         a_world = _world()
         for tick in (1, 2):
             a_world.aggregates().vitals(ALICE).pass_time(
-                WorldTick(tick), DeathRule(grace=Ticks(1)), _HUNGER, _FATIGUE, travelled=False
+                WorldTick(tick), DeathRule(grace=Ticks(1)), _HUNGER, _FATIGUE, travelled=False, happened=UNWATCHED
             )
         a_world.aggregates().vitals(ALICE).exert(_FATIGUE)
         facts = a_world.facts()

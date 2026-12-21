@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, Per
 from ai_rpg_world.game_world.domain.value_object.argument_name import ArgumentName
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import pull_lever
 from tests.game_world.support.world_design_for_tests import character, compose_world, item_spec, nouns, spot
 
@@ -60,7 +61,7 @@ class TestChoiceWordingForPerson:
     def test_fainted_person_is_offered_no_items_on_others(self) -> None:
         """倒れたアリスには何も見えないので、ボブへの操作の品物の選択肢は空になる。"""
         design, session = _opened_world()
-        session.aggregates().vitals(_ALICE).take_damage(Damage(999), WorldTick(0), WorldHappening())
+        session.aggregates().vitals(_ALICE).take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         wording = ChoiceWording.for_person(_ALICE, session.facts(), design)
 

@@ -16,15 +16,16 @@ class TestUnsupportedToolFailure:
             valid_tools=["travel_to", "speech_speak"],
             call_id="call_1",
             now=NOW,
-            action_summary="speech_speech を実行しました。",
+            told_of_unused="",
         )
 
         assert failure.suggestion == "speech_speak"
         assert failure.taken == ActionTaken(
-            call_id="call_1", action_summary="speech_speech を実行しました。", accepted=False, time=NOW
+            call_id="call_1", action_summary="「speech_speech」を選んだ", accepted=False, time=NOW
         )
         assert failure.noticed.body == (
-            "未対応のツールです: speech_speech。もしかして 'speech_speak' ですか? 現在使える tool: [speech_speak, travel_to]"
+            "「speech_speech」という行動は無かった。「speech_speak」のことかもしれない。"
+            "選べるのは「speech_speak」「travel_to」。"
         )
         assert (
             failure.noticed.route,
@@ -36,8 +37,8 @@ class TestUnsupportedToolFailure:
     def test_no_close_name_gives_no_suggestion(self) -> None:
         """先頭の語が共通する名前が無ければ、勧めずに使えるツールだけを並べる。"""
         failure = unsupported_tool_failure(
-            requested="harvest", valid_tools=["travel_to"], call_id="call_1", now=NOW, action_summary="…"
+            requested="harvest", valid_tools=["travel_to"], call_id="call_1", now=NOW, told_of_unused=""
         )
 
         assert failure.suggestion is None
-        assert failure.noticed.body == "未対応のツールです: harvest。 現在使える tool: [travel_to]"
+        assert failure.noticed.body == "「harvest」という行動は無かった。選べるのは「travel_to」。"

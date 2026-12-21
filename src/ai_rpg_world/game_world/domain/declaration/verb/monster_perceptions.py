@@ -10,8 +10,8 @@ from ai_rpg_world.game_world.domain.exception.monster_declaration_exception impo
 from ai_rpg_world.game_world.domain.lighting import Lighting, NoLightNoted
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, Stimulus
 from ai_rpg_world.game_world.domain.perception.light_seen_by import LightBeforeItHappened, LightWhenTold
-from ai_rpg_world.game_world.domain.perception.people_present import WhoeverIsThere
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     MonsterId,
@@ -98,27 +98,47 @@ class MonsterPerceptions:
         )
 
     def attacked_at(
-        self, where: SpotId, person: PersonId, monster: MonsterId, called: DisplayName, at: WorldTick
+        self,
+        happened: WhereItHappened,
+        person: PersonId,
+        monster: MonsterId,
+        called: DisplayName,
+        at: WorldTick,
     ) -> tuple[Stimulus, ...]:
         return self.attacked.seen_without_person_at(
-            where, {"monster": called}, at, monster, StimulusKindInDeliveryOrder.MONSTER_ATTACKED, target=person
+            happened.spot_stood_on(),
+            {"monster": called},
+            at,
+            monster,
+            StimulusKindInDeliveryOrder.MONSTER_ATTACKED,
+            target=person,
+            present=happened.present,
         )
 
-    def fled_at(self, where: SpotId, monster: MonsterId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
+    def fled_at(
+        self, happened: WhereItHappened, monster: MonsterId, called: DisplayName, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
         return self.fled.seen_without_person_at(
-            where, {"monster": called}, at, monster, StimulusKindInDeliveryOrder.MONSTER_FLED
+            happened.spot_stood_on(),
+            {"monster": called},
+            at,
+            monster,
+            StimulusKindInDeliveryOrder.MONSTER_FLED,
+            present=happened.present,
         )
 
-    def died_at(self, where: SpotId, killed_by: PersonId, called: DisplayName, at: WorldTick) -> tuple[Stimulus, ...]:
+    def died_at(
+        self, happened: WhereItHappened, killed_by: PersonId, called: DisplayName, at: WorldTick
+    ) -> tuple[Stimulus, ...]:
         # 倒した人も、モンスターが倒れるのを見る。倒した手応えはこの文でしか伝わらない
         return self.died.seen_at(
-            where,
+            happened.spot_stood_on(),
             PersonBody(killed_by),
             {"monster": called},
             at,
             target=NoTarget(),
             source=Noise(),
-            present=WhoeverIsThere(),
+            present=happened.present,
             kind=StimulusKindInDeliveryOrder.MONSTER_DIED,
         )
 

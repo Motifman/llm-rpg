@@ -32,6 +32,7 @@ from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _WORLD = WorldId("world")
@@ -181,7 +182,7 @@ def test_held_lantern_is_marked_and_hurt_gen_sees_the_hit_points_tier(mine_villa
         )
         spec = mine_village.nouns.item_spec_of(session.facts().item(lantern).spec_id)
         inventory.hold(lantern, spec.hands_needed)
-        session.aggregates().vitals(_GEN).take_damage(Damage(70), WorldTick(0), WorldHappening())
+        session.aggregates().vitals(_GEN).take_damage(Damage(70), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
     scene = _scene_of_gen_at(mine_village, _OFFICE, hold_lantern_and_get_hurt)
 

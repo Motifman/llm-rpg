@@ -34,6 +34,7 @@ from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
 from tests.game_world.support.status_effects_for_tests import status_effect
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import CLEAR_TURNS_CLOUDY_ONE_IN_FOUR, lasting
 from tests.game_world.support.world_in_memory import FractionsInOrder
 
@@ -302,7 +303,7 @@ def _vitals(current: int = 10) -> PersonVitals:
 
 def _fallen() -> PersonVitals:
     vitals = _vitals()
-    vitals.take_damage(Damage(10), _NOW, StruckByPerson(_BOB))
+    vitals.take_damage(Damage(10), _NOW, StruckByPerson(_BOB), happened=UNWATCHED)
     _cleared(vitals)
     return vitals
 
@@ -340,7 +341,9 @@ def _bleeding() -> PersonVitals:
 
 def _hungry() -> PersonVitals:
     vitals = _vitals()
-    vitals.pass_time(_NOW, DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False)
+    vitals.pass_time(
+        _NOW, DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False, happened=UNWATCHED
+    )
     _cleared(vitals)
     return vitals
 
@@ -391,7 +394,7 @@ class _StreetToWell:
 
 def _chasing_monster() -> Monster:
     monster = _monster()
-    monster.take_damage(Damage(1), _ALICE, _NOW)
+    monster.take_damage(Damage(1), _ALICE, _NOW, happened=UNWATCHED)
     monster.clear_events()
     return monster
 
@@ -556,28 +559,42 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         SpotAtmospheres.start(_WORLD, (_PLAZA,)), lambda s: s.change(_PLAZA, atmosphere(Lighting.DARK))
     ),
     "PersonVitals.take_damage": lambda: _with(
-        _vitals(), lambda v: v.take_damage(Damage(3), _NOW, StruckByPerson(_BOB))
+        _vitals(), lambda v: v.take_damage(Damage(3), _NOW, StruckByPerson(_BOB), happened=UNWATCHED)
     ),
-    "Monster.take_damage": lambda: _with(_monster(), lambda m: m.take_damage(Damage(15), _ALICE, _NOW)),
+    "Monster.take_damage": lambda: _with(
+        _monster(), lambda m: m.take_damage(Damage(15), _ALICE, _NOW, happened=UNWATCHED)
+    ),
     "Monster.sense": lambda: _with(
         _monster(),
-        lambda m: m.sense(_PLAZA.spot_id, MonsterSensesForTests(_StreetToWell(), _shout_from_the_well()), WorldTick(1)),
+        lambda m: m.sense(
+            _PLAZA.spot_id,
+            MonsterSensesForTests(_StreetToWell(), _shout_from_the_well()),
+            WorldTick(1),
+            happened=UNWATCHED,
+        ),
     ),
     "Monster.remember_attack_on": lambda: _with(
-        _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1))
+        _chasing_monster(), lambda m: m.remember_attack_on(_ALICE, WorldTick(1), happened=UNWATCHED)
     ),
     "Monster.leave_world": lambda: _with(
         _monster(), lambda m: m.leave_world(_PLAZA.spot_id, Lighting.BRIGHT, WorldTick(1))
     ),
-    "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW)),
-    "PersonVitals.die_where_fallen": lambda: _with(_fallen(), lambda v: v.die_where_fallen(WorldTick(1))),
+    "PersonVitals.die_on_the_spot": lambda: _with(_vitals(), lambda v: v.die_on_the_spot(_NOW, happened=UNWATCHED)),
+    "PersonVitals.die_where_fallen": lambda: _with(
+        _fallen(), lambda v: v.die_where_fallen(WorldTick(1), happened=UNWATCHED)
+    ),
     "PersonVitals.heal": lambda: _with(_vitals(current=5), lambda v: v.heal(HealAmount(3))),
     "PersonVitals.revive": lambda: _with(_fallen(), lambda v: v.revive(Rate(0.5), WorldTick(1))),
     # 空腹と疲れは段階が変わったときだけイベントにする (world_state.md)。
     "PersonVitals.pass_time": lambda: _with(
         _vitals(),
         lambda v: v.pass_time(
-            WorldTick(1), DeathRule(grace=Ticks(2)), _hunger_rule(), _fatigue_rule(), travelled=False
+            WorldTick(1),
+            DeathRule(grace=Ticks(2)),
+            _hunger_rule(),
+            _fatigue_rule(),
+            travelled=False,
+            happened=UNWATCHED,
         ),
     ),
     "PersonVitals.add_status_effect": lambda: _with(
@@ -587,7 +604,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
         _bleeding(),
         lambda v: v.cure_status_effect(StatusEffectType("bleeding")),
     ),
-    "PersonVitals.grow_hungry": lambda: _with(_vitals(), lambda v: v.grow_hungry(WorldTick(1), _hunger_rule())),
+    "PersonVitals.grow_hungry": lambda: _with(
+        _vitals(), lambda v: v.grow_hungry(WorldTick(1), _hunger_rule(), happened=UNWATCHED)
+    ),
     "PersonVitals.satisfy_hunger": lambda: _with(
         _hungry(), lambda v: v.satisfy_hunger(HungerAmount(2), _hunger_rule())
     ),

@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.domain.perception import (
     Stimulus,
 )
 from ai_rpg_world.game_world.domain.perception.light_seen_by import LightSeenBy, LightWhenTold
-from ai_rpg_world.game_world.domain.perception.people_present import PeoplePresent
+from ai_rpg_world.game_world.domain.perception.people_present import PeoplePresent, WhoeverIsThere
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, SpotId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import PersonOccupant
@@ -109,6 +109,7 @@ class PerceptionDeclaration:
         kind: StimulusKindInDeliveryOrder,
         target: PersonId | NoTarget = NoTarget(),
         light: LightSeenBy = LightWhenTold(),
+        present: PeoplePresent = WhoeverIsThere(),
     ) -> tuple[Stimulus, ...]:
         people = {"target": target} if isinstance(target, PersonId) else {}
         sights: tuple[Stimulus, ...] = (
@@ -126,6 +127,7 @@ class PerceptionDeclaration:
                     kind=kind,
                     at=at,
                     light=light,
+                    present=present,
                     addressee=target,
                 ),
             )
@@ -133,7 +135,7 @@ class PerceptionDeclaration:
         if isinstance(self.sound, Silent):
             return sights
         heard = self.sound.heard_at(where, people, names, Noise(), self.salience, kind, at)
-        return (*sights, replace(heard, made_by=made_by, addressee=target))
+        return (*sights, replace(heard, made_by=made_by, present=present, addressee=target))
 
     def failure_seen_at(
         self,

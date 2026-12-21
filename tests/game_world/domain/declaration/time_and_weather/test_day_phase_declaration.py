@@ -34,6 +34,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     WorldTick,
 )
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, Route
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import passage, spot
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
@@ -72,14 +73,15 @@ def _vitals(person: PersonId) -> PersonVitals:
 def _village() -> WorldSession:
     """広場にハル (起きている)、アキ (気を失っている)、サヨ (昇降機で外へ出た) がいた。坑道にゲン、広場から坑道へ向かう峠にナツ、広場には死んで去った人として動くトモがいる。"""
     fainted, dead = _vitals(_AKI), _vitals(_TOMO)
-    fainted.take_damage(Damage(10), WorldTick(0), WorldHappening())
-    dead.take_damage(Damage(10), WorldTick(0), WorldHappening())
+    fainted.take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
+    dead.take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
     dead.pass_time(
         WorldTick(1),
         DeathRule(grace=Ticks(0)),
         world_rules_for_tests().hunger,
         world_rules_for_tests().fatigue,
         travelled=False,
+        happened=UNWATCHED,
     )
     people = (_HARU, _AKI, _SAYO, _GEN, _NATSU, _TOMO)
     world = world_in_memory(

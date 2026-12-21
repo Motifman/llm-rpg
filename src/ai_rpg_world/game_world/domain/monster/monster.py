@@ -41,6 +41,7 @@ from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
+    from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 
 
 @final
@@ -71,6 +72,7 @@ class MonsterDiedEvent(DomainEvent):
     spawn: MonsterSpawnId
     killed_by: PersonId
     at: WorldTick
+    happened: WhereItHappened
 
 
 @final
@@ -92,6 +94,7 @@ class MonsterStateChangedEvent(DomainEvent):
     before: MonsterState
     after: MonsterState
     at: WorldTick
+    happened: WhereItHappened
 
     def began_fleeing(self) -> bool:
         return isinstance(self.after, Fleeing) and not isinstance(self.before, Fleeing)
@@ -104,6 +107,7 @@ class MonsterAttackedPersonEvent(DomainEvent):
     spec: MonsterSpecId
     person: PersonId
     at: WorldTick
+    happened: WhereItHappened
 
 
 MonsterEvent = (
@@ -202,7 +206,7 @@ class Monster(AggregateRoot[MonsterEvent]):
             last_attack=self._last_attack,
         )
 
-    def take_damage(self, amount: Damage, by: PersonId, now: WorldTick) -> None:
+    def take_damage(self, amount: Damage, by: PersonId, now: WorldTick, happened: WhereItHappened) -> None:
         if self.is_dead():
             raise MonsterAlreadyDeadException(f"{self._monster_id.value} is already dead")
         before = self._hp
@@ -219,7 +223,7 @@ class Monster(AggregateRoot[MonsterEvent]):
             )
         )
         if not self.is_dead():
-            self._change_state(self._after_struck(by, now), now)
+            self._change_state(self._after_struck(by, now), now, happened)
             return
         self.add_event(
             MonsterDiedEvent(
@@ -229,28 +233,36 @@ class Monster(AggregateRoot[MonsterEvent]):
                 spawn=self._spawn.spawn_id,
                 killed_by=by,
                 at=now,
+                happened=happened,
             )
         )
 
-    def sense(self, here: SpotId | NotAtSpot, world: WhatMonstersSense, now: WorldTick) -> None:
+    def sense(
+        self, here: SpotId | NotAtSpot, world: WhatMonstersSense, now: WorldTick, happened: WhereItHappened
+    ) -> None:
         # 移動の途中は着くまで決め直さない (人の「行っているあいだ」と同じ)
         if self.is_dead() or isinstance(here, NotAtSpot):
             return
         heard = world.heard_at(here, self._spec.senses, self._monster_id)
-        self._change_state(self._state.after_sensing(self._surroundings(here, heard, world, now)), now)
+        self._change_state(self._state.after_sensing(self._surroundings(here, heard, world, now)), now, happened)
 
     def next_move(self, here: SpotId | NotAtSpot, world: WhatMonstersSense, now: WorldTick) -> MonsterMove:
         if self.is_dead() or isinstance(here, NotAtSpot):
             return StayPut()
         return self._state.next_move(self._surroundings(here, (), world, now))
 
-    def remember_attack_on(self, person: PersonId, now: WorldTick) -> None:
+    def remember_attack_on(self, person: PersonId, now: WorldTick, happened: WhereItHappened) -> None:
         if not isinstance(self._state, Chasing):
             raise MonsterNotChasingException(f"{self._monster_id.value} attacked {person.value} without chasing")
         self._last_attack = now
         self.add_event(
             MonsterAttackedPersonEvent(
-                **new_event_stamp(), monster=self._monster_id, spec=self._spec.monster_spec_id, person=person, at=now
+                **new_event_stamp(),
+                monster=self._monster_id,
+                spec=self._spec.monster_spec_id,
+                person=person,
+                at=now,
+                happened=happened,
             )
         )
 
@@ -276,12 +288,14 @@ class Monster(AggregateRoot[MonsterEvent]):
             return Fleeing(threat=by, last_seen=now)
         return self._state.chasing(by)
 
-    def _change_state(self, after: MonsterState, now: WorldTick) -> None:
+    def _change_state(self, after: MonsterState, now: WorldTick, happened: WhereItHappened) -> None:
         if after == self._state:
             return
         before, self._state = self._state, after
         self.add_event(
-            MonsterStateChangedEvent(**new_event_stamp(), monster=self._monster_id, before=before, after=after, at=now)
+            MonsterStateChangedEvent(
+                **new_event_stamp(), monster=self._monster_id, before=before, after=after, at=now, happened=happened
+            )
         )
 
     def _surroundings(

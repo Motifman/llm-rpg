@@ -18,6 +18,7 @@ _HARU, _GEN = "測量具を背負った年かさの男", "煤けた坑夫の上�
 _FALLEN = "倒れて動かない"
 _FELL = "が倒れ、動かなくなった。"
 _DIED_AT_ONCE = "が倒れ、そのまま息絶えた。"
+_ON_THE_WAY = "「雪の峠道」へ向かう途中の"
 _TO_THE_PASS = ("travel_to", {"destination": "雪の峠道"})
 _ONE_TICK_AFTER_LEAVING = """\
 happenings:
@@ -95,16 +96,62 @@ _IS_KILLED = (_happening("{ kill: { who: { named: haru } } }"),)
 def test_person_who_falls_on_the_way_lies_where_they_set_off_in_the_mine(
     tmp_path: Path, changes: tuple[tuple[str, str], ...], seen_as: str, text: str
 ) -> None:
-    """廃坑の山村で、雪の峠道へ 5 tick の道を歩き出したハルが、飢え・状態の痛手・出来事の痛手・即死のどれで倒れても、体は北の竪坑口のミオから見え、倒れた文もミオに 1 回届く。着くはずの巡りを過ぎても、峠道のゲンには姿も文も届かず、ミオに「やってきた」文も届かない。"""
+    """廃坑の山村で、雪の峠道へ 5 tick の道を歩き出したハルが、飢え・状態の痛手・出来事の痛手・即死のどれで倒れても、体は北の竪坑口のミオから見え、「雪の峠道」へ向かう途中で倒れたと行き先を言う文もミオに 1 回届く。着くはずの巡りを過ぎても、峠道のゲンには姿も文も届かず、ミオに「やってきた」文も届かない。"""
     choosing = _MioTendsHaru(tends=False)
 
     _play(_mine(tmp_path, *changes), tmp_path, choosing, rounds=8, resuming=False, turns_at_once=False)
 
     at_the_start, at_the_end = choosing.prompts["ミオ"][-1], choosing.prompts["ゲン"][-1]
     assert f'"ハル" ({seen_as})' in at_the_start
-    assert at_the_start.count(f"ハル{text}") == 1
+    assert at_the_start.count(f"{_ON_THE_WAY}ハル{text}") == 1
     assert "にやってきた。" not in at_the_start
     assert _HARU not in at_the_end and text not in at_the_end
+
+
+def _watched_by_gen(root: Path, *changes: tuple[str, str]) -> Path:
+    """ハルを知らないゲンも、ハルとミオのいる北の竪坑口にいる。"""
+    mine = _mine(root, *changes)
+    written = mine.read_text(encoding="utf-8")
+    on_the_pass = f"{_GEN}\n    spawn_spot: snow_pass\n"
+    assert written.count(on_the_pass) == 1
+    mine.write_text(written.replace(on_the_pass, f"{_GEN}\n    spawn_spot: north_shaft_head\n"), encoding="utf-8")
+    return mine
+
+
+@pytest.mark.parametrize(("changes", "text"), [(_IS_HURT, _FELL), (_IS_KILLED, _DIED_AT_ONCE)])
+def test_one_who_does_not_know_them_is_told_of_their_looks(
+    tmp_path: Path, changes: tuple[tuple[str, str], ...], text: str
+) -> None:
+    """ハルの名前を知らないゲンが出発点にいると、途中で倒れたときも即死したときも、「「雪の峠道」へ向かう途中の測量具を背負った年かさの男が…」と、名前の代わりに見た目を言う文が届く。"""
+    choosing = _MioTendsHaru(tends=False)
+
+    _play(_watched_by_gen(tmp_path, *changes), tmp_path, choosing, rounds=4, resuming=False, turns_at_once=False)
+
+    assert f"{_ON_THE_WAY}{_HARU}{text}" in choosing.prompts["ゲン"][-1]
+    assert f"ハル{text}" not in choosing.prompts["ゲン"][-1]
+
+
+_SHAFT_WIND = "outdoor: true, temperature: cold, ambient_sound: 竪坑の底から吹き上がる冷たい風の音 }"
+_DARK_SHAFT_HEAD = (f"{{ lighting: bright, {_SHAFT_WIND}", f"{{ lighting: dusky, {_SHAFT_WIND}")
+
+
+@pytest.mark.parametrize(
+    ("changes", "in_the_dark"),
+    [(_IS_HURT, "暗がりで、誰かが倒れた。"), (_IS_KILLED, "暗がりで、誰かが倒れ、息をしなくなった。")],
+)
+def test_the_dark_hides_who_fell_and_where_they_were_heading(
+    tmp_path: Path, changes: tuple[tuple[str, str], ...], in_the_dark: str
+) -> None:
+    """出発点が薄暗いと、そこにいるミオにもゲンにも、誰が倒れたのかも、どこへ向かっていたのかも言わない文が届く。"""
+    choosing = _MioTendsHaru(tends=False)
+    mine = _watched_by_gen(tmp_path, *changes, _DARK_SHAFT_HEAD)
+
+    _play(mine, tmp_path, choosing, rounds=4, resuming=False, turns_at_once=False)
+
+    for watching in ("ミオ", "ゲン"):
+        assert choosing.prompts[watching][-1].count(in_the_dark) == 1
+        for told in ("向かう途中", _FELL, _DIED_AT_ONCE):
+            assert told not in choosing.prompts[watching][-1]
 
 
 def test_tended_person_wakes_where_they_set_off_and_can_act_at_once(tmp_path: Path) -> None:
@@ -134,7 +181,7 @@ def test_run_stopped_after_the_fall_keeps_the_body_where_it_lay(tmp_path: Path) 
 
 
 def test_person_who_arrives_and_falls_at_the_same_tick_lies_at_the_destination(tmp_path: Path) -> None:
-    """峠道まで 1 tick の道で、着いた tick に飢えて倒れると、体は峠道にあり、ゲンには、やってきた文と倒れた文がこの順に届く。"""
+    """峠道まで 1 tick の道で、着いた tick に飢えて倒れると、体は峠道にあり、ゲンには、やってきた文と倒れた文がこの順に届く。もう着いているので、向かう途中とは言わない。"""
     choosing = _MioTendsHaru(tends=False)
     next_door = _mine(tmp_path, *_STARVES)
     next_door.write_text(next_door.read_text("utf-8").replace("travel_ticks: 5", "travel_ticks: 1"), encoding="utf-8")
@@ -144,11 +191,23 @@ def test_person_who_arrives_and_falls_at_the_same_tick_lies_at_the_destination(t
     at_the_end = choosing.prompts["ゲン"][-1]
     assert 0 < at_the_end.find("雪の峠道にやってきた。") < at_the_end.find(f"{_HARU}{_FELL}")
     assert f'"{_HARU}" ({_FALLEN})' in at_the_end
+    assert _ON_THE_WAY not in at_the_end
     assert _FELL not in choosing.prompts["ミオ"][-1]
 
 
+def test_one_who_arrives_as_someone_falls_sees_the_fall(tmp_path: Path) -> None:
+    """雪の峠道から 1 tick で北の竪坑口に着いたゲンは、着いた tick に、そこに立っていたハルが飢えて倒れるのを見る。"""
+    choosing = _ByPerson({"ゲン": [("travel_to", {"destination": "北の竪坑口"})]})
+    mine = _mine(tmp_path, *_STARVES)
+    mine.write_text(mine.read_text("utf-8").replace("travel_ticks: 5", "travel_ticks: 1"), encoding="utf-8")
+
+    _play(mine, tmp_path, choosing, rounds=3, resuming=False, turns_at_once=False)
+
+    assert f"{_HARU}{_FELL}" in choosing.prompts["ゲン"][-1]
+
+
 def test_person_who_falls_past_a_place_lies_at_that_place(tmp_path: Path) -> None:
-    """集会所と廃村の広場を抜けて雪の峠道へ向かうハルが、集会所を過ぎた所で倒れると、体は歩き出した北の竪坑口ではなく、集会所のゲンから見える。"""
+    """集会所と廃村の広場を抜けて雪の峠道へ向かうハルが、集会所を過ぎた所で倒れると、体は歩き出した北の竪坑口ではなく、集会所のゲンから見える。文は、次に着くはずだった廃村の広場ではなく、向かっていた「雪の峠道」を言う。"""
     choosing = _MioTendsHaru(tends=False)
     mine = _mine(tmp_path, *_IS_HURT)
     written = mine.read_text(encoding="utf-8")
@@ -164,7 +223,7 @@ def test_person_who_falls_past_a_place_lies_at_that_place(tmp_path: Path) -> Non
 
     in_the_hall = choosing.prompts["ゲン"][-1]
     assert f'"{_HARU}" ({_FALLEN})' in in_the_hall
-    assert f"{_HARU}{_FELL}" in in_the_hall
+    assert f"{_ON_THE_WAY}{_HARU}{_FELL}" in in_the_hall
     assert _FELL not in choosing.prompts["ミオ"][-1]
 
 
@@ -191,6 +250,6 @@ happenings:
 
     beside = f"({_FALLEN})"
     assert beside in run.scene("リオ", 7) and beside not in run.scene("ノア", 7)
-    assert _FELL in run.prompts["リオ"][-1][1]
+    assert len(run.told("リオ", _FELL)) == 1 and run.told("リオ", "「山道」へ向かう途中の") == run.told("リオ", _FELL)
     for text in (_FELL, "やってきた。"):
         assert text not in run.prompts["ノア"][-1][1]

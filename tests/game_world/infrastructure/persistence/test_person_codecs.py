@@ -64,6 +64,7 @@ from ai_rpg_world.persistence.stored_memento_exception import (
     StoredMementoUnreadableException,
 )
 from tests.game_world.support.status_effects_for_tests import status_effect
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import character
 
 _WORLD = WorldId("island")
@@ -83,7 +84,7 @@ def _vitals(exertion: Exertion = UsesBody()) -> PersonVitalsMemento:
             exertion=exertion,
         )
     )
-    vitals.take_damage(Damage(10), WorldTick(5), StruckByPerson(_BOB))
+    vitals.take_damage(Damage(10), WorldTick(5), StruckByPerson(_BOB), happened=UNWATCHED)
     return vitals.memento()
 
 

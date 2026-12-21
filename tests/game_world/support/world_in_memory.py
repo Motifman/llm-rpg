@@ -30,6 +30,7 @@ from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import DescriptionText, PersonId, WorldId
 from ai_rpg_world.game_world.domain.whereabouts import PassageStates, SpotAtmospheres, Whereabouts
+from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, Weather, WorldClock, WorldEnding, WorldStage
 from ai_rpg_world.game_world.domain.world_records import LatestActions, MissedNotices, ScenarioProgress, WorldFlags
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
@@ -126,6 +127,14 @@ def world_in_memory(
         _aggregates_at_start(world, nouns, everyone, vitals, inventories, items, object_states, world_stage, weather)
     )
     return store.session()
+
+
+def with_everyone_placed(world: WorldSession) -> WorldSession:
+    """登場人物の全員を、宣言した始まりの場所に置いて返す。"""
+    nouns = world.facts().nouns()
+    for person in world.facts().people():
+        world.aggregates().whereabouts().place(PersonBody(person), nouns.spot_of(nouns.character_of(person).spawn_spot))
+    return world
 
 
 def _with_everyone_declared(

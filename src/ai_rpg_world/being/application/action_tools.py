@@ -133,6 +133,16 @@ class ActionTools:
             inner_thought=thought if isinstance(thought, str) and thought.strip() else None,
         )
 
+    def told_of_unused(self, arguments: Mapping[str, object]) -> str:
+        """出していないツールに添えた引数のうち、使われなかったと伝える決まりのものの文。"""
+        told = {
+            o.name: o.told_when_unused
+            for choice in self._choices.choices
+            for o in choice.outline
+            if o.told_when_unused is not None and not _left_blank(arguments.get(o.name))
+        }
+        return "".join(told.values())
+
     def details_warnings(self, tool_name: str, arguments: Mapping[str, object]) -> tuple[str, ...]:
         choice = next((c for c in self._choices.choices if c.name == tool_name), None)
         written = arguments.get(DETAILS)

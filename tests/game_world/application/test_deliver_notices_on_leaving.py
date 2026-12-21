@@ -36,6 +36,7 @@ from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import (
     character,
     clock_wording,
@@ -121,7 +122,11 @@ class _World:
         self._scope.run(lambda session: session.people_register().name(_AKI, DisplayName("アキ")))
         self._scope.run(lambda session: session.people_register().name(_GEN, DisplayName("ゲン")))
         self._scope.run(
-            lambda session: session.aggregates().vitals(_AKI).take_damage(Damage(999), _FELL_AT, WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(_AKI)
+                .take_damage(Damage(999), _FELL_AT, WorldHappening(), happened=UNWATCHED)
+            )
         )
         self._deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), stimuli=(_collapse(),)))
 

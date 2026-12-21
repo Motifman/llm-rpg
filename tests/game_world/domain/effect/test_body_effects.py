@@ -45,13 +45,15 @@ from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, characte
 from tests.game_world.domain.whereabouts._builders import spot
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.declarations_for_tests import HappeningForTests
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import group_decision
-from tests.game_world.support.world_in_memory import world_in_memory
+from tests.game_world.support.world_in_memory import with_everyone_placed, world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 
 def _world(*people_vitals: PersonVitals, ticks: int = 0) -> WorldSession:
-    world = world_in_memory(world=WORLD, people=(ALICE, BOB), vitals=people_vitals)
+    unwritten = tuple(vitals(person) for person in (ALICE, BOB) if person not in {one.person for one in people_vitals})
+    world = with_everyone_placed(world_in_memory(world=WORLD, people=(ALICE, BOB), vitals=(*people_vitals, *unwritten)))
     for _ in range(ticks):
         world.clock().advance(NoDayNight())
     return world
@@ -208,7 +210,7 @@ class TestHealAndReviveEffect:
     def test_revive_wakes_fallen_person_with_rate_of_maximum(self) -> None:
         """倒れた Alice (最大体力 10) を率 0.5 で起こすと、体力 5 で起きている。"""
         world = _world(vitals(ALICE, hp=1))
-        world.aggregates().vitals(ALICE).take_damage(Damage(1), WorldTick(0), WorldHappening())
+        world.aggregates().vitals(ALICE).take_damage(Damage(1), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         ReviveEffect(Target(), Rate(0.5)).apply(
             world.facts(), world.aggregates().for_one_effect(), ActionAttemptForTests(actor_id=BOB, target=ALICE)
@@ -227,7 +229,7 @@ class TestSatisfyHungerAndRestEffect:
         rules = world.facts().rules()
         for tick in range(3):
             world.aggregates().vitals(ALICE).pass_time(
-                WorldTick(tick), rules.death, rules.hunger, rules.fatigue, travelled=False
+                WorldTick(tick), rules.death, rules.hunger, rules.fatigue, travelled=False, happened=UNWATCHED
             )
 
         SatisfyHungerEffect(Actor(), HungerAmount(2)).apply(

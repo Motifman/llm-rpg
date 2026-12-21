@@ -106,6 +106,7 @@ class OffersOfOneTurn:
                     label=value.label,
                     required=value is kind.first_value,
                     hidden_as=value.hidden_as,
+                    told_when_unused=value.told_when_unused,
                     max_length=value.max_length,
                     listed=value.listed,
                     fixed_values=value.fixed_values,

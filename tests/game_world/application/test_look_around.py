@@ -61,6 +61,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.status_effects_for_tests import status_effect_declaration
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import (
     character,
     compose_world,
@@ -201,7 +202,9 @@ class _World:
 
 
 def _falls(person: PersonId) -> Callable[[WorldSession], None]:
-    return lambda session: session.aggregates().vitals(person).take_damage(Damage(999), _NOW, WorldHappening())
+    return lambda session: (
+        session.aggregates().vitals(person).take_damage(Damage(999), _NOW, WorldHappening(), happened=UNWATCHED)
+    )
 
 
 def _dies(person: PersonId) -> Callable[[WorldSession], None]:
