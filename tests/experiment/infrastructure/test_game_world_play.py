@@ -12,7 +12,9 @@ from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.value_object import Damage, MonsterId, MonsterSpawnId, PersonId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts.occupant import MonsterBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.play_session.domain.turn_rounds import RoundLimitReached
 from tests.game_world.support.mine_with_beasts import BEASTS, mine_with_beasts
@@ -102,13 +104,12 @@ class TestGameWorldPlay:
         play = _play(MurmuringActionChoosing(), round_limit=1, scenario=tmp_path / "mine_with_beasts.yaml")
         play._start(play._start_command)
 
-        play._scope.run(
-            lambda world: (
-                world.aggregates()
-                .monster(MonsterId("tunnel_beasts_1"))
-                .take_damage(Damage(60), PersonId("haru"), WorldTick(0))
-            )
-        )
+        def struck(world: WorldSession) -> None:
+            beast = MonsterId("tunnel_beasts_1")
+            where = WhereItHappened.to(MonsterBody(beast), world.facts())
+            world.aggregates().monster(beast).take_damage(Damage(60), PersonId("haru"), WorldTick(0), happened=where)
+
+        play._scope.run(struck)
 
         def killed_and_dropped(world: WorldSession) -> tuple[bool, int]:
             facts = world.facts()

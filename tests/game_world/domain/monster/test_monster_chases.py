@@ -45,6 +45,7 @@ from ai_rpg_world.game_world.domain.whereabouts import NoRoute, PersonLeaving, R
 from tests.game_world.domain.whereabouts._builders import path
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _DEN, _EAST, _WEST = SpotId("den"), SpotId("east"), SpotId("west")
 _HARU, _MIO = PersonId("haru"), PersonId("mio")
@@ -101,7 +102,7 @@ def _senses(
 
 
 def _sensed(beast: Monster, here: SpotId, senses: MonsterSensesForTests, now: int) -> Monster:
-    beast.sense(here, senses, WorldTick(now))
+    beast.sense(here, senses, WorldTick(now), happened=UNWATCHED)
     return beast
 
 
@@ -120,7 +121,7 @@ class TestHostileBeastChasesAndAttacks:
         """tick 1 に襲った獣 (every 1) は、tick 2 にもう一度襲う。"""
         senses = _senses({_DEN: (_HARU,)})
         beast = _beast(Chasing(prey=_HARU))
-        beast.remember_attack_on(_HARU, WorldTick(1))
+        beast.remember_attack_on(_HARU, WorldTick(1), happened=UNWATCHED)
 
         assert beast.next_move(_DEN, senses, WorldTick(2)) == AttackPerson(_HARU, _spec().attack)
 
@@ -128,7 +129,7 @@ class TestHostileBeastChasesAndAttacks:
         """every 2 の獣は、tick 1 に襲ったら tick 2 は襲わずにとどまり、tick 3 に襲う。"""
         senses = _senses({_DEN: (_HARU,)})
         beast = _beast(Chasing(prey=_HARU), _spec(attack=MonsterAttack(damage=Damage(15), every=Ticks(2))))
-        beast.remember_attack_on(_HARU, WorldTick(1))
+        beast.remember_attack_on(_HARU, WorldTick(1), happened=UNWATCHED)
 
         assert beast.next_move(_DEN, senses, WorldTick(2)) == StayPut()
         assert beast.next_move(_DEN, senses, WorldTick(3)) == AttackPerson(
@@ -152,7 +153,7 @@ class TestHostileBeastChasesAndAttacks:
         """every 2 の獣が tick 1 に haru を襲い、tick 2 に mio へ追う相手を替えても、tick 2 には襲わない。"""
         senses = _senses({_DEN: (_MIO,)})
         beast = _beast(Chasing(prey=_HARU), _spec(attack=MonsterAttack(damage=Damage(15), every=Ticks(2))))
-        beast.remember_attack_on(_HARU, WorldTick(1))
+        beast.remember_attack_on(_HARU, WorldTick(1), happened=UNWATCHED)
 
         _sensed(beast, _DEN, senses, 2)
 
@@ -182,7 +183,7 @@ class TestHostileBeastChasesAndAttacks:
         """眠る獣が haru に打たれると、haru を追う状態になる。"""
         beast = _beast()
 
-        beast.take_damage(Damage(10), _HARU, WorldTick(1))
+        beast.take_damage(Damage(10), _HARU, WorldTick(1), happened=UNWATCHED)
 
         assert beast.state() == Chasing(prey=_HARU)
 
@@ -251,7 +252,7 @@ class TestOtherTemperaments:
         beast = _sensed(_beast(spec=_spec(Retaliating())), _DEN, _senses({_DEN: (_HARU,)}), 1)
         seen_only = beast.state()
 
-        beast.take_damage(Damage(10), _HARU, WorldTick(1))
+        beast.take_damage(Damage(10), _HARU, WorldTick(1), happened=UNWATCHED)
 
         assert (seen_only, beast.state()) == (Resting(), Chasing(prey=_HARU))
 
@@ -271,7 +272,7 @@ class TestFleeing:
         """flees_below 0.5 の HP 60 の獣が haru に 31 打たれて 29 になると、haru から逃げる。"""
         beast = _beast(spec=_spec(flees_below=Rate(0.5)))
 
-        beast.take_damage(Damage(31), _HARU, WorldTick(1))
+        beast.take_damage(Damage(31), _HARU, WorldTick(1), happened=UNWATCHED)
 
         assert beast.state() == Fleeing(threat=_HARU, last_seen=WorldTick(1))
 

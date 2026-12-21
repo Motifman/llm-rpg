@@ -36,6 +36,7 @@ from ai_rpg_world.game_world.domain.whereabouts import (
 from tests.game_world.domain.effect._builders import ALICE, BOB, WORLD, character, vitals
 from tests.game_world.domain.whereabouts._builders import section, spot
 from tests.game_world.support.declarations_for_tests import HappeningForTests
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, seen_clearly_only
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
@@ -48,7 +49,7 @@ _QUAKE = HappeningFired(HappeningForTests(HappeningId("quake")))
 
 def _fallen(person: PersonId) -> PersonVitals:
     fallen = vitals(person, hp=1)
-    fallen.take_damage(Damage(1), WorldTick(0), WorldHappening())
+    fallen.take_damage(Damage(1), WorldTick(0), WorldHappening(), happened=UNWATCHED)
     return fallen
 
 
@@ -60,6 +61,7 @@ def _dead(person: PersonId) -> PersonVitals:
         world_rules_for_tests().hunger,
         world_rules_for_tests().fatigue,
         travelled=False,
+        happened=UNWATCHED,
     )
     return dead
 

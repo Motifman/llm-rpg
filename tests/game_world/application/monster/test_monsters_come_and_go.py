@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.declaration.progress.flag_declaration import FlagDeclaration
 from ai_rpg_world.game_world.domain.lighting import Lighting, LightingConditions
 from ai_rpg_world.game_world.domain.monster import Chasing, MonsterDiedEvent, Resting
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
@@ -50,6 +51,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
 from tests.game_world.support.swamp_at_night import SWAMP_AT_NIGHT, swamp_at_night
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
 _Read = TypeVar("_Read")
@@ -163,8 +165,16 @@ class _Swamp:
         )
         return rows, bodies
 
-    def strike(self, monster: MonsterId, amount: int) -> None:
-        self._scope.run(lambda s: s.aggregates().monster(monster).take_damage(Damage(amount), _HARU, s.facts().now()))
+    def strike(self, monster: MonsterId, amount: int, then_moving: tuple[PersonId, SpotId] | None = None) -> None:
+        def struck(session: WorldSession) -> None:
+            facts, happened = session.facts(), WhereItHappened.to(MonsterBody(monster), session.facts())
+            session.aggregates().monster(monster).take_damage(Damage(amount), _HARU, facts.now(), happened=happened)
+            if then_moving is not None:
+                person, spot = then_moving
+                there = self.design.nouns.spot_of(spot)
+                session.aggregates().whereabouts().teleport(PersonBody(person), there, facts.now())
+
+        self._scope.run(struck)
 
     def move(self, person: PersonId, spot: SpotId) -> None:
         self._scope.run(
@@ -259,7 +269,9 @@ class TestComingAndGoing:
         for person in (_HARU, _MIO):
             swamp.read(
                 lambda s, person=person: (
-                    s.aggregates().vitals(person).take_damage(Damage(100), WorldTick(2), WorldHappening())
+                    s.aggregates()
+                    .vitals(person)
+                    .take_damage(Damage(100), WorldTick(2), WorldHappening(), happened=UNWATCHED)
                 )
             )
         swamp.pass_time(8)
@@ -407,6 +419,21 @@ class TestBeingTold:
         swamp.pass_time(1)
 
         assert [text for text in swamp.told(_HARU) if "大蛇" in text] == ["大蛇の姿が見えなくなった。"]
+
+    @pytest.mark.parametrize(
+        ("amount", "text"), [(1, "大蛇が身を翻した。"), (999, "大蛇が地に崩れ落ち、動かなくなった。")]
+    )
+    def test_one_struck_is_told_where_it_was_struck_though_the_witness_is_moved_in_the_same_commit(
+        self, tmp_path: Path, amount: int, text: str
+    ) -> None:
+        """沼で打たれた大蛇が逃げ出すか死ぬのと同じ確定で、見ていたハルが岸辺へ移されても、その文はハルに届き、岸辺のミオには届かない。"""
+        swamp = _Swamp(tmp_path, SWAMP_AT_NIGHT.replace("flees_below: never", "flees_below: 1.0"))
+        swamp.pass_time(2)
+        swamp.forget()
+
+        swamp.strike(_FIRST, amount, then_moving=(_HARU, _SHORE))
+
+        assert (swamp.told(_HARU).count(text), swamp.told(_MIO)) == (1, [])
 
     def test_one_on_the_shore_is_told_neither(self, swamp: _Swamp) -> None:
         """隣の岸辺にいるミオには、大蛇が湧いたことも消えたことも届かない。夜のあいだに人が沼にいなければ音も無い。"""

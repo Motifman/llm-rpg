@@ -26,8 +26,10 @@ from ai_rpg_world.game_world.domain.exception.world_progress_exception import (
     WorldProgressEffectRefusedException,
     WorldProgressEffectsDidNotSettleException,
 )
+from ai_rpg_world.game_world.domain.person.person_outcomes import PersonOutcomes
 from ai_rpg_world.game_world.domain.value_object import Damage, FlagId, HealAmount, PersonId, WorldStageId
 from ai_rpg_world.game_world.domain.whereabouts import Whereabouts
+from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor, WorldClock, WorldStage
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import NOW, WORLD, WiredWorld, healthy
@@ -109,9 +111,13 @@ def _world(
     exile = GroupDecision.not_started(EXILE)
     exile.start(frozenset({AKI, HARU}), frozenset({AKI, HARU, NATSU}))
     exile.cast(AKI, VoteFor(NATSU))
+    whereabouts = Whereabouts.start(WORLD)
+    for person in (AKI, HARU, NATSU):
+        whereabouts.place(PersonBody(person), spot("square"))
     world = WiredWorld(
         design,
-        Whereabouts.start(WORLD),
+        whereabouts,
+        PersonOutcomes.start(WORLD, (AKI, HARU, NATSU)),
         exile,
         WorldClock.start(WORLD),
         WorldFlags.start(WORLD),

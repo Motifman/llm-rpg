@@ -46,6 +46,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.mine_with_beasts import BEASTS, UNDERGROUND_TERRITORY, mine_with_beasts
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
 _WORLD = WorldId("world")
@@ -120,7 +121,11 @@ class _Mine:
 
     def knock_down(self, person: PersonId) -> None:
         self.scope.run(
-            lambda session: session.aggregates().vitals(person).take_damage(Damage(100), WorldTick(0), WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(100), WorldTick(0), WorldHappening(), happened=UNWATCHED)
+            )
         )
 
     def weaken(self, person: PersonId, *, to: int) -> None:
@@ -128,7 +133,12 @@ class _Mine:
             lambda session: (
                 session.aggregates()
                 .vitals(person)
-                .take_damage(Damage(session.facts().vitals(person).hp().current - to), WorldTick(0), WorldHappening())
+                .take_damage(
+                    Damage(session.facts().vitals(person).hp().current - to),
+                    WorldTick(0),
+                    WorldHappening(),
+                    happened=UNWATCHED,
+                )
             )
         )
         self.observations.by_person.clear()

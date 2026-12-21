@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.person import StatusEffect, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, SpotId, StatusEffectType, WorldTick
 from tests.game_world.application.monster.test_monsters_come_and_go import _HARU, _MIO, _SWAMP, _Swamp
 from tests.game_world.support.swamp_at_night import SWAMP_AT_NIGHT
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _VENOM = StatusEffectType("venom")
 _BITTEN = "大蛇に襲われた。"
@@ -45,7 +46,9 @@ def _venom_of(swamp: _Swamp, person: PersonId = _HARU) -> list[int]:
 
 def _hurt(person: PersonId, amount: int):
     def hurt(session: WorldSession) -> None:
-        session.aggregates().vitals(person).take_damage(Damage(amount), session.facts().now(), WorldHappening())
+        session.aggregates().vitals(person).take_damage(
+            Damage(amount), session.facts().now(), WorldHappening(), happened=UNWATCHED
+        )
 
     return hurt
 
