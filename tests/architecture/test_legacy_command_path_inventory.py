@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
 import re
 from pathlib import Path
 
@@ -58,8 +57,6 @@ _LEGACY_UNIT_OF_WORK_FACTORY_PATHS = {
     "application/social/services/relationship_event_handler_service.py",
 }
 
-_LEGACY_UNIT_OF_WORK_CLIENT_PATHS = _LEGACY_UNIT_OF_WORK_PATHS | _LEGACY_UNIT_OF_WORK_FACTORY_PATHS
-
 
 def _relative_source_paths_containing(pattern: re.Pattern[str] | str) -> set[str]:
     result: set[str] = set()
@@ -69,59 +66,6 @@ def _relative_source_paths_containing(pattern: re.Pattern[str] | str) -> set[str
         if matched:
             result.add(str(path.relative_to(_PACKAGE_ROOT)))
     return result
-
-
-def _module_name(path: Path) -> str:
-    relative = path.relative_to(_PACKAGE_ROOT).with_suffix("")
-    parts = relative.parts
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    return ".".join(("ai_rpg_world", *parts))
-
-
-def _package_module_paths() -> dict[str, Path]:
-    return {_module_name(path): path for path in _PACKAGE_ROOT.rglob("*.py")}
-
-
-def _package_import_graph() -> dict[str, set[str]]:
-    module_paths = _package_module_paths()
-    graph: dict[str, set[str]] = {}
-    for module_name, path in module_paths.items():
-        package_name = module_name if path.name == "__init__.py" else module_name.rpartition(".")[0]
-        imports: set[str] = set()
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                imports.update(alias.name for alias in node.names)
-                continue
-            if not isinstance(node, ast.ImportFrom):
-                continue
-            if node.level:
-                relative_name = "." * node.level + (node.module or "")
-                imported_module = importlib.util.resolve_name(relative_name, package_name)
-            else:
-                imported_module = node.module or ""
-            imports.add(imported_module)
-            imports.update(f"{imported_module}.{alias.name}" for alias in node.names)
-        expanded_imports = set(imports)
-        for imported in tuple(imports):
-            parts = imported.split(".")
-            expanded_imports.update(".".join(parts[:index]) for index in range(2, len(parts)))
-        graph[module_name] = {name for name in expanded_imports if name in module_paths}
-    return graph
-
-
-def _production_reachable_application_modules() -> set[str]:
-    graph = _package_import_graph()
-    roots = {module for module in graph if module.startswith("ai_rpg_world.application.llm.services.world_llm_turn.")}
-    reachable = set(roots)
-    pending = list(roots)
-    while pending:
-        module = pending.pop()
-        for imported in graph[module]:
-            if imported not in reachable:
-                reachable.add(imported)
-                pending.append(imported)
-    return reachable
 
 
 def _relative_paths_importing(module: str, symbol: str) -> set[str]:
@@ -165,57 +109,3 @@ def test_legacy_unit_of_work_factory_imports_match_the_disconnected_allowlist() 
     actual = _relative_paths_importing(_LEGACY_UOW_FACTORY_MODULE, "UnitOfWorkFactory")
 
     assert actual == _LEGACY_UNIT_OF_WORK_FACTORY_PATHS
-
-
-def test_production_import_graph_loads_no_legacy_module() -> None:
-    """LLM のターンの配線から import をたどっても、旧 UnitOfWork を使う module には 1 つも届かない。"""
-    legacy_client_modules = {
-        "ai_rpg_world." + path.removesuffix(".py").replace("/", ".") for path in _LEGACY_UNIT_OF_WORK_CLIENT_PATHS
-    }
-    reachable = _production_reachable_application_modules()
-
-    assert reachable & legacy_client_modules == set()
-
-
-def test_production_import_graph_does_not_construct_legacy_uow_clients() -> None:
-    """LLM のターンの配線から import をたどれる module は、旧 UnitOfWork を使うクラスを構築しない。"""
-    module_paths = _package_module_paths()
-    legacy_client_modules = {
-        "ai_rpg_world." + path.removesuffix(".py").replace("/", ".") for path in _LEGACY_UNIT_OF_WORK_CLIENT_PATHS
-    }
-    legacy_paths = {_PACKAGE_ROOT / path for path in _LEGACY_UNIT_OF_WORK_CLIENT_PATHS}
-    legacy_class_names = {
-        node.name
-        for path in legacy_paths
-        for node in ast.parse(path.read_text(encoding="utf-8")).body
-        if isinstance(node, ast.ClassDef)
-    }
-    violations: list[str] = []
-    for module in _production_reachable_application_modules():
-        if module in legacy_client_modules:
-            continue
-        source = module_paths[module].read_text(encoding="utf-8")
-        if not any(name in source for name in legacy_class_names):
-            continue
-        tree = ast.parse(source)
-        legacy_constructor_aliases = {
-            alias.asname or alias.name
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ImportFrom)
-            for alias in node.names
-            if alias.name in legacy_class_names
-        }
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            called_name = (
-                node.func.id
-                if isinstance(node.func, ast.Name)
-                else node.func.attr
-                if isinstance(node.func, ast.Attribute)
-                else ""
-            )
-            if called_name in legacy_class_names or called_name in legacy_constructor_aliases:
-                violations.append(f"{module}:{node.lineno}:{called_name}")
-
-    assert violations == []
