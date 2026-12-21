@@ -76,7 +76,7 @@
 
 直したもの:
 
-- `scripts/run_scenario_experiment.py`: 新しい世界へ渡す所だけ残す。`run_game_world_experiment.py` と 1 つにするのは、次の PR
+- `scripts/run_scenario_experiment.py`: `run_game_world_experiment.py` と 1 つにした
 - `scripts/fuzz_scenario_with_random_agents.py`: JSON のシナリオを回す経路を外す (D2431)
 - `"world"` の無い profile を渡したとき、古い世界だったことを言って止める
 - `Makefile`: `experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop`、`build-trace-viewer` を消し、`experiment` から `PUBLISH` と `SNAPSHOT_*` を外す。これらのターゲットだけが使う変数 (`OLD_WORLD_PROFILE_HINT`、`SURVIVAL_*`、`COOP_*`) と、help の「古い世界だけ」の行も消す。`WRITTEN_EXPERIMENT_PROFILE` と `stop_unless_profile_is_written` は、新しい世界の `experiment-resume-game-world` も使うので残す
@@ -96,6 +96,7 @@
 | `memo_arguments.py` の `rejection_text`、`feedback_text` | `src` で使うのは古い側の `memo_turn.py` だけ。Being の試験と一緒に消す |
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
+| profile の `snapshot_save` と、真なら断る `run_scenario_experiment.py` の検査 | 新しい世界は snapshot を使わない。4 つの profile から消し、検査も消す |
 | `PromptDatasetCaptureSink.record_turn_result` | 新しい世界は呼ばない。古い世界の呼び出しと一緒に、順 4 で消す |
 | `being/infrastructure/scripted_action_choosing.py` | `src` では使われていない。使うのは Being と play_session の試験だけなので、`tests/` へ移す |
 
@@ -103,7 +104,7 @@
 
 | 扱い | もの |
 |---|---|
-| 残す | `run_game_world_experiment`、`experiment_run_records`、`build_prompt_viewer`、`openrouter_ping`、`check_no_internal_hostnames.sh` |
+| 残す | `experiment_run_records`、`build_prompt_viewer`、`openrouter_ping`、`check_no_internal_hostnames.sh` |
 | 直して残す | `run_scenario_experiment`、`fuzz_scenario_with_random_agents` (順 2) |
 | #2672 で作り直す | `check_prompt_dataset`、`export_prompt_dataset` は、新しい世界の run に `turn_results.jsonl` が無くて止まる。`build_run_index` は、新しい世界の run だと LLM の呼び出しと行動の数が 0 になる |
 | 消した (順 2) | `replay_prompt_intervention`、`validate_spot_map`、`render_spot_map`、`check_mine_village_map`、`being_contract_unknown_report`、`being_snapshot_cli`、`build_trace_viewer`、`build_timeline_viewer`、`trace_to_html`、`_viewer_vendor`、`publish_experiment_gist`、`analyze_conversation_mixing`、`compare_slot_ablation`、`situation_recall_review`、`jev_*_demo` の 5 本と `jev_rescue_control_labels.json`、`compare_jev_candidate_table`、`run_candidate_table_pilot`、`run_jev_candidate_pilot` |

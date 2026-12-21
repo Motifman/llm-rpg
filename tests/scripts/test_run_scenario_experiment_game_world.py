@@ -15,7 +15,7 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT))
 
-from scripts import run_game_world_experiment  # noqa: E402
+from scripts import run_scenario_experiment  # noqa: E402
 from scripts.run_scenario_experiment import main  # noqa: E402
 
 from ai_rpg_world.being.application.being_store import BeingScope, BeingSession  # noqa: E402
@@ -250,9 +250,7 @@ class TestGameWorldRunResult:
     ) -> None:
         """選び続けて失敗して止まった遊びは、終了コード 1 になり、run_end に止まった理由の並びが残る。"""
         stopped = PlayStopped(ChoosingKeptFailing(reasons=("TimeoutError: a",) * 8))
-        monkeypatch.setattr(
-            run_game_world_experiment, "prepare_game_world_play", lambda **_: _PlayStoppingWith(stopped)
-        )
+        monkeypatch.setattr(run_scenario_experiment, "prepare_game_world_play", lambda **_: _PlayStoppingWith(stopped))
         out = tmp_path / "run"
 
         code = main(["--profile", "smoke_stub_game_world", "--out", str(out)])
@@ -266,7 +264,7 @@ class TestGameWorldRunResult:
     ) -> None:
         """遊びの途中で例外が出ると、その例外を上に出し、trace には outcome=ERROR の run_end が残る。"""
         monkeypatch.setattr(
-            run_game_world_experiment,
+            run_scenario_experiment,
             "prepare_game_world_play",
             lambda **_: _PlayStoppingWith(RuntimeError("store broke")),
         )
@@ -300,9 +298,7 @@ class TestGameWorldRunResult:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         """世界の終わり・巡りの上限・選び続けた失敗のどれで止まっても、run_end の outcome・stop_reasons・捨てた選択の数が止まった結果どおりに残る。"""
-        monkeypatch.setattr(
-            run_game_world_experiment, "prepare_game_world_play", lambda **_: _PlayStoppingWith(stopped)
-        )
+        monkeypatch.setattr(run_scenario_experiment, "prepare_game_world_play", lambda **_: _PlayStoppingWith(stopped))
         out = tmp_path / "run"
 
         main(["--profile", "smoke_stub_game_world", "--out", str(out)])
@@ -323,7 +319,7 @@ class TestRefusedHandlersInTheRunRecord:
             ("ApplyGroupDecisionReachedHandler", "GAME_WORLD.OUTCOME_ALREADY_DECIDED"): 2,
         }
         monkeypatch.setattr(
-            run_game_world_experiment,
+            run_scenario_experiment,
             "prepare_game_world_play",
             lambda **_: _PlayStoppingWith(PlayStopped(RoundLimitReached()), refused),
         )
@@ -388,7 +384,7 @@ class TestRefusedActionsInTheRunRecord:
         }
         misfits = {"travel_to": 2, "fly": 1}
         monkeypatch.setattr(
-            run_game_world_experiment,
+            run_scenario_experiment,
             "prepare_game_world_play",
             lambda **_: _PlayStoppingWith(
                 PlayStopped(RoundLimitReached()), refused_actions=refused, misfit_choices=misfits
@@ -588,7 +584,7 @@ class TestGameWorldEndStateThroughTheRun:
             (out / "beings.sqlite").write_bytes(b"half made")
             raise ValueError("the scenario needs fixing")
 
-        monkeypatch.setattr(run_game_world_experiment, "prepare_game_world_play", fails_after_making_the_world)
+        monkeypatch.setattr(run_scenario_experiment, "prepare_game_world_play", fails_after_making_the_world)
 
         with pytest.raises(SystemExit):
             main(["--profile", "smoke_stub_game_world", "--out", str(out)])
