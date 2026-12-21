@@ -56,3 +56,26 @@ class TestRepeatIsBounded:
         monkeypatch.setattr(ping, "LiteLLMClient", fail)
 
         assert ping.main(["--repeat", str(repeat)]) == 2
+
+
+class TestTheKeyIsNotShown:
+    """疎通確認の表示に、手元のキーと接続先の利用者名が出ない。"""
+
+    def test_error_text_with_the_key_is_masked(self, ping, monkeypatch, capsys) -> None:
+        """形で見分けられないキーがエラーの文に入っていても、表示では伏せられ、理由は読める。接続先の合言葉も出ない。"""
+        key = "fakevalue-of-an-odd-shape"
+        monkeypatch.setenv("OPENAI_API_KEY", key)
+        monkeypatch.setenv("OPENAI_API_BASE", "https://someone:FAKEVALUE0123456789@example.invalid/v1")
+        monkeypatch.setattr(ping, "LiteLLMClient", lambda **_: object())
+
+        def rejected(*_args, **_kwargs):
+            raise RuntimeError(f"the server rejected {key}")
+
+        monkeypatch.setattr(ping, "_ping_chat", rejected)
+
+        assert ping.main([]) == 1
+
+        shown = capsys.readouterr()
+        assert "the server rejected <masked>" in shown.err
+        assert key not in shown.err + shown.out
+        assert "FAKEVALUE0123456789" not in shown.err + shown.out
