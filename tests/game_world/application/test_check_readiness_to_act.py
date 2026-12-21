@@ -25,6 +25,7 @@ from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from tests.game_world.application.action.world_for_action_tests import ADIT, ALICE, BOB, LADDER, SHAFT, WorldForActions
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 
@@ -35,7 +36,9 @@ def _readiness(world: WorldForActions, person: PersonId) -> object:
 def _fall(world: WorldForActions, person: PersonId) -> None:
     world.scope.run(
         lambda session: (
-            session.aggregates().vitals(person).take_damage(Damage(999), session.facts().now(), WorldHappening())
+            session.aggregates()
+            .vitals(person)
+            .take_damage(Damage(999), session.facts().now(), WorldHappening(), happened=UNWATCHED)
         )
     )
 

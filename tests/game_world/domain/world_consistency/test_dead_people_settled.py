@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBod
 from ai_rpg_world.game_world.domain.world_consistency import DeadPeopleSettled
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor
 from tests.game_world.application.world_for_handler_tests import WORLD, WiredWorld, rules
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
 
@@ -27,8 +28,10 @@ FULL_HP = HitPoints(current=10, maximum=10)
 def _vitals(person: PersonId, *, dead: bool) -> PersonVitals:
     vitals = PersonVitals.start(person, FULL_HP)
     if dead:
-        vitals.take_damage(Damage(FULL_HP.current), NOW, WorldHappening())
-        vitals.pass_time(NOW, DeathRule(grace=Ticks(0)), rules().hunger, rules().fatigue, travelled=False)
+        vitals.take_damage(Damage(FULL_HP.current), NOW, WorldHappening(), happened=UNWATCHED)
+        vitals.pass_time(
+            NOW, DeathRule(grace=Ticks(0)), rules().hunger, rules().fatigue, travelled=False, happened=UNWATCHED
+        )
     return vitals
 
 

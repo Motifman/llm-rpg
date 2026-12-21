@@ -73,6 +73,7 @@ from ai_rpg_world.game_world.domain.world_progress.group_decision import VoteFor
 from tests.game_world.domain.whereabouts._builders import WORLD, section, spot, thing
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.declarations_for_tests import InteractionForTests
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -126,13 +127,14 @@ def _speak() -> SpeechAttempt:
 
 def _make_dead(world: WorldSession, person: PersonId) -> None:
     vitals = world.aggregates().vitals(person)
-    vitals.take_damage(Damage(10), WorldTick(0), WorldHappening())
+    vitals.take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
     vitals.pass_time(
         WorldTick(0) + world.facts().rules().death.grace,
         world.facts().rules().death,
         world.facts().rules().hunger,
         world.facts().rules().fatigue,
         travelled=False,
+        happened=UNWATCHED,
     )
 
 
@@ -329,7 +331,7 @@ class TestActorCannotAct:
     def test_fallen_person_cannot_act(self) -> None:
         """倒れた (Down) 人は、去った人にもできる移動も ActorCannotAct で断る。"""
         world = _world(rules=replace(world_rules_for_tests(), departed_persons_act=True))
-        world.aggregates().vitals(ALICE).take_damage(Damage(10), WorldTick(0), WorldHappening())
+        world.aggregates().vitals(ALICE).take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         assert _reason(TravelAttempt(ALICE, SHORE), world) == ActorCannotAct()
 
@@ -382,7 +384,7 @@ class TestOrderOfRules:
         """行っている最中に倒れた人は、Busy ではなく ActorCannotAct で断る。"""
         world = _world()
         world.aggregates().vitals(ALICE).start_action(busy_until(WorldTick(5)))
-        world.aggregates().vitals(ALICE).take_damage(Damage(10), WorldTick(0), WorldHappening())
+        world.aggregates().vitals(ALICE).take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         assert _reason(SpotSearchAttempt(ALICE), world) == ActorCannotAct()
 

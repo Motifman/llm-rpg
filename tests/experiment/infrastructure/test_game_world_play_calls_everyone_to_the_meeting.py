@@ -81,12 +81,12 @@ def _play(plan: Plan, folder: Path) -> _MemoriesLeft:
 def _meeting_called_to(plan: Plan, folder: Path) -> dict[str, list[str]]:
     """``plan`` を 2 巡り回し、人ごとに届いた、始まりの知らせ。"""
     memories = _play(plan, folder)
-    return {name: [text for text in memories.told(name) if _ONLY_TALK in text] for name in EVERYONE}
+    return {name: [text for text in memories.told(name) if "。集会室に" in text] for name in EVERYONE}
 
 
 def _called(how: str, gathering: str, caller: str, dead: dict[str, str]) -> dict[str, list[str]]:
     return {
-        name: [f"{'あなた' if name == caller else caller}が{how}。{dead.get(name, gathering)}{_ONLY_TALK}"]
+        name: [f"{'あなた' if name == caller else caller}が{how}。{dead.get(name, gathering + _ONLY_TALK)}"]
         for name in EVERYONE
     }
 
@@ -103,7 +103,7 @@ def _called(how: str, gathering: str, caller: str, dead: dict[str, str]) -> dict
 def test_the_button_names_the_missing_to_all_but_the_dead(
     deaths: Plan, gathering: str, dead: tuple[str, ...], tmp_path: Path
 ) -> None:
-    """ユラが 2 巡り目に緊急招集ボタンを押すと、生きている人全員に、そのとき死んでいる人の名前 (いなければ「集会室に全員が集まった。」) を入れた同じ知らせが 1 つ届く。既に死んでいる本人には、死者が 1 人でも 2 人でも「集会室に人が集まった。」が届き、自分の名前も、ほかの死者の名前も無い。"""
+    """ユラが 2 巡り目に緊急招集ボタンを押すと、生きている人全員に、そのとき死んでいる人の名前 (いなければ「集会室に全員が集まった。」) を入れた同じ知らせが 1 つ届く。既に死んでいる本人には、死者が 1 人でも 2 人でも「集会室に人が集まった。」までが届き、自分の名前も、ほかの死者の名前も、話すことと投票ができるという文も無い (#2689)。"""
     told = _meeting_called_to({**deaths, (2, _YURA): _PRESS}, tmp_path)
 
     assert told == _called("緊急招集をかけた", gathering, _YURA, dict.fromkeys(dead, "集会室に人が集まった。"))
@@ -117,7 +117,7 @@ def test_the_button_names_the_missing_to_all_but_the_dead(
 def test_reporting_a_body_names_everyone_dead_to_all_but_the_dead(
     deaths: Plan, missing: str, dead: tuple[str, ...], tmp_path: Path
 ) -> None:
-    """ハギが 2 巡り目に物資庫のモリを知らせると、生きている人全員に、まだ見つかっていない死者も含めた名前が届き、死んでいる本人には「集会室に人が集まった。」が届く。"""
+    """ハギが 2 巡り目に物資庫のモリを知らせると、生きている人全員に、まだ見つかっていない死者も含めた名前が届き、死んでいる本人には「集会室に人が集まった。」までが届く。"""
     told = _meeting_called_to({**deaths, (2, _HAGI): _reports(_MORI)}, tmp_path)
 
     assert told == _called(

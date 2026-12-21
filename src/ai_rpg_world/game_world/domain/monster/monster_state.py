@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.domain.condition.random_source import RandomSource
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.sound import HeardSound
 from ai_rpg_world.game_world.domain.value_object import (
     DescriptionText,
@@ -78,7 +79,7 @@ class AttackPerson:
 
     def carry_out(self, monster: Monster, facts: WorldFacts, world: WorldAggregates) -> None:
         # 襲いかかった文が、倒れた文より先に届くよう、襲ったことを先に起こす (#2547)
-        monster.remember_attack_on(self.person, facts.now())
+        monster.remember_attack_on(self.person, facts.now(), WhereItHappened.to(monster.body(), facts))
         self.attack.land_on(self.person, monster.monster_id, facts, world)
 
 

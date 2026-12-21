@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     compute_request_hash,
     reconstruct_request,
 )
-from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, result
+from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, result, told
 
 
 class TestExportPromptDataset:
@@ -136,6 +137,19 @@ class TestExportPromptDataset:
             export_prompt_dataset(run_dirs=[run_dir], out_dir=out_dir)
 
         assert (out_dir / "kept").exists()
+
+    def test_observations_are_archived_when_the_run_has_them(self, tmp_path: Path) -> None:
+        """観測の記録がある run では、生の記録の書庫にそのまま入る。この記録が入る前の run も止まらずに書き出せる。"""
+        rows = [told(0, {"a": "鐘が鳴った。"})]
+        new = record_run(tmp_path / "new", {"a": CHOOSING}, {"a": result()}, observations=rows)
+        old = record_run(tmp_path / "old", {"a": CHOOSING}, {"a": result()})
+        out_dir = tmp_path / "dataset"
+
+        export_prompt_dataset(run_dirs=[new, old], out_dir=out_dir)
+
+        [archived] = out_dir.rglob("observations.jsonl.gz")
+        assert "new" in archived.parts
+        assert gzip.decompress(archived.read_bytes()) == (new / "prompt_dataset" / "observations.jsonl").read_bytes()
 
     def test_unreadable_line_stops_the_export(self, tmp_path: Path) -> None:
         """読めない行のある run は、その行を黙って落とさずに止まる。"""

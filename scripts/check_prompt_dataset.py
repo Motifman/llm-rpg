@@ -97,16 +97,19 @@ def _errors_in_the_ending(run: RecordedRun) -> Iterable[str]:
     if run.ending.get("outcome") == "ERROR":
         yield "the run stopped on an error"
         return
-    for not_written in ("llm_calls_not_recorded", "choice_results_not_recorded"):
+    for not_written in ("llm_calls_not_recorded", "choice_results_not_recorded", "observations_not_recorded"):
         if run.ending.get(not_written):
             yield f"{not_written} is {run.ending[not_written]}"
     for field, name, rows in (
         ("llm_calls_recorded", "calls", run.calls),
         ("choice_results_recorded", "turn_results", run.choice_results),
+        ("observations_recorded", "observations", run.observations),
     ):
         counted = run.ending.get(field)
         if rows is not None and counted != len(rows):
             yield f"run_end says {field} is {counted} but {name}.jsonl has {len(rows)}"
+    if run.observations is None and run.ending.get("observations_recorded"):
+        yield "observations.jsonl is missing"
 
 
 def _errors_in_the_results(run: RecordedRun) -> Iterable[str]:

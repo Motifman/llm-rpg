@@ -32,6 +32,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 HARU = PersonId("haru")
@@ -125,7 +126,9 @@ def _raised(nouns: DeclaredNouns, name: str) -> Callable[[WorldSession], bool]:
 
 
 def _haru_falls(session: WorldSession) -> None:
-    session.aggregates().vitals(HARU).take_damage(Damage(10_000), session.facts().now(), WorldHappening())
+    session.aggregates().vitals(HARU).take_damage(
+        Damage(10_000), session.facts().now(), WorldHappening(), happened=UNWATCHED
+    )
 
 
 class TestGameWorldPlayWorldReactions:

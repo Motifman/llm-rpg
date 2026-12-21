@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, SpotId, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import character, compose_world, item_spec, nouns, spot
 
 _WORLD = WorldId("surroundings_world")
@@ -52,7 +53,7 @@ class TestVisibleSurroundingsSeenByPerson:
     def test_fainted_person_sees_nothing(self) -> None:
         """倒れたアリスには何も見えず、NothingInView になる。"""
         design, session = _opened_world()
-        session.aggregates().vitals(_ALICE).take_damage(Damage(999), WorldTick(0), WorldHappening())
+        session.aggregates().vitals(_ALICE).take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         seen = VisibleSurroundings.seen_by_person(_ALICE, session.facts(), design)
 

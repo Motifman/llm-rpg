@@ -671,6 +671,22 @@ class TestKeepersStrikeTheCrew:
         assert ({target for target, how in station.offered_on_people(_SENA) if how == _STRIKE}) == set()
         assert {target for target, how in station.offered_on_people(_KUZE) if how == _STRIKE} == {"mori", "sena"}
 
+    def test_the_dark_hides_everyone_from_the_keeper_until_a_lantern_is_held(self, station_drill: WorldDesign) -> None:
+        """停電中の物資庫で、クゼの一覧に「人を襲う」は出ない。ランタンを手に持つとモリに出て、襲うと、そばのセナに「クゼがモリに刃物を突き立てた。」と名前つきで届く。襲う役への説明「灯りのある場所でだけ人を襲える…」のとおり (#2689)。"""
+        station = _Station(station_drill)
+        for person in (_KUZE, _MORI, _SENA):
+            station.put(person, "storage")
+        station.uses_terminal(_KUZE, _CUT_POWER)
+        offered_in_the_dark = {target for target, how in station.offered_on_people(_KUZE) if how == _STRIKE}
+        station.chooses(_KUZE, "interact", target="非常用ランタンケース", how="ランタンを取り出す")
+        station.chooses(_KUZE, "hold_item", item="手提げランタン")
+        offered_by_lantern_light = {target for target, how in station.offered_on_people(_KUZE) if how == _STRIKE}
+
+        assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
+
+        assert (offered_in_the_dark, offered_by_lantern_light) == (set(), {"mori", "sena"})
+        assert any("クゼがモリに刃物を突き立てた。" in text for text in station.read_by(_SENA))
+
     def test_next_strike_waits_fifteen_ticks(self, station_drill: WorldDesign) -> None:
         """クゼがモリを襲ってから 14 巡りではセナを襲う操作が出ず、15 巡りで出る。"""
         station = _Station(station_drill)
@@ -1753,7 +1769,7 @@ class TestVents:
         assert _DUST in station.scene_of(_MORI)
 
 
-_CALLED_TO_THE_DEAD = "モリが緊急招集をかけた。集会室に人が集まった。ここでできるのは、話すことと投票だけになった。"
+_CALLED_TO_THE_DEAD = "モリが緊急招集をかけた。集会室に人が集まった。"
 _CALLED = (
     "モリが緊急招集をかけた。集会室に集まったが、アオイの姿は無かった。ここでできるのは、話すことと投票だけになった。"
 )
@@ -1763,7 +1779,7 @@ class TestMeetingNoticesReachEveryone:
     """招集した人の名前・票を入れたときの残りの人数・投票の結果が、観測所の誰に届くかを保証する (#2503)。"""
 
     def test_pressing_the_button_names_the_caller_to_everyone_in_the_world(self, station_drill: WorldDesign) -> None:
-        """アオイが死んだあとモリが集会室で緊急招集ボタンを押すと、機関室にいたハギに「モリが緊急招集をかけた。集会室に集まったが、アオイの姿は無かった。…」が届き、物資庫で死んで去ったアオイにも、自分の名前を外した「モリが緊急招集をかけた。集会室に人が集まった。…」が届く。"""
+        """アオイが死んだあとモリが集会室で緊急招集ボタンを押すと、機関室にいたハギに「モリが緊急招集をかけた。集会室に集まったが、アオイの姿は無かった。…」が届き、物資庫で死んで去ったアオイにも、自分の名前を外した「モリが緊急招集をかけた。集会室に人が集まった。」が届く。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _AOI)
         station.tick()
@@ -2084,7 +2100,7 @@ class TestMeetingNamesAndCarriesOutTheDead:
         ) in station.read_by(_AOI)
 
     def test_the_dead_hear_no_name_of_the_missing(self, station_drill: WorldDesign) -> None:
-        """クゼがモリを、ジンがセナを刺したあとハギがモリを知らせると、死んだモリにもセナにも「…集会室に人が集まった。…」だけが届き、姿の無い人の名前は、自分のものもほかの人のものも届かない (#2636)。"""
+        """クゼがモリを、ジンがセナを刺したあとハギがモリを知らせると、死んだモリにもセナにも「…集会室に人が集まった。」だけが届き、姿の無い人の名前は、自分のものもほかの人のものも届かない (#2636)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _MORI)
         _struck_down(station, _JIN, _SENA, "fuel_bay")
@@ -2093,7 +2109,7 @@ class TestMeetingNamesAndCarriesOutTheDead:
 
         station.does_to(_HAGI, _MORI, _REPORT)
 
-        told = "ハギが倒れている者を見つけたと知らせた。集会室に人が集まった。ここでできるのは、話すことと投票だけになった。"
+        told = "ハギが倒れている者を見つけたと知らせた。集会室に人が集まった。"
         for dead in (_MORI, _SENA):
             assert [text for text in station.read_by(dead) if "集会室に" in text] == [told]
 

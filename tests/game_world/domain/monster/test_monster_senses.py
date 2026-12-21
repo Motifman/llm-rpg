@@ -13,6 +13,7 @@ from ai_rpg_world.game_world.domain.whereabouts import NoRoute, NotAtSpot, Route
 from tests.game_world.domain.whereabouts._builders import path
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
 from tests.game_world.support.monster_senses_for_tests import MonsterSensesForTests
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _DEN, _EAST, _WEST = SpotId("den"), SpotId("east"), SpotId("west")
 _WAYS = {_EAST: path("den_east", "den", "east", ticks=1), _WEST: path("den_west", "den", "west", ticks=1)}
@@ -56,7 +57,7 @@ def _beast(state: MonsterState, hp: int = 60) -> Monster:
 
 
 def _sense(beast: Monster, here: SpotId | NotAtSpot, sounds: SoundsThisTick, now: int) -> Monster:
-    beast.sense(here, MonsterSensesForTests(_WaysFromTheDen(), sounds), WorldTick(now))
+    beast.sense(here, MonsterSensesForTests(_WaysFromTheDen(), sounds), WorldTick(now), happened=UNWATCHED)
     return beast
 
 
@@ -69,7 +70,7 @@ def _sounds(*heard: tuple[SpotId, int]) -> SoundsThisTick:
 
 def _sensed(sounds: SoundsThisTick) -> Monster:
     beast = _sleeping_beast()
-    beast.sense(_DEN, MonsterSensesForTests(_WaysFromTheDen(), sounds), WorldTick(1))
+    beast.sense(_DEN, MonsterSensesForTests(_WaysFromTheDen(), sounds), WorldTick(1), happened=UNWATCHED)
     return beast
 
 

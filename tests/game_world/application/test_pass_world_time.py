@@ -84,6 +84,7 @@ from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.domain.whereabouts._builders import CLOSED, door
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     CLEAR_TURNS_CLOUDY_ONE_IN_FOUR,
@@ -169,7 +170,9 @@ class _World:
     def knock_down(self, person: PersonId) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().vitals(person).take_damage(Damage(9999), session.facts().now(), WorldHappening())
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(9999), session.facts().now(), WorldHappening(), happened=UNWATCHED)
             )
         )
 
@@ -683,7 +686,11 @@ class TestAcceptWorldTimePassageDayPhase:
         """朝に入ると、広場で起きているハルに「空が白み、朝になった。」が届き、同じ広場で気を失っているアキには届かない。"""
         world = _World(characters=(character("haru", "plaza"), character("aki", "plaza")), day_night=_DAWN_AT_TICK_1)
         world.scope.run(
-            lambda session: session.aggregates().vitals(_AKI).take_damage(Damage(999), WorldTick(0), WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(_AKI)
+                .take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
+            )
         )
 
         received, _ = self._dawn(world)
@@ -694,7 +701,11 @@ class TestAcceptWorldTimePassageDayPhase:
         """気を失っているアキには、朝の知らせが起きてから知る知らせとしてたまらない。"""
         world = _World(characters=(character("haru", "plaza"), character("aki", "plaza")), day_night=_DAWN_AT_TICK_1)
         world.scope.run(
-            lambda session: session.aggregates().vitals(_AKI).take_damage(Damage(999), WorldTick(0), WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(_AKI)
+                .take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
+            )
         )
 
         self._dawn(world)

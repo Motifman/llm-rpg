@@ -1939,6 +1939,8 @@ person_interactions:
     hidden_while_unmet: true
     precondition:
       all_of:
+        - is_alive: target
+          failure_text: 相手はもう息をしていなかった。
         - is_down: target
           failure_text: 相手は倒れていなかった。
         - has_item: { who: actor, item_spec: first_aid, count: 1 }

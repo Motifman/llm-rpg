@@ -9,7 +9,7 @@
 3. `make experiment SCENARIO=data/scenarios/<シナリオ>.yaml MAX_WORLD_TICKS=3` で、スタブの run を回し、プロンプトの出方を見る (実 LLM なし)
 4. 実 LLM で回すときは、`"world": "game_world"` と `"scenario"` を書いた profile を `data/experiment_profiles/` に作り、名前を付けて回す
 
-回せるのは YAML のシナリオだけ。`data/scenarios/*.json` は古い世界のもので、渡すと run は始まらずに止まる。
+回せるのは YAML のシナリオだけ。古い世界の JSON のシナリオ 19 本は消した (#2668)。中身はタグ `before-old-world-removal` から読める。
 
 ## 記録を読む
 
@@ -18,6 +18,7 @@
 - どんな run だったか: `uv run python scripts/build_run_analysis.py <OUT>` で `<OUT>/analysis.html` を作る。LLM は呼ばない。`--compare-with <別の OUT>` で、数を並べて見られる
 - プロンプトと選ばれた行動: `uv run python scripts/build_prompt_viewer.py <OUT>` で HTML にする。元は `prompt_dataset/calls.jsonl`
 - 選んだ行動がどうなったか: `prompt_dataset/turn_results.jsonl`。欄の意味は [D2672](design_decisions/D2672.md)
+- 何が起きて、誰にどの文が届いたか: `prompt_dataset/observations.jsonl`。欄の意味は [D2672-4](design_decisions/D2672-4.md)
 - 記録に抜けや食い違いが無いか: `uv run python scripts/check_prompt_dataset.py --run-dir <OUT>`
 - 複数の run を横断して引く: `uv run python scripts/build_run_index.py` で `docs/experiments/run_index.jsonl` に足し、`jq` で引く
 - 終わりの世界と記憶: `world.sqlite` と `beings.sqlite`。表の形は [persistence.md](environment_model/design/persistence.md)

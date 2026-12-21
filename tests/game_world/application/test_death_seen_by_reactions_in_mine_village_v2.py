@@ -22,6 +22,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, FlagId, PersonId
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _WORLD = WorldId("world")
@@ -55,7 +56,9 @@ class _MineVillage:
     def haru_falls_and_waits_out_the_grace_but_one_tick(self) -> None:
         def work(session: WorldSession) -> None:
             facts = session.facts()
-            session.aggregates().vitals(_HARU).take_damage(Damage(10_000), facts.now(), WorldHappening())
+            session.aggregates().vitals(_HARU).take_damage(
+                Damage(10_000), facts.now(), WorldHappening(), happened=UNWATCHED
+            )
             # 猶予が尽きる 1 tick 前まで、ほかに何も起こさずに時計だけ進める
             for _ in range(facts.rules().death.grace.value - 1):
                 session.clock().advance(facts.day_night())

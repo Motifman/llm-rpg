@@ -700,6 +700,22 @@ def person_perceptions() -> PersonPerceptions:
             ),
             salience=Notable(),
         ),
+        fell_on_the_way=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("「{destination}」へ向かう途中の{actor}が倒れ、動かなくなった。"),
+                dim=TextWithUnassignedPeople("暗がりで、誰かが倒れた。"),
+            ),
+            salience=Notable(),
+        ),
+        died_on_the_way=replace(
+            lever_pulled_quietly(),
+            witness=replace(
+                seen_clearly_only("「{destination}」へ向かう途中の{actor}が倒れ、そのまま息絶えた。"),
+                dim=TextWithUnassignedPeople("暗がりで、誰かが倒れ、息をしなくなった。"),
+            ),
+            salience=Notable(),
+        ),
     )
 
 

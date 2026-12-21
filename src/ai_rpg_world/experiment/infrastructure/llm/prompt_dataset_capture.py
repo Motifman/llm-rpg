@@ -13,7 +13,7 @@ import logging
 import threading
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -199,6 +199,22 @@ class PromptDatasetCaptureSink:
             }
             with self._lock:
                 self._append_jsonl(self.dataset_dir / "turn_results.jsonl", payload)
+
+        self._handle_failure(_write)
+
+    def record_observations(
+        self, *, run_id: str, world_tick: int, action_kind: str | None, observations: Sequence[Mapping[str, Any]]
+    ) -> None:
+        def _write() -> None:
+            payload = {
+                "schema_version": SCHEMA_VERSION,
+                "run_id": run_id,
+                "world_tick": world_tick,
+                "action_kind": action_kind,
+                "observations": _to_jsonable(observations),
+            }
+            with self._lock:
+                self._append_jsonl(self.dataset_dir / "observations.jsonl", payload)
 
         self._handle_failure(_write)
 

@@ -14,7 +14,9 @@ from ai_rpg_world.game_world.domain.declaration.verb.perception_declaration impo
 from ai_rpg_world.game_world.domain.exception.monster_declaration_exception import (
     MonsterPerceptionNotFittingException,
 )
+from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.value_object import (
     DisplayName,
     MonsterId,
@@ -23,6 +25,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     SpotId,
     WorldTick,
 )
+from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, OpenArea
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, seen_clearly_only
 from tests.game_world.support.world_design_for_tests import monster_perceptions
 
@@ -96,13 +99,14 @@ class TestKindsOfMonsterStimuli:
         rows = monster_perceptions()
         den, beast, called, at = SpotId("den"), MonsterId("beast_1"), DisplayName("坑道の獣"), WorldTick(3)
         sayo = PersonId("sayo")
+        there = WhereItHappened(location=AtSpot(den, OpenArea()), present=PeopleWhoWereThere())
 
         stimuli = (
             *rows.appeared_at(den, DisplayName("坑道"), beast, called, at),
             *rows.left_from(den, DisplayName("坑道"), beast, called, at),
-            *rows.attacked_at(den, sayo, beast, called, at),
-            *rows.fled_at(den, beast, called, at),
-            *rows.died_at(den, sayo, called, at),
+            *rows.attacked_at(there, sayo, beast, called, at),
+            *rows.fled_at(there, beast, called, at),
+            *rows.died_at(there, sayo, called, at),
         )
 
         assert [stimulus.delivery_rank().kind for stimulus in stimuli] == [

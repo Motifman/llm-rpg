@@ -40,7 +40,7 @@ from tests.game_world.domain.effect._builders import (
 )
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.declarations_for_tests import HappeningForTests
-from tests.game_world.support.world_in_memory import world_in_memory
+from tests.game_world.support.world_in_memory import with_everyone_placed, world_in_memory
 
 _APPLE = item_spec("apple")
 _ROPE = item_spec("rope")
@@ -50,12 +50,14 @@ _ALICE_ACTS = ActionAttemptForTests(actor_id=ALICE)
 
 
 def _world(fractions: tuple[float, ...] = (), people: tuple[PersonId, ...] = (ALICE, BOB, CAROL)) -> WorldSession:
-    return world_in_memory(
-        world=WORLD,
-        people=people,
-        vitals=(vitals(ALICE), vitals(BOB), vitals(CAROL)),
-        inventories=(inventory(ALICE), inventory(BOB), inventory(CAROL)),
-        fractions=fractions,
+    return with_everyone_placed(
+        world_in_memory(
+            world=WORLD,
+            people=people,
+            vitals=(vitals(ALICE), vitals(BOB), vitals(CAROL)),
+            inventories=(inventory(ALICE), inventory(BOB), inventory(CAROL)),
+            fractions=fractions,
+        )
     )
 
 
@@ -208,12 +210,14 @@ class TestForEveryoneEffect:
 
     def test_refusal_for_one_person_undoes_only_that_persons_share(self) -> None:
         """縄を持つ Alice と Carol、持たない Bob の全員に「3 の痛手を受けて縄を 1 本失う」を当てると、Bob の分だけが断られて巻き戻り、Bob は傷つかず、ほかの 2 人は傷ついて縄を失う。"""
-        world = world_in_memory(
-            world=WORLD,
-            people=(ALICE, BOB, CAROL),
-            item_specs=(_ROPE,),
-            vitals=(vitals(ALICE), vitals(BOB), vitals(CAROL)),
-            inventories=(inventory(ALICE), inventory(BOB), inventory(CAROL)),
+        world = with_everyone_placed(
+            world_in_memory(
+                world=WORLD,
+                people=(ALICE, BOB, CAROL),
+                item_specs=(_ROPE,),
+                vitals=(vitals(ALICE), vitals(BOB), vitals(CAROL)),
+                inventories=(inventory(ALICE), inventory(BOB), inventory(CAROL)),
+            )
         )
         for person in (ALICE, CAROL):
             rope = world.aggregates().bring_item_into_world(_ROPE, WorldTick(0))

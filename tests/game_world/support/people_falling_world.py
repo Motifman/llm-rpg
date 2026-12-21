@@ -25,9 +25,11 @@ from ai_rpg_world.game_world.domain.declaration.verb.ending_declaration import E
 from ai_rpg_world.game_world.domain.declaration.verb.happening_declaration import HappeningDeclaration
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.perception.perception_delivery_report import StimulusDeliveryResult
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.rules.death_rule import DeathRule
 from ai_rpg_world.game_world.domain.value_object import Damage, DisplayName, PersonId, Ticks, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
@@ -139,7 +141,14 @@ class WorldOfEightPeople:
     def faints(self, person: PersonId) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().vitals(person).take_damage(Damage(999), session.facts().now(), WorldHappening())
+                session.aggregates()
+                .vitals(person)
+                .take_damage(
+                    Damage(999),
+                    session.facts().now(),
+                    WorldHappening(),
+                    happened=WhereItHappened.to(PersonBody(person), session.facts()),
+                )
             )
         )
 

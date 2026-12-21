@@ -47,6 +47,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.busy_for_tests import busy_until
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _MINE_VILLAGE = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _WORLD = WorldId("world")
@@ -120,7 +121,7 @@ class _Office:
             world = session.aggregates()
             for item in session.facts().inventory(_SAYO).items():
                 world.inventory(_SAYO).give_up(item, WorldTick(0))
-            world.vitals(_SAYO).take_damage(Damage(999), WorldTick(0), WorldHappening())
+            world.vitals(_SAYO).take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         self.scope.run(fall)
 
