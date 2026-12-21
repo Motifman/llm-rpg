@@ -278,7 +278,7 @@ class ActionPrerequisiteCheck:
 @dataclass(frozen=True)
 class AvailableAction:
     attempt: ActionAttempt
-    standing: Doable | NotNow | NotInThisStage
+    standing: Doable | NotYet | NotNow | NotInThisStage
 
 @final
 @dataclass(frozen=True)
