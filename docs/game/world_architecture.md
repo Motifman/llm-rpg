@@ -17,7 +17,6 @@
 | スポット・経路・作用・音の世界 | [`domain/world_graph/`](../../src/ai_rpg_world/domain/world_graph/)と[`application/world_graph/`](../../src/ai_rpg_world/application/world_graph/) |
 | 天候の更新 | [`SpotGraphEnvironmentStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_environment_stage_service.py) |
 | 時刻・昼夜 | [`SpotGraphDayNightStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_day_night_stage_service.py) |
-| 攻撃の調整 | [`SpotAttackOrchestrator`](../../src/ai_rpg_world/application/world_graph/spot_attack_orchestrator.py) |
 
 旧 `WorldQueryService` やタイル向けの `DefaultCurrentStateFormatter` は削除済み。
 観測の配信先と文を決めるコード、発言と出会いの記録は、#2668 で消した。
@@ -26,11 +25,11 @@
 
 | 領域 | 削除済み | 残るもの |
 | --- | --- | --- |
-| 世界と移動 | 物理マップ集約、タイル・物体・仕掛け、タイル移動・経路探索、旧シミュレーション | スポットグラフの移動・作用、`world` の天候・時刻・施設割当・座標などの共有の値 |
-| 戦闘と技能 | HitBox集約・衝突判定と専用保存先、タイルの技能実行、スキル定義の旧形・速度・命中パターン・追加効果 | 本番の攻撃、状態異常・能力補正、スキルの定義・装備・進行・消費 |
-| モンスターと追跡 | タイル専用の行動調整・受け手、`domain/pursuit`と旧追跡状態、個体の旧座標・初期座標・世界物体IDとその採番・検索 | `domain` の `MonsterAggregate` と、出現・攻撃を受ける処理。毎tickの行動・反応・群れの処理は消した (#2668) |
+| 世界と移動 | 物理マップ集約、タイル・物体・仕掛け、タイル移動・経路探索、旧シミュレーション | スポットグラフの移動、`domain` の作用、`world` の天候・時刻・施設割当・座標などの共有の値 |
+| 戦闘と技能 | HitBox集約・衝突判定と専用保存先、タイルの技能実行、スキル定義の旧形・速度・命中パターン・追加効果 | `domain` の状態異常・能力補正、スキルの定義・装備・進行・消費。攻撃の処理は消した (#2668) |
+| モンスターと追跡 | タイル専用の行動調整・受け手、`domain/pursuit`と旧追跡状態、個体の旧座標・初期座標・世界物体IDとその採番・検索 | `domain` の `MonsterAggregate` と、出現の処理。行動・反応・群れ・攻撃の処理は消した (#2668) |
 | プレイヤーの移動 | タイルの座標・経路・目的地を持つ`PlayerNavigationState` | スポット移動の`PlayerSpotNavigationState`、現在地の`SpotId`、移動途中の保存と再開 |
-| 採取と会話 | 物理マップ上の採集実行、NPC会話の木と専用保存先 | スポットの作用による採取、発言・囁き・音の伝播 |
+| 採取と会話 | 物理マップ上の採集実行、NPC会話の木と専用保存先 | `domain` のスポットの作用 (採取) と音の伝播 |
 | 経済・社会 | タイル由来のクエスト購読、ショップ・クエストの物理マップ依存 | SNS。取引・ギルド・クエスト・ショップは `domain` の集約だけが残る |
 | 保存 | 物理マップ・HitBox・NPC会話の専用保存先と接続 | SQLiteの過去migrationと表、SNSの保存先 |
 
