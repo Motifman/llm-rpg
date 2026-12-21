@@ -48,8 +48,8 @@ marker に分けてあります (`docs/llm_provider_selection.md` の「実呼�
 # quality の検査をまとめて走らせ、dump を再生成する
 uv run pytest -m quality
 
-# quality は既定で除外されるため、パス指定だけでは実行されない
-uv run pytest tests/quality/test_scenario_state_display_inventory.py
+# quality は既定で除外されるため、パス指定だけでは実行されない。1 つだけ回すときも -m quality を付ける
+uv run pytest tests/quality/test_ambiguous_action_name_inventory.py -m quality
 
 # 結果は docs/quality_checks/ の dump に上書き保存される。git diff で
 # 「前回 PR から prompt がどう変わったか」が確認できる
