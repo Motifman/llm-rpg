@@ -4,6 +4,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import final
 
+from ai_rpg_world.experiment.infrastructure.secret_masking import mask_secrets
+
 LITELLM_CLIENT_SETTING_KEYS = frozenset(
     {
         "LLM_MODEL",
@@ -51,7 +53,7 @@ class LiteLlmClientSettings:
             raise ValueError(f"LLM_RATE_LIMIT_RETRY_BASE_SLEEP={base_sleep} must be 0 or greater")
         return cls(
             model=_text(values, "LLM_MODEL"),
-            api_base=_text(values, "OPENAI_API_BASE"),
+            api_base=_api_base(values),
             openrouter_provider=_text(values, "OPENROUTER_PROVIDER"),
             openrouter_quantization=_text(values, "OPENROUTER_QUANTIZATION"),
             reasoning_effort=cls.reasoning_effort if effort is None else effort,
@@ -65,6 +67,16 @@ class LiteLlmClientSettings:
 
 def _text(values: Mapping[str, str], key: str) -> str | None:
     return (values.get(key) or "").strip() or None
+
+
+def _api_base(values: Mapping[str, str]) -> str | None:
+    url = _text(values, "OPENAI_API_BASE")
+    if url is not None and ("@" in url or mask_secrets(url) != url):
+        # 設定は run_start と manifest にそのまま残る。断る文も画面とログに残るので、値を書かない
+        raise ValueError(
+            "OPENAI_API_BASE must not contain a user name, a password or a key. Pass the key as OPENAI_API_KEY"
+        )
+    return url
 
 
 def _seconds(values: Mapping[str, str], key: str) -> float | None:
