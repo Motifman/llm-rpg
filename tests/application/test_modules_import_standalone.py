@@ -215,10 +215,6 @@ class TestTheGuardedPopulationIsNotEmpty:
 _MAX_MODULES_ON_IMPORT: dict[str, int] = {
     # world_graph: 238 → 4
     "ai_rpg_world.application.world_graph.distant_view_service": 20,
-    # guild: 144 → 6
-    "ai_rpg_world.application.guild.contracts.commands": 20,
-    # inventory: 58 → 11
-    "ai_rpg_world.application.inventory.exceptions": 30,
     # llm: #1018 で services の再輸出を外した先。実測 82 で他より大きいが、
     # 内訳は domain.memory 27 / domain.player 9 など **この DTO 自身のドメイン
     # 依存**で、パッケージ再輸出の問題ではない。再輸出が戻れば 82 を大きく

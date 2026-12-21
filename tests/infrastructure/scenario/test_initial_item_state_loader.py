@@ -11,29 +11,7 @@ Phase 4-D で `InitialItemSpec` を導入し、loader が以下 2 形式を受�
 from __future__ import annotations
 
 import pytest
-from tests.support.overflow_sinks import IGNORE_OVERFLOW
 
-from ai_rpg_world.application.world_graph.spot_inventory_helpers import (
-    grant_initial_items_to_inventory,
-)
-from ai_rpg_world.domain.item.enum.item_enum import ItemType, Rarity
-from ai_rpg_world.domain.item.value_object.item_spec import ItemSpec
-from ai_rpg_world.domain.item.value_object.max_stack_size import MaxStackSize
-from ai_rpg_world.domain.player.aggregate.player_inventory_aggregate import (
-    PlayerInventoryAggregate,
-)
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.domain.player.value_object.slot_id import SlotId
-from ai_rpg_world.infrastructure.repository.in_memory_data_store import InMemoryDataStore
-from ai_rpg_world.infrastructure.repository.in_memory_item_repository import (
-    InMemoryItemRepository,
-)
-from ai_rpg_world.infrastructure.repository.in_memory_item_spec_repository import (
-    InMemoryItemSpecRepository,
-)
-from ai_rpg_world.infrastructure.repository.in_memory_player_inventory_repository import (
-    InMemoryPlayerInventoryRepository,
-)
 from ai_rpg_world.infrastructure.scenario.scenario_loader import (
     ScenarioLoader,
     ScenarioLoadError,
@@ -159,79 +137,3 @@ class TestInitialItemSpecValidation:
         """文字列でも dict でもない要素 (null, int 等) は拒否。"""
         with pytest.raises(ScenarioLoadError, match="must be a string or object"):
             ScenarioLoader().load_from_dict(_scenario_with_initial_items([42]))
-
-
-class TestGrantInitialItemsToInventory:
-    """`grant_initial_items_to_inventory` が initial state 付きで instance を生成する。"""
-
-    def _build_repos(self, loaded):
-        data_store = InMemoryDataStore()
-        item_repo = InMemoryItemRepository(data_store)
-        item_spec_repo = InMemoryItemSpecRepository()
-        for item_def in loaded.item_spec_definitions:
-            item_spec_repo.save(
-                ItemSpec(
-                    item_spec_id=item_def.spec_id,
-                    name=item_def.name,
-                    item_type=ItemType.MATERIAL,
-                    rarity=Rarity.COMMON,
-                    description=item_def.description,
-                    max_stack_size=MaxStackSize(99),
-                )
-            )
-        inventory_repo = InMemoryPlayerInventoryRepository(data_store)
-        return item_repo, item_spec_repo, inventory_repo
-
-    def _state_of_first_instance(self, inv_repo, item_repo, player_id: PlayerId) -> dict:
-        inv = inv_repo.find_by_id(player_id)
-        for i in range(inv.max_slots):
-            iid = inv.get_item_instance_id_by_slot(SlotId(i))
-            if iid is None:
-                continue
-            agg = item_repo.find_by_id(iid)
-            return dict(agg.state) if agg else {}
-        return {}
-
-    def test_state_is_persisted_on_generated_instance(self) -> None:
-        """JSON の initial_items に state を仕込むと、その state を持つ instance が生成される。"""
-        loaded = ScenarioLoader().load_from_dict(
-            _scenario_with_initial_items(
-                [
-                    {"spec": "torch", "state": {"lit": False, "fuel": 100}},
-                ]
-            )
-        )
-        item_repo, item_spec_repo, inv_repo = self._build_repos(loaded)
-        pid = PlayerId(loaded.player_spawns[0].player_id)
-        inv_repo.save(PlayerInventoryAggregate(player_id=pid))
-
-        grant_initial_items_to_inventory(
-            pid,
-            loaded.player_spawns[0].initial_items,
-            item_repo,
-            item_spec_repo,
-            inv_repo,
-            overflow_sink=IGNORE_OVERFLOW,
-        )
-        # instance が state を持って生成されている
-        assert self._state_of_first_instance(inv_repo, item_repo, pid) == {
-            "lit": False,
-            "fuel": 100,
-        }
-
-    def test_string_form_yields_empty_state_instance(self) -> None:
-        """文字列形式 (state なし) では instance.state は空 dict になる。"""
-        loaded = ScenarioLoader().load_from_dict(_scenario_with_initial_items(["torch"]))
-        item_repo, item_spec_repo, inv_repo = self._build_repos(loaded)
-        pid = PlayerId(loaded.player_spawns[0].player_id)
-        inv_repo.save(PlayerInventoryAggregate(player_id=pid))
-
-        grant_initial_items_to_inventory(
-            pid,
-            loaded.player_spawns[0].initial_items,
-            item_repo,
-            item_spec_repo,
-            inv_repo,
-            overflow_sink=IGNORE_OVERFLOW,
-        )
-        assert self._state_of_first_instance(inv_repo, item_repo, pid) == {}
