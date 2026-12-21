@@ -78,6 +78,13 @@ def record_run(
     return out
 
 
+def change_call(out: Path, call_id: str, **changed: Any) -> None:
+    """記録した呼び出し 1 行の欄を差し替える。"""
+    path = out / "prompt_dataset" / "calls.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line]
+    rewrite_rows(path, [{**row, **changed} if row["llm_call_id"] == call_id else row for row in rows])
+
+
 def result(outcome: str = "DONE", reason_code: str | None = None) -> dict[str, Any]:
     return {"outcome": outcome, "reason_code": reason_code, "tool": "speak"}
 
