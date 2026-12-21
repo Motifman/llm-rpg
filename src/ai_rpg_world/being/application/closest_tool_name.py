@@ -74,7 +74,7 @@ def format_unsupported_tool_message(*, requested: str, valid_tools: Iterable[str
         head += f"。もしかして '{suggestion}' ですか?"
     else:
         head += "。"
-    tail = f" 現在使える tool: [{', '.join(valid_sorted)}]"
+    tail = f" 現在使えるツール: [{', '.join(valid_sorted)}]"
     return head + tail
 
 

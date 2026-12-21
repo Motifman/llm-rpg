@@ -441,7 +441,7 @@ class TestChooseAction:
         assert isinstance(attempt.response, AttemptTaken)
         assert attempt.move.tool_name == "pickup" and attempt.is_answered()
         assert noticed.body == (
-            "未対応のツールです: pickup。もしかして 'pickup_item' ですか? 現在使える tool: [interact, pickup_item, speak]"
+            "未対応のツールです: pickup。もしかして 'pickup_item' ですか? 現在使えるツール: [interact, pickup_item, speak]"
         )
         assert noticed.time == NOW
         assert attempt.response.taken == ActionTaken(
@@ -457,7 +457,7 @@ class TestChooseAction:
         attempt, noticed = _attempt_and_noticed(memories)
         assert isinstance(outcome, ActionNotChosen) and outcome.suggestion is None
         assert isinstance(attempt.response, AttemptTaken)
-        assert noticed.body == "未対応のツールです: gather。 現在使える tool: [interact, pickup_item, speak]"
+        assert noticed.body == "未対応のツールです: gather。 現在使えるツール: [interact, pickup_item, speak]"
 
 
 class TestUnofferedToolsAreTold:

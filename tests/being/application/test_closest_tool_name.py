@@ -24,7 +24,7 @@ class TestUnsupportedToolFailure:
             call_id="call_1", action_summary="speech_speech を実行しました。", accepted=False, time=NOW
         )
         assert failure.noticed.body == (
-            "未対応のツールです: speech_speech。もしかして 'speech_speak' ですか? 現在使える tool: [speech_speak, travel_to]"
+            "未対応のツールです: speech_speech。もしかして 'speech_speak' ですか? 現在使えるツール: [speech_speak, travel_to]"
         )
         assert (
             failure.noticed.route,
@@ -40,4 +40,4 @@ class TestUnsupportedToolFailure:
         )
 
         assert failure.suggestion is None
-        assert failure.noticed.body == "未対応のツールです: harvest。 現在使える tool: [travel_to]"
+        assert failure.noticed.body == "未対応のツールです: harvest。 現在使えるツール: [travel_to]"
