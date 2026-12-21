@@ -187,6 +187,7 @@ class SqliteWorldStore(WorldStore):
         self._connection = connection
         self._world = world
         self._owns_connection = owns_connection
+        self._last_read = _LastReadMementos()
 
     @classmethod
     def create(
@@ -335,7 +336,7 @@ class SqliteWorldStore(WorldStore):
     def session(self) -> SqliteWorldSession:
         if self._connection.in_transaction:
             raise WorldSessionStillOpenException("the previous session was neither committed nor rolled back")
-        return SqliteWorldSession(self._connection, self._world)
+        return SqliteWorldSession(self._connection, self._world, self._last_read)
 
     def read(self, work: Callable[[WorldFacts], _Result]) -> _Result:
         session = self.session()
@@ -424,10 +425,28 @@ class _HeldAggregate:
 
 
 @final
+class _LastReadMementos:
+    def __init__(self) -> None:
+        self._by_row: dict[tuple[str, str], tuple[StoredMemento, object]] = {}
+
+    def memento(self, key: str, stored: StoredMemento, memento_type: type[_Memento]) -> _Memento:
+        last = self._by_row.get((stored.kind, key))
+        if last is not None and last[0] == stored:
+            return cast(_Memento, last[1])
+        memento = GAME_WORLD_CODECS.memento(stored, memento_type)
+        self._by_row[(stored.kind, key)] = (stored, memento)
+        return memento
+
+    def forget(self, kind: str, key: str) -> None:
+        self._by_row.pop((kind, key), None)
+
+
+@final
 class SqliteWorldSession(WorldSession):
-    def __init__(self, connection: sqlite3.Connection, world: _OpenedWorld) -> None:
+    def __init__(self, connection: sqlite3.Connection, world: _OpenedWorld, last_read: _LastReadMementos) -> None:
         self._connection = connection
         self._world = world
+        self._last_read = last_read
         self._held: dict[tuple[str, str], _HeldAggregate] = {}
         self._taken_out: dict[tuple[str, str], AggregateWithMemento] = {}
         self._written_events: list[DomainEvent] = []
@@ -550,6 +569,7 @@ class SqliteWorldSession(WorldSession):
             held.read_state = stored.state
         for kind, key in self._taken_out:
             self._connection.execute("DELETE FROM world_state WHERE kind = ? AND key = ?", (kind, key))
+            self._last_read.forget(kind, key)
         aggregates = [held.aggregate for held in self._held.values()] + list(self._taken_out.values())
         for emitter in (aggregate for aggregate in aggregates if isinstance(aggregate, AggregateRoot)):
             self._written_events.extend(emitter.get_events())
@@ -572,7 +592,7 @@ class SqliteWorldSession(WorldSession):
         if row is None:
             raise AggregateNotInWorldException(f"this world holds no {kind} for {key}")
         version, state = row
-        memento = GAME_WORLD_CODECS.memento(StoredMemento(kind, version, state), memento_type)
+        memento = self._last_read.memento(key, StoredMemento(kind, version, state), memento_type)
         aggregate = from_memento(memento)
         self._held[(kind, key)] = _HeldAggregate(aggregate, state, memento)
         return aggregate
