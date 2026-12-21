@@ -317,30 +317,30 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert [attempt.item for attempt in office.acted() if isinstance(attempt, ItemDropAttempt)] == [first]
 
-    def test_inline_speech_is_spoken_in_an_ordinary_voice_after_the_main_action(
+    def test_inline_speech_is_spoken_in_an_ordinary_voice_before_the_main_action(
         self, mine_village: WorldDesign
     ) -> None:
-        """待つ行動に一言を添えると、待つことが確定したあとに、その一言がふつうの声の話す試みとして確定する。"""
+        """待つ行動に一言を添えると、その一言がふつうの声の話す試みとして確定してから、待つことが確定する (#2690)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("wait", say_inline="少し休もう")
 
         assert isinstance(reply, ActionDone)
-        assert [type(attempt).__name__ for attempt in office.acted()] == ["WaitAttempt", "SpeechAttempt"]
-        assert office.acted()[1] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("少し休もう"))
+        assert [type(attempt).__name__ for attempt in office.acted()] == ["SpeechAttempt", "WaitAttempt"]
+        assert office.acted()[0] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("少し休もう"))
 
     def test_holding_an_item_with_inline_speech_takes_effect_and_speaks(self, mine_village: WorldDesign) -> None:
-        """カンテラを手に持つ行動に一言を添えると、手に持つことが確定し、そのあとに一言がふつうの声の話す試みとして確定する (#2377)。"""
+        """カンテラを手に持つ行動に一言を添えると、一言がふつうの声の話す試みとして確定してから、手に持つことが確定する (#2377、#2690)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("hold_item", item="カンテラ", say_inline="これで足もとを照らす")
 
         assert isinstance(reply, ActionDone)
-        assert [type(attempt).__name__ for attempt in office.acted()] == ["HoldItemAttempt", "SpeechAttempt"]
-        assert office.acted()[1] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("これで足もとを照らす"))
+        assert [type(attempt).__name__ for attempt in office.acted()] == ["SpeechAttempt", "HoldItemAttempt"]
+        assert office.acted()[0] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("これで足もとを照らす"))
 
     def test_putting_an_item_away_with_inline_speech_takes_effect_and_speaks(self, mine_village: WorldDesign) -> None:
-        """手に持ったカンテラをしまう行動に一言を添えると、しまうことが確定し、そのあとに一言が話す試みとして確定する (#2377)。"""
+        """手に持ったカンテラをしまう行動に一言を添えると、一言が話す試みとして確定してから、しまうことが確定する (#2377、#2690)。"""
         office = _Office(mine_village)
         assert isinstance(office.gen_chooses("hold_item", item="カンテラ"), ActionDone)
         office.let_gen_finish_acting()
@@ -349,7 +349,7 @@ class TestTakeChosenAction:
         reply = office.gen_chooses("put_away_item", item="カンテラ", say_inline="しまっておく")
 
         assert isinstance(reply, ActionDone)
-        assert [type(attempt).__name__ for attempt in office.acted()] == ["PutAwayItemAttempt", "SpeechAttempt"]
+        assert [type(attempt).__name__ for attempt in office.acted()] == ["SpeechAttempt", "PutAwayItemAttempt"]
 
     def test_choosing_to_wait_replies_done_that_was_waiting(self, mine_village: WorldDesign) -> None:
         """待つを選ぶと、確定した返事 ActionDone は待つことだったと答える。"""
