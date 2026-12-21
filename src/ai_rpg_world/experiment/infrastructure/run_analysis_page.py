@@ -169,13 +169,18 @@ def _flow(analysis: RunAnalysis) -> list[str]:
     }
     for person, world_round in deaths.items():
         cells[world_round, person].append('<b class="died" title="死亡">†</b>')
+    decided = {
+        person: end.left_in_round for person, end in (analysis.ends or {}).items() if end.left_in_round is not None
+    }
+    for person, world_round in decided.items():
+        cells[world_round, person].append('<b title="結末が決まった">◆</b>')
     events = analysis.notable_events()
     outstanding = [event for event in events if event.stands_out]
     first_in_round = {event.world_round: at for at, event in reversed(list(enumerate(outstanding, start=1)))}
     rows = [
         _round_row(world_round, first_in_round.get(world_round), [cells[world_round, person] for person in people])
         for world_round in sorted(
-            {hand.world_round for hand in analysis.hands} | {*deaths.values()} | {*first_in_round}
+            {hand.world_round for hand in analysis.hands} | {*deaths.values()} | {*decided.values()} | {*first_in_round}
         )
     ]
     if analysis.ends is not None:
@@ -186,7 +191,7 @@ def _flow(analysis: RunAnalysis) -> list[str]:
     return [
         '<h2 id="nagare">出来事の流れ</h2>',
         '<p class="note">縦が巡り、横が人。押すとその手が開く。<b class="star">★</b> は目立つ出来事のあった巡りで、押すと下の出来事へ'
-        "飛ぶ。† は死亡。青い地は声を出した手、赤い枠と × は断られた手と選び間違い、点線の – は道具を選ばずに終わった呼び出し。"
+        "飛ぶ。† は死亡、◆ は生きて結末が決まったこと。青い地は声を出した手、赤い枠と × は断られた手と選び間違い、点線の – は道具を選ばずに終わった呼び出し。"
         "空いた所は手番が無かった。</p>",
         f'<div class="legend">{"".join(marks)}</div>',
         '<div class="card"><table class="flow"><thead><tr><th scope="col">巡り</th>',
@@ -210,7 +215,9 @@ def _round_row(world_round: int, event_number: int | None, cells: Sequence[Seque
 
 def _fate(analysis: RunAnalysis, person: str) -> str:
     end = (analysis.ends or {}).get(person)
-    return "記録なし" if end is None else end.fate.value
+    if end is None:
+        return "記録なし"
+    return end.fate.value + ("" if end.left_in_round is None else f" ({end.left_in_round} 巡り目)")
 
 
 def _notable(analysis: RunAnalysis, outstanding: Sequence[NotableEvent], others: Sequence[NotableEvent]) -> list[str]:
@@ -218,8 +225,12 @@ def _notable(analysis: RunAnalysis, outstanding: Sequence[NotableEvent], others:
     other_rows = "".join(_event_row(analysis, event, None) for event in others)
     return [
         "<h3>目立つ出来事</h3>",
-        '<p class="note">世界が手を止めさせるつもりで知らせた出来事。知らせの種類が記録に残っていない古い出来事は、'
-        "全員が知ったものだけを並べた。</p>",
+        '<p class="note">世界かシナリオが目立つとした出来事。発言と人の動作は、流れの表にその人の手として出ているので除く。'
+        "人ごとに文が違う出来事は 1 つにまとめた。</p>"
+        if analysis.origins_recorded
+        else '<p class="note">世界が手を止めさせるつもりで知らせた出来事。音や光景で届いたものは入っていない。'
+        "どの文が同じ出来事から出たかの記録が無い run なので、人ごとに文が違う出来事をまとめていない。"
+        "知らせの種類が記録に残っていない古い出来事は、全員が知ったものだけを並べた。</p>",
         f'<div class="card"><table class="events"><tbody>{rows}</tbody></table></div>'
         if rows
         else "<p>無い (0 件)</p>",
@@ -235,8 +246,17 @@ def _event_row(analysis: RunAnalysis, event: NotableEvent, anchor: str | None) -
     row = "<tr>" if anchor is None else f'<tr id="{anchor}">'
     return (
         f"{row}<td>{event.world_round} 巡り目</td>"
-        f'<td>{escape(event.text)}<p class="note">{event.people} / {len(analysis.names)} 人{hand}</p></td></tr>'
+        f'<td>{escape(event.text)}<p class="note">{event.people} / {len(analysis.names)} 人{hand}</p>{_tellings(event)}</td></tr>'
     )
+
+
+def _tellings(event: NotableEvent) -> str:
+    if not event.tellings:
+        return ""
+    told = "".join(
+        f"<tr><td>{escape('、'.join(names))}</td><td>{escape(text)}</td></tr>" for text, names in event.tellings.items()
+    )
+    return f"<details><summary>人ごとの文: {len(event.tellings)} 通り</summary><table><tbody>{told}</tbody></table></details>"
 
 
 def _cell(hand: RecordedCall) -> str:
@@ -436,6 +456,7 @@ def _record_gaps(analysis: RunAnalysis) -> list[str]:
         "読めない行": f"{sum(len(run.unreadable_lines) for run in analysis.runs)} 件",
         "書けなかった呼び出し": _counted_at_the_end(analysis, "llm_calls_not_recorded"),
         "書けなかった結果": _counted_at_the_end(analysis, "choice_results_not_recorded"),
+        "書けなかった出来事": _counted_at_the_end(analysis, "observations_not_recorded"),
         "呼び出しの記録が無い結果": f"{analysis.results_without_call()} 件",
     }
     links = "、".join(_link(hand) for hand in gaps)

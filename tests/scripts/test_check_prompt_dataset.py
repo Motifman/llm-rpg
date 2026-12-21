@@ -11,7 +11,7 @@ import pytest
 from scripts.check_prompt_dataset import check_prompt_dataset
 from scripts.run_scenario_experiment import main as run_experiment
 
-from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, result, rewrite_rows
+from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, result, rewrite_rows, told
 
 
 def _errors(*run_dirs: Path, split_map: Path | None = None) -> list[str]:
@@ -69,13 +69,23 @@ class TestCheckPromptDataset:
             ({"llm_calls_recorded": 5}, "run_end says llm_calls_recorded is 5 but calls.jsonl has 1"),
             ({"llm_calls_recorded": None}, "run_end says llm_calls_recorded is None but calls.jsonl has 1"),
             ({"choice_results_recorded": 4}, "run_end says choice_results_recorded is 4 but turn_results.jsonl has 1"),
+            ({"observations_not_recorded": 2}, "observations_not_recorded is 2"),
+            ({"observations_recorded": 4}, "run_end says observations_recorded is 4 but observations.jsonl has 1"),
         ],
     )
     def test_run_that_ended_with_a_lack_fails(self, ending: dict[str, Any], error: str, tmp_path: Path) -> None:
-        """例外で止まった run、書けなかった行のある run、run_end の数と呼び出しや結果の行の数が違う run は落ちる。"""
-        out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}, ending=ending)
+        """例外で止まった run、書けなかった行のある run、run_end の数と呼び出し、結果、観測の行の数が違う run は落ちる。"""
+        observations = [told(0, {"a": "鐘が鳴った。"})]
+        out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}, ending=ending, observations=observations)
 
         assert _errors(out) == [f"{out}: {error}"]
+
+    def test_only_a_run_that_counted_observations_must_have_them(self, tmp_path: Path) -> None:
+        """観測を書いたと数えた run に observations.jsonl が無ければ落ち、この記録が入る前の run は落ちない。"""
+        lost = record_run(tmp_path / "lost", {"a": CHOOSING}, {"a": result()}, ending={"observations_recorded": 1})
+        old = record_run(tmp_path / "old", {"a": CHOOSING}, {"a": result()})
+
+        assert _errors(lost, old) == [f"{lost}: observations.jsonl is missing"]
 
     @pytest.mark.parametrize(
         ("changed", "error"),

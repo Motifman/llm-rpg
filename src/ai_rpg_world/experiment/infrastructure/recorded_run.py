@@ -43,6 +43,7 @@ class RecordedRun:
     choice_results: Sequence[_Row] | None
     system_prompts: Sequence[_Row] | None
     toolsets: Sequence[_Row] | None
+    observations: Sequence[_Row] | None
     ending: Mapping[str, Any] | None
     unreadable_lines: Sequence[str]
 
@@ -87,6 +88,7 @@ def read_recorded_run(run_dir: Path) -> RecordedRun:
         choice_results=rows(dataset / "turn_results.jsonl", _RESULT_FIELDS),
         system_prompts=rows(dataset / "system_prompts.jsonl", ("system_prompt_id", "content")),
         toolsets=rows(dataset / "toolsets.jsonl", ("toolset_id", "tools")),
+        observations=rows(dataset / "observations.jsonl", ("run_id", "world_tick", "action_kind", "observations")),
         ending=next((event["payload"] for event in trace if event["kind"] == "run_end"), None),
         unreadable_lines=tuple(unreadable),
     )
