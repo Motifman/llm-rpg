@@ -27,7 +27,15 @@ from ai_rpg_world.being.application.action_tools import ActionTools  # noqa: E40
 from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply  # noqa: E402
 from ai_rpg_world.being.contract import Description  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.choice_results import ChoiceResultsWritten  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.choice_results_watched import (  # noqa: E402
+    ChoiceResultsWatched,
+    ChosenAction,
+)
+from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCallContext  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.llm_call_capture import LlmCallCapture  # noqa: E402
 from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
+from ai_rpg_world.game_world.domain.value_object import PersonId  # noqa: E402
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
@@ -336,6 +344,94 @@ class TestFuzzFindsNamesOfStrangers:
     def test_summary_says_when_no_stranger_was_in_sight(self) -> None:
         """名前を知らない人のいたターンが 0 のとき、まとめに、漏れを見ていないと出る。"""
         assert "名前を知らない人がいたターン: 0 回 (知らない名前の漏れは見ていない)" in fuzz.summarize([_fuzz(ticks=1)])
+
+
+class TestFuzzFindsChoicesWithoutAResult:
+    """fuzz が、選んだ行動がどうなったかの結果が残らなかったら見つけることを保証する (#2680)。"""
+
+    def _findings(self) -> set[tuple[str, str]]:
+        found = {(f.kind, f.detail) for f in _fuzz(ticks=2).findings}
+        assert found
+        return found
+
+    def test_every_choice_of_a_clean_run_is_checked(self) -> None:
+        """問題の無い run では何も見つけず、選んだ行動の数だけ照らしたことが、まとめに出る。"""
+        result = _fuzz(ticks=2)
+
+        assert result.findings == [] and result.choices_checked == len(result.actions) > 0
+        assert f"結果が残ったかを見た行動: {len(result.actions)} 件" in fuzz.summarize([result])
+
+    @pytest.mark.parametrize(
+        ("dropped", "expected"),
+        [({1}, ["の結果が無いまま、次の行動を選んだ"]), ({2}, ["の結果が無い"]), ({1, 2}, ["の結果が無い"] * 2)],
+    )
+    def test_result_dropped_on_the_way_is_found(
+        self, monkeypatch: pytest.MonkeyPatch, dropped: set[int], expected: list[str]
+    ) -> None:
+        """2 巡りで 2 回選ぶハルの、1 回目、2 回目、両方の結果がどこにも渡らないと、その回の行動だけを見つける。"""
+        handed = ChoiceResultsWritten.handed_to_world
+        turns: list[PersonId] = []
+
+        def dropping(self: ChoiceResultsWritten, who: PersonId, *rest: Any) -> None:
+            turns.append(who)
+            if who != PersonId("haru") or turns.count(who) not in dropped:
+                handed(self, who, *rest)
+
+        monkeypatch.setattr(ChoiceResultsWritten, "handed_to_world", dropping)
+
+        result = _fuzz(ticks=2)
+
+        assert turns.count(PersonId("haru")) == 2
+        assert [f.kind for f in result.findings] == ["lost_result"] * len(expected)
+        assert all(re.fullmatch(rf"ハル の [a-z_]+ {end}", f.detail) for f, end in zip(result.findings, expected))
+
+    def test_calls_missing_from_the_record_are_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """呼び出しの記録ごと抜けると、選んだ行動の数と記録の数が違うこととして見つける。"""
+        monkeypatch.setattr(LlmCallCapture, "capture", lambda self: None)
+
+        [(kind, detail)] = self._findings()
+
+        assert kind == "lost_result" and re.fullmatch(r"選んだ行動は \d+ 件、呼び出しの記録にあるのは 0 件", detail)
+
+    def test_result_told_twice_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """1 つの行動に結果が 2 つ残ると見つける。"""
+        record = LlmCallCapture.record_choice_result
+
+        def twice(self: LlmCallCapture, *rest: Any) -> None:
+            record(self, *rest)
+            record(self, *rest)
+
+        monkeypatch.setattr(LlmCallCapture, "record_choice_result", twice)
+
+        assert all(kind == "lost_result" and detail.endswith("の結果が 2 つある") for kind, detail in self._findings())
+
+    def test_result_of_another_tool_or_call_is_found(self) -> None:
+        """違う道具の結果が付いた行動と、呼び出しの記録が無い結果を見つける。"""
+        watched = ChoiceResultsWatched()
+        context = PromptDatasetCallContext(
+            llm_call_id="a",
+            run_id="",
+            world_id=None,
+            being_id="ada",
+            player_id=1,
+            persona_id="ada",
+            character_name="エイダ",
+            turn_index=1,
+            world_tick=3,
+            phase="choose_action",
+        )
+        watched.record_call(context=context, output={"tool": "speak"})
+        for call_id in ("a", "b"):
+            watched.record_turn_result(
+                llm_call_id=call_id, world_tick=3, result={"outcome": "DONE", "tool": "travel_to"}
+            )
+
+        found = watched.without_result([ChosenAction(3, "エイダ", "speak")])
+
+        assert [(one.world_tick, one.detail) for one in found] == [
+            (3, "エイダ の speak に、travel_to の結果が付いた"),
+            (3, "呼び出しの記録が無い結果がある"),
+        ]
 
 
 def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:

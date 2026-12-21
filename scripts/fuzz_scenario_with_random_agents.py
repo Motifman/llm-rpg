@@ -10,6 +10,7 @@ tick と行動の並びを添えて出す。
 - ``leak``: エージェントへの文に、内部の番号やシナリオの ID が出た
 - ``unreadable_candidates``: 候補表にスタブが読み戻せない行があった。でたらめな行動が黙って減る
 - ``stranger_name``: 手番の人が名前を知らない相手の名前が、その人への文かツールの定義に出た (#2680)
+- ``lost_result``: 選んだ行動に、どうなったかの結果がちょうど 1 つ残らなかった (#2680)
 
 漏れは、メッセージの本文とツール定義の説明文の両方で探す。Issue にしてまだ直っていない穴は
 ``KNOWN_HOLES`` に書く。見つけても run を失敗にせず、Issue 番号を添えて出す。
@@ -235,6 +236,13 @@ def describe_strangers_seen(turns: int, *, wears_name_tags: bool) -> str:
     return f"名前を知らない人がいたターン: {turns} 回{unseen}"
 
 
+def describe_choices_checked(checked: Sequence[int | None]) -> str:
+    choices = sum(count for count in checked if count is not None)
+    unfinished = sum(count is None for count in checked)
+    unseen = f" ({unfinished} run は最後まで回らず、見ていない)" if unfinished else ""
+    return f"結果が残ったかを見た行動: {choices} 件{unseen}"
+
+
 def describe_outcome(outcome_id: str, people: int, seeds: int) -> str:
     if people == 0:
         return f"結末 {outcome_id}: 0 人 (この結末は見ていない)"
@@ -253,6 +261,8 @@ class FuzzResult:
     strangers_seen: int = 0
     #: 全員の名前が見える世界。知らない名前の漏れが無いので、``stranger_name`` の検査をしない。
     wears_name_tags: bool = False
+    #: 結果が 1 つずつ残ったかを照らした行動の数。最後まで回らなかった run では None。
+    choices_checked: int | None = None
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
     async_event_delivery_failures: dict[str, int] = field(default_factory=dict)
     #: 道筋ごとに通った回数。世界の組み立てで落ちた run では None。
@@ -414,9 +424,10 @@ def run_random_agents_in_game_world(
     from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter
     from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter
     from ai_rpg_world.experiment.infrastructure.chain_following import ChainFollowing
+    from ai_rpg_world.experiment.infrastructure.choice_results_watched import ChoiceResultsWatched, ChosenAction
     from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
-    from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label
+    from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink, current_label
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
     from ai_rpg_world.experiment.infrastructure.stranger_names_watched import StrangerNamesWatched
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
@@ -430,6 +441,7 @@ def run_random_agents_in_game_world(
     )
     identifiers = game_world_identifiers(scenario_path)
     strangers = StrangerNamesWatched(scenario)
+    choice_results = ChoiceResultsWatched()
     result.wears_name_tags = strangers.wears_name_tags
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
@@ -514,7 +526,7 @@ def run_random_agents_in_game_world(
             play.watch_committed_events(paths)
             play.watch_committed_events(strangers)
             try:
-                played = play.play()
+                played = play.play(prompts=CountedPromptSink(choice_results))
             finally:
                 result.paths_taken = paths.counts()
                 result.outcomes_reached = paths.outcomes()
@@ -527,6 +539,10 @@ def run_random_agents_in_game_world(
             result.reached_tick = played.last_tick.value
             for reason in played.failed_choices:
                 result.findings.append(FuzzFinding("swallowed_exception", result.reached_tick, reason[:300]))
+            chosen = [ChosenAction(action.tick, action.who or "?", action.tool) for action in result.actions]
+            result.choices_checked = len(chosen)
+            for lost in choice_results.without_result(chosen):
+                result.findings.append(FuzzFinding("lost_result", lost.world_tick, lost.detail))
             result.async_event_delivery_failures = dict(played.writing_failures)
             for reason, count in played.writing_failures.items():
                 if reason in ASYNC_EVENT_DELIVERY_HOLE_REASONS:
@@ -629,6 +645,7 @@ def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
             lines.append(f"  {describe_path(path, sum(taken), sum(n > 0 for n in taken), declared=declared)}")
         strangers_seen = sum(run.strangers_seen for run in runs)
         lines.append(f"  {describe_strangers_seen(strangers_seen, wears_name_tags=runs[0].wears_name_tags)}")
+        lines.append(f"  {describe_choices_checked([run.choices_checked for run in runs])}")
         for outcome_id in runs[0].outcomes_reached or {}:
             reached = [(run.outcomes_reached or {}).get(outcome_id, 0) for run in runs]
             lines.append(f"  {describe_outcome(outcome_id, sum(reached), sum(n > 0 for n in reached))}")
