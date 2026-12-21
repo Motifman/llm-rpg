@@ -113,6 +113,9 @@ class TurnGuidance:
         return tuple(own_action_observation(warning, time, order) for warning in self.warnings)
 
 
+ReplyToChosenAction = ActionReply | TurnGuidance
+
+
 class MisfitChoicesReceiver(Protocol):
     def receive(self, tool_name: str) -> None: ...
 
@@ -150,7 +153,7 @@ class TakeChosenAction:
         self._settle = settle
         self._carry_out = CarryOutAction(scope, design)
 
-    def __call__(self, command: TakeChosenActionCommand) -> ActionReply | TurnGuidance:
+    def __call__(self, command: TakeChosenActionCommand) -> ReplyToChosenAction:
         chosen, now = self._scope.read(lambda facts: self._read(facts, command))
         entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command, now, self._misfits)
         return chosen.entered_through(entrances).warned(chosen.warnings)
