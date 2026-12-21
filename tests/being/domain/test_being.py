@@ -15,8 +15,6 @@ from ai_rpg_world.being.domain.being_exceptions import (
 )
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.domain.world.value_object.world_id import WorldId
 
 
 def _persona() -> Persona:

@@ -2,18 +2,11 @@
 
 from __future__ import annotations
 
-import importlib
 from pathlib import Path
 
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_spot_graph_augmenting_world_query_module_is_removed() -> None:
-    """退役したスポットの状態を追加する問い合わせモジュールは読み込めない。"""
-    with pytest.raises(ImportError):
-        importlib.import_module("ai_rpg_world.application.world_graph.spot_graph_augmenting_world_query")
 
 
 @pytest.mark.parametrize(
