@@ -295,7 +295,7 @@ class TestScenarioMetadata:
         """Phase 9-2: 既定 subsystem codec が登録されたので、capture_world
         には runtime が必要。空の subsystem 群でも世界 snapshot が成立する
         ことを担保するため、minimum stub を渡す。"""
-        from ai_rpg_world.infrastructure.services.in_memory_game_time_provider import InMemoryGameTimeProvider
+        from tests.support.game_time_provider_in_memory import InMemoryGameTimeProvider
 
         (wiring, _) = _make_wiring_stub()
         session = ExperimentSnapshotSession(wiring_result=wiring, snapshot_dir=tmp_path / "snap")

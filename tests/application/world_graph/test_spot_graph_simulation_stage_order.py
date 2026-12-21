@@ -23,6 +23,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import pytest
+from tests.support.game_time_provider_in_memory import (
+    InMemoryGameTimeProvider,
+)
 
 from ai_rpg_world.application.common.exceptions import SystemErrorException
 from ai_rpg_world.application.world_graph.exceptions import (
@@ -33,9 +36,6 @@ from ai_rpg_world.application.world_graph.spot_graph_simulation_application_serv
 )
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.infrastructure.services.in_memory_game_time_provider import (
-    InMemoryGameTimeProvider,
-)
 
 
 @dataclass

@@ -60,11 +60,6 @@ _LEGACY_UNIT_OF_WORK_FACTORY_PATHS = {
 
 _LEGACY_UNIT_OF_WORK_CLIENT_PATHS = _LEGACY_UNIT_OF_WORK_PATHS | _LEGACY_UNIT_OF_WORK_FACTORY_PATHS
 
-_LEGACY_LOAD_ONLY_MODULES = {
-    "ai_rpg_world.application.social.services.notification_event_handler_service",
-    "ai_rpg_world.application.social.services.relationship_event_handler_service",
-}
-
 
 def _relative_source_paths_containing(pattern: re.Pattern[str] | str) -> set[str]:
     result: set[str] = set()
@@ -117,12 +112,7 @@ def _package_import_graph() -> dict[str, set[str]]:
 
 def _production_reachable_application_modules() -> set[str]:
     graph = _package_import_graph()
-    roots = {
-        module
-        for module in graph
-        if module.startswith("ai_rpg_world.application.world_runtime.")
-        or module.startswith("ai_rpg_world.application.llm.services.world_llm_turn.")
-    }
+    roots = {module for module in graph if module.startswith("ai_rpg_world.application.llm.services.world_llm_turn.")}
     reachable = set(roots)
     pending = list(roots)
     while pending:
@@ -177,18 +167,18 @@ def test_legacy_unit_of_work_factory_imports_match_the_disconnected_allowlist() 
     assert actual == _LEGACY_UNIT_OF_WORK_FACTORY_PATHS
 
 
-def test_production_import_graph_has_only_known_load_only_legacy_modules() -> None:
-    """現行runtime・LLMがロードする旧clientを既知5 moduleから増やさない。"""
+def test_production_import_graph_loads_no_legacy_module() -> None:
+    """LLM のターンの配線から import をたどっても、旧 UnitOfWork を使う module には 1 つも届かない。"""
     legacy_client_modules = {
         "ai_rpg_world." + path.removesuffix(".py").replace("/", ".") for path in _LEGACY_UNIT_OF_WORK_CLIENT_PATHS
     }
     reachable = _production_reachable_application_modules()
 
-    assert reachable & legacy_client_modules == _LEGACY_LOAD_ONLY_MODULES
+    assert reachable & legacy_client_modules == set()
 
 
 def test_production_import_graph_does_not_construct_legacy_uow_clients() -> None:
-    """ロードのみの互換moduleを含め、現行compositionから旧client classを構築しない。"""
+    """LLM のターンの配線から import をたどれる module は、旧 UnitOfWork を使うクラスを構築しない。"""
     module_paths = _package_module_paths()
     legacy_client_modules = {
         "ai_rpg_world." + path.removesuffix(".py").replace("/", ".") for path in _LEGACY_UNIT_OF_WORK_CLIENT_PATHS

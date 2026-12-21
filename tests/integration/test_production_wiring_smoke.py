@@ -33,19 +33,11 @@ PR #443 の実機 run で連続発覚した silent failure 系 bug (PR #439 / #4
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
-
 import pytest
 
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
-
-_SCENARIOS_DIR = Path(__file__).resolve().parents[2] / "data" / "scenarios"
-# 4 player / spot_graph / inventory / monster を全部含むので production wiring の
-# 縮図として最も妥当。test_survival_island_episodic_smoke.py と同じ選択。
-_SCENARIO = _SCENARIOS_DIR / "survival_island_v2.json"
 
 
 @pytest.fixture(autouse=True)
@@ -73,68 +65,9 @@ def _isolate_env(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-def _build_runtime(config: Any = None) -> Any:
-    """解決済み設定を渡して production runtime を構築する。"""
-    from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-
-    return create_world_runtime(_SCENARIO, config=config)
-
-
 # ──────────────────────────────────────────────────────────────────
 # Short-term memory: env <-> 実体一致
 # ──────────────────────────────────────────────────────────────────
-
-
-class TestBeingShortTermMemoryWiring:
-    """本番の配線で、ゲームの出来事が Being の短期記憶に入り、いきさつを書く LLM の経路が設定どおりにつながることを保証する (design_decisions D1824-24)。
-
-    今の短期記憶 (``SummarizingShortTermMemory``) を消す前は、ここでその実体と要約の LLM の経路を見ていた
-    (PR #439 / #444 の静かな失敗の再発防止)。同じ形の失敗を、Being の短期記憶の配線で見張る。
-    """
-
-    def test_game_events_are_copied_into_the_being_short_term_memory(self) -> None:
-        """ストアに足した出来事を、写す処理 (PlayerShortTermMemoryCopy) が聞いている。"""
-        runtime = _build_runtime()
-
-        assert runtime._being_short_term_memory_copy is not None
-        assert runtime._being_short_term_memory_copy.on_appended in runtime._recent_event_store._append_listeners
-
-    def test_stub_client_writes_backstories_with_the_stub_completion(self) -> None:
-        """LLM_CLIENT=stub なら、いきさつはスタブの完了で書く。"""
-        from ai_rpg_world.application.llm.services.stub_backstory_completion import stub_backstory_completion
-
-        runtime = _build_runtime(ResolvedLlmRuntimeConfig.for_tests(llm_client_kind="stub"))
-
-        assert _backstory_completion(runtime) is stub_backstory_completion
-
-    def test_litellm_client_writes_backstories_through_the_client(self) -> None:
-        """LLM_CLIENT=litellm なら、いきさつは LiteLLMClient の complete_short_term_summary_json で書く。スタブに落ちていない。"""
-        from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
-
-        runtime = _build_runtime(
-            ResolvedLlmRuntimeConfig.for_tests(
-                llm_client_kind="litellm",
-                llm_model="openai/gpt-4o-mini",
-                llm_api_key="sk-test-dummy",
-            )
-        )
-
-        completion = _backstory_completion(runtime)
-        assert isinstance(getattr(completion, "__self__", None), LiteLLMClient)
-        assert completion.__name__ == "complete_short_term_summary_json"
-
-
-def _backstory_completion(runtime: Any) -> Any:
-    from ai_rpg_world.being.application.handlers.write_backstory_handler import WriteBackstoryHandler
-
-    dispatcher = runtime._being_short_term_memory_store._handoff.__self__
-    handlers = [
-        r.handler.handler
-        for r in dispatcher._after_commit
-        if isinstance(getattr(r.handler, "handler", None), WriteBackstoryHandler)
-    ]
-    assert handlers, "いきさつを書くハンドラが登録されていない"
-    return handlers[0]._write._writer._complete_json
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -187,31 +120,3 @@ class TestLiteLLMClientTimeout:
 # ──────────────────────────────────────────────────────────────────
 # 設定の注入経路
 # ──────────────────────────────────────────────────────────────────
-
-
-class TestConfigInjection:
-    """PR #448 (PR 3/6): create_world_runtime に ResolvedLlmRuntimeConfig
-    を直接渡せる経路の確認。entrypoint が一度だけ ``from_mapping()`` を呼んで全部に
-    渡し回す形を構造で保証する。"""
-
-    def test_uses_cfg(self) -> None:
-        """cfg を渡したら、runtime はその cfg の値を設定として持つ。
-
-        = 設定入力経路を 1 つにする原則の構造的保証。
-        """
-        from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
-            ResolvedLlmRuntimeConfig,
-        )
-        from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-
-        cfg = ResolvedLlmRuntimeConfig.for_tests(being_episode_index_limit=7)
-        runtime = create_world_runtime(_SCENARIO, config=cfg)
-        assert runtime._runtime_config.being_episode_index_limit == 7
-
-    def test_cfg_empty_config_default(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """cfg 引数省略時は環境変数の LLM_MODEL を読まず、空設定の既定 (モデル無し) になる。"""
-        from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-
-        monkeypatch.setenv("LLM_MODEL", "openrouter/google/gemma-4-31b-it")
-        runtime = create_world_runtime(_SCENARIO)  # cfg 省略
-        assert runtime._runtime_config.llm_model is None

@@ -17,10 +17,7 @@ from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_ASSESS_SITUATI
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from tests.application.llm.services.world_llm_turn.test_truncated_output_retry import _Client, _Cut, _one_step_wiring
-from tests.integration.test_being_event_handoff_runtime import _runtime, _seen
 from tests.integration.test_world_runtime_current_runtime_contract import _GatedReasonFirstRuntime
-
-_STUBS = "ai_rpg_world.application.llm.services"
 
 
 def _without_random_ids(text: str) -> str:
@@ -53,29 +50,6 @@ def _two_step_turn(responses: list[Any]) -> tuple[Any, Any]:
     return wiring.run_turn(PlayerId(1)), runtime.trace_recorder.records
 
 
-def _writing(monkeypatch: pytest.MonkeyPatch, stub: str, failure: Exception, *, leaving: bool) -> list[Any]:
-    def fail(*_: Any) -> Any:
-        raise failure
-
-    monkeypatch.setattr(f"{_STUBS}.{stub}", fail)
-    runtime, recorder, being_id = _runtime()
-    memory = runtime._being_short_term_memory_store.get(being_id)
-    for turn in range(20):
-        memory.perceive(_seen(), current_turn=turn)
-    if not leaving:
-        memory.end_turn(turn=20)
-    runtime._being_short_term_memory_store.save(memory)
-    if leaving:
-        runtime.write_episodes_on_leaving()
-    runtime.async_event_executor.shutdown(timeout=5)
-    runtime.apply_async_results(runtime.get_player_ids()[0])
-    varying = {"event_id", "latency_ms", "wall_latency_ms"}
-    return sorted(
-        _without_random_ids(repr((event.kind, {k: v for k, v in event.payload.items() if k not in varying})))
-        for event in recorder.events
-    )
-
-
 class TestLlmCallFailuresEndTheSame:
     """古い世界が LLM を呼ぶどの道でも、LlmApiCallException を今の基底で投げた結末が、ApplicationException を基底にしていたときと同じになることを保証する。"""
 
@@ -104,29 +78,3 @@ class TestLlmCallFailuresEndTheSame:
 
         assert now.success is False
         assert (now, _without_random_ids(repr(now_trace))) == (before, _without_random_ids(repr(before_trace)))
-
-    @pytest.mark.parametrize(
-        ("stub", "leaving", "left_in_trace"),
-        [
-            ("stub_backstory_completion.stub_backstory_completion", False, "WriteBackstoryHandler"),
-            (
-                "stub_episode_writing_completion.StubEpisodeWritingCompletion.complete_episode_writing_json",
-                False,
-                "WriteEpisodesHandler",
-            ),
-            (
-                "stub_episode_writing_completion.StubEpisodeWritingCompletion.complete_episode_writing_json",
-                True,
-                "'outcome': 'failed'",
-            ),
-        ],
-    )
-    def test_writing_memory_fails_the_same_way(
-        self, stub: str, leaving: bool, left_in_trace: str, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """いきさつ、範囲のエピソード、離れるときのエピソードを書く呼び出しが落ちると、例外は外へ出ず、trace に残る失敗が基底を替える前と同じ。"""
-        before = _writing(monkeypatch, stub, _failure_as_before(), leaving=leaving)
-        now = _writing(monkeypatch, stub, _failure_now(), leaving=leaving)
-
-        assert any(left_in_trace in event and "LlmApiCallException" in event for event in now)
-        assert now == before
