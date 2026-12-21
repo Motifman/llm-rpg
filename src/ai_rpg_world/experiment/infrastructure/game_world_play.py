@@ -33,6 +33,7 @@ from ai_rpg_world.being.domain.working_memory import Closing
 from ai_rpg_world.being.infrastructure.memory_writing_on_threads import MemoryWritingOnThreads
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
 from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee, DomainEvent, EventDispatcher, EventHandler
+from ai_rpg_world.experiment.infrastructure.choice_results import ChoiceResultsWritten
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import (
     STOP_AT_ROUND_LIMIT_BY_INTERRUPTING,
     GameWorldPlaySettings,
@@ -186,6 +187,8 @@ class GameWorldPlayResult:
     choices_resent_without_thinking: int = 0
     resent_choices_still_without_a_move: int = 0
     llm_calls_not_recorded: int = 0
+    choice_results_recorded: int = 0
+    choice_results_not_recorded: int = 0
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
@@ -387,6 +390,7 @@ class GameWorldPlay:
             round_limit=RoundCount(round_limit),
             wake_waiting_after=RoundCount(settings.wake_waiting_after_rounds),
         )
+        self._choice_results = ChoiceResultsWritten(self._capture)
         index_shown = settings.episode_index_enabled
         steps = BeingTurnSteps(
             world=world,
@@ -422,6 +426,7 @@ class GameWorldPlay:
             describe_taken=DescribeActionTaken(world, scope, design, day_night),
             receive_taken=ReceiveActionTaken(being_scope),
             end_being_turn=EndBeingTurn(being_scope),
+            choice_results=self._choice_results,
         )
         self._world_has_ended = WorldHasEnded(scope)
         self._play_rounds = PlayRounds(
@@ -473,6 +478,8 @@ class GameWorldPlay:
                 for number, role in enumerate(roles, start=1)
             }
             stopped = self._play_rounds(PlayRoundsCommand(self.world))
+            for discarded in stopped.discarded:
+                self._choice_results.discarded(discarded)
             stopped_as = self._stopped_as(stopped)
             left_environment: tuple[PersonLeftEnvironment, ...] = ()
             if stopped_as is RoundsStoppedAs.ENDED:
@@ -504,6 +511,8 @@ class GameWorldPlay:
             choices_resent_without_thinking=resent.resent,
             resent_choices_still_without_a_move=resent.still_without_a_move,
             llm_calls_not_recorded=0 if self._capture.sink is None else self._capture.sink.failed,
+            choice_results_recorded=0 if self._capture.sink is None else self._capture.sink.turn_results_recorded,
+            choice_results_not_recorded=0 if self._capture.sink is None else self._capture.sink.turn_results_failed,
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,

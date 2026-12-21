@@ -126,6 +126,8 @@ class TurnSpentRecalling:
 
     move: AgentMove
     exchange: LlmExchange
+    taken: ActionTaken
+    noticed: Observation
 
 
 @dataclass(frozen=True)
@@ -135,15 +137,19 @@ class TurnSpentRevisingIndex:
     move: AgentMove
     exchange: LlmExchange
     revision: EpisodeIndexRevisionOutcome
+    taken: ActionTaken
+    noticed: Observation
 
 
 @dataclass(frozen=True)
 class ActionNotChosen:
-    """``requested_tool`` は出していないツールの名前。ツールを 1 つも呼ばなかったときは None。"""
+    """``requested_tool`` は出していないツールの名前。ツールを 1 つも呼ばなかったときは None で、本人には何も伝えない。"""
 
     requested_tool: str | None
     suggestion: str | None
     exchange: LlmExchange
+    taken: ActionTaken | None = None
+    noticed: Observation | None = None
 
 
 class UnofferedToolsReceiver(Protocol):
@@ -334,28 +340,34 @@ class ChooseAction:
             RecallEpisodesCommand(being_id=turn.being_id, arguments=turn.call.arguments, turn=turn.number)
         )
         move = turn.own_tool_move()
+        taken = turn.own_tool_taken(accepted=recalled.succeeded)
+        noticed = own_action_noticed(recalled.body, turn.command.now)
         self._act(
             turn,
             move,
             call_text=recall_call_text(turn.call.tool_name, turn.call.arguments),
-            taken=turn.own_tool_taken(accepted=recalled.succeeded),
-            noticed=own_action_noticed(recalled.body, turn.command.now),
+            taken=taken,
+            noticed=noticed,
         )
-        return TurnSpentRecalling(move=move, exchange=turn.exchange)
+        return TurnSpentRecalling(move=move, exchange=turn.exchange, taken=taken, noticed=noticed)
 
     def _revise(self, turn: _Turn) -> TurnSpentRevisingIndex:
         revised = turn.parts.revise_episode_index.execute(
             ReviseEpisodeIndexCommand(being_id=turn.being_id, arguments=turn.call.arguments, turn=turn.number)
         )
         move = turn.own_tool_move()
+        taken = turn.own_tool_taken(accepted=revised.succeeded)
+        noticed = own_action_noticed(revised.body, turn.command.now)
         self._act(
             turn,
             move,
             call_text=index_revision_call_text(turn.call.tool_name, turn.call.arguments),
-            taken=turn.own_tool_taken(accepted=revised.succeeded),
-            noticed=own_action_noticed(revised.body, turn.command.now),
+            taken=taken,
+            noticed=noticed,
         )
-        return TurnSpentRevisingIndex(move=move, exchange=turn.exchange, revision=revised.revision)
+        return TurnSpentRevisingIndex(
+            move=move, exchange=turn.exchange, revision=revised.revision, taken=taken, noticed=noticed
+        )
 
     def _act_on_world(self, turn: _Turn, tools: ActionTools) -> ActionChosen | ActionNotChosen:
         call = turn.call
@@ -375,7 +387,13 @@ class ChooseAction:
                 taken=failure.taken,
                 noticed=failure.noticed,
             )
-            return ActionNotChosen(requested_tool=call.tool_name, suggestion=failure.suggestion, exchange=turn.exchange)
+            return ActionNotChosen(
+                requested_tool=call.tool_name,
+                suggestion=failure.suggestion,
+                exchange=turn.exchange,
+                taken=failure.taken,
+                noticed=failure.noticed,
+            )
         # 試みより先に書く。試みを残してから書けずに止まると、世界に渡らない試みが結果を待ち続ける。
         # 行動が世界に断られても、書いたことは本人がしたことなので残る。
         memo_rejections = self._write_memo(turn)

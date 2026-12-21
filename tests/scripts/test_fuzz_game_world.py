@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +22,9 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     run_random_agents_in_game_world,
 )
 
-from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # noqa: E402
+from ai_rpg_world.being.application.action_tools import ActionTools  # noqa: E402
+from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply  # noqa: E402
+from ai_rpg_world.being.contract import Description  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
@@ -169,6 +173,65 @@ class TestFuzzInTheGameWorld:
 
         assert {f.kind for f in result.findings} == {"exception"}
         assert "candidate table changed shape" in result.findings[0].detail
+
+    def test_scenario_identifier_only_in_a_tool_description_is_found_as_a_leak(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """送る文には出ず、ツールの説明にだけシナリオの ID (lift_key) が混ざっても、leak として見つける。"""
+        definitions = ActionTools.definitions
+
+        def naming_an_identifier(self: ActionTools) -> tuple[dict[str, Any], ...]:
+            return tuple(
+                {**tool, "function": {**tool["function"], "description": "lift_key を使う。"}}
+                for tool in definitions(self)
+            )
+
+        monkeypatch.setattr(ActionTools, "definitions", naming_an_identifier)
+
+        assert [(f.kind, f.detail) for f in _fuzz(ticks=1).findings] == [("leak", "lift_key を使う。")]
+
+    def test_candidate_row_the_stub_cannot_read_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """候補表に、でたらめなスタブが読み戻せない書き方の行が混ざると、unreadable_candidates としてその行を 1 回だけ出す。"""
+        candidate_table = ActionTools.candidate_table
+
+        def with_a_broken_row(self: ActionTools) -> Description | None:
+            table = candidate_table(self)
+            assert table is not None
+            return replace(table, text=f"つるはし → 拾う\n{table.text}")
+
+        monkeypatch.setattr(ActionTools, "candidate_table", with_a_broken_row)
+
+        findings = _fuzz(ticks=1).findings
+
+        assert [(f.kind, f.detail) for f in findings] == [("unreadable_candidates", "つるはし → 拾う")]
+
+    def test_error_log_during_the_run_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """run を止めずに ERROR ログだけを出す不具合があると、logged_error としてログの文を出す。"""
+        choose = random_action_choosing.choose_random_call
+
+        def logging_an_error(*args: Any, **kwargs: Any) -> dict[str, Any] | None:
+            logging.getLogger("fuzz_test").error("could not keep the candidate")
+            return choose(*args, **kwargs)
+
+        monkeypatch.setattr(random_action_choosing, "choose_random_call", logging_an_error)
+
+        findings = _fuzz(ticks=1).findings
+
+        assert {(f.kind, f.detail) for f in findings} == {("logged_error", "fuzz_test: could not keep the candidate")}
+
+    def test_failed_choosing_call_is_found_though_the_run_goes_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """行動を選ぶ LLM の呼び出しが失敗し続けると、run は巡りの上限まで進み、失敗の理由を swallowed_exception として出す。"""
+
+        def failing(*_: Any, **__: Any) -> dict[str, Any] | None:
+            raise ActionChoosingCallFailed("no reply from the model")
+
+        monkeypatch.setattr(random_action_choosing, "choose_random_call", failing)
+
+        result = _fuzz(ticks=1)
+
+        assert result.reached_tick == 1
+        assert {f.kind for f in result.findings} == {"swallowed_exception"}
+        assert all("no reply from the model" in f.detail for f in result.findings)
 
     def test_identifiers_come_from_the_nouns_and_the_item_specs(self) -> None:
         """廃坑の山村 v2 の識別子に、場所 (north_shaft_head) と品物 (lift_key) が入り、下線の無い名前は入らない。"""
