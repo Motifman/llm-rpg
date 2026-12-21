@@ -1,78 +1,10 @@
-"""物の状態のうち、時間を記録した key が、見える状態に出ないことを保証する。"""
+"""SpotObject の visible_state から外れるのは、備蓄プールの key だけであることを保証する。"""
 
 from __future__ import annotations
 
 
-class TestEachLayerHoldsOnItsOwn:
-    """2 段の守りを、1 段ずつ確かめる。
-
-    観測から見ると 2 段が重なっているので、**どちらか片方を壊しても観測は
-    無事**になる。それでは片方が壊れたことに気付けないので、段ごとに見る。
-    """
-
-    def test_the_effect_hides_a_key_it_writes_into_another_object(self) -> None:
-        """別の物体に手番を書き込むと、書かれた側の伏せる集合に入る。
-
-        読み込み時の導出は自分に書く宣言しか拾えない。**別の物体を指す経路は
-        ここでしか守れない。**
-        """
-        from ai_rpg_world.domain.common.value_object import WorldTick
-        from ai_rpg_world.domain.world_graph.entity.spot_interior import SpotInterior
-        from ai_rpg_world.domain.world_graph.entity.spot_object import SpotObject
-        from ai_rpg_world.domain.world_graph.enum.interaction_effect_type import (
-            InteractionEffectTypeEnum,
-        )
-        from ai_rpg_world.domain.world_graph.enum.spot_object_type import (
-            SpotObjectTypeEnum,
-        )
-        from ai_rpg_world.domain.world_graph.service.world_graph_effect_service import (
-            WorldGraphEffectService,
-        )
-        from ai_rpg_world.domain.world_graph.value_object.interaction_effect import (
-            InteractionEffect,
-        )
-        from ai_rpg_world.domain.world_graph.value_object.spot_object_id import (
-            SpotObjectId,
-        )
-
-        def _object(object_id: int, name: str) -> SpotObject:
-            return SpotObject(
-                object_id=SpotObjectId.create(object_id),
-                name=name,
-                description="",
-                object_type=SpotObjectTypeEnum.OTHER,
-                state={},
-                interactions=(),
-            )
-
-        lever, furnace = _object(1, "レバー"), _object(2, "炉")
-        interior = SpotInterior(
-            sub_locations=(),
-            objects=(lever, furnace),
-            ground_items=(),
-            discoverable_items=(),
-        )
-        effect = InteractionEffect(
-            effect_type=InteractionEffectTypeEnum.RECORD_OBJECT_STATE_TICK,
-            parameters={"state_key": "started_at_tick", "object_id": 2},
-        )
-
-        result = WorldGraphEffectService().apply_effects(
-            interior=interior,
-            acting_object=lever,
-            effects=[effect],
-            world_flags=frozenset(),
-            current_tick=WorldTick(9),
-        )
-
-        written = next(obj for obj in result.new_interior.objects if int(obj.object_id) == 2)
-        assert written.state["started_at_tick"] == 9
-        assert "started_at_tick" in written.hidden_state_keys
-        assert written.visible_state() == {}
-
-
 class TestTheEngineOwnedNamesStayHardcoded:
-    """engine 自身が書き込む key の直書きは残す。"""
+    """visible_state が、名前で外す key と外さない key。"""
 
     def test_the_stock_pool_keys_are_still_excluded_by_name(self) -> None:
         """備蓄プールの key は、宣言が無くても名前で除外され続ける。

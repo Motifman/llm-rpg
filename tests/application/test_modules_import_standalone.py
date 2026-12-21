@@ -186,7 +186,7 @@ class TestTheGuardedPopulationIsNotEmpty:
 
         assert len(found) >= 9, (
             f"contracts / interfaces のモジュールが {len(found)} 件しか"
-            f"見つかりません (順 6-5 を消したあとで 11 件)。走査条件か _SRC "
+            f"見つかりません (順 7 を消したあとで 9 件)。走査条件か _SRC "
             f"({_SRC}) を確認してください"
         )
 

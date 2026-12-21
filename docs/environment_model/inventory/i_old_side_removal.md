@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜6 は消し終え、順 7 を消している (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜7 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -144,9 +144,9 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 | 本 | 消すもの | src |
 |---|---|---|
 | 7-1 (済み) | `domain/trade`、`domain/world_graph` が使わない `player`・`monster`・`shop`・`quest`・`skill`・`item`・`world`・`common` のコード、`application` の `world`・`world_graph` の残りと `common/interfaces.py` | 82 ファイル、5,832 行 |
-| 7-2 | `domain/world_graph` と、それだけが使う `player_outcome_enum.py` | 84 ファイル、9,271 行 |
+| 7-2 (済み) | `domain/world_graph` のうち SNS が引き連れていないものと、それだけが使う `player_outcome_enum.py` | 84 ファイル、9,271 行 |
 
-`domain/player` や `domain/monster` などの残りは、SNS が使う `in_memory_data_store.py` が読み込むので残る。
+`domain/player`、`domain/monster`、`domain/world_graph` (33 ファイル) などの残りは、SNS が使う `in_memory_data_store.py` が読み込むので残る。
 
 ## 4. 種類ごとの一覧
 
