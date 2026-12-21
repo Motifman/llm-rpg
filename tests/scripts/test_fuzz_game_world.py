@@ -41,6 +41,7 @@ from ai_rpg_world.experiment.infrastructure.standing_guidance_watched import (  
     StandingGuidanceWatched,
     sections_pointed_but_absent,
 )
+from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions  # noqa: E402
 from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId  # noqa: E402
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario  # noqa: E402
@@ -359,19 +360,31 @@ def _found(result: Any) -> set[tuple[str, str]]:
 
 
 _EVERYONE_IN_THE_MINE = ("ハル", "ミオ", "ゲン", "サヨ")
+_WAIT = {"function": {"name": "wait", "description": ""}}
+_SPEAK = {"function": {"name": "speak", "description": ""}}
 
 
 class TestFuzzFindsBrokenPromptRules:
     """fuzz が、指した節が無いこと、案内が人や時で変わること、一部の人だけに渡す文がほかの人に出ることを見つけるのを保証する (#2688)。"""
 
-    def test_section_pointed_by_the_guidance_but_absent_is_found(self, tmp_path: Path) -> None:
-        """案内の決まりの文が、送る文に無い【持ち場】を指すと、読んだ人ごとに見つける。文の途中に【持ち場】と書いてあるだけでは、節があるとみなさない。"""
+    @pytest.mark.parametrize(
+        ("told", "pointing"),
+        [
+            ("操作は【選べる操作】に並んだもの", "操作は【持ち場】に並んだもの"),
+            ("※ 行き先・人・品物・物は、【現在地と周囲】", "※ 行き先・人・品物・物は、【持ち場】"),
+            ("観測（世界から届いた事象）と", "【持ち場】と"),
+            ("次に取るべき 1 つの行動", "【持ち場】で取るべき 1 つの行動"),
+        ],
+    )
+    def test_section_pointed_by_the_guidance_but_absent_is_found(
+        self, tmp_path: Path, told: str, pointing: str
+    ) -> None:
+        """案内の決まりの文か、毎ターン添える決まった文 (候補表の注、直近の出来事の前置き、締めの一文) が、送る文に無い【持ち場】を指すと、読んだ人ごとに見つける。文の途中に【持ち場】と書いてあるだけでは、節があるとみなさない。"""
         shutil.copytree(_REPO_ROOT / "data" / "scenarios" / "common", tmp_path / "common")
         common = tmp_path / "common" / "ja_default.yaml"
-        told = "操作は【選べる操作】に並んだもの"
         text = common.read_text(encoding="utf-8")
         assert told in text
-        common.write_text(text.replace(told, "操作は【持ち場】に並んだもの"), encoding="utf-8")
+        common.write_text(text.replace(told, pointing), encoding="utf-8")
         scenario = tmp_path / "mine_village_v2.yaml"
         shutil.copy(_MINE_VILLAGE_V2, scenario)
 
@@ -415,12 +428,51 @@ class TestFuzzFindsBrokenPromptRules:
         watched = StandingGuidanceWatched()
         head = "案内\n\n【ペルソナ】\n"
 
-        assert list(watched.changes_in("ハル", head + "ハル")) == []
-        assert list(watched.changes_in("ミオ", head + "ミオ")) == []
-        assert list(watched.changes_in("ハル", head + "ハル\n足した行")) == [
+        assert list(watched.changes_in("ハル", head + "ハル", [])) == []
+        assert list(watched.changes_in("ミオ", head + "ミオ", [])) == []
+        assert list(watched.changes_in("ハル", head + "ハル\n足した行", [])) == [
             "システムプロンプトが途中で変わった: 「(行が無い)」と「足した行」"
         ]
-        assert ["見られない" in how for how in watched.changes_in("ゲン", "案内")] == [True]
+        assert ["見られない" in how for how in watched.changes_in("ゲン", "案内", [])] == [True]
+
+    @pytest.mark.parametrize(
+        ("changed", "named"),
+        [
+            ([{"function": {"name": "wait", "description": "待つ"}}, _SPEAK], "wait"),
+            ([_SPEAK, _WAIT], "speak"),
+            ([_WAIT], "(ツールが減った)"),
+            ([_WAIT, _SPEAK, {"function": {"name": "vote"}}], "vote"),
+            ([{"function": {"description": "", "name": "wait"}}, _SPEAK], "wait"),
+        ],
+    )
+    @pytest.mark.parametrize("reader", ["ハル", "ミオ"])
+    def test_tool_definitions_that_differ_are_found(
+        self, reader: str, changed: list[dict[str, Any]], named: str
+    ) -> None:
+        """ツールの説明、並び、数、欄の順のどれが変わっても、同じ人の次のターンでもほかの人でも、最初に違うツールの名前を添えて 1 回だけ見つける。同じ定義なら見つけない。"""
+        watched = StandingGuidanceWatched()
+        system = "案内\n\n【ペルソナ】\n人"
+
+        for same in ("ハル", "ミオ"):
+            assert list(watched.changes_in(same, system, [_WAIT, _SPEAK])) == []
+        found = [how for _ in range(2) for how in watched.changes_in(reader, system, changed)]
+
+        assert found == [f"ツールの定義が、ほかの人か前のターンと違う: {named}"]
+
+    def test_tool_definitions_of_a_run_are_watched(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """run の中で、ツールの説明に呼び出しごとの数が入ると見つける。"""
+        calls: list[None] = []
+
+        def numbered(self: ChoiceDescriptions, *rest: Any) -> str:
+            calls.append(None)
+            return f"残り {len(calls)} 回"
+
+        monkeypatch.setattr(ChoiceDescriptions, "description_of", numbered)
+
+        assert _found(_fuzz(ticks=1)) == {
+            ("guidance_changed", f"{name}: ツールの定義が、ほかの人か前のターンと違う: travel_to")
+            for name in _EVERYONE_IN_THE_MINE[1:]
+        }
 
     def test_briefing_of_one_person_shown_to_the_others_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """観測所で、クゼだけに渡した文が全員のツールの説明に出ると、クゼのほかの 7 人が読んだものとして見つける。"""

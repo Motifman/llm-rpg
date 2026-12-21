@@ -11,8 +11,8 @@ tick と行動の並びを添えて出す。
 - ``unreadable_candidates``: 候補表にスタブが読み戻せない行があった。でたらめな行動が黙って減る
 - ``stranger_name``: 手番の人が名前を知らない相手の名前が、その人への文かツールの定義に出た (#2680)
 - ``lost_result``: 選んだ行動に、どうなったかの結果がちょうど 1 つ残らなかった (#2680)
-- ``section_missing``: 案内かツールの説明が【】で指す節が、送る文に無かった (#2688)
-- ``guidance_changed``: 案内の先頭 (人柄より前) が人によって違ったか、システムプロンプトが途中で変わった (#2688)
+- ``section_missing``: 案内、ツールの説明、毎ターン添える決まった文が【】で指す節が、送る文に無かった (#2688)
+- ``guidance_changed``: 案内の先頭 (人柄より前) が人によって違ったか、システムプロンプトが途中で変わったか、ツールの定義が人やターンで違った (#2688)
 - ``private_briefing``: シナリオが一部の人だけに渡す文が、渡していない人への文に出た (#2688)
 
 漏れは、メッセージの本文とツール定義の説明文の両方で探す。Issue にしてまだ直っていない穴は
@@ -456,6 +456,11 @@ def run_random_agents_in_game_world(
     private_briefings = PrivateBriefingsWatched(scenario)
     result.no_private_briefings = private_briefings.watches_nothing
     guidance = StandingGuidanceWatched()
+    told_every_turn = (
+        scenario.design.choice_descriptions.listing_note,
+        scenario.design.working_memory_texts.recent_events_preamble,
+        scenario.design.working_memory_texts.closing,
+    )
     seen_prompt_rules: set[tuple[str, str]] = set()
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
@@ -494,10 +499,13 @@ def run_random_agents_in_game_world(
                     seen_stranger_names.add(shape)
                     result.findings.append(FuzzFinding("stranger_name", tick, f"{reader.name}: {line[:200]}"))
             system, message = messages[0]["content"], messages[-1]["content"]
-            absent = sections_pointed_but_absent(system, message, tool_texts(tools))
+            absent = sections_pointed_but_absent(system, message, (*tool_texts(tools), *told_every_turn))
             broken_rules = (
                 *(("section_missing", f"{reader.name}: 【{name}】") for name in absent),
-                *(("guidance_changed", f"{reader.name}: {how}") for how in guidance.changes_in(reader.name, system)),
+                *(
+                    ("guidance_changed", f"{reader.name}: {how}")
+                    for how in guidance.changes_in(reader.name, system, tools)
+                ),
                 *(
                     ("private_briefing", f"{reader.name}: {sentence[:200]}")
                     for sentence in private_briefings.shown_to(reader.person, texts)
