@@ -13,6 +13,10 @@ class PersonNotDownException(WorldRefusal):
     error_code = "GAME_WORLD.PERSON_NOT_DOWN"
 
 
+class PersonAlreadyDeadException(WorldRefusal):
+    error_code = "GAME_WORLD.PERSON_ALREADY_DEAD"
+
+
 class PersonNotInWorldException(GameWorldDomainException):
     error_code = "GAME_WORLD.PERSON_NOT_IN_WORLD"
 
