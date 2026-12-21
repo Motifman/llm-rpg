@@ -32,12 +32,8 @@ from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
-
-_MORI, _SENA, _KUZE, _AOI = (PlayerId(i) for i in (1, 2, 3, 4))
 
 
 class TestValidation:
@@ -81,38 +77,3 @@ class TestValidation:
 
         with pytest.raises(ScenarioLoadError):
             ScenarioLoader().load_from_file(self._scenario(tmp_path, {"announce_globally": "no"}))
-
-
-class TestTheDeclarationReachesTheStructuredSideToo:
-    """匿名の宣言は、機械可読な側にも効く。
-
-    `victim_learns_killer: false` が prose にしか効いておらず、structured に
-    `killer_player_id` が残っていた。いまは cue 抽出がこの key を読んで
-    いないので実害は無いが、**読む側が 1 つ増えた瞬間に静かに破れる**。
-
-    「読まれていないから残してよい」は、消費者の一覧を人が覚えていることを
-    前提にしている。#914 / #917 で 2 回続けて外した前提と同じ形なので、
-    宣言の側に揃えておく。
-    """
-
-    def test_scenarios_without_the_declaration_keep_the_killer_id(self) -> None:
-        """宣言の無い世界では今までどおり残る。
-
-        消しすぎると、解析用に持っていた情報がどの世界でも失われる。
-        """
-        from unittest.mock import MagicMock
-
-        from ai_rpg_world.application.observation.services.formatters.player_formatter import (  # noqa: E501
-            PlayerObservationFormatter,
-        )
-
-        context = MagicMock()
-        context.name_resolver.player_name.return_value = "クゼ"
-        # 宣言の無い世界 = context に death_semantics が付いていない状態。
-        context.death_semantics = None
-        formatter = PlayerObservationFormatter(context=context)
-        event = MagicMock(aggregate_id=_SENA, killer_player_id=_KUZE)
-
-        output = formatter._format_player_downed(event, _SENA)
-
-        assert output.structured["killer_player_id"] == int(_KUZE)

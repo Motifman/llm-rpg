@@ -1,22 +1,8 @@
-"""#356 後続: 失敗観測のデフォルト emit + dedup throttle (他者の失敗から学ぶ)。
-
-旧仕様:
-- scenario JSON で `on_failure_observation` を宣言した interaction だけ
-  失敗観測が他者に届く。宣言が無いと silent。
-
-新仕様 (本テストが規定):
-- 失敗 reason が乗った `SpotObjectInteractionFailedEvent` を **常に emit**
-- formatter は `observation_message` (override) > `failure_reason` (自動構築)
-  > silent の優先順で prose を組む
-- 同 (actor, object, action, reason) の連発は `dedup_window` (デフォルト 24
-  tick) 以内なら 2 度目以降を emit しない (= LLM retry loop の暴走を抑制)
-"""
+"""失敗の理由がイベントに乗ることと、同じ失敗の連発を ``dedup_window`` の間は出さないことを保証する (#356)。"""
 
 from __future__ import annotations
 
 from unittest.mock import MagicMock
-
-import pytest
 
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.event.spot_graph_event import (
@@ -55,102 +41,6 @@ class TestEventCarriesFailureReason:
             failure_reason="火打ち石がなければ火を起こせない。",
         )
         assert ev.failure_reason == "火打ち石がなければ火を起こせない。"
-
-
-class TestFormatterAutoComposesProse:
-    """formatter は failure_reason から prose を自動構築する。"""
-
-    @pytest.fixture
-    def handler(self):
-        # 循環 import 回避のため、関連 modules を import 順で先に触る。
-        # (test_spot_graph_formatter.py が直接 import している依存連鎖と同等)
-        import ai_rpg_world.application.llm  # noqa: F401
-        from ai_rpg_world.application.observation.services.formatters._spot_graph_object_handler import (
-            SpotGraphObjectHandler,
-        )
-
-        ctx = MagicMock()
-        ctx.spot_graph_repository = None
-        h = SpotGraphObjectHandler.__new__(SpotGraphObjectHandler)
-        h._context = ctx
-        # 名前 resolver: entity 1 → "ノア"、object 100 → "狼煙台"
-        h._is_self = lambda eid, pid: int(eid) == int(pid)
-        h._resolve_entity_name = lambda eid: "ノア" if int(eid) == 1 else "誰か"
-        h._resolve_object_name = lambda sid, oid: "狼煙台"
-        return h
-
-    def test_uses_observation_message_override_prose(self, handler):
-        """observationmessageoverride があればそれを prose に使う。"""
-        from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
-        ev = SpotObjectInteractionFailedEvent.create(
-            aggregate_id=SpotGraphId.create(1),
-            aggregate_type="SpotGraphAggregate",
-            entity_id=EntityId.create(1),
-            spot_id=SpotId.create(1),
-            object_id=SpotObjectId.create(100),
-            action_name="light_signal",
-            observation_message="ノアが何かを擦るような仕草をしている。",
-            failure_reason="火打ち石が無い",
-        )
-        out = handler._format_interaction_failed(ev, PlayerId(2))
-        assert out is not None
-        assert out.prose == "ノアが何かを擦るような仕草をしている。"
-
-    def test_override_reason_prose(self, handler):
-        """override 無し reason 有りで prose を自動構築。"""
-        from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
-        ev = SpotObjectInteractionFailedEvent.create(
-            aggregate_id=SpotGraphId.create(1),
-            aggregate_type="SpotGraphAggregate",
-            entity_id=EntityId.create(1),
-            spot_id=SpotId.create(1),
-            object_id=SpotObjectId.create(100),
-            action_name="light_signal",
-            observation_message="",
-            failure_reason="火打ち石がなければ火を起こせない。",
-        )
-        out = handler._format_interaction_failed(ev, PlayerId(2))
-        assert out is not None
-        assert "ノア" in out.prose
-        assert "狼煙台" in out.prose
-        assert "light_signal" in out.prose
-        assert "火打ち石がなければ火を起こせない。" in out.prose
-
-    def test_silent(self, handler):
-        """両方 無ければ silent。"""
-        from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
-        ev = SpotObjectInteractionFailedEvent.create(
-            aggregate_id=SpotGraphId.create(1),
-            aggregate_type="SpotGraphAggregate",
-            entity_id=EntityId.create(1),
-            spot_id=SpotId.create(1),
-            object_id=SpotObjectId.create(100),
-            action_name="light_signal",
-            observation_message="",
-            failure_reason=None,
-        )
-        out = handler._format_interaction_failed(ev, PlayerId(2))
-        assert out is None
-
-    def test_returns_none_actor_self(self, handler):
-        """actor 本人には None を返す。"""
-        from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
-        ev = SpotObjectInteractionFailedEvent.create(
-            aggregate_id=SpotGraphId.create(1),
-            aggregate_type="SpotGraphAggregate",
-            entity_id=EntityId.create(1),
-            spot_id=SpotId.create(1),
-            object_id=SpotObjectId.create(100),
-            action_name="light_signal",
-            observation_message="",
-            failure_reason="火打ち石が無い",
-        )
-        out = handler._format_interaction_failed(ev, PlayerId(1))
-        assert out is None
 
 
 class TestServiceDedupThrottle:

@@ -21,9 +21,6 @@ services 一式が読み込まれた。** Python はパッケージの ``__init_
 
 契約 (contracts) は軽いのでここに残す。**実装は各モジュールから直接
 import する。**
-
-同じ形の再輸出は ``application/guild/__init__.py`` と
-``application/speech/__init__.py`` にも残っている (#1024)。
 """
 
 from ai_rpg_world.application.llm.contracts import (

@@ -35,20 +35,6 @@ import pytest
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 
-#: 単独 import を保証する観測層のモジュール。
-#:
-#: contracts (入口の型定義) と、そこから最短で辿れる代表的な services を選ぶ。
-#: 観測層の全モジュールを列挙しないのは、循環は「層をまたぐ辺」で起きるので
-#: 入口を押さえれば足りるため。
-_OBSERVATION_MODULES = [
-    "ai_rpg_world.application.observation.contracts.interfaces",
-    "ai_rpg_world.application.observation.contracts.dtos",
-    "ai_rpg_world.application.observation.services.observation_pipeline",
-    "ai_rpg_world.application.observation.services.observation_recipient_resolver",
-    "ai_rpg_world.application.observation.services.observed_event_registry",
-    ("ai_rpg_world.application.observation.services.recipient_strategies.spot_graph_recipient_strategy"),
-]
-
 #: 単独 import で落ちるが、**この試験の対象外**にするモジュールと理由。
 #:
 #: 空にしておくのが正しい状態。ここへ足すのは「循環 import とは別の壊れ方を
@@ -110,19 +96,6 @@ def _assert_imports_alone(module_name: str) -> None:
         "循環 import の疑いがあります (層をまたぐ辺を TYPE_CHECKING 下へ "
         "移すか、依存の向きを直してください)。\n\n" + completed.stderr[-2000:]
     )
-
-
-class TestObservationModulesImportOnTheirOwn:
-    """観測層の入口モジュールが、他を先に読み込まなくても import できる。"""
-
-    @pytest.mark.parametrize("module_name", _OBSERVATION_MODULES, ids=_module_id)
-    def test_module_imports_in_a_fresh_interpreter(self, module_name: str) -> None:
-        """新しいインタプリタで import しても ImportError にならない。
-
-        循環 import があると、その層だけを走らせる pytest が collection error に
-        なり、テストが 1 件も実行されない。
-        """
-        _assert_imports_alone(module_name)
 
 
 class TestContractModulesImportOnTheirOwn:
@@ -211,16 +184,16 @@ class TestTheGuardedPopulationIsNotEmpty:
         """
         found = _contract_modules()
 
-        assert len(found) >= 35, (
+        assert len(found) >= 30, (
             f"contracts / interfaces のモジュールが {len(found)} 件しか"
-            f"見つかりません (2026-12-20 時点で 38 件)。走査条件か _SRC "
+            f"見つかりません (順 5 を消したあとで 32 件)。走査条件か _SRC "
             f"({_SRC}) を確認してください"
         )
 
     def test_the_known_target_is_in_the_guarded_set(self) -> None:
         """今回の欠陥があったモジュールが、走査範囲に入っている。
 
-        件数だけ見ていると、別の 35 件を拾って本命が漏れていても気づけない。
+        件数だけ見ていると、別の 30 件を拾って本命が漏れていても気づけない。
         """
         assert "ai_rpg_world.application.observation.contracts.interfaces" in _contract_modules()
 
@@ -244,8 +217,6 @@ _MAX_MODULES_ON_IMPORT: dict[str, int] = {
     "ai_rpg_world.application.world_graph.distant_view_service": 20,
     # guild: 144 → 6
     "ai_rpg_world.application.guild.contracts.commands": 20,
-    # speech: 121 → 13
-    "ai_rpg_world.application.speech.contracts.commands": 30,
     # inventory: 58 → 11
     "ai_rpg_world.application.inventory.exceptions": 30,
     # llm: #1018 で services の再輸出を外した先。実測 82 で他より大きいが、

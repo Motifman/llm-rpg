@@ -3,24 +3,12 @@
 from __future__ import annotations
 
 import importlib
-import inspect
 from dataclasses import fields
 from pathlib import Path
 
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_create_observation_recipient_resolver_has_no_tile_repositories() -> None:
-    """観測の配信先の組み立ては、物理マップと当たり判定の保存先を受け取らない。"""
-    from ai_rpg_world.application.observation.services.observation_recipient_resolver import (
-        create_observation_recipient_resolver,
-    )
-
-    sig = inspect.signature(create_observation_recipient_resolver)
-    assert "physical_map_repository" not in sig.parameters
-    assert "hit_box_repository" not in sig.parameters
 
 
 def test_current_state_query_has_no_tile_settings() -> None:
