@@ -72,13 +72,20 @@ class TestReadYamlDocument:
         assert len(document.flaws) == 1
         assert "line 2" in document.flaws[0].reason
 
-    def test_missing_space_before_a_bracket_becomes_flaw(self) -> None:
-        """中括弧の中で「鍵:」の後ろの空白を落とすと、1 つの語とは読まずに、その行を示す DesignFlaw 1 つになる。"""
-        document = read_yaml_document("looks:\n  - { when:{ flag: lit }, text: 明るい }\n")
+    @pytest.mark.parametrize(
+        ("text", "value"),
+        [
+            ("{ when:{ flag: lit } }", {"when": {"flag": "lit"}}),
+            ("{ a:}", {"a": None}),
+            ("{ when::{ flag: lit } }", {"when:": {"flag": "lit"}}),
+        ],
+    )
+    def test_bracket_right_after_the_colon_inside_brackets_is_read(self, text: str, value: object) -> None:
+        """括弧の中で「:」のすぐ後ろに空白を置かずに括弧を書いた文は、空白を置いた文と同じ値に読み、DesignFlaw を出さない。"""
+        document = read_yaml_document(text)
 
-        assert document.value is None
-        assert len(document.flaws) == 1
-        assert "line 2, column 11" in document.flaws[0].reason
+        assert document.value == value
+        assert document.flaws == ()
 
 
 class TestLibyamlIsRequired:

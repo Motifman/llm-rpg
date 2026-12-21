@@ -47,10 +47,9 @@ def _compose(text: str) -> yaml.Node | None:
         return _compose_with(yaml.SafeLoader, text)
     try:
         return _compose_with(yaml.CSafeLoader, text)
-    except yaml.YAMLError as refused_by_libyaml:
-        # libyaml の誤りの文には、書き誤った行の抜き書きが無いので、Python の読み手の誤りの文を先に使う
-        _compose_with(yaml.SafeLoader, text)
-        raise refused_by_libyaml
+    except yaml.YAMLError:
+        # libyaml だけが断る書き方があり、libyaml の誤りの文には書き誤った行の抜き書きも無い (D2659-3)
+        return _compose_with(yaml.SafeLoader, text)
 
 
 def _compose_with(loader: type[yaml.SafeLoader] | type[yaml.CSafeLoader], text: str) -> yaml.Node | None:
