@@ -14,26 +14,23 @@
 
 | 確認したいこと | 入口 |
 | --- | --- |
-| スポット・経路・作用・音の世界 | [`domain/world_graph/`](../../src/ai_rpg_world/domain/world_graph/)と[`application/world_graph/`](../../src/ai_rpg_world/application/world_graph/) |
-| 天候の更新 | [`SpotGraphEnvironmentStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_environment_stage_service.py) |
-| 時刻・昼夜 | [`SpotGraphDayNightStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_day_night_stage_service.py) |
+| スポット・経路・作用・音の世界 | [`domain/world_graph/`](../../src/ai_rpg_world/domain/world_graph/) |
 
 旧 `WorldQueryService` やタイル向けの `DefaultCurrentStateFormatter` は削除済み。
-観測の配信先と文を決めるコード、発言と出会いの記録は、#2668 で消した。
+観測の配信先と文を決めるコード、発言と出会いの記録、時間を進める処理 (移動・天候・昼夜・出現・死の猶予)、シナリオの JSON を読む `ScenarioLoader` は、#2668 で消した。
 
 ## 削除した実装と残る領域
 
 | 領域 | 削除済み | 残るもの |
 | --- | --- | --- |
-| 世界と移動 | 物理マップ集約、タイル・物体・仕掛け、タイル移動・経路探索、旧シミュレーション | スポットグラフの移動、`domain` の作用、`world` の天候・時刻・施設割当・座標などの共有の値 |
+| 世界と移動 | 物理マップ集約、タイル・物体・仕掛け、タイル移動・経路探索、旧シミュレーション | `domain` のスポットグラフと作用、`world` の天候・時刻・施設割当・座標などの共有の値 |
 | 戦闘と技能 | HitBox集約・衝突判定と専用保存先、タイルの技能実行、スキル定義の旧形・速度・命中パターン・追加効果 | `domain` の状態異常・能力補正、スキルの定義・装備・進行・消費。攻撃の処理は消した (#2668) |
-| モンスターと追跡 | タイル専用の行動調整・受け手、`domain/pursuit`と旧追跡状態、個体の旧座標・初期座標・世界物体IDとその採番・検索 | `domain` の `MonsterAggregate` と、出現の処理。行動・反応・群れ・攻撃の処理は消した (#2668) |
-| プレイヤーの移動 | タイルの座標・経路・目的地を持つ`PlayerNavigationState` | スポット移動の`PlayerSpotNavigationState`、現在地の`SpotId`、移動途中の保存と再開 |
+| モンスターと追跡 | タイル専用の行動調整・受け手、`domain/pursuit`と旧追跡状態、個体の旧座標・初期座標・世界物体IDとその採番・検索 | `domain` の `MonsterAggregate`。出現・行動・反応・群れ・攻撃の処理は消した (#2668) |
+| プレイヤーの移動 | タイルの座標・経路・目的地を持つ`PlayerNavigationState` | `domain` の`PlayerSpotNavigationState`と、現在地の`SpotId`。移動を進める処理は消した (#2668) |
 | 採取と会話 | 物理マップ上の採集実行、NPC会話の木と専用保存先 | `domain` のスポットの作用 (採取) と音の伝播 |
 | 経済・社会 | タイル由来のクエスト購読、ショップ・クエストの物理マップ依存 | SNS。取引・ギルド・クエスト・ショップは `domain` の集約だけが残る |
 | 保存 | 物理マップ・HitBox・NPC会話の専用保存先と接続 | SQLiteの過去migrationと表、SNSの保存先 |
 
-天候は`SpotGraphWeatherChangedEvent`の確定後に実行環境が通知する。
 発火元のない旧`SpotWeatherChangedEvent`と専用の登録・配信・整形は削除済み。
 `Coordinate` が残っていても、タイルマップの本体が残っていることを意味しない。
 モンスター個体の座標項目を外しても、餌場の記憶・旧行動状態・出現点などの別用途に使う共有の値は残る。

@@ -86,7 +86,7 @@
 `application/world_runtime` と `infrastructure/services` の 8 ファイル、7,243 行。古い世界を組み立てて回すものは、これで無くなった。順 4〜7 のコードは、それぞれの試験だけが使う。
 
 - 試験は、`world_runtime` に届くものを関数ごとに消した。1 つのファイルに、届くものと、残る古い側のコードやシナリオのデータを見るものが混ざっていれば、後のものを残した。見出しに `world_runtime` のことを書いたままのファイルも、中の試験は順 4〜7 の対象を見ている
-- 時計の代わりに `InMemoryGameTimeProvider` だけを借りていた試験は残した。時計は `tests/support/game_time_provider_in_memory.py` へ移した。使う試験と一緒に、順 5 と順 6 で消す
+- 時計の代わりに `InMemoryGameTimeProvider` だけを借りていた試験は残した。時計は `tests/support/game_time_provider_in_memory.py` へ移し、使う試験と一緒に 6-4 で消した
 - `tests/support` の `old_world_session.py`、`prompt_baseline.py`、`ticks_without_rollback_copies.py`、`tests/` の直下の `judgment_helpers.py`、`runtime_config_helpers.py`、`trace_helpers.py`、`memory_turn_helpers.py`、比べる資料の `tests/fixtures/prompts` は、使う試験が無くなったので消した
 - `tests/fixtures/scenarios` は残した。シナリオの読み込みの試験 (順 6) が、フォルダごと読む
 
@@ -128,16 +128,14 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 6-1 (済み) | 保存先と小さな領域。`infrastructure/repository` と `infrastructure/events` のうち SNS が使わないもの、`application` の `inventory`・`quest`・`shop`・`guild` と `world` の一部 | 73 ファイル、7,545 行 |
 | 6-2 (済み) | 取引とモンスター、`application/world_graph` のうち tick ごとに動くもの (会議、同時操作、腐敗、反応、状態など)、`infrastructure/repository` の `in_memory_trade_repository.py` と `in_memory_player_inventory_repository.py` | 65 ファイル、10,277 行 |
 | 6-3 (済み) | 行為と場面。`application/world_graph` のうち、操作、場面の組み立て、受け渡し、攻撃 | 19 ファイル、9,167 行 |
-| 6-4 | 時間の進行と残り。`application` の `world_graph` の残り・`player`・`trace`・`observation`・`common`、`infrastructure/scenario` の一部、下の保存先 3 つ | 63 ファイル、9,735 行 |
-| 6-5 | シナリオの読み込みと、`data/scenarios/*.json` の 19 本 | 21 ファイル、5,462 行 |
+| 6-4 (済み) | 時間の進行と残り。`application` の `world_graph` の残り・`player`・`trace`・`observation`・`common`、`infrastructure/scenario` の `scenario_loader.py` と `parse_*.py`、`infrastructure/repository` の `in_memory_item_spec_repository.py`・`in_memory_player_status_repository.py`・`in_memory_player_profile_repository.py` | 66 ファイル、10,158 行 |
+| 6-5 | シナリオの読み込みの残りと、`data/scenarios/*.json` の 19 本 | 21 ファイル、5,462 行 |
 
 保存先を先に消せるのは、`src` に残るコードがどれも保存先を import しておらず、使い手が試験だけだったため。
 
-`infrastructure/repository` の `in_memory_item_spec_repository.py`・`in_memory_player_status_repository.py`・`in_memory_player_profile_repository.py` は、`src` では `__init__.py` が並べているだけで、使うのは試験だけ。6-4 で、使う試験と一緒に扱う。表の数には入れていない。
-
 次の 5 ファイルは、SNS の試験だけが使うので、SNS と一緒に残す: `application/common/event_delivery.py`、`infrastructure/events` の `__init__.py`・`command_event_dispatcher.py`・`sns_event_handler_registry.py`、`infrastructure/unit_of_work/unit_of_work_factory_impl.py`。
 
-SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消す `world_tick_failure_isolation.py` の型を借りている。6-4 で先に切り離す。
+SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消した `world_tick_failure_isolation.py` の型を借りていた。確定後に失敗した配送を補助が自分で控える形に直して残した。
 
 ## 4. 種類ごとの一覧
 
@@ -184,9 +182,9 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 | 残す | `tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment`、`docs` |
 | 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures` |
 | 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
-| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_stack.py`、`trace_recorders.py`、`game_time_provider_in_memory.py`。使うのは古い側の試験と `tests/support` の中だけ。ほかは順 3、6-1、6-3 で消した |
+| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_stack.py`。使うのは SNS の試験だけなので、SNS と一緒に扱う。ほかは順 3、6-1、6-3、6-4 で消した |
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
-| 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験。`test_jev_typed_judgment_probe.py` は順 4 で消した |
+| 消す (`tests/quality`) | golden を作る `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験。`test_scenario_state_display_inventory.py` は 6-4、`test_jev_typed_judgment_probe.py` は順 4 で消した |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
 | 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` (最後の 2 つは順 4 で消した) |
 | 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |

@@ -18,8 +18,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
 from ai_rpg_world.domain.world_graph.event.spot_graph_event import (
     SpotObjectStateChangedEvent,
 )
@@ -129,19 +127,6 @@ class TestScenarioLoaderParsesNarrative:
             assert "available" not in b["narrative_on_true"]
             assert "True" not in b["narrative_on_true"]
             assert "False" not in b["narrative_on_true"]
-
-    def test_loader_narrative(self) -> None:
-        """loader が narrative を読み込む。"""
-        from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
-
-        loaded = ScenarioLoader().load_from_file(str(self.SCENARIO_PATH))
-        # 1 件以上の binding に narrative_on_true がパースされていること
-        with_narrative = [b for b in loaded.reactive_object_state_bindings if b.narrative_on_true is not None]
-        assert len(with_narrative) == 14, (
-            f"narrative_on_true 付きの binding 数が想定と異なる: {len(with_narrative)}"
-            " (survival_island_v2.json の harvest cooldown は 14 件: PR で"
-            " 枯れ葉採取 binding に加え sharp_stone 採取 binding を追加した分を含む)"
-        )
 
 
 # Note: formatter の silent 動作は tests/application/observation/

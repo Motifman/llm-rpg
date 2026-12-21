@@ -548,23 +548,6 @@ class TestToolsThatWouldAlwaysComeBackEmpty:
     「無効のままでよい」と読めてしまう。**空であることも一緒に縛る。**
     """
 
-    def _loaded(self):
-        from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
-
-        return ScenarioLoader().load_from_file(_SCENARIO)
-
     def test_the_search_tool_is_switched_off(self, scenario) -> None:
         """探すツールを無効化している。"""
         assert "explore" in scenario["disabled_tools"]
-
-    def test_and_there_is_indeed_nothing_to_find(self) -> None:
-        """実際に、探して見つかるものが 1 つも置かれていない。
-
-        **探すものを足したら、このテストが先に落ちる。** そのとき
-        ``explore`` を無効化リストから外すことを思い出せる。外し忘れると
-        「置いたのに誰も見つけられない」という静かな失敗になる。
-        """
-        loaded = self._loaded()
-        found = sum(len(interior.discoverable_items) for interior in loaded.interiors.values())
-
-        assert found == 0

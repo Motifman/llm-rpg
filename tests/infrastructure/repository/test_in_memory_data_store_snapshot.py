@@ -5,12 +5,6 @@ from __future__ import annotations
 from ai_rpg_world.infrastructure.repository.in_memory_data_store import (
     InMemoryDataStore,
 )
-from ai_rpg_world.infrastructure.repository.in_memory_player_profile_repository import (
-    InMemoryPlayerProfileRepository,
-)
-from ai_rpg_world.infrastructure.unit_of_work.in_memory_unit_of_work import (
-    InMemoryUnitOfWork,
-)
 
 
 class TestInMemoryDataStoreSnapshot:
@@ -69,18 +63,3 @@ class TestInMemoryDataStoreSnapshot:
             raise AssertionError("不完全snapshotが受理されました")
 
         assert store.next_player_id == 7
-
-    def test_uow_rollback_restores_repository_id_generation(self) -> None:
-        """即時に採番値を進める既存repository操作もUoW rollbackで元へ戻す。"""
-        store = InMemoryDataStore()
-        uow = InMemoryUnitOfWork(data_store=store)
-        repository = InMemoryPlayerProfileRepository(store, uow)
-        original_next_id = store.next_player_id
-        uow.begin()
-
-        generated = repository.generate_id()
-        assert generated.value == original_next_id
-        assert store.next_player_id == original_next_id + 1
-        uow.rollback()
-
-        assert store.next_player_id == original_next_id

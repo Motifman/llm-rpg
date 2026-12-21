@@ -13,8 +13,6 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
-
 SCENARIO_DIR = Path(__file__).resolve().parents[3] / "data" / "scenarios"
 
 
@@ -178,11 +176,6 @@ class TestScenarioInteractionDisplayLabels:
         """display_label が action_name と同一なら翻訳していないので許さない。"""
         violations = find_untranslated_display_labels(_scenario_entries())
         assert not violations, _format_violations(violations)
-
-    def test_all_scenarios_still_load_after_display_label_audit(self) -> None:
-        """監査対象の全シナリオは ScenarioLoader でも読み込める。"""
-        for path, _raw in _load_raw_scenarios():
-            ScenarioLoader().load_from_file(path)
 
     def test_explicit_interaction_iterator_matches_recursive_action_name_count(self) -> None:
         """明示的な走査は新しい入れ子を静かに取りこぼすため、再帰数と一致させる。"""

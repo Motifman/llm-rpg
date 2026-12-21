@@ -23,17 +23,8 @@ from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
-
 _SCENARIOS = Path(__file__).resolve().parents[3] / "data" / "scenarios"
 _COOP_PATH = _SCENARIOS / "survival_island_v3_coop.json"
-_V2_PATH = _SCENARIOS / "survival_island_v2.json"
-_V2_SHORT_PATH = _SCENARIOS / "survival_island_v2_short.json"
-
-
-@pytest.fixture(scope="module")
-def loaded():
-    return ScenarioLoader().load_from_file(str(_COOP_PATH))
 
 
 @pytest.fixture(scope="module")
@@ -61,56 +52,6 @@ def _find_interaction(raw: dict, spot_id: str, object_id: str, action: str) -> d
         if i["action_name"] == action:
             return i
     raise AssertionError(f"interaction not found: {object_id}.{action}")
-
-
-class TestMetadata:
-    """協力版の識別子とタイムラインの尺 (5 日 = 240 tick)。"""
-
-    def test_id_is_v3_coop(self, loaded) -> None:
-        assert loaded.metadata.id == "survival_island_v3_coop"
-
-    def test_estimated_ticks_is_5_days(self, loaded) -> None:
-        # 5 日 × 48 tick = 240。救助 2 回 (3 日目 144 / 4 日目 192) を含む尺。
-        assert loaded.metadata.estimated_ticks == 240
-
-    def test_ticks_per_day_stays_48(self, loaded) -> None:
-        """1 日 = 48 tick は v2 系と共通 (尺だけ変え、刻みは変えない)。"""
-        assert loaded.day_night_config is not None
-        assert loaded.day_night_config.cycle.ticks_per_day == 48
-
-
-class TestPlayersUnchanged:
-    """人物と初期所持品の偏り (リオ=火打ち石 / カイ=蔓ロープ) は v2 から不変。"""
-
-    def test_four_players(self, loaded) -> None:
-        assert {p.string_id for p in loaded.player_spawns} == {"ada", "noah", "rio", "kai"}
-
-    def test_all_have_persona(self, loaded) -> None:
-        for p in loaded.player_spawns:
-            assert p.persona_prompt
-
-
-class TestPlayerOutcomeRules:
-    """救助 2 回 (3 日目・4 日目) / 5 日目に漂流確定。"""
-
-    def test_rescue_at_two_ticks(self, loaded) -> None:
-        assert tuple(rule.trigger.tick for rule in loaded.player_outcome_rules if rule.outcome.value == "RESCUED") == (
-            144,
-            192,
-        )
-
-    def test_stranded_at_day_five(self, loaded) -> None:
-        assert (
-            next(rule.trigger.tick for rule in loaded.player_outcome_rules if rule.outcome.value == "STRANDED") == 240
-        )
-
-    def test_summit_and_signal_flag_unchanged(self, loaded) -> None:
-        """救助の解決条件 (山頂スポット・狼煙 flag・飢餓 2/tick) は v2 と共通。"""
-        rescue = next(rule for rule in loaded.player_outcome_rules if rule.outcome.value == "RESCUED")
-        summit_id = loaded.id_mapper.get_int("spot", "summit")
-        assert any(c.spot_id == summit_id for c in rescue.player_conditions)
-        assert any(c.flag_name == "signal_fire_lit" for c in rescue.player_conditions)
-        assert loaded.needs_config.starvation_damage_per_tick == 2
 
 
 class TestCoopGateOnSignalFire:
@@ -222,24 +163,3 @@ class TestNarrativeTimelineConsistency:
         """v2 の 288 / 336 の救助イベントが残っていない。"""
         text = json.dumps(raw["scenario_events"])
         assert '"tick": 288' not in text and '"tick": 336' not in text
-
-
-class TestBaseScenariosNotModified:
-    """v3 を作っても v2 / v2_short は不変 (過去 run との比較可能性を守る)。"""
-
-    def test_v2_unchanged(self) -> None:
-        v2 = ScenarioLoader().load_from_file(str(_V2_PATH))
-        assert v2.metadata.estimated_ticks == 384
-        assert tuple(rule.trigger.tick for rule in v2.player_outcome_rules if rule.outcome.value == "RESCUED") == (
-            192,
-            288,
-            336,
-        )
-
-    def test_v2_short_unchanged(self) -> None:
-        short = ScenarioLoader().load_from_file(str(_V2_SHORT_PATH))
-        assert short.metadata.estimated_ticks == 192
-        assert tuple(rule.trigger.tick for rule in short.player_outcome_rules if rule.outcome.value == "RESCUED") == (
-            96,
-            144,
-        )

@@ -37,13 +37,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
-from ai_rpg_world.infrastructure.scenario.scenario_loader import (
-    ScenarioLoader,
-    ScenarioLoadError,
-)
-
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
 
@@ -121,25 +114,3 @@ class TestTheFactsMatchTheData:
         )
         assert "照明が壊れたまま" not in copy
         assert "連絡通路と物資庫と機関室は暗い" not in copy
-
-
-class TestWorldsThatDoNotDeclareIt:
-    """宣言していない世界の挙動は変わらない。"""
-
-    @pytest.mark.parametrize(
-        ("field", "value"),
-        [
-            pytest.param("show_world_map", "true", id="map_flag_as_string"),
-            pytest.param("role_labels", ["crew"], id="labels_as_list"),
-            pytest.param("role_labels", {"crew": ""}, id="empty_label"),
-        ],
-    )
-    def test_a_malformed_declaration_is_rejected(self, tmp_path, field, value) -> None:
-        """書き方の間違いは読み込み時に落とす。"""
-        raw = json.loads(_DRILL.read_text(encoding="utf-8"))
-        raw["metadata"][field] = value
-        path = tmp_path / "bad.json"
-        path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-
-        with pytest.raises(ScenarioLoadError):
-            ScenarioLoader().load_from_file(path)
