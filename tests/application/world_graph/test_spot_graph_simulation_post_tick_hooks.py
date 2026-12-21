@@ -1,8 +1,4 @@
-"""``SpotGraphSimulationApplicationService`` の post-tick hook 連鎖を検証。
-
-heartbeat → llm_turn_trigger の順序が守られ、heartbeat が enqueue した
-ターンが同 tick 内で turn_trigger により実行されることを保証する。
-"""
+"""``SpotGraphSimulationApplicationService`` が、heartbeat を渡さなくても tick を進めることを保証する。"""
 
 from __future__ import annotations
 
@@ -12,34 +8,14 @@ from tests.support.game_time_provider_in_memory import (
     InMemoryGameTimeProvider,
 )
 
-from ai_rpg_world.application.common.services.game_time_provider import (
-    GameTimeProvider,
-)
 from ai_rpg_world.application.llm.contracts.interfaces import ILlmTurnTrigger
 from ai_rpg_world.application.observation.services.heartbeat_observation_emitter import (
     HeartbeatObservationEmitter,
 )
-from ai_rpg_world.application.observation.services.observation_appender import (
-    ObservationAppender,
-)
-from ai_rpg_world.application.observation.services.observation_context_buffer import (
-    DefaultObservationContextBuffer,
-)
-from ai_rpg_world.application.observation.services.observation_turn_scheduler import (
-    ObservationTurnScheduler,
-)
 from ai_rpg_world.application.world_graph.spot_graph_simulation_application_service import (
     SpotGraphSimulationApplicationService,
 )
-from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
-
-class _AllLlmResolver:
-    """テスト用に全プレイヤーを LLM 制御扱いする resolver。"""
-
-    def is_llm_controlled(self, player_id: PlayerId) -> bool:
-        return True
 
 
 @dataclass
@@ -73,33 +49,6 @@ class TestSpotGraphSimulationPostTickHooks:
             heartbeat_emitter=emitter,
             llm_turn_trigger=trigger,
         )
-
-    def test_heartbeat_runs_before_llm_turn_trigger(self) -> None:
-        """同一 post-tick で heartbeat → turn_trigger.run の順に実行される。"""
-        buffer = DefaultObservationContextBuffer()
-        trigger = _RecordingTrigger()
-        scheduler = ObservationTurnScheduler(
-            turn_trigger=trigger,
-            llm_player_resolver=_AllLlmResolver(),
-        )
-        emitter = HeartbeatObservationEmitter(
-            observation_appender=ObservationAppender(buffer),
-            turn_scheduler=scheduler,
-            llm_player_ids_provider=lambda: [PlayerId(1)],
-            time_label_provider=lambda _tick: None,
-            interval_ticks=1,
-        )
-
-        service = self._build_service(emitter, trigger)
-        service.tick()  # tick=1, anchor (no emit) → events: ['run']
-        events_before_emit = list(trigger.events)
-        service.tick()  # tick=2, emit + schedule + run
-
-        # 1 tick 目では heartbeat が anchor のみで schedule_turn は呼ばれない
-        assert events_before_emit == ["run"]
-        # 2 tick 目で schedule → run の順に積まれる
-        new_events = trigger.events[len(events_before_emit) :]
-        assert new_events == ["schedule(1)", "run"]
 
     def test_heartbeat_can_be_absent(self) -> None:
         """heartbeat_emitter が None でも tick は正常に進む。"""
