@@ -8,7 +8,6 @@ from typing import Any
 
 from ai_rpg_world.experiment.infrastructure.choice_results import (
     CALL_FAILED,
-    CUT_OFF_AND_RESENT,
     DONE,
     MISFIT,
     NO_TOOL_CALL,
@@ -27,6 +26,7 @@ from ai_rpg_world.experiment.infrastructure.run_analysis import (
     RecordedCall,
     RunAnalysis,
     Share,
+    TokenShare,
     conditions_of,
     costs_of,
 )
@@ -44,7 +44,6 @@ _OUTCOMES = {
     UNOFFERED_TOOL: "出していない道具を選んだ",
     NO_TOOL_CALL: "道具を選ばなかった",
     CALL_FAILED: "呼び出しが落ちた",
-    CUT_OFF_AND_RESENT: "途中で切れて送り直した",
     NOT_SENT_TO_WORLD: "世界に渡さなかった",
 }
 _ENDINGS = {
@@ -375,21 +374,23 @@ def _turned_down(analysis: RunAnalysis) -> list[str]:
 def _efficiency(analysis: RunAnalysis) -> list[str]:
     calls = analysis.calls
     whole = costs_of(calls)
-    prompt, completion = analysis.token_total("prompt_tokens"), analysis.token_total("completion_tokens")
-    wasted = costs_of([hand for hand in analysis.hands_with_result if hand.outcome not in PERFORMED])
+    not_performed = [hand for hand in analysis.hands_with_result if hand.outcome not in PERFORMED]
+    wasted = costs_of([*not_performed, *analysis.cut_off])
     choosing_seconds = analysis.median_choosing_seconds()
-    without_choice = analysis.hands_without_choice()
+    without_choice = analysis.calls_without_choice()
     facts = {
         "呼び出し": f"{len(calls)} 回",
         "費用": _cost(whole),
         "世界で行えなかった手の費用": _money_share(wasted, whole) if analysis.hands_with_result else _NO_RESULTS,
-        "キャッシュに当たった入力": _tokens(analysis.token_total("cached_tokens"), prompt),
-        "出力のうち考えた分": _tokens(analysis.token_total("reasoning_tokens"), completion),
+        "キャッシュに当たった入力": _tokens(analysis.token_share("cached_tokens", "prompt_tokens")),
+        "出力のうち考えた分": _tokens(analysis.token_share("reasoning_tokens", "completion_tokens")),
         "1 手の返事を待った時間 (中央値)": "記録なし" if choosing_seconds is None else f"{choosing_seconds:.1f} 秒",
-        "道具を選ばずに終わった呼び出し": _share(Share(count=without_choice.total(), total=len(analysis.hands)))
+        "道具を選ばずに終わった呼び出し": _share(
+            Share(count=without_choice.total(), total=len(analysis.choosing_calls)), "回"
+        )
         + "".join(f"、{reason} {count}" for reason, count in without_choice.items()),
     }
-    groups = {"行動を選ぶ": analysis.hands}
+    groups = {"行動を選ぶ": analysis.choosing_calls}
     for phase in dict.fromkeys(call.phase for call in analysis.writings):
         groups[f"{_PHASES.get(phase, phase)}を書く"] = [call for call in analysis.writings if call.phase == phase]
     rows = "".join(
@@ -577,5 +578,9 @@ def _money_share(part: CallCosts, whole: CallCosts) -> str:
     return f"{part.cost_usd:.3f} / {whole.cost_usd:.3f} ドル ({100 * part.cost_usd / whole.cost_usd:.0f}%)"
 
 
-def _tokens(part: int, whole: int) -> str:
-    return f"{part:,} / {whole:,} トークン ({100 * part / whole:.0f}%)" if whole else "記録なし"
+def _tokens(tokens: TokenShare) -> str:
+    known = tokens.calls_with_tokens
+    if not tokens.whole:
+        return f"記録なし (0 / {known.total} 回)" if known.count == 0 else "0 トークン"
+    percent = 100 * tokens.part / tokens.whole
+    return f"{tokens.part:,} / {tokens.whole:,} トークン ({percent:.0f}%)、数の記録がある {known.count} / {known.total} 回の合計"

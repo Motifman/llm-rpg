@@ -305,6 +305,16 @@ class TestWhereTheRunTurned:
 
         assert "r: 終わりの記憶を読めない" in _page(run).text
 
+    def test_memory_with_one_unknown_experience_is_said_to_be_unreadable(self, tmp_path: Path) -> None:
+        """終わりの記憶に、知らない形の経験が 1 つでもあれば、読めた分だけを黙って出さず、読めないと書く。考えの途切れ (lapse) は知っている形。"""
+        known = [{"attempt": {}}, _noticed("山が崩れた。", route=EnvironmentNotice(), wakes=True), {"lapse": {}}]
+        readable, changed = (record_run(tmp_path / name, {"a": CHOOSING}, {}) for name in ("readable", "changed"))
+        _keep_memory(readable, "a", known)
+        _keep_memory(changed, "a", [*known, {"a_kind_of_a_later_version": {}}])
+
+        assert "山が崩れた。" in _page(readable).text and "終わりの記憶を読めない" not in _page(readable).text
+        assert "changed: 終わりの記憶を読めない" in _page(changed).text
+
     def test_people_end_in_words_that_fit_every_scenario(self, tmp_path: Path) -> None:
         """人の終わりは、死亡、生きて終わった、決着なしのどれかで出て、死んだ巡りに † が付く。結末の文はシナリオの写しから取り、無ければ中だけの名前と断って出す。"""
         names = {"a": "アン", "b": "ベン", "c": "シア", "d": "ダン"}
@@ -375,6 +385,41 @@ class TestTheNumbers:
         assert "世界で行えなかった手の費用0.030 / 0.100 ドル (30%)" in text
         assert "エピソードを書く2 / 4 回 (50%)0.020 / 0.100 ドル (20%)" in text
 
+    def test_tokens_the_provider_did_not_return_are_not_counted_as_zero(self, tmp_path: Path) -> None:
+        """キャッシュの割合は、接続先の返事に、入力と当たった分の両方の数がある呼び出しだけで出し、その呼び出しの数を添える。当たらなかった (0) 呼び出しは数に入り、metrics に 0 とあっても返事に数の無い呼び出しは入らない。どの返事にも数が無ければ、記録なしと出す。"""
+        run = record_run(
+            tmp_path / "r", dict.fromkeys("abc", CHOOSING), {}, metrics={"c": {"prompt_tokens": 0, "cached_tokens": 0}}
+        )
+        hit = {"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 600}}
+        missed = {"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 0}}
+        for name, usage in {"a": hit, "b": missed, "c": {"prompt_tokens": 5000}}.items():
+            change_call(run, name, response={"raw": {"usage": usage}})
+
+        text = _page(run).text
+
+        assert "キャッシュに当たった入力600 / 2,000 トークン (30%)、数の記録がある 2 / 3 回の合計" in text
+        assert "出力のうち考えた分記録なし (0 / 3 回)" in text
+
+    @pytest.mark.parametrize("has_results", [True, False])
+    def test_call_sent_again_is_not_a_hand(self, tmp_path: Path, has_results: bool) -> None:
+        """途中で切れて送り直した呼び出しは、手の数と「次の手」に入らず、費用と「道具を選ばずに終わった呼び出し」に入る。知ったことは送り直した方の手に出る。結果の記録が無い run でも同じ数になる。"""
+        refused = {**result("REFUSED", "PRECONDITION"), "noticed": "鍵が掛かっている。"}
+        results = {"a": refused, "b": result("CUT_OFF_AND_RESENT"), "c": result()} if has_results else {}
+        costs = {name: {"cost_usd": 0.01} for name in "abc"}
+        run = record_run(tmp_path / "r", dict.fromkeys("abc", CHOOSING), results, metrics=costs)
+        change_call(run, "b", output={}, world_tick=1, prompt=_prompt("鐘が鳴った。"))
+        change_call(run, "c", world_tick=1, prompt=_prompt("鐘が鳴った。"))
+
+        page = _page(run)
+
+        assert "手の数2 手 (1 人)" in page.text and "費用0.030 ドル (3 回)" in page.text
+        assert "道具を選ばずに終わった呼び出し1 / 3 回 (33%)" in page.text
+        assert "この手の前に知ったこと- [1 日目] 鐘が鳴った。" in page.text
+        assert [name for name in page.ids if name.startswith("te") and name != "te"] == ["te1", "te2"]
+        if has_results:
+            assert "断られた次の手で行えた: 1 / 1 手 (100%)" in page.text
+            assert "世界で行えなかった手の費用0.020 / 0.030 ドル (67%)" in page.text
+
     def test_run_that_stopped_on_an_error_says_so(self, tmp_path: Path) -> None:
         """例外で止まった run は、途中で落ちたことと、記録に残った例外の文が概要に出る。数えずに終わった数を 0 件とは書かない。"""
         ending = {"outcome": "ERROR", "error": "Boom()", "llm_calls_not_recorded": None}
@@ -405,6 +450,14 @@ class TestRunsReadTogether:
         run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, ending={"resumed_from": "/gone/first"})
 
         assert "続きの元の run (first) が手元に無く" in _page(run).text
+
+    def test_run_that_continues_a_run_of_its_own_name_ends(self, tmp_path: Path) -> None:
+        """続きの元の run の名前が自分と同じでも画面はでき、元の run が手元に無いと書く。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, ending={"resumed_from": "/gone/r"})
+
+        text = _page(run).text
+
+        assert "続きの元の run (r) が手元に無く" in text and "手の数1 手" in text
 
     def test_hands_before_the_record_starts_are_said_to_be_absent(self, tmp_path: Path) -> None:
         """続きの元が分からないまま途中の巡りから始まる記録では、それまでの手が入っていないと書く。"""

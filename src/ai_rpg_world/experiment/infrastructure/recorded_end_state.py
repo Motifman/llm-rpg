@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.domain.person.person_outcomes import Died, Undecide
 from ai_rpg_world.game_world.infrastructure.persistence.person_outcomes_codec import PersonOutcomesCodec
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
 
+_KNOWN_EXPERIENCES = frozenset({"perception", "attempt", "lapse"})
 _UNREADABLE = (sqlite3.Error, StoredMementoUnreadableException, ValueError, LookupError, TypeError)
 
 
@@ -92,6 +93,8 @@ def remembered_events(beings_sqlite: Path) -> Mapping[str, Sequence[RememberedEv
 
 
 def _remembered(experiences: Sequence[Mapping[str, Any]]) -> Sequence[RememberedEvent]:
+    if unknown := [sorted(experience) for experience in experiences if not _KNOWN_EXPERIENCES & experience.keys()]:
+        raise LookupError(f"unknown experiences: {unknown}")
     last_hand = max((at for at, experience in enumerate(experiences) if "attempt" in experience), default=-1)
     return [
         event

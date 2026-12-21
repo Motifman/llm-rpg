@@ -10,6 +10,7 @@ from statistics import median
 from typing import Any, final
 
 from ai_rpg_world.experiment.infrastructure.choice_results import (
+    CUT_OFF_AND_RESENT,
     DONE,
     MISFIT,
     OWN_TOOL_DONE,
@@ -58,6 +59,7 @@ class RecordedCall:
     system_text: str
     user_text: str
     metrics: Mapping[str, Any]
+    tokens: Mapping[str, int]
     written: Mapping[str, Any]
     learned: Sequence[str] = ()
     events_missing_before: bool = False
@@ -122,12 +124,24 @@ class CallCosts:
 
 @final
 @dataclass(frozen=True, kw_only=True)
+class TokenShare:
+    part: int
+    whole: int
+    calls_with_tokens: Share
+
+
+@final
+@dataclass(frozen=True, kw_only=True)
 class RunAnalysis:
-    """run 1 本の数。止めて再開した run は、``runs`` に古い順で並べ、つなげて数える。"""
+    """run 1 本の数。止めて再開した run は、``runs`` に古い順で並べ、つなげて数える。
+
+    ``cut_off`` は、考えの途中で切れて送り直した呼び出し。送り直した方だけを手と数える。
+    """
 
     runs: Sequence[RecordedRun]
     earlier_run_not_found: str | None
     hands: Sequence[RecordedCall]
+    cut_off: Sequence[RecordedCall]
     writings: Sequence[RecordedCall]
     ends: Mapping[str, EndOfPerson] | None
     remembered: Mapping[str, Sequence[RememberedEvent]]
@@ -140,7 +154,11 @@ class RunAnalysis:
 
     @property
     def calls(self) -> Sequence[RecordedCall]:
-        return [*self.hands, *self.writings]
+        return [*self.choosing_calls, *self.writings]
+
+    @property
+    def choosing_calls(self) -> Sequence[RecordedCall]:
+        return [*self.hands, *self.cut_off]
 
     @property
     def names(self) -> Mapping[str, str]:
@@ -239,12 +257,23 @@ class RunAnalysis:
         ]
         return Share(count=sum(hand.outcome in PERFORMED for hand in followed), total=len(followed))
 
-    def hands_without_choice(self) -> Counter[str]:
-        """道具を選ばずに終わった呼び出しの数。送り直した呼び出しも、送り直す前の分をここに数える。"""
-        return Counter(str(hand.metrics.get("error_code") or "理由の記録なし") for hand in self.hands if not hand.tool)
+    def calls_without_choice(self) -> Counter[str]:
+        return Counter(
+            str(call.metrics.get("error_code") or "理由の記録なし") for call in self.choosing_calls if not call.tool
+        )
 
-    def token_total(self, name: str) -> int:
-        return sum(call.metrics.get(name) or 0 for call in self.calls)
+    def token_share(self, part: str, whole: str) -> TokenShare:
+        """両方の数が記録にある呼び出しだけで比べる。返ってこなかった数を 0 と混ぜない。"""
+        known = [
+            (call.tokens[part], call.tokens[whole])
+            for call in self.calls
+            if part in call.tokens and whole in call.tokens
+        ]
+        return TokenShare(
+            part=sum(tokens for tokens, _ in known),
+            whole=sum(tokens for _, tokens in known),
+            calls_with_tokens=Share(count=len(known), total=len(self.calls)),
+        )
 
     def median_choosing_seconds(self) -> float | None:
         known = [hand.metrics["wall_latency_ms"] for hand in self.hands if hand.metrics.get("wall_latency_ms")]
@@ -279,16 +308,20 @@ def conditions_of(analysis: RunAnalysis) -> Mapping[str, str]:
 def analyze_run(run_dir: Path) -> RunAnalysis:
     runs, not_found = _chain_of(run_dir)
     hands: list[RecordedCall] = []
+    cut_off: list[RecordedCall] = []
     writings: list[RecordedCall] = []
     seen_events: dict[str, list[str]] = {}
     for run in runs:
         system_texts = {row["system_prompt_id"]: row["content"] for row in run.system_prompts or ()}
+        resent = _cut_off_and_resent(run)
         for row in run.calls or ():
-            choosing = row["phase"] == CHOOSING_ACTION
-            call = _call_of(run, row, system_texts, f"te{len(hands) + 1}" if choosing else f"kaki{len(writings) + 1}")
-            if not choosing:
-                writings.append(call)
+            if row["phase"] != CHOOSING_ACTION:
+                writings.append(_call_of(run, row, system_texts, f"kaki{len(writings) + 1}"))
                 continue
+            if row["llm_call_id"] in resent:
+                cut_off.append(_call_of(run, row, system_texts, f"kire{len(cut_off) + 1}"))
+                continue
+            call = _call_of(run, row, system_texts, f"te{len(hands) + 1}")
             events = _recent_events_in(call.user_text)
             before = seen_events.get(call.person_id, [])
             seen_events[call.person_id] = events
@@ -298,12 +331,33 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
         runs=runs,
         earlier_run_not_found=not_found,
         hands=hands,
+        cut_off=cut_off,
         writings=writings,
         ends=ends_of_people(runs[-1].run_dir / "world.sqlite"),
         remembered=_remembered_in(memories),
         memories_not_read=[run.run_dir.name for run, memory in zip(runs, memories, strict=True) if memory is None],
         outcome_announcements=_outcome_announcements(runs[-1]),
     )
+
+
+def _cut_off_and_resent(run: RecordedRun) -> frozenset[str]:
+    resent = {row["llm_call_id"] for row in run.choice_results or () if row["result"]["outcome"] == CUT_OFF_AND_RESENT}
+    by_turn: dict[tuple[str, int], list[Mapping[str, Any]]] = defaultdict(list)
+    for call in run.choosing_calls:
+        by_turn[call["being_id"], call["world_tick"]].append(call)
+    # 結果の記録が無い run では、道具を選ばずに終わり、同じ巡りに同じ人がもう 1 度呼んだものを、送り直しとみる
+    resent |= {
+        before["llm_call_id"]
+        for calls in by_turn.values()
+        for before, _ in pairwise(calls)
+        if run.result_row_of(before) is None and not _tool_of(before)
+    }
+    return frozenset(resent)
+
+
+def _tool_of(row: Mapping[str, Any]) -> str | None:
+    output = row["output"] if isinstance(row["output"], dict) else {}
+    return output.get("name") or output.get("tool")
 
 
 def _remembered_in(
@@ -343,7 +397,12 @@ def _scenario_of(run: RecordedRun) -> Mapping[str, Any]:
 def _chain_of(run_dir: Path) -> tuple[Sequence[RecordedRun], str | None]:
     runs = [read_recorded_run(run_dir)]
     while earlier := (runs[0].ending or {}).get("resumed_from"):
-        candidates = [path for path in (Path(earlier), runs[0].run_dir.parent / Path(earlier).name) if path.is_dir()]
+        read = {run.run_dir.resolve() for run in runs}
+        candidates = [
+            path
+            for path in (Path(earlier), runs[0].run_dir.parent / Path(earlier).name)
+            if path.is_dir() and path.resolve() not in read
+        ]
         if not candidates:
             return runs, Path(earlier).name
         runs.insert(0, read_recorded_run(candidates[0]))
@@ -362,14 +421,37 @@ def _call_of(run: RecordedRun, row: Mapping[str, Any], systems: Mapping[str, str
         person_id=row["being_id"],
         name=row["character_name"],
         phase=row["phase"],
-        tool=(output.get("name") or output.get("tool")) if choosing else None,
+        tool=_tool_of(row) if choosing else None,
         arguments=arguments if isinstance(arguments, dict) else {},
         result=None if result_row is None else result_row["result"],
         system_text="\n".join(systems.get(m.get("content_ref"), "") for m in messages if m["role"] == "system"),
         user_text="\n".join(str(m.get("content") or "") for m in messages if m["role"] == "user"),
         metrics=row["metrics"],
+        tokens=_tokens_returned(row),
         written={} if choosing else output,
     )
+
+
+def _tokens_returned(row: Mapping[str, Any]) -> Mapping[str, int]:
+    """接続先の返事にあった数だけ。記録の ``metrics`` は、返ってこなかった数も 0 と書くので使わない。"""
+    raw = (row.get("response") or {}).get("raw")
+    usage = raw.get("usage") if isinstance(raw, dict) else None
+    if not isinstance(usage, dict):
+        return {}
+    prompt_details = usage.get("prompt_tokens_details") or {}
+    completion_details = usage.get("completion_tokens_details") or {}
+    cached = (
+        prompt_details.get("cached_tokens"),
+        usage.get("cache_read_input_tokens"),
+        usage.get("cached_tokens"),
+    )
+    returned = {
+        "prompt_tokens": usage.get("prompt_tokens"),
+        "completion_tokens": usage.get("completion_tokens"),
+        "cached_tokens": next((count for count in cached if count is not None), None),
+        "reasoning_tokens": completion_details.get("reasoning_tokens"),
+    }
+    return {name: count for name, count in returned.items() if count is not None}
 
 
 def _with_learned(call: RecordedCall, before: Sequence[str], events: Sequence[str]) -> RecordedCall:
