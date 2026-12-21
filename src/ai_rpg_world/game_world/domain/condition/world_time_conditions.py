@@ -24,7 +24,8 @@ class TickAtLeastCondition(LeafCondition):
     failure_text: TextWithUnassignedPeople | NoText
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
-        return facts.now() >= self.tick
+        start = WorldTick(0)
+        return facts.now().ticks_since(start) >= facts.ticks_to_wait(self.tick.ticks_since(start))
 
     def _requirements_besides_text(self) -> Requirements:
         return replace(Requirements.nothing(), reads_world_tick=True)
@@ -70,7 +71,7 @@ class TicksInWorldStageAtLeastCondition(LeafCondition):
     failure_text: TextWithUnassignedPeople | NoText
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
-        return facts.now().ticks_since(facts.world_stage().entered_at()) >= self.ticks
+        return facts.now().ticks_since(facts.world_stage().entered_at()) >= facts.ticks_to_wait(self.ticks)
 
     def _requirements_besides_text(self) -> Requirements:
         return replace(Requirements.nothing(), reads_world_stage=True, reads_world_tick=True)

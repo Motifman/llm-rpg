@@ -224,6 +224,7 @@ choice_descriptions:
   duration_minutes: "{minutes} 分ほど"
   duration_turns: "{turns} ターンぶんほど"
   listing_note: '※ 行き先・人・品物・物は、【現在地と周囲】の "" の中の文字をそのまま引数に書く。'
+  not_yet_note: まだできない
 
 world_map:
   place: "  {spot} ({lighting}) → {exits}"

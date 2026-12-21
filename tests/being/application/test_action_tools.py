@@ -345,6 +345,24 @@ class TestCandidateTable:
             == '"ミオ": "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く), "殴りかかる", "荷から何かを抜き取る"'
         )
 
+    def test_note_of_a_candidate_is_written_outside_the_quotes(self) -> None:
+        """注記「まだできない」を持つ操作は、引用の外のすぐ後に「(まだできない)」と出る。書く値も求めるときは、注記のあとに書く値の案内が続く (#2702)。"""
+        loot = Candidate(
+            label="持ち物を奪う",
+            values=(FreeText(name="item", label="item", writes="奪う品の名前"),),
+            note="まだできない",
+        )
+        strike = Candidate(label="殴りかかる", note="まだできない")
+        mio = Candidate(
+            label=MIO,
+            values=(PickOne(name="how", label="操作", candidates=(strike, Candidate(label="抜き取る"), loot)),),
+        )
+
+        assert _table(_interact(mio))[0] == (
+            '"ミオ": "殴りかかる" (まだできない), '
+            '"持ち物を奪う" (まだできない) (details.item に奪う品の名前を書く), "抜き取る"'
+        )
+
     def test_items_an_operation_takes_are_not_listed_only_what_to_write(self) -> None:
         """倒れたミオから奪える品物 (ロープ) は並べず、操作のあとに何を書くか (奪う品の名前) だけが出る。"""
         loot = Candidate(
