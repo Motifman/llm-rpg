@@ -19,6 +19,7 @@ from ai_rpg_world.application.common.exceptions import ApplicationException
 from ai_rpg_world.application.llm.services.world_llm_turn.escape_tools import (
     offered_tools_from_payload,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.trace import NullTraceRecorder, TraceEventKind
 from ai_rpg_world.application.world_graph.spot_inventory_helpers import (
     collect_owned_item_spec_ids_from_inventory,
@@ -30,7 +31,6 @@ from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.exception.spot_graph_exception import InteractionNotAllowedException
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "mine_village_v1.json"
 
@@ -327,7 +327,7 @@ class TestTendingTheDowned:
     """倒れた人は動けず、仲間が手当てすれば起き上がれることを保証する。"""
 
     def _tend(self, runtime, actor: PlayerId, target: PlayerId):
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=object(),

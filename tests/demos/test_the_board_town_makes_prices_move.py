@@ -24,7 +24,6 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
@@ -140,9 +139,7 @@ class _Town:
 
     def tool_names_offered_to(self, player_id: PlayerId) -> list[str]:
         """その人の手番で LLM へ実際に払い出されるツール名の一覧。"""
-        from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-            _WorldLlmWiring,
-        )
+        from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 
         class _CaptureClient:
             def __init__(self) -> None:
@@ -153,7 +150,7 @@ class _Town:
                 return {"name": "wait", "arguments": {}}
 
         client = _CaptureClient()
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=self.runtime,
             observation_buffer=self.runtime._obs_buffer,
             llm_client=client,

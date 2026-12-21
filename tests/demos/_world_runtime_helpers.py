@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
@@ -17,13 +18,6 @@ from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
 )
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-)
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCENARIO_DIR = REPO_ROOT / "data" / "scenarios"
@@ -39,31 +33,13 @@ def create_world_runtime_session(
     character_name: str = "カイト",
     runtime_config: ResolvedLlmRuntimeConfig | None = None,
 ):
-    """world_runtime セッションを立ち上げて ``_SessionState`` を返す。
+    """世界とターンの配線をつないで開き、``runtime`` と ``llm_wiring`` を持つセッションを返す。
 
-    Args:
-        monkeypatch: pytest fixture。``SPOT_GRAPH_TICK_LOOP_ENABLED=false`` を設定する。
-        tmp_path: pytest fixture。``characters.json`` の保存先に使う。
-        stub: ``llm_wiring.llm_client`` に差し込む LLM stub。``None`` なら
-            既定 client (環境変数依存) のまま。
-        world_id: 読み込むシナリオの id (既定 ``forbidden_library_demo``)。
-        character_name: 作成するキャラクター名。
-
-    Returns:
-        ``mgr._sessions[summary.session_id]`` (内部 ``_SessionState``)。
+    stub を渡さなければ、環境変数が選んだ LLM クライアントのまま。
     """
-    monkeypatch.setenv("SPOT_GRAPH_TICK_LOOP_ENABLED", "false")
-    mgr = GameRuntimeManager(
-        scenarios_dir=SCENARIO_DIR,
-        characters_path=tmp_path / "characters.json",
-        runtime_config=runtime_config,
+    return open_old_world_session(
+        SCENARIO_DIR / f"{world_id}.json", character_name=character_name, runtime_config=runtime_config, llm_client=stub
     )
-    char = mgr.create_character(CharacterCreateRequest(name=character_name))
-    summary = mgr.create_session(SessionCreateRequest(world_id=world_id, character_ids=[char.id]))
-    state = mgr._sessions[summary.session_id]
-    if stub is not None:
-        state.llm_wiring.llm_client = stub
-    return state
 
 
 def name_to_spot_id(runtime, name: str) -> int:

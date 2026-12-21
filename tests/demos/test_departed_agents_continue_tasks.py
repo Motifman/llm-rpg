@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from tests.demos.station_drill_lighting_helpers import darken_spot
 
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.item.value_object.item_spec_id import ItemSpecId
@@ -28,7 +29,6 @@ from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
 from ai_rpg_world.domain.world_graph.value_object.interaction_condition import (
     InteractionCondition,
 )
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 _MORI = PlayerId(1)
@@ -42,8 +42,8 @@ class _StubClient:
     """LLM は呼ばず、実際のツール境界だけを通す。"""
 
 
-def _wiring(runtime) -> _WorldLlmWiring:
-    return _WorldLlmWiring(
+def _wiring(runtime) -> WorldLlmWiring:
+    return WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_StubClient(),

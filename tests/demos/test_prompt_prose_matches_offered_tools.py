@@ -23,12 +23,12 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.player.enum.player_outcome_enum import PlayerOutcomeEnum
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 
@@ -50,7 +50,7 @@ def _prompt_and_offered_tools(runtime, player_id: PlayerId) -> tuple[str, set[st
     """エージェントが実際に読む本文と、実際に渡すツール名を返す。"""
     prompt = runtime.build_full_prompt(player_id)
     text = "\n".join(str(m["content"]) for m in prompt["messages"])
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),

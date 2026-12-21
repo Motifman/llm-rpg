@@ -55,11 +55,6 @@ def _run_end(out: Path) -> dict[str, object]:
     return end["payload"]
 
 
-def _run_start(out: Path) -> dict[str, object]:
-    [start] = [e for e in map(json.loads, (out / "trace.jsonl").read_text().splitlines()) if e["kind"] == "run_start"]
-    return start["payload"]
-
-
 def _without_day_night(tmp_path: Path) -> Path:
     shutil.copytree(_SCENARIOS / "common", tmp_path / "common")
     text = _MINE_VILLAGE_V2.read_text(encoding="utf-8")
@@ -142,32 +137,6 @@ class TestGameWorldSmokeRun:
         assert (end["outcome"], end["last_tick"], end["finished_turns"]) == ("ROUND_LIMIT_REACHED", 3, 12)
 
 
-class TestGameWorldThroughMake:
-    """make experiment が付ける引数のまま、新しい世界の smoke が回ることを保証する。"""
-
-    def test_save_dir_that_make_adds_does_not_stop_the_run(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """make experiment は OUT を渡すといつも --snapshot-save-dir OUT/snapshots を付ける。新しい世界はそれで止まらず、保存しないと表示し、run_start に保存を飛ばした印を残す。"""
-        out = tmp_path / "run"
-
-        code = main(
-            ["--profile", "smoke_stub_game_world", "--out", str(out), "--snapshot-save-dir", str(out / "snapshots")]
-        )
-
-        assert code == 0
-        assert "does not save snapshots yet" in capsys.readouterr().out
-        assert _run_start(out)["snapshot_save_skipped"] is True
-
-    def test_run_without_a_save_dir_is_not_marked_as_skipping(self, tmp_path: Path) -> None:
-        """保存先を渡さなければ、run_start の保存を飛ばした印は偽。"""
-        out = tmp_path / "run"
-
-        main(["--profile", "smoke_stub_game_world", "--out", str(out), "--max-world-ticks", "1"])
-
-        assert _run_start(out)["snapshot_save_skipped"] is False
-
-
 class TestGameWorldStopsAtTheEntrance:
     """run の入口が、新しい世界で回せない条件を、世界を開く前に止めて知らせることを保証する。"""
 
@@ -186,7 +155,7 @@ class TestGameWorldStopsAtTheEntrance:
     def test_snapshot_cannot_be_saved_in_the_game_world_yet(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """新しい世界の profile で snapshot_save を真にすると、まだ保存できないと断る。"""
+        """profile の snapshot_save を真にすると、保存できないと断る。"""
         profile = _profile(tmp_path, snapshot_save=True)
 
         with pytest.raises(SystemExit) as stopped:
@@ -195,27 +164,8 @@ class TestGameWorldStopsAtTheEntrance:
         assert stopped.value.code == 2
         assert "cannot save or load snapshots" in capsys.readouterr().err
 
-    def test_loading_a_snapshot_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        """新しい世界で --snapshot-load-dir を渡すと、まだ読み込めないと断る。"""
-        (tmp_path / "snapshots").mkdir()
-
-        with pytest.raises(SystemExit) as stopped:
-            main(
-                [
-                    "--profile",
-                    "smoke_stub_game_world",
-                    "--out",
-                    str(tmp_path / "run"),
-                    "--snapshot-load-dir",
-                    str(tmp_path / "snapshots"),
-                ]
-            )
-
-        assert stopped.value.code == 2
-        assert "cannot save or load snapshots" in capsys.readouterr().err
-
     def test_unknown_world_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        """world に知らない名前を書くと、古い世界で回さずに断る。"""
+        """world に知らない名前を書くと、run を始めずに断る。"""
         profile = _profile(tmp_path, world="game_wrold")
 
         with pytest.raises(SystemExit) as stopped:
@@ -224,13 +174,34 @@ class TestGameWorldStopsAtTheEntrance:
         assert stopped.value.code == 2
         assert "unknown world" in capsys.readouterr().err
 
-    def test_publishing_a_gist_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-        """新しい世界で --publish-gist を付けると、黙って公開をとばさずに断る。"""
+    @pytest.mark.parametrize("written", [{}, {"world": "world_graph"}])
+    def test_old_world_profile_is_refused_and_says_what_to_write(
+        self, written: dict[str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """world の無い設定と world_graph の設定は、古い世界のものでもう回せないと知らせ、何を書けばよいかを添えて断る。OUT は作らない。"""
+        profile = tmp_path / "old.json"
+        profile.write_text(json.dumps({"scenario": str(_MINE_VILLAGE_V2), **written}), encoding="utf-8")
+
         with pytest.raises(SystemExit) as stopped:
-            main(["--profile", "smoke_stub_game_world", "--out", str(tmp_path / "run"), "--publish-gist"])
+            main(["--experiment-config", str(profile), "--out", str(tmp_path / "run")])
 
         assert stopped.value.code == 2
-        assert "cannot publish a gist" in capsys.readouterr().err
+        message = capsys.readouterr().err
+        assert "古い世界はもう回せません" in message and '"world": "game_world"' in message
+        assert not (tmp_path / "run").exists()
+
+    @pytest.mark.parametrize("mode", ["resume", "replay"])
+    def test_replaying_from_a_snapshot_is_refused(
+        self, mode: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """外した欄 snapshot_load_mode を書くと、値に関わらず、黙って無視せずに断る。"""
+        profile = _profile(tmp_path, snapshot_load_mode=mode)
+
+        with pytest.raises(SystemExit) as stopped:
+            main(["--experiment-config", str(profile), "--out", str(tmp_path / "run")])
+
+        assert stopped.value.code == 2
+        assert "snapshot_load_mode" in capsys.readouterr().err
 
     def test_round_limit_below_one_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """--max-world-ticks 0 を渡すと、巡りの上限が 1 以上でないと知らせて断る。"""

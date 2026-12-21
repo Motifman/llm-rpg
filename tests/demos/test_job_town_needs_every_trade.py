@@ -24,15 +24,11 @@ import shutil
 from typing import Any, ClassVar
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 from tests.support.overflow_sinks import IGNORE_OVERFLOW
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import GameRuntimeManager
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _SCENARIO = pathlib.Path(__file__).resolve().parents[2] / "data" / "scenarios" / "market_town_v2_trade.json"
 _BREAD = "焼きたてのパン"
@@ -50,15 +46,7 @@ class _Town:
 
     def __init__(self, directory: pathlib.Path) -> None:
         shutil.copy(_SCENARIO, directory / _SCENARIO.name)
-        manager = GameRuntimeManager(
-            scenarios_dir=directory,
-            characters_path=directory / "characters.json",
-        )
-        character = manager.create_character(CharacterCreateRequest(name="レナ"))
-        summary = manager.create_session(
-            SessionCreateRequest(world_id="market_town_v2_trade", character_ids=[character.id])
-        )
-        self._state = manager._sessions[summary.session_id]
+        self._state = open_old_world_session(directory / "market_town_v2_trade.json", character_name="レナ")
         # ツールを直に叩く道具立てなので、同じ失敗が続いても reason-first の
         # 1 段目を挟ませない。台本どおりに答える代役は 1 段目に答えられない。
         self._state.runtime.reason_first_two_step_enabled = False

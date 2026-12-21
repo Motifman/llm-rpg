@@ -30,6 +30,8 @@ from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.llm.services.unified_recent_event_store import (
     UnifiedRecentEventStore,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_ASSESS_SITUATION,
     TOOL_NAME_SPOT_GRAPH_EXPLORE,
@@ -50,10 +52,6 @@ from ai_rpg_world.domain.world.value_object.world_id import WorldId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCaptureSink,
-)
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    _LlmPhaseAResult,
-    _WorldLlmWiring,
 )
 
 _SCENARIO_PATH = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "forbidden_library_demo.json"
@@ -374,8 +372,8 @@ def _phase_a(
     *,
     tool_call: dict | None,
     exception: BaseException | None = None,
-) -> _LlmPhaseAResult:
-    return _LlmPhaseAResult(
+) -> LlmPhaseAResult:
+    return LlmPhaseAResult(
         player_id=player_id,
         prompt={
             "messages": [],
@@ -387,8 +385,8 @@ def _phase_a(
     )
 
 
-def _wiring_for_contract_runtime(runtime: _ContractRuntime) -> _WorldLlmWiring:
-    return _WorldLlmWiring(
+def _wiring_for_contract_runtime(runtime: _ContractRuntime) -> WorldLlmWiring:
+    return WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),
@@ -398,8 +396,8 @@ def _wiring_for_contract_runtime(runtime: _ContractRuntime) -> _WorldLlmWiring:
 def _reason_first_wiring(
     runtime: _ReasonFirstRuntime,
     client: _SequencedLlmClient,
-) -> _WorldLlmWiring:
-    wiring = _WorldLlmWiring(
+) -> WorldLlmWiring:
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -696,7 +694,7 @@ def test_auto_uses_payload_names_and_retries_one_no_tool_call(
         llm_reasoning_effort="minimal",
     )
     client = _SequencedLlmClient([None, {"name": TOOL_NAME_SPOT_GRAPH_EXPLORE, "arguments": {}}])
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -724,7 +722,7 @@ def test_required_no_tool_call_keeps_the_existing_single_attempt(
     """required の NO_TOOL_CALL は既存どおり再試行せず、そのターンを失敗として記録する。"""
     runtime = _ContractRuntime()
     client = _SequencedLlmClient([None])
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -835,7 +833,7 @@ def test_reason_first_gated_turn_writes_assess_and_action_phase_prompt_dataset_r
         run_id="run-reason-first",
         run_metadata={"profile": "test"},
     )
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -1124,7 +1122,7 @@ def test_reason_first_action_prompt_places_assessment_before_target_arguments(
             {"name": TOOL_NAME_SPOT_GRAPH_EXPLORE, "arguments": {}},
         ]
     )
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -1181,7 +1179,7 @@ def test_memo_completion_hint_service_is_built_with_the_memo_book(
     """メモ帳はいつも入るので、そのやることが済んだかの知らせのサービスも、設定を書かずに組んだ runtime でいつも組まれる。"""
     runtime = _create_runtime(ResolvedLlmRuntimeConfig.for_tests())
 
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),
@@ -1416,7 +1414,7 @@ def test_phase_b_preserves_single_domain_action_log_for_successful_core_tools(
 )
 def test_phase_b_records_llm_level_failures_as_failed_action_results(
     clean_runtime_env: None,
-    phase_a: _LlmPhaseAResult,
+    phase_a: LlmPhaseAResult,
     expected_action_summary: str,
     expected_result_summary: str,
     expected_tool_name: str,
@@ -1569,7 +1567,7 @@ def test_api_exception_detail_remains_in_prompt_dataset_only(
         run_id="run-infrastructure-failure",
         run_metadata={"profile": "test"},
     )
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),
@@ -1756,7 +1754,7 @@ def test_explore_handler_threads_subjective_args_into_record(
 
     runtime = _create_runtime()
     player_id = runtime.get_player_ids()[0]
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),
@@ -1776,22 +1774,6 @@ def test_explore_handler_threads_subjective_args_into_record(
     entry = runtime._action_result_store.get_recent(player_id, 1)[0]
     assert entry.inner_thought == "周囲を見る"
     assert entry.free_text_argument_names == ("say_inline",)
-
-
-def test_experiment_wiring_stub_exposes_current_world_runtime_snapshot_surface(
-    clean_runtime_env: None,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
-
-    runtime = _create_runtime(ResolvedLlmRuntimeConfig.for_tests())
-
-    stub = _wiring_stub_from_world_runtime(runtime)
-
-    assert not hasattr(stub, "memo_store")
-    assert not hasattr(stub, "episodic_episode_store")
-    assert stub.being_attachment_resolver is runtime.aux_being_resolver
-    assert stub.being_repository is runtime._aux_being_repository
 
 
 # ── R2a: escape run_phase_b の trace 発火カバレッジ ──

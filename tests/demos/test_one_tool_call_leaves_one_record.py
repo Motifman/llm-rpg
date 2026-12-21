@@ -19,14 +19,10 @@ import pathlib
 from typing import Any
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import GameRuntimeManager
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _TOWN = pathlib.Path(__file__).resolve().parents[2] / "data" / "scenarios" / "market_town_v1.json"
 _LENA = PlayerId(1)
@@ -46,13 +42,7 @@ def town(tmp_path: pathlib.Path) -> Any:
         json.dumps(raw, ensure_ascii=False),
         encoding="utf-8",
     )
-    manager = GameRuntimeManager(
-        scenarios_dir=tmp_path,
-        characters_path=tmp_path / "characters.json",
-    )
-    character = manager.create_character(CharacterCreateRequest(name="レナ"))
-    summary = manager.create_session(SessionCreateRequest(world_id="market_town_v1", character_ids=[character.id]))
-    return manager._sessions[summary.session_id]
+    return open_old_world_session(tmp_path / "market_town_v1.json", character_name="レナ")
 
 
 def _call(state: Any, tool: str, args: dict[str, Any]) -> Any:

@@ -66,9 +66,9 @@ def _take_a_turn(runtime, player_id) -> None:
     """本番と同じ実行の入口 (``run_phase_b``) から、その場で待つ 1 手を実行する。"""
     from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
     from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
-    from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
+    from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),

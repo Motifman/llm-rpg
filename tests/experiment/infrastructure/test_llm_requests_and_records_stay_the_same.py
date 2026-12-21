@@ -45,6 +45,24 @@ from ai_rpg_world.game_world.domain.value_object import PersonId
 _EXPECTED = json.loads((Path(__file__).parent / "llm_requests_and_records.json").read_text(encoding="utf-8"))
 _PROFILES = Path(__file__).parents[3] / "data" / "experiment_profiles"
 _CHANGED = "settings_the_profiles_leave_out"
+_OLD_WORLD = "memory_jev_mine_v1_v41_thinking_capped_being_memory"
+#: 古い世界の本命の run の設定。
+_OLD_WORLD_VALUES = {
+    "BEING_EPISODE_INDEX_LIMIT": 10,
+    "BEING_EPISODE_RECALL_MAX_HANDLES": 3,
+    "LLM_CLIENT": "litellm",
+    "LLM_IDLE_TIMEOUT_TICKS": 6,
+    "LLM_MAX_OUTPUT_TOKENS": 4096,
+    "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash",
+    "LLM_REASONING_EFFORT": "low",
+    "LLM_TURN_PARALLEL_WORKERS": 2,
+    "OPENAI_API_BASE": "https://openrouter.ai/api/v1",
+    "OPENROUTER_PROVIDER": "DeepInfra",
+    "PROMPT_DATASET_CAPTURE_FAILURE_POLICY": "warn",
+    "SCENARIO_RANDOM_SEED": 42,
+    "TYPED_JUDGMENT_LOOP_DIAGNOSIS_ENABLED": True,
+    "TYPED_JUDGMENT_PROVIDER": "jev",
+}
 _CHANGED_CASES = ["choosing", "choosing_rate_limited"]
 _CHANGED_CONFIG = {
     "LLM_CLIENT": "litellm",
@@ -197,7 +215,11 @@ def _runtime_config(profile: str | None) -> dict[str, str]:
         return {"LLM_CLIENT": "litellm"}
     if profile == _CHANGED:
         return _CHANGED_CONFIG
-    values = json.loads((_PROFILES / f"{profile}.json").read_text(encoding="utf-8"))["runtime_config"]
+    values = (
+        _OLD_WORLD_VALUES
+        if profile == _OLD_WORLD
+        else json.loads((_PROFILES / f"{profile}.json").read_text(encoding="utf-8"))["runtime_config"]
+    )
     return {key: ("1" if value else "0") if isinstance(value, bool) else str(value) for key, value in values.items()}
 
 
@@ -305,9 +327,9 @@ class TestLlmRequestsAndRecordsStayTheSame:
         assert _in_the_new_world(profile, case, tmp_path) == _EXPECTED["new_world"][str(profile)][case]
 
     @pytest.mark.parametrize("case", sorted(_OLD_WORLD_CASES))
-    @pytest.mark.parametrize("profile", ["memory_jev_mine_v1_v41_thinking_capped_being_memory", None])
+    @pytest.mark.parametrize("profile", [_OLD_WORLD, None])
     def test_old_world_sends_and_records_the_same(self, profile: str | None, case: str, tmp_path: Path) -> None:
-        """古い世界の本命の profile と、LLM の鍵を 1 つも書かない設定のどちらでも、送る引数と記録が、移す前と同じ。"""
+        """古い世界の本命の run の設定と、LLM の鍵を 1 つも書かない設定のどちらでも、送る引数と記録が、移す前と同じ。"""
         assert _in_the_old_world(profile, case, tmp_path) == _EXPECTED["old_world"][str(profile)][case]
 
     @pytest.mark.parametrize("case", _CHANGED_CASES)

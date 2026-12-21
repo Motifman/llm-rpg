@@ -18,20 +18,18 @@ from pathlib import Path
 
 from tests.judgment_helpers import ScriptedJudgmentPort
 
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
-_ROOT = Path(__file__).resolve().parents[2]
-_PROFILES = _ROOT / "data" / "experiment_profiles"
-_BEING_MEMORY_PROFILE = "memory_jev_mine_v1_v41_thinking_capped_being_memory"
+SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "mine_village_v1.json"
 
-#: 記憶の部品とは関係の無い差し替え。実 LLM と実 API を呼ばず、型付き判断は
+#: 実 LLM と実 API を呼ばず、型付き判断は
 #: 台本どおりに答える代役にする。
-_OFFLINE = {
+OFFLINE = {
     "LLM_CLIENT": "stub",
     "TYPED_JUDGMENT_PROVIDER": "stub",
     "TYPED_JUDGMENT_LOOP_DIAGNOSIS_ENABLED": "false",
@@ -82,7 +80,7 @@ _ALL_NAMES = (
 )
 
 
-class _PromptCaptureClient:
+class PromptCaptureClient:
     def __init__(self) -> None:
         self.messages: list[dict] = []
         self.tools: list[dict] = []
@@ -93,20 +91,11 @@ class _PromptCaptureClient:
         return {"name": "wait", "arguments": {}}
 
 
-def _profile_mapping(profile: str) -> tuple[str, dict[str, str]]:
-    raw = json.loads((_PROFILES / f"{profile}.json").read_text(encoding="utf-8"))
-    mapping = {
-        key: str(value).lower() if isinstance(value, bool) else str(value)
-        for key, value in raw["runtime_config"].items()
-    }
-    return str(_ROOT / raw["scenario"]), mapping
-
-
-def _first_turn_prompt(scenario: str, mapping: dict[str, str]) -> str:
+def _first_turn_prompt(mapping: dict[str, str]) -> str:
     """1 ターン目に LLM へ渡すシステムプロンプト・user 文面・ツール定義を 1 つの文字列で返す。"""
-    runtime = create_world_runtime(scenario, config=ResolvedLlmRuntimeConfig.from_mapping(mapping))
-    client = _PromptCaptureClient()
-    _WorldLlmWiring(
+    runtime = create_world_runtime(SCENARIO, config=ResolvedLlmRuntimeConfig.from_mapping(mapping))
+    client = PromptCaptureClient()
+    WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -124,11 +113,9 @@ def _first_turn_prompt(scenario: str, mapping: dict[str, str]) -> str:
 class TestNoDisabledMemoryPartIsNamedAnywhere:
     """止めた記憶の部品の名前が、1 ターン目のプロンプト全文に出ない。"""
 
-    def test_the_being_memory_profile_names_only_the_memo_book_and_the_index(self) -> None:
-        """新しい記憶の profile では、メモ帳と目次つきのエピソードの名前だけが出て、古い記憶の部品の名前はどこにも出ない。"""
-        scenario, mapping = _profile_mapping(_BEING_MEMORY_PROFILE)
-
-        prompt = _first_turn_prompt(scenario, {**mapping, **_OFFLINE})
+    def test_the_prompt_names_only_the_memo_book_and_the_index(self) -> None:
+        """廃坑の山村の 1 ターン目では、メモ帳と目次つきのエピソードの名前だけが出て、古い記憶の部品の名前はどこにも出ない。"""
+        prompt = _first_turn_prompt(OFFLINE)
 
         named = {name for name in _ALL_NAMES if name in prompt}
         assert named == {

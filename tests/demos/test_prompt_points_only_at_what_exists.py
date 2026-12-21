@@ -64,12 +64,12 @@ from ai_rpg_world.application.llm.services.tool_catalog.subjective_action import
 from ai_rpg_world.application.llm.services.world_llm_turn.tool_dispatch import (
     resolver_failure_remediation,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 
@@ -147,7 +147,7 @@ def captured(request) -> dict[str, Any]:
     config = ResolvedLlmRuntimeConfig.for_tests()
     runtime = create_world_runtime(_SCENARIOS / request.param, config=config)
     client = _PromptCaptureClient()
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,

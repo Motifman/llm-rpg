@@ -11,6 +11,7 @@ from ai_rpg_world.application.llm.services.action_result_store import (  # noqa:
 )
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
+from tests.support.old_world_session import snapshot_wiring_of
 
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 
@@ -20,7 +21,6 @@ class TestBeingEpisodesCrossRuns:
 
     def test_episodes_written_in_one_runtime_come_back_in_another(self, tmp_path: Path) -> None:
         """1 つ目の runtime で Being に足したエピソードは、保存して別の runtime に読み込むと、呼び出された回数と目次の履歴ごと同じ並びで戻る。"""
-        from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
 
         from ai_rpg_world.application.being.experiment_snapshot_session import (
             ExperimentSnapshotSession,
@@ -42,13 +42,13 @@ class TestBeingEpisodesCrossRuns:
         episode.revise_index(EpisodeIndex(summary="流木で火をおこした", recall_when="火が要るとき"), turn=5)
         source._being_episode_store.add(episode)
         ExperimentSnapshotSession(
-            wiring_result=_wiring_stub_from_world_runtime(source),
+            wiring_result=snapshot_wiring_of(source),
             snapshot_dir=tmp_path,
         ).capture_all([ada])
 
         restored = create_world_runtime(island)
         ExperimentSnapshotSession(
-            wiring_result=_wiring_stub_from_world_runtime(restored),
+            wiring_result=snapshot_wiring_of(restored),
             snapshot_dir=tmp_path,
         ).restore_all_from_dir(tmp_path)
 

@@ -15,13 +15,13 @@ from pathlib import Path
 
 import pytest
 
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.player.enum.player_outcome_enum import PlayerOutcomeEnum
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 _SENA = PlayerId(2)
@@ -58,7 +58,7 @@ def _make_dead(runtime, player_id: PlayerId, spot_name: str) -> None:
 def _speak(runtime, speaker: PlayerId, arguments: dict):
     """話し手の手番文脈を組み立て、speak ツールを実ツール境界で実行する。"""
     context = runtime.build_llm_context(speaker).tool_runtime_context
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_StubClient(),

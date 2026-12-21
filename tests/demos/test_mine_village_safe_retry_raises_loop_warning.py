@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
 from ai_rpg_world.application.llm.tool_constants import (
@@ -29,11 +30,6 @@ from ai_rpg_world.application.trace.events import TraceEventKind
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import GameRuntimeManager
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "mine_village_v1.json"
 _HAL = PlayerId(1)
@@ -60,17 +56,14 @@ class _Trace:
 
 
 def _session_with_hal_in_the_office(tmp: str):
-    manager = GameRuntimeManager(
-        scenarios_dir=_SCENARIO.parent,
-        characters_path=Path(tmp) / "characters.json",
+    wiring = open_old_world_session(
+        _SCENARIO,
+        character_name="probe",
         runtime_config=ResolvedLlmRuntimeConfig.for_tests(
             typed_judgment_provider="stub",
             typed_judgment_loop_diagnosis_enabled=True,
         ),
-    )
-    character = manager.create_character(CharacterCreateRequest(name="probe"))
-    summary = manager.create_session(SessionCreateRequest(world_id=_SCENARIO.stem, character_ids=[character.id]))
-    wiring = manager._sessions[summary.session_id].llm_wiring
+    ).llm_wiring
     runtime = wiring.runtime
     graph = runtime._spot_graph_repo.find_graph()
     entity = EntityId.create(int(_HAL))

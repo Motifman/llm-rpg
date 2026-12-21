@@ -39,12 +39,10 @@ import pytest
 from ai_rpg_world.application.llm.services.world_llm_turn.escape_tools import (
     offered_tools_from_payload,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.types import LlmPhaseAResult
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    _LlmPhaseAResult,
-    _WorldLlmWiring,
-)
 
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 
@@ -55,8 +53,8 @@ class _StubClient:
     """LLM は呼ばない。dispatch だけを見る。"""
 
 
-def _wiring(runtime) -> _WorldLlmWiring:
-    return _WorldLlmWiring(
+def _wiring(runtime) -> WorldLlmWiring:
+    return WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_StubClient(),
@@ -74,11 +72,11 @@ def _call(runtime, name: str, arguments: dict):
     )
 
 
-def _phase_a_with_current_tools(runtime, name: str) -> _LlmPhaseAResult:
+def _phase_a_with_current_tools(runtime, name: str) -> LlmPhaseAResult:
     """現在の一覧を実際の payload にして、指定ツールを選んだ Phase A を作る。"""
     wiring = _wiring(runtime)
     context = runtime.build_llm_context(_MORI).tool_runtime_context
-    return _LlmPhaseAResult(
+    return LlmPhaseAResult(
         player_id=_MORI,
         prompt={"messages": [], "tool_runtime_context": context},
         tools_payload=wiring._build_tools_payload(_MORI),

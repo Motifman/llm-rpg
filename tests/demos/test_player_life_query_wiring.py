@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.player.enum.player_outcome_enum import PlayerOutcomeEnum
@@ -17,7 +18,6 @@ from ai_rpg_world.domain.world_graph.event.spot_graph_event import (
     PlayerInteractedWithPlayerEvent,
 )
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _ROOT = Path(__file__).resolve().parents[2]
 _STATION_DRILL = _ROOT / "data" / "scenarios" / "station_drill.json"
@@ -58,7 +58,7 @@ def _is_placed(runtime, player_id: PlayerId) -> bool:
 
 
 def _can_take_llm_turn(runtime, player_id: PlayerId) -> bool:
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),

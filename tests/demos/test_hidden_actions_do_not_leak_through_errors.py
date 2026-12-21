@@ -39,11 +39,11 @@ from ai_rpg_world.application.llm.services.executors.interact_helpers import (
     hidden_object_interaction_failure_reason,
     list_object_interactions,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 #: モリ(気象) / セナ(通信) / クゼ(インポスター) / アオイ(給食衛生) /
@@ -230,7 +230,7 @@ class TestTheMessageTheAgentActuallyReads:
         _move(runtime, _MORI, "storage")
         ui = runtime.build_llm_context(PlayerId(_SAKI))
         context = ui.tool_runtime_context
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_StubClient(),
@@ -269,7 +269,7 @@ class TestTheMessageTheAgentActuallyReads:
 
         _move(runtime, _MORI, "storage")
         ui = runtime.build_llm_context(PlayerId(_MORI))
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_StubClient(),
@@ -319,7 +319,7 @@ class TestTheMessageTheAgentActuallyReads:
         from ai_rpg_world.domain.world.value_object.spot_id import SpotId
         from ai_rpg_world.domain.world_graph.enum.lighting_enum import LightingEnum
 
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_StubClient(),
@@ -362,7 +362,7 @@ class TestTheMessageTheAgentActuallyReads:
         # 名前は正しいが順序の前提だけが違う。
         _move(runtime, _SENA, "greenhouse")
         ui = runtime.build_llm_context(PlayerId(_SENA))
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_StubClient(),
@@ -402,7 +402,7 @@ class TestTheMessageTheAgentActuallyReads:
         for player_id in (_MORI, _KUZE, _HAGI):
             _move(runtime, player_id, "machine_room")
         ui = runtime.build_llm_context(PlayerId(_KUZE))
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_StubClient(),
@@ -499,7 +499,7 @@ class TestTheSameLeakOnThePersonSide:
             """LLM は呼ばない。文面の組み立てだけを見る。"""
 
         ui = runtime.build_llm_context(PlayerId(viewer))
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_StubClient(),

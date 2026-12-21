@@ -14,8 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
 from tests.runtime_config_helpers import runtime_config
+from tests.support.old_world_session import snapshot_wiring_of
 
 from ai_rpg_world.application.being.experiment_snapshot_session import (
     ExperimentSnapshotSession,
@@ -62,7 +62,7 @@ def _create_runtime() -> Any:
 
 def _session(runtime: Any, snapshot_dir: Path) -> ExperimentSnapshotSession:
     return ExperimentSnapshotSession(
-        wiring_result=_wiring_stub_from_world_runtime(runtime),
+        wiring_result=snapshot_wiring_of(runtime),
         snapshot_dir=snapshot_dir,
     )
 

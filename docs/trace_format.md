@@ -131,24 +131,6 @@ rec.record(
 
 `with` 抜けで自動 close。trace 無効時は `NullTraceRecorder()` を渡せば no-op。
 
-## 使い方 (可視化)
-
-```bash
-python scripts/trace_to_html.py var/runs/exp-10.jsonl
-# → var/runs/exp-10.html (self-contained)
-
-python scripts/trace_to_html.py var/runs/exp-10.jsonl \
-  -o var/runs/exp-10.html \
-  --title "relay_puzzle exp10"
-```
-
-HTML には以下が含まれる:
-
-1. **メタ情報**: 総イベント数 / tick 範囲 / プレイヤー一覧
-2. **Mermaid sequenceDiagram**: プレイヤー↔世界の observation / action / result を時系列で
-3. **tick 別タイムライン**: 各 tick の全 event を collapsible <details> で
-4. **raw JSONL**: grep / jq 用に元データも埋め込み
-
 ## 設計判断
 
 - **`kind` を enum にしない**: 後から外部スクリプトが新しい kind を流す自由を残すため。`TraceEventKind` クラスは既知の便宜定数を集めただけ
