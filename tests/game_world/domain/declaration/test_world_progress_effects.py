@@ -27,6 +27,7 @@ from ai_rpg_world.game_world.domain.exception.world_progress_exception import (
     WorldProgressEffectsDidNotSettleException,
 )
 from ai_rpg_world.game_world.domain.value_object import Damage, FlagId, HealAmount, PersonId, WorldStageId
+from ai_rpg_world.game_world.domain.whereabouts import Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import GroupDecision, VoteFor, WorldClock, WorldStage
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.world_for_handler_tests import NOW, WORLD, WiredWorld, healthy
@@ -110,6 +111,7 @@ def _world(
     exile.cast(AKI, VoteFor(NATSU))
     world = WiredWorld(
         design,
+        Whereabouts.start(WORLD),
         exile,
         WorldClock.start(WORLD),
         WorldFlags.start(WORLD),

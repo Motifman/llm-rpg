@@ -9,7 +9,7 @@ from ai_rpg_world.game_world.domain.lighting import Lighting, LightingConditions
 from ai_rpg_world.game_world.domain.monster.monster_state import MonsterWays
 from ai_rpg_world.game_world.domain.sound import HeardSound, NoMonsterListening, SoundsThisTick
 from ai_rpg_world.game_world.domain.value_object import MonsterId, PersonId, SpotId
-from ai_rpg_world.game_world.domain.whereabouts import PersonLeaving
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody, PersonLeaving
 
 
 @final
@@ -53,9 +53,15 @@ class WhatMonstersSenseInWorld:
     def seen_leaving(self, spot: SpotId, senses: MonsterSenses) -> tuple[PersonLeaving, ...]:
         if not senses.sees_people_in(self._lighting_at(spot)):
             return ()
+        whereabouts = self._facts.whereabouts()
+        # 控えたあとで倒れて、出て行ったはずの場所に横たわる人を、通路の先まで追わせない (#2687)
         return tuple(
             sorted(
-                (leaving for leaving in self._leaving if leaving.left == spot),
+                (
+                    leaving
+                    for leaving in self._leaving
+                    if leaving.left == spot and whereabouts.spot_of(PersonBody(leaving.person)) != spot
+                ),
                 key=lambda leaving: leaving.person.value,
             )
         )

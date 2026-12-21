@@ -25,7 +25,9 @@ class DamageEffect:
         victim = self.who.person_in(trigger)
         if fell_midway(victim, world):
             return
-        world.vitals(victim).take_damage(self.amount, facts.now(), trigger.fall_cause_for(victim))
+        vitals = world.vitals(victim)
+        vitals.take_damage(self.amount, facts.now(), trigger.fall_cause_for(victim))
+        world.whereabouts().stop_travel_if_fallen(victim, vitals.life_state())
 
     def requirements(self) -> Requirements:
         return self.who.requirements()
@@ -43,6 +45,7 @@ class KillEffect:
             vitals.die_on_the_spot(facts.now())
         elif vitals.is_down():
             vitals.die_where_fallen(facts.now())
+        world.whereabouts().stop_travel_if_fallen(victim, vitals.life_state())
         WorldCatchesUpWithDeaths.catch_up({victim: vitals.life_state()}, facts, world)
 
     def requirements(self) -> Requirements:

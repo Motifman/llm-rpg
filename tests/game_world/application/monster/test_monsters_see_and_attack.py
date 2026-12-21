@@ -29,17 +29,19 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import AttackMonste
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.lighting import Lighting
 from ai_rpg_world.game_world.domain.monster import Chasing, Fleeing, MonsterState, Resting, Searching
-from ai_rpg_world.game_world.domain.person import WorldHappening
+from ai_rpg_world.game_world.domain.person import StatusEffect, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import (
     Damage,
     DisplayName,
     MonsterId,
     PersonId,
     SpotId,
+    StatusEffectType,
     WorldId,
     WorldTick,
 )
-from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, PersonBody
+from ai_rpg_world.game_world.domain.whereabouts import MonsterBody, NotAtSpot, PersonBody
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.mine_with_beasts import BEASTS, UNDERGROUND_TERRITORY, mine_with_beasts
@@ -131,6 +133,13 @@ class _Mine:
         )
         self.observations.by_person.clear()
 
+    def sicken(self, person: PersonId) -> None:
+        bad_air = StatusEffect(self.design.nouns.status_effect_of(StatusEffectType("bad_air")), WorldTick(9))
+        self.scope.run(lambda session: session.aggregates().vitals(person).add_status_effect(bad_air))
+
+    def spot_of(self, person: PersonId) -> SpotId | NotAtSpot:
+        return self.scope.read(lambda facts: facts.whereabouts().spot_of(PersonBody(person)))
+
     def set_off_to_the_rest(self, person: PersonId) -> None:
         attempt = TravelAttempt(person, self.design.nouns.spot_of(_REST))
         StartTravel(CarryOutAction(self.scope, self.design), self.design)(StartTravelCommand(attempt))
@@ -204,6 +213,34 @@ def test_beast_follows_the_one_it_saw_leave(design: WorldDesign, tmp_path: Path)
 
     assert mine.state_of(_FIRST) == Chasing(_GEN, following=_REST)
     assert mine.heading_of(_FIRST) == _REST
+
+
+def test_beast_does_not_go_past_the_one_who_fell_on_the_way(tmp_path: Path) -> None:
+    """北の坑道から 3 tick の道を詰所へ歩き出したゲンが、その tick に息苦しさで倒れて坑道に横たわると、追っていた獣は詰所へ歩き出さず、坑道でゲンを探す (#2687)。"""
+    mine_with_beasts(tmp_path / "scenarios")
+    scenario = tmp_path / "scenarios" / "mine_with_beasts.yaml"
+    written = scenario.read_text(encoding="utf-8")
+    assert written.count("ends: [north_tunnel, miners_rest], travel_ticks: 1") == 1
+    scenario.write_text(
+        written.replace(
+            "ends: [north_tunnel, miners_rest], travel_ticks: 1", "ends: [north_tunnel, miners_rest], travel_ticks: 3"
+        ),
+        encoding="utf-8",
+    )
+    mine = _Mine(load_scenario(scenario).design, tmp_path / "world.sqlite")
+    mine.knock_down(_SAYO)
+    mine.pass_time()
+    mine.weaken(_GEN, to=1)
+    mine.sicken(_GEN)
+
+    mine.set_off_to_the_rest(_GEN)
+    chased = mine.state_of(_FIRST)
+    mine.pass_time()
+
+    assert chased == Chasing(_GEN)
+    assert (mine.hp_of(_GEN), mine.spot_of(_GEN)) == (0, _DEN)
+    assert mine.state_of(_FIRST) == Searching(spot=_DEN, since=WorldTick(2))
+    assert not mine.is_travelling(_FIRST)
 
 
 def test_beast_whose_territory_is_its_den_stops_at_the_edge_and_searches(tmp_path: Path) -> None:

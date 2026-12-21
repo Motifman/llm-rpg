@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing import DomainEvent
-from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, SpotSectionId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import PassageId, PersonId, SpotId, SpotSectionId, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.location import Location
 from ai_rpg_world.game_world.domain.whereabouts.occupant import Occupant
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
@@ -91,10 +91,10 @@ class TravelBlockedEvent(DomainEvent):
 
 @final
 @dataclass(frozen=True, kw_only=True)
-class TravelCancelledEvent(DomainEvent):
+class TravellerFellEvent(DomainEvent):
     world_id: WorldId
-    occupant: Occupant
-    returned_to: SpotId
+    person: PersonId
+    stopped_at: SpotId
 
 
 @final
@@ -129,7 +129,7 @@ WhereaboutsEvent = (
     | OccupantLeftSpotEvent
     | OccupantEnteredSpotEvent
     | TravelBlockedEvent
-    | TravelCancelledEvent
+    | TravellerFellEvent
     | OccupantTeleportedEvent
     | OccupantEnteredSectionEvent
     | OccupantLeftSectionEvent

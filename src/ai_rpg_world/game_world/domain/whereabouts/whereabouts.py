@@ -16,10 +16,9 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     OccupantNotInSectionException,
     OccupantNotPlacedException,
     OccupantNotStandingOnSpotException,
-    OccupantNotTravellingException,
     SectionFullException,
 )
-from ai_rpg_world.game_world.domain.person.life_state import Dead, LifeState
+from ai_rpg_world.game_world.domain.person.life_state import Alive, Dead, LifeState
 from ai_rpg_world.game_world.domain.value_object import (
     PassageId,
     PersonId,
@@ -51,7 +50,7 @@ from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
     OccupantTeleportedEvent,
     Teleported,
     TravelBlockedEvent,
-    TravelCancelledEvent,
+    TravellerFellEvent,
     TravelStartedEvent,
     WhereaboutsEvent,
 )
@@ -123,10 +122,8 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
     def place_departed_if_dead(self, person: PersonId, life_state: LifeState, departed_persons_act: bool) -> None:
         if not departed_persons_act or not isinstance(life_state, Dead) or DepartedPerson(person) in self._locations:
             return
-        body = self.location_of(PersonBody(person))
         # 区画の外に置くのは、去った人が定員に数えられ、体と同じ満員の区画に入れなくなるのを避けるため。
-        # 移動の途中なら、通路が閉じたときや取りやめたときと同じく、今の区間の出発点に置く。
-        self._place_at(DepartedPerson(person), body.spot if isinstance(body, AtSpot) else body.departed_from)
+        self._place_at(DepartedPerson(person), self.location_of(PersonBody(person)).spot_last_stood_on())
 
     def _place_at(self, occupant: Occupant, spot: SpotId) -> None:
         if occupant in self._locations:
@@ -164,24 +161,17 @@ class Whereabouts(AggregateRoot[WhereaboutsEvent]):
             if isinstance(location, TravelInProgress):
                 self._advance(occupant, location, closed_passages, now)
 
-    def cancel_travel(self, occupant: Occupant, now: WorldTick) -> None:
-        location = self._locations.get(occupant)
-        if not isinstance(location, TravelInProgress):
-            raise OccupantNotTravellingException(f"{occupant} is not travelling")
-        self._stop_at(occupant, location.departed_from)
+    def stop_travel_if_fallen(self, person: PersonId, life_state: LifeState) -> None:
+        body = PersonBody(person)
+        travel = self.travel_of(body)
+        if isinstance(life_state, Alive) or travel is None:
+            return
+        # 倒れた体は歩いて戻らないので、着いたことにはしない。着いたことにすると、そばの人に「やってきた」と届く
+        self._stop_at(body, travel.departed_from)
         self.add_event(
-            TravelCancelledEvent(
-                **new_event_stamp(), world_id=self._world_id, occupant=occupant, returned_to=location.departed_from
+            TravellerFellEvent(
+                **new_event_stamp(), world_id=self._world_id, person=person, stopped_at=travel.departed_from
             )
-        )
-        self._announce_arrival(
-            occupant,
-            location.departed_from,
-            CameThrough(
-                spot=location.route.end_of_passage(location.passage_index),
-                passage=location.route.passages[location.passage_index].passage_id,
-            ),
-            now,
         )
 
     def teleport(

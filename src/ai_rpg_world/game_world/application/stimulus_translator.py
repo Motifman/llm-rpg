@@ -85,7 +85,7 @@ from ai_rpg_world.game_world.domain.whereabouts.whereabouts_events import (
     OccupantRemovedEvent,
     OccupantTeleportedEvent,
     TravelBlockedEvent,
-    TravelCancelledEvent,
+    TravellerFellEvent,
     TravelStartedEvent,
 )
 from ai_rpg_world.game_world.domain.world_progress.group_decision import (
@@ -311,7 +311,7 @@ NOT_PERCEIVED_EVENT_KINDS: frozenset[type[DomainEvent]] = frozenset(
         SpotSearchFoundNothingEvent,
         TextWrittenEvent,
         TravelBlockedEvent,
-        TravelCancelledEvent,
+        TravellerFellEvent,
         VoterWithdrawnEvent,
         WeatherChangedEvent,
         WorldEndedEvent,
