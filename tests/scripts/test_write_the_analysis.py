@@ -133,7 +133,7 @@ class TestWrittenPartsOfThePage:
             ({"quotes": []}, "元の手の引用 (quotes) が無い"),
             ({"quotes": [{"hand": "te1", "words": " "}]}, "は短すぎる"),
             ({"quotes": [{"hand": "te1", "words": "静"}]}, "引用「静」は短すぎる"),
-            ({"quotes": [{"hand": "te1", "words": "1"}]}, "引用「1」は短すぎる"),
+            ({"quotes": [{"hand": "te1", "words": "9/16"}]}, "引用「9/16」は短すぎる"),
             ({"quotes": [{"hand": "te1"}]}, "引用の欄は hand と words"),
             ({"quotes": [{"hand": ["te1"], "words": _THOUGHT}]}, "hand は手の番号 1 つ、words は文 1 つ"),
             ({"quotes": [{"hand": "te1", "words": [_THOUGHT]}]}, "hand は手の番号 1 つ、words は文 1 つ"),
