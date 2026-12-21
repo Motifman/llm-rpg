@@ -16,9 +16,6 @@ from ai_rpg_world.application.llm.services.tool_argument_resolver import (
 from ai_rpg_world.application.llm.services.tool_catalog import (
     register_default_tools,
 )
-from ai_rpg_world.application.llm.services.tool_command_mapper import (
-    ToolCommandMapper,
-)
 
 __all__ = [
     "DefaultGameToolRegistry",
@@ -26,6 +23,5 @@ __all__ = [
     "ProfileBasedLlmPlayerResolver",
     "SetBasedLlmPlayerResolver",
     "NoOpAvailabilityResolver",
-    "ToolCommandMapper",
     "register_default_tools",
 ]
