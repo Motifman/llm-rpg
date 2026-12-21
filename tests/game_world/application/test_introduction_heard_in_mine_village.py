@@ -154,14 +154,15 @@ class TestOwnNameSpokenInMineVillage:
         ]
 
     def test_haru_learns_gens_name_from_words_added_to_waiting(self, mine_village: WorldDesign) -> None:
-        """ゲンが待つ行動に一言「ゲンだ、よろしく」を添えると、ハルはその一言のすぐ後に「…は、ゲンというらしい。」を読む。"""
+        """ゲンが待つ行動に一言「ゲンだ、よろしく」を添えると、ハルはその一言のすぐ後に「…は、ゲンというらしい。」を読み、続く待つ姿は名前で読む。"""
         office = _GenAndHaruInTheOffice(mine_village)
 
         office.gen_chooses("wait", say_inline="ゲンだ、よろしく")
 
-        assert office.what_haru_reads()[-2:] == [
+        assert office.what_haru_reads() == [
             "煤けた坑夫の上着を着た初老の男が「ゲンだ、よろしく」と言った。",
             "煤けた坑夫の上着を着た初老の男は、ゲンというらしい。",
+            "ゲンはじっとしている。",
         ]
 
     def test_gen_naming_someone_else_tells_haru_no_name(self, mine_village: WorldDesign) -> None:
