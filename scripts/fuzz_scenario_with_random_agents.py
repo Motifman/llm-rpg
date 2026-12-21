@@ -11,6 +11,9 @@ tick と行動の並びを添えて出す。
 - ``unreadable_candidates``: 候補表にスタブが読み戻せない行があった。でたらめな行動が黙って減る
 - ``stranger_name``: 手番の人が名前を知らない相手の名前が、その人への文かツールの定義に出た (#2680)
 - ``lost_result``: 選んだ行動に、どうなったかの結果がちょうど 1 つ残らなかった (#2680)
+- ``section_missing``: 案内かツールの説明が【】で指す節が、送る文に無かった (#2688)
+- ``guidance_changed``: 案内の先頭 (人柄より前) が人によって違ったか、システムプロンプトが途中で変わった (#2688)
+- ``private_briefing``: シナリオが一部の人だけに渡す文が、渡していない人への文に出た (#2688)
 
 漏れは、メッセージの本文とツール定義の説明文の両方で探す。Issue にしてまだ直っていない穴は
 ``KNOWN_HOLES`` に書く。見つけても run を失敗にせず、Issue 番号を添えて出す。
@@ -261,6 +264,8 @@ class FuzzResult:
     strangers_seen: int = 0
     #: 全員の名前が見える世界。知らない名前の漏れが無いので、``stranger_name`` の検査をしない。
     wears_name_tags: bool = False
+    #: 全員に同じことを渡すシナリオ。一部の人だけが知る文が無いので、``private_briefing`` の検査は何も見ていない。
+    no_private_briefings: bool = False
     #: 結果が 1 つずつ残ったかを照らした行動の数。最後まで回らなかった run では None。
     choices_checked: int | None = None
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
@@ -428,7 +433,12 @@ def run_random_agents_in_game_world(
     from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlay, GameWorldWriters
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink, current_label
+    from ai_rpg_world.experiment.infrastructure.private_briefings_watched import PrivateBriefingsWatched
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
+    from ai_rpg_world.experiment.infrastructure.standing_guidance_watched import (
+        StandingGuidanceWatched,
+        sections_pointed_but_absent,
+    )
     from ai_rpg_world.experiment.infrastructure.stranger_names_watched import StrangerNamesWatched
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
@@ -443,6 +453,10 @@ def run_random_agents_in_game_world(
     strangers = StrangerNamesWatched(scenario)
     choice_results = ChoiceResultsWatched()
     result.wears_name_tags = strangers.wears_name_tags
+    private_briefings = PrivateBriefingsWatched(scenario)
+    result.no_private_briefings = private_briefings.watches_nothing
+    guidance = StandingGuidanceWatched()
+    seen_prompt_rules: set[tuple[str, str]] = set()
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
     seen_stranger_names: set[str] = set()
@@ -479,6 +493,20 @@ def run_random_agents_in_game_world(
                 if shape not in seen_stranger_names:
                     seen_stranger_names.add(shape)
                     result.findings.append(FuzzFinding("stranger_name", tick, f"{reader.name}: {line[:200]}"))
+            system, message = messages[0]["content"], messages[-1]["content"]
+            absent = sections_pointed_but_absent(system, message, tool_texts(tools))
+            broken_rules = (
+                *(("section_missing", f"{reader.name}: 【{name}】") for name in absent),
+                *(("guidance_changed", f"{reader.name}: {how}") for how in guidance.changes_in(reader.name, system)),
+                *(
+                    ("private_briefing", f"{reader.name}: {sentence[:200]}")
+                    for sentence in private_briefings.shown_to(reader.person, texts)
+                ),
+            )
+            for rule in broken_rules:
+                if rule not in seen_prompt_rules:
+                    seen_prompt_rules.add(rule)
+                    result.findings.append(FuzzFinding(rule[0], tick, rule[1]))
             for text in texts:
                 for line in find_leaks(text, identifiers):
                     if line not in seen_leaks:
@@ -645,6 +673,8 @@ def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
             lines.append(f"  {describe_path(path, sum(taken), sum(n > 0 for n in taken), declared=declared)}")
         strangers_seen = sum(run.strangers_seen for run in runs)
         lines.append(f"  {describe_strangers_seen(strangers_seen, wears_name_tags=runs[0].wears_name_tags)}")
+        if runs[0].no_private_briefings:
+            lines.append("  一部の人だけに渡す文: シナリオに無い")
         lines.append(f"  {describe_choices_checked([run.choices_checked for run in runs])}")
         for outcome_id in runs[0].outcomes_reached or {}:
             reached = [(run.outcomes_reached or {}).get(outcome_id, 0) for run in runs]
