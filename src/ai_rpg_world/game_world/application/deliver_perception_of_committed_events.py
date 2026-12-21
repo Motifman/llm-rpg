@@ -22,7 +22,7 @@ class DeliverPerceptionOfCommittedEvents:
 
     def receive(self, events: tuple[DomainEvent, ...]) -> None:
         for occurrence in OccurrencesInCommit.split(events):
-            command = self._scope.run(lambda session: self._command_for(occurrence, session.facts()))
+            command = self._scope.read(lambda facts: self._command_for(occurrence, facts))
             if command.carries_stimuli():
                 self._deliver_perception(command)
 

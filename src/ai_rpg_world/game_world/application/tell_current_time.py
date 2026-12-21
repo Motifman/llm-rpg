@@ -22,5 +22,5 @@ class TellCurrentTime:
         self._clock = clock
 
     def __call__(self, command: TellCurrentTimeCommand) -> ObservedTime:
-        now = self._scope.run(lambda session: session.clock().now())
+        now = self._scope.read(lambda facts: facts.now())
         return self._clock.observed_time_at(now, self._day_night)

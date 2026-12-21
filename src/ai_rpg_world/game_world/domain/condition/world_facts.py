@@ -24,6 +24,7 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     WeatherReading,
     WhereaboutsReading,
     WorldClockReading,
+    WorldEndingReading,
     WorldFlagsReading,
     WorldStageReading,
 )
@@ -70,6 +71,8 @@ class WorldFacts(Protocol):
     def membership(self) -> GroupMembershipReading: ...
 
     def clock(self) -> WorldClockReading: ...
+
+    def ending(self) -> WorldEndingReading: ...
 
     def weather(self) -> WeatherReading | NoWeather: ...
 

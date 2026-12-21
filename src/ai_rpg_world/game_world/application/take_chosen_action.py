@@ -44,7 +44,6 @@ from ai_rpg_world.game_world.application.settle_world_conditions import (
     SettleWorldConditions,
     SettleWorldConditionsCommand,
 )
-from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     AttackMonsterAttempt,
     EnterSectionAttempt,
@@ -76,6 +75,7 @@ from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     PersonInteractionAttempt,
 )
 from ai_rpg_world.game_world.domain.condition.settling_occasion import SettlingOccasion
+from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.people.people_as_seen import PeopleAsSeen
 from ai_rpg_world.game_world.domain.value_object import PersonId
@@ -151,16 +151,16 @@ class TakeChosenAction:
         self._carry_out = CarryOutAction(scope, design)
 
     def __call__(self, command: TakeChosenActionCommand) -> ActionReply | TurnGuidance:
-        chosen, now = self._scope.run(lambda session: self._read(session, command))
+        chosen, now = self._scope.read(lambda facts: self._read(facts, command))
         entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command, now, self._misfits)
         return chosen.entered_through(entrances).warned(chosen.warnings)
 
     def _read(
-        self, session: WorldSession, command: TakeChosenActionCommand
+        self, facts: WorldFacts, command: TakeChosenActionCommand
     ) -> tuple[ChosenActionAttempts | MisfitChosenAction, WorldTick]:
-        wording = ChoiceWording.for_person(command.person, session.facts(), self._design)
-        reading = ChosenActionReading.of(command.person, self._list.available_in(session, command.person), wording)
-        return reading.attempts_for(command.move), session.facts().now()
+        wording = ChoiceWording.for_person(command.person, facts, self._design)
+        reading = ChosenActionReading.of(command.person, self._list.available_in(facts, command.person), wording)
+        return reading.attempts_for(command.move), facts.now()
 
 
 @final

@@ -22,9 +22,7 @@ class CheckReadinessToAct:
         self._scope = scope
 
     def __call__(self, command: CheckReadinessToActCommand) -> Mapping[PersonId, ReadinessToAct]:
-        return self._scope.run(
-            lambda session: {person: _readiness_of(person, session.facts()) for person in command.people}
-        )
+        return self._scope.read(lambda facts: {person: _readiness_of(person, facts) for person in command.people})
 
 
 def _readiness_of(person: PersonId, facts: WorldFacts) -> ReadinessToAct:

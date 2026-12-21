@@ -22,7 +22,6 @@ from ai_rpg_world.game_world.application.action.start_travel import StartTravel
 from ai_rpg_world.game_world.application.action.tend_fallen_person import TendFallenPerson
 from ai_rpg_world.game_world.application.action.use_item import UseItem
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.application.world_store import WorldSession
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_candidates import ActionCandidates
 from ai_rpg_world.game_world.domain.action.action_prerequisite_check import (
@@ -72,10 +71,9 @@ class ListAvailableActions:
         self._attack_monster = AttackMonster(carry_out)
 
     def __call__(self, command: ListAvailableActionsCommand) -> AvailableActions:
-        return self._scope.run(lambda session: self.available_in(session, command.person))
+        return self._scope.read(lambda facts: self.available_in(facts, command.person))
 
-    def available_in(self, session: WorldSession, person: PersonId) -> AvailableActions:
-        facts = session.facts()
+    def available_in(self, facts: WorldFacts, person: PersonId) -> AvailableActions:
         seen = VisibleSurroundings.seen_by_person(person, facts, self._design)
         candidates = ActionCandidates(person, seen, facts, self._design)
         judge = _Judge(facts, self._design.refusal_texts)

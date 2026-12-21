@@ -482,7 +482,7 @@ class GameWorldPlay:
             # 止め方は続きから回せることを示す最後の印なので、続きに要る乱数の状態を先に残す
             self._store.keep_random_state(self._random.state())
             self._play_scope.run(lambda session: session.turn_rounds().get(self.world).stop(stopped_as))
-            last_tick = self._scope.run(lambda session: session.facts().now())
+            last_tick = self._scope.read(lambda facts: facts.now())
         except BaseException:
             # 書き終わった書き起こしは捨てない。不具合は見つけたときにログに残るので、止まった本当の理由を隠さない
             with suppress(MemoryWritingDefect):
@@ -595,7 +595,7 @@ class GameWorldPlay:
         }
 
     def now(self) -> WorldTick:
-        return self._scope.run(lambda session: session.facts().now())
+        return self._scope.read(lambda facts: facts.now())
 
     def _hand_off_play_state_events(self, events: Sequence[DomainEvent]) -> None:
         for event in events:

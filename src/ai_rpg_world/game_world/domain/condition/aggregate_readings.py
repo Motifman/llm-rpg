@@ -158,6 +158,10 @@ class WorldClockReading(Protocol):
     def time_of_day(self, day_night: DayNightDeclaration | NoDayNight) -> TimeOfDay: ...
 
 
+class WorldEndingReading(Protocol):
+    def has_ended(self) -> bool: ...
+
+
 class WeatherReading(Protocol):
     def current(self) -> WeatherState: ...
 

@@ -5,7 +5,7 @@ from typing import final
 
 from ai_rpg_world.being.contract import Scene
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.perception.names_in_world import NamesInWorld
 from ai_rpg_world.game_world.domain.perception.oneself import Oneself
@@ -26,10 +26,9 @@ class DescribeScene:
         self._design = design
 
     def __call__(self, command: DescribeSceneCommand) -> Scene:
-        return self._scope.run(lambda session: self._describe(session, command.person))
+        return self._scope.read(lambda facts: self._describe(facts, command.person))
 
-    def _describe(self, session: WorldSession, person: PersonId) -> Scene:
-        facts = session.facts()
+    def _describe(self, facts: WorldFacts, person: PersonId) -> Scene:
         seen = VisibleSurroundings.seen_by_person(person, facts, self._design)
         return seen.scene_with(
             self._design.surroundings_texts,

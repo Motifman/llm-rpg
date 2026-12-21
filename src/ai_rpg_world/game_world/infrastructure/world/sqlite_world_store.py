@@ -10,6 +10,7 @@ from typing import Any, TypeVar, cast, final
 from ai_rpg_world.eventing import AggregateRoot, DomainEvent, new_event_stamp
 from ai_rpg_world.game_world.application.world_store import (
     AggregateWithMemento,
+    WorldChangedWhileReadingException,
     WorldSession,
     WorldStore,
 )
@@ -36,6 +37,7 @@ from ai_rpg_world.game_world.domain.condition.aggregate_readings import (
     WeatherReading,
     WhereaboutsReading,
     WorldClockReading,
+    WorldEndingReading,
     WorldFlagsReading,
     WorldStageReading,
 )
@@ -153,6 +155,7 @@ _SCHEMA = (
 
 _Memento = TypeVar("_Memento")
 _Aggregate = TypeVar("_Aggregate", bound=AggregateWithMemento)
+_Result = TypeVar("_Result")
 
 
 @final
@@ -334,6 +337,15 @@ class SqliteWorldStore(WorldStore):
             raise WorldSessionStillOpenException("the previous session was neither committed nor rolled back")
         return SqliteWorldSession(self._connection, self._world)
 
+    def read(self, work: Callable[[WorldFacts], _Result]) -> _Result:
+        session = self.session()
+        try:
+            result = work(session.facts())
+            session.require_nothing_changed()
+        finally:
+            session.roll_back()
+        return result
+
     def keep_random_state(self, state: str) -> None:
         if self._connection.in_transaction:
             raise WorldSessionStillOpenException("a session is open while the random state is being kept")
@@ -401,6 +413,14 @@ def _with_schema(connection: sqlite3.Connection) -> sqlite3.Connection:
 class _HeldAggregate:
     aggregate: AggregateWithMemento
     read_state: str | None
+    read_memento: object = None
+
+    def has_changed(self) -> bool:
+        if isinstance(self.aggregate, AggregateRoot) and self.aggregate.get_events():
+            return True
+        memento = self.aggregate.memento()
+        # 書き出して比べるのは遅いので、値が違うときにだけ、確定が書くかどうかと同じ比べ方で確かめる
+        return memento != self.read_memento and GAME_WORLD_CODECS.stored(memento).state != self.read_state
 
 
 @final
@@ -506,6 +526,12 @@ class SqliteWorldSession(WorldSession):
         self._written_events.clear()
         self._part_ends.clear()
 
+    def require_nothing_changed(self) -> None:
+        self._require_in_scope()
+        changed = sorted(f"{kind} {key}" for (kind, key), held in self._held.items() if held.has_changed())
+        if changed:
+            raise WorldChangedWhileReadingException(f"reading the world changed {', '.join(changed)}")
+
     def _write_held(self) -> None:
         for (kind, key), held in self._held.items():
             stored = GAME_WORLD_CODECS.stored(held.aggregate.memento())
@@ -546,8 +572,9 @@ class SqliteWorldSession(WorldSession):
         if row is None:
             raise AggregateNotInWorldException(f"this world holds no {kind} for {key}")
         version, state = row
-        aggregate = from_memento(GAME_WORLD_CODECS.memento(StoredMemento(kind, version, state), memento_type))
-        self._held[(kind, key)] = _HeldAggregate(aggregate, state)
+        memento = GAME_WORLD_CODECS.memento(StoredMemento(kind, version, state), memento_type)
+        aggregate = from_memento(memento)
+        self._held[(kind, key)] = _HeldAggregate(aggregate, state, memento)
         return aggregate
 
     def bring_into_world(self, memento_type: type, key: str, aggregate: AggregateWithMemento) -> None:
@@ -612,6 +639,9 @@ class _SqliteWorldFacts(WorldFacts):
 
     def clock(self) -> WorldClockReading:
         return self._session.clock()
+
+    def ending(self) -> WorldEndingReading:
+        return self._session.ending()
 
     def weather(self) -> WeatherReading | NoWeather:
         if isinstance(self._world.design.weather, NoWeather):

@@ -18,4 +18,4 @@ class WorldHasEnded:
         self._scope = scope
 
     def __call__(self, command: WorldHasEndedCommand) -> bool:
-        return self._scope.run(lambda session: session.ending().has_ended())
+        return self._scope.read(lambda facts: facts.ending().has_ended())
