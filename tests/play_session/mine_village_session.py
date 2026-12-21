@@ -76,6 +76,7 @@ from ai_rpg_world.play_session.application.beings_taking_turns import (
     BeingsTakingTurnsAtOnce,
     BeingsTakingTurnsOneByOne,
     BeingTurnSteps,
+    ChoiceResultsReceiver,
 )
 from ai_rpg_world.play_session.application.end_play_session import EndPlaySession, EndPlaySessionCommand
 from ai_rpg_world.play_session.application.hand_learned_name_to_being import HandLearnedNameToBeing
@@ -268,6 +269,7 @@ class MineVillageSession:
             describe_taken=DescribeActionTaken(WORLD, self.scope, design, day_night),
             receive_taken=ReceiveActionTaken(self.being_scope),
             end_being_turn=EndBeingTurn(self.being_scope),
+            choice_results=_ChoiceResultsIgnored(),
         )
 
     def play_rounds(self, turn_takers: TurnTakers, *, world_has_ended: WorldHasEnded | None = None) -> PlayRounds:
@@ -295,6 +297,17 @@ class MineVillageSession:
     def started(self) -> MineVillageSession:
         self.start(self.command)
         return self
+
+
+class _ChoiceResultsIgnored(ChoiceResultsReceiver):
+    def handed_to_world(self, *_: object) -> None:
+        pass
+
+    def kept_from_world(self, *_: object) -> None:
+        pass
+
+    def choosing_failed(self, *_: object) -> None:
+        pass
 
 
 def _ignore_failure(*_: object) -> None:

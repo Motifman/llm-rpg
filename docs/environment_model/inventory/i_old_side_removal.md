@@ -96,7 +96,6 @@
 | `memo_arguments.py` の `rejection_text`、`feedback_text` | `src` で使うのは古い側の `memo_turn.py` だけ。Being の試験と一緒に消す |
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
-| `PromptDatasetCaptureSink.record_turn_result` | 新しい世界は呼ばない。古い世界の呼び出しと一緒に、順 4 で消す |
 | `being/infrastructure/scripted_action_choosing.py` | `src` では使われていない。使うのは Being と play_session の試験だけなので、`tests/` へ移す |
 
 ### 4-2. scripts
@@ -105,7 +104,7 @@
 |---|---|
 | 残す | `run_game_world_experiment`、`experiment_run_records`、`build_prompt_viewer`、`openrouter_ping`、`check_no_internal_hostnames.sh` |
 | 直して残す | `run_scenario_experiment`、`fuzz_scenario_with_random_agents` (順 2) |
-| #2672 で作り直す | `check_prompt_dataset`、`export_prompt_dataset` は、新しい世界の run に `turn_results.jsonl` が無くて止まる。`build_run_index` は、新しい世界の run だと LLM の呼び出しと行動の数が 0 になる |
+| #2672 で作り直す | `check_prompt_dataset` は、`calls.jsonl` の行の数を trace の `llm_call` の数と比べるので、新しい世界の run だと、呼び出しがあれば必ず食い違いで落ちる。`export_prompt_dataset` は、run が `turn_results.jsonl` を書くようになった (#2674) ので、最後まで動く。`build_run_index` は、新しい世界の run だと LLM の呼び出しと行動の数が 0 になる |
 | 消した (順 2) | `replay_prompt_intervention`、`validate_spot_map`、`render_spot_map`、`check_mine_village_map`、`being_contract_unknown_report`、`being_snapshot_cli`、`build_trace_viewer`、`build_timeline_viewer`、`trace_to_html`、`_viewer_vendor`、`publish_experiment_gist`、`analyze_conversation_mixing`、`compare_slot_ablation`、`situation_recall_review`、`jev_*_demo` の 5 本と `jev_rescue_control_labels.json`、`compare_jev_candidate_table`、`run_candidate_table_pilot`、`run_jev_candidate_pilot` |
 
 行動の流れを見るビューアと gist の公開は、新しい世界での代わりが無いまま消した (オーナーの決定)。

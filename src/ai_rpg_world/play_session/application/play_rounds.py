@@ -5,7 +5,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, final
 
-from ai_rpg_world.being.application.choose_action import LlmExchange
+from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, LlmExchange
 from ai_rpg_world.game_world.application.accept_world_time_passage import (
     AcceptWorldTimePassage,
     AcceptWorldTimePassageCommand,
@@ -37,7 +37,7 @@ class DiscardedChoice:
 
     person: PersonId
     exchange: LlmExchange | None
-    failure: str | None
+    failure: ActionChoosingCallFailed | None
 
 
 class TurnsInProgress(Protocol):

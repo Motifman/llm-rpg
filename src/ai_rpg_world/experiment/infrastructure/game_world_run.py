@@ -97,6 +97,8 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "choices_resent_without_thinking": result.choices_resent_without_thinking,
         "resent_choices_still_without_a_move": result.resent_choices_still_without_a_move,
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
+        "choice_results_recorded": result.choice_results_recorded,
+        "choice_results_not_recorded": result.choice_results_not_recorded,
         "refused_handlers": _refused_handlers(result.refused_handlers),
         "refused_actions": _refused_actions(result.refused_actions),
         "misfit_choices": _misfit_choices(result.misfit_choices),
