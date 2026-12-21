@@ -114,7 +114,7 @@ class ChosenActionReading:
 
     @classmethod
     def of(cls, actor: PersonId, available: AvailableActions, wording: ChoiceWording) -> ChosenActionReading:
-        offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
+        offers = tuple((action.attempt, action.offered_as(wording)) for action in available.actions)
         set_aside = tuple(action.attempt for action in available.actions if isinstance(action.standing, NotInThisStage))
         hidden = tuple(
             (action.attempt, action.attempt.offered_as(wording), action.reason) for action in available.hidden

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import final
 
@@ -145,6 +145,7 @@ class OfferedStep:
     candidate: DisplayName | PersonRef
     item: ItemInstanceId | NotAnItem = NotAnItem()
     shown_under: DisplayName | None = None
+    note: str | None = None
 
 
 @final
@@ -174,3 +175,9 @@ class OfferedAction:
     steps: tuple[OfferedStep, ...] = ()
     inputs: tuple[OfferedInput, ...] = ()
     ends_early_as: DisplayName | None = None
+
+    def with_note(self, note: str) -> OfferedAction:
+        if not self.steps:
+            return self
+        *before, last = self.steps
+        return replace(self, steps=(*before, replace(last, note=note)))

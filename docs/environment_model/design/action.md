@@ -282,6 +282,11 @@ class AvailableAction:
 
 @final
 @dataclass(frozen=True)
+class NotYet:                  # 足りないのが、何かが起きてからの時間だけ。「(まだできない)」と付けて出す (D2702)
+    pass
+
+@final
+@dataclass(frozen=True)
 class NotNow:
     reason: TextAboutPeople
 
@@ -297,6 +302,7 @@ class AvailableActions:
 ```
 
 - 実際に試したときと同じ確認 (`ActionPrerequisiteCheck.refusal` と行為ごとの前提の `failure_reason`) で作る。`HiddenFailure` になった行為は「できる」と出す (一覧に出る / 出ないの差から伏せた所属が漏れないため。[condition.md](condition.md))。いまできない行為を消さずに理由つきで出すのは design_decisions #37 のとおり (消すと、エージェントが無い操作名を作って呼ぶ)。例外は段階が許さない行為で、`NotInThisStage` にして【選べる操作】に出さない。ツールの一覧は残り、選べば段階が今できることを言って断るので、名前を作って呼ぶ理由が無い (D2511)
+- 足りないのが時間だけの行為は `NotYet` にする。`hidden_while_unmet` の操作も、このときは伏せない。`WorldFacts.as_if_waits_were_over()` (待つ長さだけを 0 とみなした同じ事実) で前提をもう一度確かめ、理由つきの失敗が残らなければ `NotYet` とする。共通の決まり (段階、手が離せない、など) で断るときは、今までどおり (D2702)
 - 行為を始めた瞬間に効果が起き、そのあと `WorldRules.action_durations` (または `InteractionDeclaration.duration`) のあいだ `PersonVitals.is_busy` が真になる。そのあいだ、話す以外の行為は `Busy` で断る
 - 一覧は前提を確かめるだけで作る。考えているあいだに世界が変わるので目安で、届いたときに必ず確かめ直す。集約が断るもの (満員など) は届いたときに断る
 - 投票は、開いている集団の決定のうち、投票する人 (`voters`) に入っている決定だけを出す。入っていない人には、その決定があることも出さない。候補は、選ばれうる人 (`choices`) の全員 (自分も含む) と、`abstain_allowed` なら棄権。投票は場所に縛られないので、場面に見えているかを問わない (#2197)

@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.action.available_actions import (
     HiddenAction,
     NotInThisStage,
     NotNow,
+    NotYet,
 )
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroupDecisionBallotAttempt
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
@@ -73,6 +74,12 @@ class ActionPrerequisiteCheck:
         refusal_texts: RefusalTexts,
     ) -> tuple[AvailableAction | HiddenAction, ...]:
         failure = precondition.unmet_precondition(attempt, facts)
+        if (
+            isinstance(failure, FailureReason)
+            and self.refusal(attempt, facts, refusal_texts) is None
+            and self._opens_with_time(attempt, precondition, facts)
+        ):
+            return (AvailableAction(attempt=attempt, standing=NotYet()),)
         # 条件で切り替わる操作 (開ける / 閉じる) は、条件を満たさないあいだ、ほかに断る理由があっても候補から伏せる
         if attempt.hidden_while_unmet() and isinstance(failure, FailureReason):
             # 段階や手が離せないことで断るときは、伏せた操作の理由よりそちらが先に効く
@@ -80,6 +87,12 @@ class ActionPrerequisiteCheck:
                 return ()
             return (HiddenAction(attempt, refusal_texts.precondition_text(failure, attempt.actor)),)
         return (self._available(attempt, failure, facts, refusal_texts),)
+
+    def _opens_with_time(
+        self, attempt: _Attempt, precondition: ActionPrecondition[_Attempt], facts: WorldFacts
+    ) -> bool:
+        # 伏せた理由は「できる」と同じに扱う。印の有る無しで分けると、伏せた所属が漏れる
+        return not isinstance(precondition.unmet_precondition(attempt, facts.as_if_waits_were_over()), FailureReason)
 
     def _available(
         self,

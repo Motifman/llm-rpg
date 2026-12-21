@@ -95,7 +95,7 @@ from ai_rpg_world.game_world.domain.person import (
 )
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.sound import NoMonsterListening, SoundsThisTick, SoundsThisTickMemento
-from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, Ticks, WorldId, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts import (
     PassageStates,
     PassageStatesMemento,
@@ -613,13 +613,26 @@ class SqliteWorldSession(WorldSession):
 
 @final
 class _SqliteWorldFacts(WorldFacts):
-    def __init__(self, session: SqliteWorldSession, aggregates: _SqliteWorldAggregates, world: _OpenedWorld) -> None:
+    def __init__(
+        self,
+        session: SqliteWorldSession,
+        aggregates: _SqliteWorldAggregates,
+        world: _OpenedWorld,
+        waits_are_over: bool = False,
+    ) -> None:
         self._session = session
         self._aggregates = aggregates
         self._world = world
+        self._waits_are_over = waits_are_over
 
     def now(self) -> WorldTick:
         return self._session.clock().now()
+
+    def ticks_to_wait(self, declared: Ticks) -> Ticks:
+        return Ticks(0) if self._waits_are_over else declared
+
+    def as_if_waits_were_over(self) -> WorldFacts:
+        return _SqliteWorldFacts(self._session, self._aggregates, self._world, waits_are_over=True)
 
     def rules(self) -> WorldRules:
         return self._world.design.world_rules
