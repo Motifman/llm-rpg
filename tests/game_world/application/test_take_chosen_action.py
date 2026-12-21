@@ -671,19 +671,13 @@ class TestAnActionWithArgumentsItDoesNotTakeIsTakenWithAWarning:
         assert reply.warnings == ("「待つ」では「reason」「相手」を指定できないので、使わなかった。",)
 
     def test_an_action_refused_by_its_condition_still_carries_the_warning(self, mine_village: WorldDesign) -> None:
-        """サヨの荷から一度抜き取った直後に、item を書いてもう一度抜き取ろうとすると、条件で断られた返事にも item の警告が付く。"""
+        """金庫を違う番号で開けようとし、余計な「道具」も書くと、条件で断られた返事にも「道具」の警告が付く。"""
         office = _Office(mine_village)
-        first = office.gen_chooses("interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る")
-        assert isinstance(first, ActionDone)
 
-        reply = office.gen_chooses(
-            "interact", target=_person(office.handle_of_sayo()), how="荷から何かを抜き取る", item="起動鍵"
-        )
+        reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="0000", 道具="つるはし")
 
         assert isinstance(reply, ActionRefused)
-        assert reply.warnings == (
-            "「操作する」の「荷から何かを抜き取る」では「item」を指定できないので、使わなかった。",
-        )
+        assert reply.warnings == (f"「操作する」の「{_OPEN_SAFE}」では「道具」を指定できないので、使わなかった。",)
 
     def test_an_action_with_only_the_arguments_it_takes_has_no_warning(self, mine_village: WorldDesign) -> None:
         """金庫を番号で開ける操作に番号 (code) だけを書くと、警告は付かない。"""

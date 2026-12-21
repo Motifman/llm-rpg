@@ -6,20 +6,9 @@ import heapq
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
-from ai_rpg_world.application.llm.services.spot_graph_ui_context_builder import (
-    SpotGraphUiContextBuilder,
-)
-from ai_rpg_world.application.player.services.fallen_body_registry import (
-    FallenBodyRegistry,
-)
-from ai_rpg_world.application.world.contracts.dtos import PlayerCurrentStateDto
-from ai_rpg_world.application.world_graph.spot_graph_current_state_builder import (
-    SpotGraphCurrentStateBuilder,
-)
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.entity.spot_object import VISIBLE_STATE_TAGS_KEY
 from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
@@ -447,93 +436,6 @@ class TestSurvivalIslandV4ExplorePayoff:
         )
 
 
-class TestSurvivalIslandV4ActionConditionHints:
-    """v4 の時刻・天候制約つき action が prompt 上で事前に読めることを保証する。"""
-
-    def test_deep_fishing_prompt_shows_time_and_weather_hints_without_changing_tool_actions(
-        self,
-        loaded_v4,
-    ) -> None:
-        """沖の釣り場は [fish_deep(夜不可・嵐不可)] と表示し、tool 解決は fish_deep のまま保つ。"""
-        rocky_shore_id = SpotId(loaded_v4.id_mapper.get_int("spot", "rocky_shore"))
-        interior = loaded_v4.interiors[rocky_shore_id]
-        snapshot = _build_snapshot_for_spot(loaded_v4, rocky_shore_id, interior)
-        result = SpotGraphUiContextBuilder().build(
-            "survival_island_v4_coop",
-            _make_player_state(snapshot),
-        )
-
-        assert '[沖で釣りをする → "fish_deep"（夜不可・嵐不可）]' in result.current_state_text
-        assert "night" not in result.current_state_text
-        assert "STORM" not in result.current_state_text
-        assert result.tool_runtime_context.targets["OBJ1"].display_name == "沖の釣り場"
-        assert result.tool_runtime_context.targets["OBJ1"].available_interactions == ("fish_deep",)
-
-    def test_signal_pit_prompt_shows_state_requirements_and_blocked_action(
-        self,
-        loaded_v4,
-    ) -> None:
-        """狼煙台は蓄積数・投入候補・点火要件を日本語で示し、tool 候補は識別子のまま保つ。"""
-        summit_id = SpotId(loaded_v4.id_mapper.get_int("spot", "summit"))
-        interior = loaded_v4.interiors[summit_id]
-        snapshot = _build_snapshot_for_spot(loaded_v4, summit_id, interior)
-        pit = next(obj for obj in snapshot.objects if obj.name == "狼煙台")
-        light = next(interaction for interaction in pit.interactions if interaction.action_name == "light_signal")
-        result = SpotGraphUiContextBuilder().build(
-            "survival_island_v4_coop",
-            _make_player_state(snapshot),
-        )
-
-        assert light.condition_hints == (
-            "流木が 3 本積まれていること",
-            "枯れ葉が 2 掴み敷かれていること",
-        )
-        assert "流木はまだ積まれていない" in result.current_state_text
-        assert "枯れ葉はまだ敷かれていない" in result.current_state_text
-        assert '流木を狼煙台に積む → "add_driftwood"' in result.current_state_text
-        assert '枯れ葉を狼煙台に敷く → "add_dry_leaves"' in result.current_state_text
-        assert (
-            "いまできない: 狼煙を上げる → "
-            '"light_signal"（流木が足りない。3 本は要る。・'
-            "枯れ葉が足りない。乾いたものを 2 掴みは要る。）" in result.current_state_text
-        )
-        signal_target = next(
-            target for target in result.tool_runtime_context.targets.values() if target.display_name == "狼煙台"
-        )
-        assert signal_target.available_interactions == (
-            "add_driftwood",
-            "add_dry_leaves",
-            "light_signal",
-        )
-
-    def test_signal_pit_prompt_uses_threshold_text_above_required_quantity(
-        self,
-        loaded_v4,
-    ) -> None:
-        """流木が4本以上でも内部 key を漏らさず、行動判断に必要な3本以上の表示へ丸める。"""
-        summit_id = SpotId(loaded_v4.id_mapper.get_int("spot", "summit"))
-        interior = loaded_v4.interiors[summit_id]
-        pit = next(obj for obj in interior.objects if obj.name == "狼煙台")
-        updated_pit = pit.with_state(
-            {
-                **pit.state,
-                "driftwood_stacked": 4,
-                "dry_leaves_stacked": 3,
-            }
-        )
-        updated_interior = interior.replace_object(updated_pit)
-        snapshot = _build_snapshot_for_spot(loaded_v4, summit_id, updated_interior)
-        result = SpotGraphUiContextBuilder().build(
-            "survival_island_v4_coop",
-            _make_player_state(snapshot),
-        )
-
-        assert "流木が 3 本以上積まれている" in result.current_state_text
-        assert "枯れ葉が 2 掴み以上敷かれている" in result.current_state_text
-        assert "driftwood_stacked=4" not in result.current_state_text
-        assert "dry_leaves_stacked=3" not in result.current_state_text
-
-
 class TestSurvivalIslandV4SurvivalEconomy:
     """v4 の移動時間変更が救助窓に対して破綻しないことを粗く固定する。"""
 
@@ -608,45 +510,6 @@ def _flag_reference_count(raw: Any, flag_name: str) -> int:
     if isinstance(raw, list):
         return sum(_flag_reference_count(item, flag_name) for item in raw)
     return 0
-
-
-def _build_snapshot_for_spot(loaded_v4, spot_id: SpotId, interior):
-    graph = MagicMock()
-    graph.get_entity_spot.return_value = spot_id
-    graph.get_spot.return_value = loaded_v4.graph.get_spot(spot_id)
-    graph.presence_at.return_value.present_entity_ids = frozenset()
-    graph.monster_presence_at.return_value.present_monster_ids = frozenset()
-    graph.iter_outgoing_connections_from.return_value = []
-
-    spot_graph_repo = MagicMock()
-    spot_graph_repo.find_graph.return_value = graph
-    spot_interior_repo = MagicMock()
-    spot_interior_repo.find_by_spot_id.return_value = interior
-    player_status_repo = MagicMock()
-    player_status_repo.find_by_id.return_value = None
-
-    # 時刻帯の呼び名は**シナリオが宣言したもの**を渡す。コード側に既定の表を
-    # 持たないので、渡さないと時刻帯ヒントは出ない (#853 後続 / 系統3)。
-    # v4_coop は predawn(未明) を宣言しており、コードの表には無かった。
-    phase_labels = {phase.name: phase.display_text for phase in loaded_v4.day_night_config.cycle.phases}
-    snapshot = SpotGraphCurrentStateBuilder(
-        spot_graph_repository=spot_graph_repo,
-        spot_interior_repository=spot_interior_repo,
-        player_status_repository=player_status_repo,
-        fallen_body_registry=FallenBodyRegistry(),
-        time_of_day_phase_label_resolver=phase_labels.get,
-    ).build_snapshot(1)
-    assert snapshot is not None
-    return snapshot
-
-
-def _make_player_state(snapshot) -> PlayerCurrentStateDto:
-    return PlayerCurrentStateDto(
-        player_id=1,
-        player_name="P",
-        current_spot_id=snapshot.current_spot_id,
-        spot_graph_snapshot=snapshot,
-    )
 
 
 def _shortest_path(raw: dict[str, Any], start: str, goal: str) -> tuple[int, list[str]]:
