@@ -2100,10 +2100,10 @@ class TestWhatTheEjectionVoteTellsAboutAbstaining:
 
 
 class TestVotingAgainByName:
-    """投票を済ませた人が、【選べる操作】に並ぶ名前で票の先を書くと、選べないと言われず、もう票を入れていたと断られることを保証する (#2539)。"""
+    """投票を済ませた人が、名前で票の先を書いてもう一度投票すると、選べないと言われず、もう票を入れていたと返ることを保証する (#2539、#2699)。"""
 
-    def test_second_ballot_written_by_name_is_refused_as_already_cast(self, station_drill: WorldDesign) -> None:
-        """セナがクゼに投票したあと、ツールの呼び出しで choice に「ジン」と書くと、世界に人として届き「もう票を入れていた。」と断られる。"""
+    def test_second_ballot_written_by_name_is_told_as_already_cast(self, station_drill: WorldDesign) -> None:
+        """セナがクゼに投票したあと、ツールの呼び出しで choice に「ジン」と書くと、「もう票を入れていた。」だけが返る。"""
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
         station.votes_for(_SENA, _KUZE)
@@ -2114,8 +2114,18 @@ class TestVotingAgainByName:
 
         reply = station.chooses(_SENA, "vote", **dict(move.arguments))
 
-        assert isinstance(reply, ActionRefused)
-        assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople("もう票を入れていた。"), {})
+        assert isinstance(reply, TurnGuidance)
+        assert reply.text == "もう票を入れていた。"
+
+    def test_own_vote_for_oneself_is_written_as_you(self, station_drill: WorldDesign) -> None:
+        """セナが自分に投票すると、「あなたの票」には名前ではなく「あなた」と出る (D2584)。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_SENA, _SENA)
+
+        assert '\nあなたの票:\n  追放の投票: "あなた" に入れた。入れ直しはできない。' in station.surroundings_read_by(
+            _SENA
+        )
 
 
 def _tools_of(station: _Station, person: PersonId) -> ActionTools:

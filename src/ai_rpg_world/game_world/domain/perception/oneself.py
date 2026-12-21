@@ -10,8 +10,11 @@ from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionT
 from ai_rpg_world.game_world.domain.people import (
     PeopleSeenBy,
     PersonAssignedInText,
+    PersonRef,
     TextAboutPeople,
     TextWithAssignedPeople,
+    TextWithUnassignedPeople,
+    ViewerInText,
 )
 from ai_rpg_world.game_world.domain.person import Busy
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
@@ -26,6 +29,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     PersonId,
     WorldTick,
 )
+from ai_rpg_world.game_world.domain.world_progress.group_decision import Abstain, VoteFor
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
@@ -76,6 +80,19 @@ class NotDoingAnything:
 
 @final
 @dataclass(frozen=True)
+class OwnBallot:
+    decision: DisplayName
+    choice: PersonRef | ViewerInText | Abstain
+
+    def line(self, wording: SceneTexts, holes: dict[str, PersonAssignedInText]) -> str:
+        if isinstance(self.choice, Abstain):
+            return _escaped(wording.own_abstention.format(decision=self.decision.text))
+        text = TextWithUnassignedPeople(wording.own_vote).with_names({"decision": self.decision})
+        return _rekeyed(text.assign({"choice": self.choice}), f"ballot_{len(holes) + 1}_", holes)
+
+
+@final
+@dataclass(frozen=True)
 class Oneself:
     belongings: tuple[CarriedKind, ...]
     hp: HitPoints
@@ -87,6 +104,7 @@ class Oneself:
     change: BodyChange
     status_effects: tuple[FeltStatusEffect, ...]
     doing: DoingNow | NotDoingAnything
+    ballots: tuple[OwnBallot, ...]
 
     @classmethod
     def of(cls, person: PersonId, facts: WorldFacts, action_texts: ActionTexts) -> Oneself:
@@ -127,6 +145,7 @@ class Oneself:
                 for effect in vitals.felt_status_effects()
             ),
             doing=_doing_now(person, facts, action_texts),
+            ballots=_own_ballots(person, facts),
         )
 
     def lines(self, wording: SceneTexts) -> list[str]:
@@ -171,6 +190,11 @@ class Oneself:
             ),
         ]
 
+    def ballot_lines(self, wording: SceneTexts, holes: dict[str, PersonAssignedInText]) -> list[str]:
+        if not self.ballots:
+            return []
+        return [_escaped(wording.own_ballots), *(ballot.line(wording, holes) for ballot in self.ballots)]
+
     def doing_lines(
         self, wording: SceneTexts, clock: ClockWording, holes: dict[str, PersonAssignedInText]
     ) -> list[str]:
@@ -189,6 +213,19 @@ class Oneself:
                 for literal, name, _, _ in Formatter().parse(wording.doing)
             )
         ]
+
+
+def _own_ballots(person: PersonId, facts: WorldFacts) -> tuple[OwnBallot, ...]:
+    people = PeopleSeenBy.in_world(person, facts)
+    cast = (
+        (decision.name, facts.group_decision(decision).ballot_of(person))
+        for decision in facts.nouns().all_group_decisions()
+    )
+    return tuple(
+        OwnBallot(name, people.in_text(choice.person) if isinstance(choice, VoteFor) else choice)
+        for name, choice in cast
+        if choice is not None
+    )
 
 
 def _doing_now(person: PersonId, facts: WorldFacts, action_texts: ActionTexts) -> DoingNow | NotDoingAnything:

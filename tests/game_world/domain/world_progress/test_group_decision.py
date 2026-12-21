@@ -693,6 +693,36 @@ class TestGroupDecisionBallotChoices:
         assert isinstance(_decision().ballot_refusal(_ALICE, Abstain()), GroupDecisionNotOpenException)
 
 
+class TestBallotOfOneVoter:
+    """GroupDecision.ballot_of が、開いているあいだだけ、その人がいま入れている票を答えることを保証する (#2699)。"""
+
+    def test_answers_the_choice_of_the_one_who_cast(self) -> None:
+        """alice が bob に入れ、bob が棄権すると、それぞれの票を答え、まだ入れていない carol には None を答える。"""
+        decision = _started()
+        decision.cast(_ALICE, VoteFor(_BOB))
+        decision.cast(_BOB, Abstain())
+
+        assert [decision.ballot_of(person) for person in (_ALICE, _BOB, _CAROL)] == [VoteFor(_BOB), Abstain(), None]
+
+    def test_returned_ballot_is_no_longer_answered(self) -> None:
+        """alice が入れた bob が選ばれる人から外れて票が戻ると、alice の票は None になる。"""
+        decision = _started()
+        decision.cast(_ALICE, VoteFor(_BOB))
+
+        decision.withdraw_choice(_BOB)
+
+        assert decision.ballot_of(_ALICE) is None
+
+    def test_closed_decision_answers_no_ballot(self) -> None:
+        """集計して閉じた決定は、票を入れていた alice にも None を答える。"""
+        decision = _started()
+        decision.cast(_ALICE, VoteFor(_BOB))
+
+        decision.close()
+
+        assert decision.ballot_of(_ALICE) is None
+
+
 class TestGroupDecisionIdentity:
     """GroupDecision が、集団の決定の宣言の ID を自分の ID として持つことを保証する。"""
 

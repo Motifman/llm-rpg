@@ -5,8 +5,19 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_time import DayAndClockTime
-from ai_rpg_world.game_world.domain.people import PersonRef, TextWithAssignedPeople, Unidentified
-from ai_rpg_world.game_world.domain.perception.oneself import DoingNow, FeltStatusEffect, NotDoingAnything, Oneself
+from ai_rpg_world.game_world.domain.people import (
+    PersonAssignedInText,
+    PersonRef,
+    TextWithAssignedPeople,
+    Unidentified,
+)
+from ai_rpg_world.game_world.domain.perception.oneself import (
+    DoingNow,
+    FeltStatusEffect,
+    NotDoingAnything,
+    Oneself,
+    OwnBallot,
+)
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
 from ai_rpg_world.game_world.domain.rules.hunger_rule import (
     HungerLevel,
@@ -42,6 +53,7 @@ def test_hunger_and_fatigue_each_use_their_own_amount_and_limit() -> None:
         change=BodyChange(hp=0, hunger=0, fatigue=0),
         status_effects=(),
         doing=NotDoingAnything(),
+        ballots=(),
     )
 
     assert oneself.lines(scene_texts())[-2:] == ["  空腹: 少し（45/200）", "  疲労: 高い（70/100）"]
@@ -59,6 +71,7 @@ def _tired(felt: DisplayName | None) -> Oneself:
         change=BodyChange(hp=0, hunger=0, fatigue=0),
         status_effects=(),
         doing=NotDoingAnything(),
+        ballots=(),
     )
 
 
@@ -121,6 +134,7 @@ def test_change_since_shown_is_written_with_its_sign_and_zero_is_left_out() -> N
         change=BodyChange(hp=5, hunger=0, fatigue=-2),
         status_effects=(),
         doing=NotDoingAnything(),
+        ballots=(),
     )
 
     assert oneself.lines(scene_texts())[1:] == [
@@ -142,6 +156,7 @@ def _doing(doing: DoingNow | NotDoingAnything) -> Oneself:
         change=BodyChange(hp=0, hunger=0, fatigue=0),
         status_effects=(),
         doing=doing,
+        ballots=(),
     )
 
 
@@ -181,3 +196,17 @@ def test_braces_in_what_the_person_is_doing_stay_as_letters() -> None:
 def test_nothing_being_done_adds_no_line() -> None:
     """何もしていないときは、いましていることの行を出さない。"""
     assert _doing(NotDoingAnything()).doing_lines(scene_texts(), clock_wording(), {}) == []
+
+
+def test_ballots_for_different_people_each_name_their_own_choice() -> None:
+    """2 つの決めごとで別の人に票を入れていると、行ごとに別の人の穴になり、先に場面にいた人の穴も変わらない (#2699)。"""
+    holes: dict[str, PersonAssignedInText] = {"person_1": ref(1)}
+    ballots = (OwnBallot(DisplayName("見張り"), ref(2)), OwnBallot(DisplayName("料理番"), ref(3)))
+
+    text = "\n".join(replace(_tired(None), ballots=ballots).ballot_lines(scene_texts(), holes))
+
+    names = {name: str(number) for number in (1, 2, 3) for name, person in holes.items() if person == ref(number)}
+    assert text.format_map(names) == (
+        'あなたの票:\n  見張り: "2" に入れた。入れ直しはできない。\n  料理番: "3" に入れた。入れ直しはできない。'
+    )
+    assert holes["person_1"] == ref(1)

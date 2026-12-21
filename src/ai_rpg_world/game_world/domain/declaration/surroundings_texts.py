@@ -86,6 +86,9 @@ SCENE_LINE_NAMES = {
     "status_effect": ("name", "feels"),
     "doing": ("doing", "until"),
     "doing_until": ("time",),
+    "own_ballots": (),
+    "own_vote": ("decision", "choice"),
+    "own_abstention": ("decision",),
 }
 
 
@@ -153,6 +156,9 @@ class SceneTexts:
     status_effect: str
     doing: str
     doing_until: str
+    own_ballots: str
+    own_vote: str
+    own_abstention: str
     body_change: str
     need_tiers: NeedTiers
     hit_points_tiers: HitPointsTiers

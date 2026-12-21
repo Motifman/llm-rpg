@@ -53,7 +53,12 @@ from ai_rpg_world.game_world.domain.action.action_arguments import (
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_refusal import WorldStateRefusal
 from ai_rpg_world.game_world.domain.action.argument_declaration import ArgumentDeclaration, ItemArgument, TextArgument
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableAction, Doable, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import (
+    AvailableAction,
+    Doable,
+    HiddenAction,
+    NotNow,
+)
 from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     EnterSectionAttempt,
     GroundItemPickupAttempt,
@@ -963,6 +968,9 @@ class _Village:
     def lists(self, person: PersonId = _HARU) -> tuple[AvailableAction, ...]:
         return ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(person)).actions
 
+    def hides(self) -> tuple[HiddenAction, ...]:
+        return ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(_HARU)).hidden
+
     def offered(self, attempt: ActionAttempt) -> tuple[OfferedAction, PersonRef]:
         session = self.store.session()
         facts = session.facts()
@@ -986,7 +994,8 @@ class _Village:
         offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
         if abstain_first:
             offers = tuple(sorted(offers, key=lambda offer: len(offer[1].steps)))
-        chosen = ChosenActionReading(_HARU, offers, wording).attempts_for(
+        hidden = tuple((action, action.attempt.offered_as(wording)) for action in available.hidden)
+        chosen = ChosenActionReading(_HARU, offers, wording, hidden=hidden).attempts_for(
             AgentMove(call_id="c1", tool_name="vote", arguments=FrozenJsonObject(given))
         )
         session.roll_back()
@@ -1050,21 +1059,75 @@ class TestListAvailableBallots:
 
         assert _ballots(village.lists(_AKI)) == []
 
-    def test_voter_who_has_cast_finds_every_ballot_not_now_and_is_refused_with_the_same_text(self) -> None:
-        """ナツに投票したハルの一覧には、4 つの票がすべてできないで並ぶ。試すと、一覧の理由と同じ文で断られる。"""
+    def test_voter_who_has_cast_finds_no_ballot_listed_even_while_busy(self) -> None:
+        """ナツに投票したハルの一覧には、手がふさがっているあいだも空いたあとも、票が「できない」としても並ばない (#2699)。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+        village.votes(_ballot(_STAY_IN_MINE, VoteFor(_NATSU)))
+
+        while_busy = village.lists()
+        village.votes_and_waits_it_out(_ballot(_STAY_IN_MINE, VoteFor(_NATSU)))
+
+        assert _ballots(while_busy) == _ballots(village.lists()) == []
+
+    @pytest.mark.parametrize("choice", ["ナツ", "カイト", None], ids=["person", "no_such_person", "left_out"])
+    def test_voting_again_is_answered_first_with_the_ballot_already_cast(self, choice: str | None) -> None:
+        """ナツに投票したハルがもう一度同じ決めごとに投票すると、選び先が人でも、いない人でも、省いても、選べる候補を並べず、票を入れ終えたことだけを答える (#2572、#2699)。"""
         village = _Village()
         village.open(_STAY_IN_MINE)
         village.votes_and_waits_it_out(_ballot(_STAY_IN_MINE, VoteFor(_NATSU)))
 
-        actions = village.lists()
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice=choice)
         reply = village.votes(_ballot(_STAY_IN_MINE, Abstain()))
 
-        assert _not_now(tuple(_ballots(actions))) == _EVERY_BALLOT_OF_HARU
+        assert isinstance(reply, ActionRefused)
+        assert isinstance(chosen, MisfitChosenAction)
+        assert chosen.text == reply.refusal.text.template.template
+
+    def test_voting_again_with_another_decision_open_points_to_that_one(self) -> None:
+        """2 つの決めごとが開いていて片方にだけ投票したハルには、もう片方の票だけが並ぶ。投票し終えたほうを選ぶと、票を入れ終えたことの後に、選べる決めごととしてもう片方の名前を言う (#2699)。"""
+        village = _opened_both()
+        village.votes_and_waits_it_out(_ballot(_STAY_IN_MINE, Abstain()))
+
+        listed = _ballots(village.lists())
+        chosen = village.chosen(decision=_STAY_IN_MINE.name.text, choice="ナツ")
+        reply = village.votes(_ballot(_STAY_IN_MINE, Abstain()))
+
+        assert [action.attempt for action in listed] == [
+            _ballot(_WATCH_TONIGHT, ballot.choice) for ballot in _EVERY_BALLOT_OF_HARU
+        ]
+        assert isinstance(reply, ActionRefused)
+        assert isinstance(chosen, MisfitChosenAction)
+        assert chosen.text == (
+            f"{reply.refusal.text.template.template}「決めごと」に選べるのは「{_WATCH_TONIGHT.name.text}」。"
+        )
+
+    def test_wrong_choice_in_the_decision_still_open_does_not_say_already_cast(self) -> None:
+        """片方の決めごとに票を入れ終えたハルが、まだ入れていないほうの選び先を書き違えると、その選び先に選べる人を言い、もう票を入れたとは言わない (#2699)。"""
+        village = _opened_both()
+        village.votes_and_waits_it_out(_ballot(_STAY_IN_MINE, Abstain()))
+        already_cast = village.votes(_ballot(_STAY_IN_MINE, Abstain()))
+
+        chosen = village.chosen(decision=_WATCH_TONIGHT.name.text, choice="いない人")
+
+        assert isinstance(already_cast, ActionRefused)
+        assert isinstance(chosen, MisfitChosenAction)
+        assert already_cast.refusal.text.template.template not in str(chosen.text)
+        assert "選び先" in str(chosen.text)
+
+    def test_voter_who_has_cast_is_refused_because_of_that_when_tried(self) -> None:
+        """ナツに投票したハルがもう一度投じると、票を入れ終えたことで断られ、その文は伏せた票の理由と同じ。"""
+        village = _Village()
+        village.open(_STAY_IN_MINE)
+        village.votes_and_waits_it_out(_ballot(_STAY_IN_MINE, VoteFor(_NATSU)))
+
+        hidden = village.hides()
+        reply = village.votes(_ballot(_STAY_IN_MINE, Abstain()))
+
+        assert [action.attempt for action in hidden] == _EVERY_BALLOT_OF_HARU
         assert isinstance(reply, ActionRefused)
         assert isinstance(reply.refusal.reason, WorldStateRefusal)
-        assert {_reason_of(actions, attempt) for attempt in _EVERY_BALLOT_OF_HARU} == {
-            reply.refusal.text.template.template
-        }
+        assert all(action.reason == reply.refusal.text for action in hidden)
 
     def test_dead_choice_vanishes_and_the_returned_voter_may_vote_again(self) -> None:
         """アキに投票したあとでアキが死ぬと、ハルの一覧からアキへの票が消え、戻った票でハル・ナツへの票と棄権ができるで並ぶ。"""
