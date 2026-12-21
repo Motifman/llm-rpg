@@ -162,10 +162,13 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _masked(value: object) -> str:
+    return mask_secrets(str(value), known_secret=(os.environ.get("OPENAI_API_KEY") or "").strip() or None)
+
+
 def _redact_url(url: str) -> str:
-    """api_base を安全に出力するための簡易マスク (query/fragment を捨てる)。"""
-    head = url.split("?", 1)[0].split("#", 1)[0]
-    return head
+    """api_base を安全に出力するための簡易マスク (query/fragment を捨て、残りの値を伏せる)。"""
+    return _masked(url.split("?", 1)[0].split("#", 1)[0])
 
 
 def _check_environment() -> None:
@@ -287,7 +290,7 @@ def _list_providers(model_id: str) -> int:
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        sys.stderr.write(f"[error] /endpoints fetch failed: {type(e).__name__}: {mask_secrets(str(e))}\n")
+        sys.stderr.write(f"[error] /endpoints fetch failed: {type(e).__name__}: {_masked(e)}\n")
         return 3
     data = payload.get("data") or {}
     endpoints = data.get("endpoints") or []
@@ -315,7 +318,7 @@ def _list_models(filter_substr: str | None = None) -> int:
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        sys.stderr.write(f"[error] /models fetch failed: {type(e).__name__}: {mask_secrets(str(e))}\n")
+        sys.stderr.write(f"[error] /models fetch failed: {type(e).__name__}: {_masked(e)}\n")
         return 3
     rows = payload.get("data", []) or []
     if filter_substr:
@@ -370,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         client = LiteLLMClient(model=args.model)
     except Exception as e:
-        sys.stderr.write(f"[error] failed to build LiteLLMClient: {type(e).__name__}: {mask_secrets(str(e))}\n")
+        sys.stderr.write(f"[error] failed to build LiteLLMClient: {type(e).__name__}: {_masked(e)}\n")
         return 2
 
     base = os.environ.get("OPENAI_API_BASE", "").strip()
@@ -401,10 +404,10 @@ def main(argv: list[str] | None = None) -> int:
                 args.require_params,
             )
         except LlmApiCallException as e:
-            sys.stderr.write(f"[error] LlmApiCallException error_code={e.error_code} message={e}\n")
+            sys.stderr.write(f"[error] LlmApiCallException error_code={e.error_code} message={_masked(e)}\n")
             summary = {"ok": False, "reason": e.error_code}
         except Exception as e:
-            sys.stderr.write(f"[error] {type(e).__name__}: {mask_secrets(str(e))}\n")
+            sys.stderr.write(f"[error] {type(e).__name__}: {_masked(e)}\n")
             summary = {"ok": False, "reason": type(e).__name__}
         if args.tools_required and summary.get("ok") and not summary.get("tool_called"):
             summary = {**summary, "ok": False, "reason": "no_tool_call"}

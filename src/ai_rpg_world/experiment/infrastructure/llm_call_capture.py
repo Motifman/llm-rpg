@@ -238,8 +238,13 @@ class CapturedActionChoosing(ActionChoosingCompletion):
         try:
             reply = self._inner.choose_action(messages, tools, reasoning_off=reasoning_off)
         except Exception as error:
-            _record(self._capture.capture(), request, error=error, output=None)
-            raise
+            failure = error
+        else:
+            return self._recorded(request, reply)
+        _record(self._capture.capture(), request, error=failure, output=None)
+        raise failure
+
+    def _recorded(self, request: Mapping[str, Any], reply: ActionChoosingReply) -> ActionChoosingReply:
         call = reply.tool_call
         _record(
             self._capture.capture(),
