@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import threading
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
@@ -52,6 +54,10 @@ from ai_rpg_world.experiment.infrastructure.observations_written import Observat
 from ai_rpg_world.experiment.infrastructure.outcomes_in_order_decided import (
     OutcomeDecidedInOccurrence,
     OutcomesInOrderDecided,
+)
+from ai_rpg_world.experiment.infrastructure.ranges_forgotten_without_backstory import (
+    RangeForgottenWithoutBackstory,
+    RangesForgottenWithoutBackstory,
 )
 from ai_rpg_world.game_world.application.accept_world_time_passage import AcceptWorldTimePassage
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
@@ -150,6 +156,8 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
 from ai_rpg_world.play_session.infrastructure.persistence.sqlite_play_state_store import SqlitePlayStateStore
 from ai_rpg_world.play_session.infrastructure.roles_from_scenario import casting_by_person_name, roles_from_scenario
 
+_logger = logging.getLogger(__name__)
+
 _INNER_THOUGHT = "inner_thought"
 _FAILED_CHOICES_KEPT = 20
 _EPISODE_RECALL = "episode_recall"
@@ -171,12 +179,23 @@ class AuxCallsForwarded:
 
     def __init__(self) -> None:
         self._forward: Callable[[AuxLlmCall], None] = lambda call: None
+        self._lock = threading.Lock()
+        self.recorded = 0
+        self.failed = 0
 
     def forward_to(self, forward: Callable[[AuxLlmCall], None]) -> None:
         self._forward = forward
 
     def record(self, call: AuxLlmCall) -> None:
-        self._forward(call)
+        try:
+            self._forward(call)
+        except Exception:
+            with self._lock:
+                self.failed += 1
+            _logger.warning("failed to write the cost of a game world aux LLM call", exc_info=True)
+            return
+        with self._lock:
+            self.recorded += 1
 
 
 @final
@@ -195,6 +214,9 @@ class GameWorldPlayResult:
     choice_results_not_recorded: int = 0
     observations_recorded: int = 0
     observations_not_recorded: int = 0
+    aux_llm_calls_recorded: int = 0
+    aux_llm_calls_not_recorded: int = 0
+    forgotten_without_backstory: tuple[tuple[PersonId, RangeForgottenWithoutBackstory], ...] = ()
     outcomes_decided: tuple[OutcomeDecidedInOccurrence, ...] = ()
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
@@ -337,8 +359,8 @@ class GameWorldPlay:
         except BaseException:
             self._world_file.close()
             raise
-        # 確定した範囲のイベントは裏の書き起こしの配り手にまとめて渡す。登録していない種類は配り手が素通りする
-        self._being_scope = being_scope = BeingScope(self._beings_store, self.memory_writing.handoff)
+        self._forgotten = RangesForgottenWithoutBackstory(world)
+        self._being_scope = being_scope = BeingScope(self._beings_store, self._hand_off_being_events)
         self.memory_writing.write_with(
             backstory_writer=LabeledBackstoryWriter(writers.backstory_writer, label_for=self._label_for_persona),
             episode_writer=LabeledEpisodeWriter(writers.episode_writer, label_for=self._label_for_persona),
@@ -516,6 +538,9 @@ class GameWorldPlay:
             choice_results_not_recorded=0 if self._capture.sink is None else self._capture.sink.turn_results_failed,
             observations_recorded=0 if self._capture.sink is None else self._capture.sink.observations_recorded,
             observations_not_recorded=0 if self._capture.sink is None else self._capture.sink.observations_failed,
+            aux_llm_calls_recorded=0 if self._writers.aux_calls is None else self._writers.aux_calls.recorded,
+            aux_llm_calls_not_recorded=0 if self._writers.aux_calls is None else self._writers.aux_calls.failed,
+            forgotten_without_backstory=self._forgotten_by_person(),
             outcomes_decided=self._outcomes.decided,
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
@@ -607,8 +632,17 @@ class GameWorldPlay:
             person: dropped[being_id] for person, being_id, _ in self._people_by_name.values() if being_id in dropped
         }
 
+    def _forgotten_by_person(self) -> tuple[tuple[PersonId, RangeForgottenWithoutBackstory], ...]:
+        people = {being_id: person for person, being_id, _ in self._people_by_name.values()}
+        return tuple((people[one.being_id], one) for one in self._forgotten.ranges)
+
     def now(self) -> WorldTick:
         return self._scope.read(lambda facts: facts.now())
+
+    def _hand_off_being_events(self, events: Sequence[DomainEvent]) -> None:
+        self._forgotten.receive(events, at_world_tick=self._last_tick)
+        # 登録していない種類は配り手が素通りする
+        self.memory_writing.handoff(events)
 
     def _hand_off_play_state_events(self, events: Sequence[DomainEvent]) -> None:
         for event in events:

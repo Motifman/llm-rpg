@@ -142,7 +142,15 @@ def _writings(analysis: RunAnalysis) -> list[str]:
     for call in analysis.writings:
         texts = "\n  ".join(texts_written(call)) or "(書けなかった)"
         lines.append(f"[{call.anchor}] {call.world_round} 巡り目 {call.name} {call.phase}\n  {texts}")
-    return lines
+    return [*lines, *_forgotten(analysis)]
+
+
+def _forgotten(analysis: RunAnalysis) -> list[str]:
+    title = "いきさつ無しで古い出来事を忘れたこと"
+    forgotten = analysis.forgotten_without_backstory
+    if not forgotten:
+        return [f"{title}: {'記録に無い' if forgotten is None else '0 回'}"]
+    return [f"{title}:", *(f"  {analysis.names.get(one.person_id, one.person_id)}: {one.text}" for one in forgotten)]
 
 
 def texts_written(call: RecordedCall) -> list[str]:

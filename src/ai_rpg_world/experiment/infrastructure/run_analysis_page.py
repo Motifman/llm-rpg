@@ -332,6 +332,7 @@ def _memory(analysis: RunAnalysis) -> list[str]:
             f"{_share(Share(count=len(written), total=len(analysis.writings)), '回')}</summary>"
             f"{''.join(map(_writing, written))}</details>"
         )
+    parts.extend(_forgotten(analysis))
     changes = [(hand, change) for hand in analysis.hands for change in hand.memo_changes]
     hands = len({hand.anchor for hand, _ in changes})
     rows = "".join(
@@ -345,6 +346,25 @@ def _memory(analysis: RunAnalysis) -> list[str]:
         f"<table><tbody>{rows}</tbody></table></details>"
     )
     return parts
+
+
+def _forgotten(analysis: RunAnalysis) -> list[str]:
+    forgotten = analysis.forgotten_without_backstory
+    if forgotten is None:
+        return ['<p class="note lack">いきさつ無しで古い出来事を忘れたかは、run の終わりに数えていない</p>']
+    if not forgotten:
+        return ["<p>いきさつ無しで古い出来事を忘れたこと: 0 回</p>"]
+    lost = sum(not one.backstory_came_later for one in forgotten)
+    rows = "".join(
+        f"<tr><td>{escape(analysis.names.get(one.person_id, one.person_id))}</td><td>{escape(one.text)}</td></tr>"
+        for one in forgotten
+    )
+    late = f" (ほかに、いきさつがあとから書けたもの {len(forgotten) - lost} 回)" if lost < len(forgotten) else ""
+    return [
+        f"<details><summary>いきさつ無しで古い出来事を忘れたこと: {lost} 回{late}</summary>"
+        '<p class="note">いきさつの書き起こしが届かないまま、短期記憶が上限に届いた。忘れた出来事は、それからの【直近の出来事】にもいきさつにも出ない。エピソードに書けたものは、思い出せることがある。</p>'
+        f"<table><tbody>{rows}</tbody></table></details>"
+    ]
 
 
 def _writing(call: RecordedCall) -> str:
@@ -465,6 +485,7 @@ def _record_gaps(analysis: RunAnalysis) -> list[str]:
         "書けなかった呼び出し": _counted_at_the_end(analysis, "llm_calls_not_recorded"),
         "書けなかった結果": _counted_at_the_end(analysis, "choice_results_not_recorded"),
         "書けなかった出来事": _counted_at_the_end(analysis, "observations_not_recorded"),
+        "書けなかった書き起こしの費用": _counted_at_the_end(analysis, "aux_llm_calls_not_recorded"),
         "呼び出しの記録が無い結果": f"{analysis.results_without_call()} 件",
     }
     links = "、".join(_link(hand) for hand in gaps)

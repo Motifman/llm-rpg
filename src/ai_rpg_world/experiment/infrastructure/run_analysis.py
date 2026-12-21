@@ -122,6 +122,37 @@ class NotableEvent:
 
 @final
 @dataclass(frozen=True, kw_only=True)
+class ForgottenRange:
+    """``until_round`` は忘れた最後の出来事の巡り、``in_round`` は忘れた巡り。どちらも 1 から数える。"""
+
+    person_id: str
+    experience_count: int
+    until_round: int | None
+    in_round: int | None
+    backstory_came_later: bool
+
+    @classmethod
+    def from_row(cls, row: Mapping[str, Any]) -> ForgottenRange:
+        until, at = row["until_world_tick"], row["at_world_tick"]
+        return cls(
+            person_id=row["person"],
+            experience_count=row["experience_count"],
+            until_round=None if until is None else until + 1,
+            in_round=None if at is None else at + 1,
+            backstory_came_later=row["backstory_came_later"],
+        )
+
+    @property
+    def text(self) -> str:
+        until = "" if self.until_round is None else f"{self.until_round} 巡り目までの"
+        unknown = " (どの巡りまでかは記録なし)" if self.until_round is None else ""
+        at = "" if self.in_round is None else f"{self.in_round} 巡り目に、"
+        later = "。いきさつは、忘れたあとに書けた" if self.backstory_came_later else ""
+        return f"{at}{until}出来事 {self.experience_count} 件を忘れた{unknown}{later}"
+
+
+@final
+@dataclass(frozen=True, kw_only=True)
 class CallCosts:
     calls: int
     calls_with_cost: int
@@ -186,6 +217,15 @@ class RunAnalysis:
     def share_of(self, outcomes: frozenset[str]) -> Share:
         known = self.hands_with_result
         return Share(count=sum(hand.outcome in outcomes for hand in known), total=len(known))
+
+    @property
+    def forgotten_without_backstory(self) -> Sequence[ForgottenRange] | None:
+        """いきさつが無いまま忘れた範囲。止めて再開したどれかの run に記録が無ければ None。"""
+        rows = [(run.ending or {}).get("forgotten_without_backstory") for run in self.runs]
+        known = [run_rows for run_rows in rows if run_rows is not None]
+        if len(known) < len(rows):
+            return None
+        return [ForgottenRange.from_row(row) for run_rows in known for row in run_rows]
 
     def learned_after_last_hand(self, person_id: str) -> Sequence[str]:
         return [event.text for event in self.remembered.get(person_id, ()) if event.after_last_hand]

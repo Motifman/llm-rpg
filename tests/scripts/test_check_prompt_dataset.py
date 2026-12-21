@@ -70,6 +70,7 @@ class TestCheckPromptDataset:
             ({"llm_calls_recorded": None}, "run_end says llm_calls_recorded is None but calls.jsonl has 1"),
             ({"choice_results_recorded": 4}, "run_end says choice_results_recorded is 4 but turn_results.jsonl has 1"),
             ({"observations_not_recorded": 2}, "observations_not_recorded is 2"),
+            ({"aux_llm_calls_not_recorded": 2}, "aux_llm_calls_not_recorded is 2"),
             ({"observations_recorded": 4}, "run_end says observations_recorded is 4 but observations.jsonl has 1"),
         ],
     )
