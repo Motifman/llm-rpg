@@ -12,6 +12,3 @@ class InMemoryGameTimeProvider(GameTimeProvider):
     def advance_tick(self, amount: int = 1) -> WorldTick:
         self._current_tick = self._current_tick.add_duration(amount)
         return self._current_tick
-
-    def set_current_tick(self, tick: int) -> None:
-        self._current_tick = WorldTick(tick)

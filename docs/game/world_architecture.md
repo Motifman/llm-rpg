@@ -35,7 +35,7 @@
 | プレイヤーの移動 | タイルの座標・経路・目的地を持つ`PlayerNavigationState` | スポット移動の`PlayerSpotNavigationState`、現在地の`SpotId`、移動途中の保存と再開 |
 | 採取と会話 | 物理マップ上の採集実行、NPC会話の木と専用保存先 | スポットの作用による採取、発言・囁き・音の伝播 |
 | 経済・社会 | タイル由来のクエスト購読、ショップ・クエストの物理マップ依存 | SNS・取引・市場・ギルド・クエスト・ショップ。保持していることと、全機能が実験に接続済みであることは別 |
-| 保存 | 物理マップ・HitBox・NPC会話の専用保存先と接続 | SQLiteの過去migrationと表、他領域の保存先、Beingの記憶とスナップショット |
+| 保存 | 物理マップ・HitBox・NPC会話の専用保存先と接続 | SQLiteの過去migrationと表、他領域の保存先 |
 
 天候は`SpotGraphWeatherChangedEvent`の確定後に実行環境が通知する。
 発火元のない旧`SpotWeatherChangedEvent`と専用の登録・配信・整形は削除済み。
@@ -51,15 +51,12 @@ Beingの記憶・イベント基盤の設計変更やSQLiteの過去の表の削
 
 ## 保存済みデータの読み込み
 
-- 世界snapshotに残る旧`player_pursuit_state`だけを除き、`snapshot_load.removed_world_subsystems`と`world_snapshot_load.removed_subsystems`に捨てたプレイヤー行数を残す。現役のスポット移動とその途中状態は復元する。未知キーと現役キー欠落の厳格な検査は維持する。
-- Beingは記憶の種類の所有宣言を持たない。古いsnapshotに残る宣言はどの文字列も読み捨て、`snapshot_load.removed_declared_memory_kinds`にBeingごとの種類別の件数を残す。記憶本文とは別で、本文の`removed_memory_keys`へ混ぜない (D1469-1)。`persona`の無い古いsnapshotの仮の名前と一人称は読み捨て、`snapshot_load.removed_legacy_identities`に残す。人柄は起動時にシナリオから入れたものを使う (D1469-2)。
-- 誰がどのプレイヤーを動かしているかの対応表 (`PlayerBeings`) は、世界snapshotの`player_beings`に入る。欄の無い古いsnapshotはBeingのsnapshotの`attachment_world_id`/`attachment_player_id`から作り直し、読んだ先を`snapshot_load.player_beings_source`に残す。同じプレイヤーを2つのBeingが指す形は起動前に止める (D1928)。Beingの居場所は環境の識別子と表示の名前で持ち、再開したBeingはそのrunの環境に入る (D1928-2)。
+Beingと世界のsnapshotを読み書きするコードは消した (#2668)。古いsnapshotはもう読めず、古い世界のrunは再開できない。残るのはSQLiteの保存先の互換処理で、下の2つ。
+
 - スキルの旧形・速度・追加効果は型へ復元しない。過去のSQLiteの表・列は残し、旧`pattern_type`必須列はwriterのSQLだけで空文字を入れる。ドメインに仮の命中パターンは作らない。装備・消費・前提条件・クールダウン等は引き続き保存・復元する。
 - モンスター個体の旧ID・座標列はドメインへ復元しない。旧`world_object_id`必須列は保存層で既存行の値を保持し、新規行だけ同じ表の最大値+1で満たす。旧座標列も更新せず、過去の表や列は残す。現役のHP・生死・行動状態等のSQLite保存は維持する。
 
 これらは旧データを今のコードで読むための互換処理であり、新しく保存したデータを旧コードへ戻す互換性は保証しない。各判断は[旧移動・追跡](../design_decisions/D1893.md)、[スキルの旧当たり判定](../design_decisions/D1893-3.md)、[旧天候と未使用型](../design_decisions/D1893-4.md)、[意味記憶の宣言](../design_decisions/D1893-5.md)を参照。
-
-世界snapshotには、モンスター個体のHP・行動状態やグラフ上のモンスター位置を保存・復元するcodecがない。実験再開ではシナリオから実行環境を構築した後にsnapshotを読むため、モンスターは初期構築された状態になる。動的に出現した個体の復元も保証しない。モンスターのSQLite保存先が存在することとは別の制限であり、今回の旧状態の削除で変更するものではない。
 
 ## 履歴文書の読み方
 
