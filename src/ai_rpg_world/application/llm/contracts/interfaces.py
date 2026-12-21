@@ -185,8 +185,3 @@ class ILlmTurnTrigger(ABC):
     def run_scheduled_turns(self) -> None:
         """予約された LLM ターンを実行する。"""
         pass
-
-
-# NOTE (Issue #470 Phase 1 cleanup A3):
-# ``ILLMClient`` は ``application/llm/ports/llm_client_port.py`` に移動した。
-# 本ファイルから直接 import していたコードは ports/ から import すること。

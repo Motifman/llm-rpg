@@ -17,7 +17,6 @@ _RESIDUAL_OPTIONAL_SCOPE_PATHS: set[str] = set()
 
 _MANDATORY_SCOPE_PATHS = {
     "application/monster/services/spot_monster_behavior_tick_service.py",
-    "application/llm/services/executors/spot_graph_tool_executor.py",
     "application/player/services/player_death_grace_tick_stage.py",
     "application/trade/services/market_order_expiry_stage.py",
     "application/trade/services/market_service.py",

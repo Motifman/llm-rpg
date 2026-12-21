@@ -94,28 +94,6 @@ class TestTheDeclarationsReachTheClassifier:
         assert counts.get(PreconditionFailureKind.PERMANENT, 0) > 0, counts
 
 
-class TestTheExecutorReceivesTheBindings:
-    """executor まで材料が渡っている。"""
-
-    def test_the_executor_stores_them(self) -> None:
-        """executor が受け取った bindings を保持している。"""
-        from unittest.mock import MagicMock
-
-        from ai_rpg_world.application.llm.services.executors.spot_graph_tool_executor import (  # noqa: E501
-            SpotGraphToolExecutor,
-        )
-
-        loaded = _load("survival_island_v4_coop.json")
-        executor = SpotGraphToolExecutor(
-            spot_graph_world_services=MagicMock(),
-            player_inventory_repository=MagicMock(),
-            item_repository=MagicMock(),
-            reactive_object_state_bindings=loaded.reactive_object_state_bindings,
-        )
-
-        assert executor._reactive_object_state_bindings == (loaded.reactive_object_state_bindings)
-
-
 class TestTheAuthorsWordingNoLongerDecides:
     """作者の言い回しが判定に使われていない。"""
 

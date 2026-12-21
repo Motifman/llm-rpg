@@ -4,24 +4,6 @@ import importlib
 
 import pytest
 
-from ai_rpg_world.application.llm.services.game_tool_registry import DefaultGameToolRegistry
-from ai_rpg_world.application.llm.services.tool_catalog import register_default_tools
-
-
-def test_default_tools_register_no_memory_tools() -> None:
-    """ツールカタログは古いメモ・記憶検索・想起ツールを登録せず、環境の道具は登録する。"""
-    registry = DefaultGameToolRegistry()
-
-    register_default_tools(registry, speech_enabled=True)
-    names = {definition.name for definition, _ in registry.get_definitions_with_resolvers()}
-
-    assert {"memo_add", "memo_list", "memo_done"} & names == set()
-    assert "speak" in names
-    assert "memory_query" not in names
-    assert "memory_recall_subjective" not in names
-    assert "memory_working_memory_append" not in names
-    assert "memory_subagent" not in names
-
 
 @pytest.mark.parametrize(
     "module_name",

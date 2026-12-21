@@ -67,7 +67,6 @@ TOOL_NAME_PREFIX_DESCRIPTIONS: list[tuple[str, str]] = [
 # Issue #264 後続: 旧 SAY/WHISPER の 2 tool を廃止し、``channel`` 引数を持つ
 # 単一 ``speak`` tool に統合した (SHOUT も同時に LLM へ公開)。
 # ``channel`` は arguments で "whisper" / "say" / "shout" のいずれかを指定する。
-# 詳細は tool_catalog/spot_graph.py の SPEECH_DEFINITION を参照。
 # PR-DD (Y_after_pr639_640 後続): tool 名を ``speech_speak`` → ``speak`` に
 # 短縮。``speech`` と ``speak`` の意味重複を解消し、RPG UI 慣習にも合わせる。
 # Python 側の定数名 ``TOOL_NAME_SPEECH`` は grep 継続性のため据え置く。
