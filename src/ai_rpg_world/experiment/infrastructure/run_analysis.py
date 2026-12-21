@@ -88,6 +88,11 @@ class RecordedCall:
         return [str(value) for name, value in self.arguments.items() if name not in _NOT_THE_ACTION_ITSELF]
 
     @property
+    def said(self) -> Sequence[str]:
+        """行動に添えて言えた一言が、本人の【直近の出来事】に入った文。前の run には記録が無い。"""
+        return [] if self.result is None else self.result.get("said") or []
+
+    @property
     def told(self) -> str | None:
         return None if self.result is None else self.result.get("noticed") or self.result.get("action_summary")
 
@@ -402,6 +407,7 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
     cut_off: list[RecordedCall] = []
     writings: list[RecordedCall] = []
     seen_events: dict[str, list[str]] = {}
+    said_since: dict[str, Sequence[str]] = {}
     for run in runs:
         system_texts = {row["system_prompt_id"]: row["content"] for row in run.system_prompts or ()}
         resent = _cut_off_and_resent(run)
@@ -416,7 +422,8 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
             events = _recent_events_in(call.user_text)
             before = seen_events.get(call.person_id, [])
             seen_events[call.person_id] = events
-            hands.append(_with_learned(call, before, events))
+            hands.append(_with_learned(call, before, events, said_since.get(call.person_id, ())))
+            said_since[call.person_id] = call.said
     memories = [remembered_events(run.run_dir / "beings.sqlite") for run in runs]
     remembered = _remembered_in(memories)
     ends = ends_of_people(runs[-1].run_dir / "world.sqlite")
@@ -547,16 +554,25 @@ def _tokens_returned(row: Mapping[str, Any]) -> Mapping[str, int]:
     return {name: count for name, count in returned.items() if count is not None}
 
 
-def _with_learned(call: RecordedCall, before: Sequence[str], events: Sequence[str]) -> RecordedCall:
+def _with_learned(
+    call: RecordedCall, before: Sequence[str], events: Sequence[str], said: Sequence[str]
+) -> RecordedCall:
     new = Counter(events) - Counter(before)
     learned = []
     for event in events:
         if new[event]:
             new[event] -= 1
             learned.append(event)
+    own_words = Counter(said)
+    known = []
+    for event in learned:
+        if own_words[_without_time(event)]:
+            own_words[_without_time(event)] -= 1
+        elif _ACTION_PREFIX not in event.split("\n")[0]:
+            known.append(event)
     return replace(
         call,
-        learned=[event for event in learned if _ACTION_PREFIX not in event.split("\n")[0]],
+        learned=known,
         events_missing_before=bool(before) and len(learned) == len(events),
     )
 

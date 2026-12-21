@@ -23,7 +23,7 @@ from ai_rpg_world.being.contract import (
 )
 from ai_rpg_world.being.contract.observation import Route
 from ai_rpg_world.being.contract_json.observation_json import observation_to_json
-from ai_rpg_world.experiment.infrastructure import game_world_run
+from ai_rpg_world.experiment.infrastructure import game_world_run, run_analysis
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
 from ai_rpg_world.experiment.infrastructure.recorded_end_state import EndOfPerson, Fate, with_who_left_early
 from tests.support.recorded_run_files import (
@@ -228,6 +228,32 @@ class TestWhatAgentsSawAndSaid:
 
         assert "雨が降りだした。" in second
         assert "鐘が鳴った。" not in second and "[行動]" not in second
+
+    def test_words_said_with_the_action_are_not_something_learned(self, tmp_path: Path) -> None:
+        """前の手に添えて言った一言の行は、知ったことに出ない。同じ言葉で始まるほかの出来事と、言った数より多い同じ文は残る。"""
+        said = "あなたは言った: 「先に行く」"
+        results = {"a": {**result(), "said": [said]}, "b": result()}
+        run = record_run(tmp_path / "r", {"a": CHOOSING, "b": CHOOSING}, results)
+        change_call(run, "a", prompt=_prompt("鐘が鳴った。"))
+        other = f"{said}と看板に書いてある。"
+        change_call(run, "b", prompt=_prompt("鐘が鳴った。", said, "[行動] 待った", other, said))
+
+        assert run_analysis.analyze_run(run).hands[1].learned == [f"[1 日目] {other}", f"[1 日目] {said}"]
+
+    def test_only_the_words_of_the_same_person_are_left_out(self, tmp_path: Path) -> None:
+        """アンとベンが交互に一言を添えて動くと、どの手からも、その人が前の手で言った一言だけが除かれ、もう 1 人の一言は残る。"""
+        words = {name: f"「{name} の手の一言」と声がした。" for name in "abcd"}
+        results = {name: {**result(), "said": [said]} for name, said in words.items()}
+        run = record_run(tmp_path / "r", dict.fromkeys("abcdef", CHOOSING), results)
+        for at, name in enumerate("abcdef"):
+            person = ("アン", "ベン")[at % 2]
+            heard = [words[one] for one in "abcd"[: at // 2 * 2]]
+            change_call(run, name, being_id=person, character_name=person, prompt=_prompt("鐘が鳴った。", *heard))
+
+        learned = [hand.learned for hand in run_analysis.analyze_run(run).hands]
+
+        others = [f"[1 日目] {words[name]}" for name in "badc"]
+        assert learned == [["[1 日目] 鐘が鳴った。"]] * 2 + [[other] for other in others]
 
     def test_hand_whose_events_do_not_continue_is_marked(self, tmp_path: Path) -> None:
         """前の手の出来事が 1 つも残っていない手には、あいだの出来事が出ていないことがあると書き、記録の欠けに数える。"""
