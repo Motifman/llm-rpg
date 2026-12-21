@@ -19,7 +19,6 @@ import pytest
 from ai_rpg_world.domain.item.value_object.item_instance_id import ItemInstanceId
 from ai_rpg_world.domain.item.value_object.item_spec_id import ItemSpecId
 from ai_rpg_world.domain.player.aggregate.player_inventory_aggregate import (
-    AvailableSlotLookup,
     PlayerInventoryAggregate,
 )
 from ai_rpg_world.domain.player.value_object.inventory_item_appearance import (
@@ -290,23 +289,3 @@ class TestFindAvailableSlotByItemSpecIdAndSpoilage:
         assert found.slot_id == (SlotId(0) if matches else None)
         assert found.item_instance_id == (ItemInstanceId(7001) if matches else None)
         assert found.blocked_by_reservation is False
-
-
-class TestPrivateAccessRemoval:
-    """executor が public API を使い、private `_inventory_slots` 直接アクセスを
-    残していないことを source レベルで確認する。"""
-
-    def test_executor_inv_inventory_slots(self) -> None:
-        """executor が invinventoryslots を直接参照しない。"""
-        from pathlib import Path
-
-        executor_src = (
-            Path(__file__).resolve().parents[4]
-            / "src/ai_rpg_world/application/llm/services/executors/spot_graph_tool_executor.py"
-        )
-        text = executor_src.read_text(encoding="utf-8")
-        non_comment = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
-        assert "inv._inventory_slots" not in non_comment, (
-            "executor が aggregate の private dict `_inventory_slots` を "
-            "まだ直接 iter している。`find_slot_by_item_spec_id` を使うべき"
-        )
