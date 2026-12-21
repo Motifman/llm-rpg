@@ -177,12 +177,12 @@ class TestGameWorldPlaySkipsBodyEffectsOnPeopleWhoFellMidway:
     def test_eating_poison_fells_the_eater_and_is_not_refused(self, tmp_path: Path) -> None:
         """痛手 100 → 満腹の順に書いた毒の保存食をハルが食べると、断られず、そばのミオに食べた文と倒れた文が届き、保存食は無くなる。介抱されて起きたハルにも断りの文は無く、空腹は時間の分だけ進んでいる。"""
         text = _replaced_once(_mine(), _HARU_STARTS_WITH, _HARU_STARTS_WITH + ", preserved_food")
-        choosing = _ByPerson({_HARU: [("use_item", {"item": "保存食"})], _MIO: [_TENDS]})
+        choosing = _ByPerson({_HARU: [("use_item", {"item": "保存食"})], _MIO: [_WAITS, _TENDS]})
 
-        result = _play_scenario(tmp_path, _replaced_once(text, _FOOD_EFFECT, _POISONED_FOOD_EFFECT), choosing, rounds=2)
+        result = _play_scenario(tmp_path, _replaced_once(text, _FOOD_EFFECT, _POISONED_FOOD_EFFECT), choosing, rounds=3)
 
         assert result.refused_actions == {}
-        seen = choosing.prompts[_MIO][0]
+        seen = choosing.prompts[_MIO][1]
         assert 0 < seen.find("ハルが保存食を使った。") < seen.find("ハルが倒れ、動かなくなった。")
         (fallen,) = (line for line in seen.splitlines() if '"ハル" (倒れて動かない)' in line)
         assert "保存食" not in fallen

@@ -14,7 +14,7 @@ from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEp
 from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult
 from ai_rpg_world.game_world.domain.person import PersonOutcomeDecidedEvent
-from ai_rpg_world.play_session.application.play_rounds import PlayStopped, WorldEnded
+from ai_rpg_world.play_session.application.play_rounds import WorldEnded
 from tests.experiment.infrastructure.station_drill_near_the_end import (
     ENDING,
     PEOPLE,
@@ -103,8 +103,10 @@ class TestPeopleStillChoosingRememberHowTheWorldEnded:
         assert not any(_UNSAID in text for texts, episodes in remembered for text in (*texts, episodes))
 
     def test_everyone_leaves_knowing_the_ending_once_when_taking_turns_one_by_one(self, tmp_path: Path) -> None:
-        """1 人ずつ考えるときは捨てる選択が無く、結末は今までどおり 8 人の短期記憶に 1 回ずつ入る。"""
+        """1 人ずつ考えるときは、まだ考えていない 7 人には頼まず、結末は並べて考えるときと同じく 8 人の短期記憶に 1 回ずつ入る。"""
         result = _play_until_mori_ends_the_world(tmp_path, ScriptedEpisodeWriter(), at_once=False)
 
-        assert result.stopped == PlayStopped(WorldEnded())
+        assert result.stopped.reason == WorldEnded()
+        assert len(result.stopped.discarded) == PEOPLE - 1
+        assert not any(choice.exchange or choice.failure for choice in result.stopped.discarded)
         assert [sum(ENDING in text for text in texts) for texts, _ in memories(tmp_path).values()] == [1] * PEOPLE

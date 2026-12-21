@@ -12,7 +12,7 @@ NotWaiting == 0
 VARIABLES
     phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
     givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-    calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+    calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn,
     restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing,
     roundLimit, resumes, justResumed, waitingAfterFailing, everChoseToWait, someoneChose, gaveUpWithinOneRound,
     stillSkippedAfterResuming
@@ -22,7 +22,7 @@ resuming == <<roundLimit, resumes, justResumed, waitingAfterFailing, everChoseTo
 
 vars == <<phase, closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
           givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-          calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+          calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn,
           restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing, resuming>>
 
 Current == closed + 1
@@ -54,7 +54,6 @@ Init ==
     /\ wokenPending = {}
     /\ wakeMissed = FALSE
     /\ skippedFree = [p \in People |-> 0]
-    /\ promptBuilt = {}
     /\ uncalledTurn = FALSE
     /\ restLeft = [p \in People |-> 0]
     /\ restCutShort = FALSE
@@ -77,7 +76,7 @@ StopBetweenRounds ==
     /\ phase' = "stopped"
     /\ UNCHANGED <<closed, due, finished, choosing, held, waiting, failures, streak, streakRounds,
                    givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn,
                    restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing, resuming>>
 
 OpenRound ==
@@ -89,8 +88,7 @@ OpenRound ==
             d == {p \in People : (r[p] = "free" /\ woken[p] = NotWaiting) \/ (r[p] = "middle" /\ p \in addressed)}
         IN /\ waiting' = woken
            /\ due' = d
-           /\ choosing' = IF AtOnce THEN d ELSE {}
-           /\ promptBuilt' = IF AtOnce THEN d ELSE {}
+           /\ choosing' = d
            /\ addressed' = addressed \cap d
            /\ callMissed' = (callMissed \/ \E p \in calledPending : r[p] = "middle" /\ p \notin d)
            /\ wakeMissed' = (wakeMissed \/ \E p \in wokenPending : r[p] = "free" /\ p \notin d)
@@ -116,22 +114,11 @@ OpenRound ==
                    wakes, calls, passedOn, passedWhileChoosing, roundLimit, resumes, everChoseToWait,
                    gaveUpWithinOneRound>>
 
-BeginChoosingAlone ==
-    /\ phase = "open"
-    /\ ~AtOnce
-    /\ choosing = {}
-    /\ due \ finished # {}
-    /\ choosing' = {FirstRemaining}
-    /\ promptBuilt' = promptBuilt \cup {FirstRemaining}
-    /\ UNCHANGED <<phase, closed, due, finished, held, waiting, failures, streak, streakRounds,
-                   givenUp, addressed, worldEnded, nextObservation, wakes, calls, passedOn,
-                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn,
-                   restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing, resuming>>
-
 TakeTurn ==
     /\ phase = "open"
     /\ \E p \in choosing, outcome \in Outcomes, ended \in BOOLEAN,
           emit \in BOOLEAN, q \in People, wk \in BOOLEAN, cl \in BOOLEAN :
+        /\ AtOnce \/ p = FirstRemaining
         /\ emit => (outcome \in {"acted", "waited"} /\ nextObservation <= MaxObservations)
         /\ ended => outcome \in {"acted", "waited"}
         /\ ~emit => (q = p /\ ~wk /\ ~cl)
@@ -145,7 +132,7 @@ TakeTurn ==
                passed1 == IF passedNow THEN [passedOn EXCEPT ![o] = 1] ELSE passedOn
                waiting1 == IF passedNow /\ wk THEN [waiting EXCEPT ![q] = NotWaiting] ELSE waiting
                addressed1 == IF passedNow /\ cl THEN addressed \cup {q} ELSE addressed
-               tooLateForThisTurn == emit /\ q # p /\ (q \in promptBuilt \/ q \notin due)
+               tooLateForThisTurn == emit /\ q # p
                failedCount == IF outcome = "failed" THEN failures[p] + 1 ELSE 0
                waitsAfterFailing == outcome = "failed" /\ failedCount >= FailuresBeforeWaiting
                waiting2 == IF outcome = "waited" \/ waitsAfterFailing THEN [waiting1 EXCEPT ![p] = Current]
@@ -188,7 +175,7 @@ TakeTurn ==
               /\ someoneChose' = (someoneChose \/ outcome # "failed")
               /\ gaveUpWithinOneRound' = (gaveUpWithinOneRound \/ (givenUp1 /\ ~givenUp
                                            /\ (someoneChose \/ justResumed = "first round after giving up")))
-    /\ UNCHANGED <<closed, due, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+    /\ UNCHANGED <<closed, due, callMissed, wakeMissed, skippedFree, uncalledTurn,
                    restCutShort, unableTurn, skippedWithoutReason, roundLimit, resumes, justResumed,
                    stillSkippedAfterResuming>>
 
@@ -204,7 +191,7 @@ LetEveryoneStopChoosing ==
     /\ phase' = "stopped"
     /\ UNCHANGED <<closed, due, finished, failures, streak, streakRounds,
                    givenUp, worldEnded, nextObservation, wakes, calls,
-                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+                   calledPending, callMissed, wokenPending, wakeMissed, skippedFree, uncalledTurn,
                    restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason, resuming>>
 
 CloseRound ==
@@ -227,7 +214,7 @@ CloseRound ==
     /\ closed' = closed + 1
     /\ phase' = "between"
     /\ UNCHANGED <<due, finished, choosing, held, failures, streak, streakRounds,
-                   givenUp, callMissed, wakeMissed, skippedFree, promptBuilt, uncalledTurn,
+                   givenUp, callMissed, wakeMissed, skippedFree, uncalledTurn,
                    restCutShort, unableTurn, restReason, skippedWithoutReason, passedWhileChoosing, resuming>>
 
 Resume ==
@@ -245,7 +232,7 @@ Resume ==
     /\ waiting' = [p \in People |-> IF givenUp /\ p \in waitingAfterFailing THEN NotWaiting ELSE waiting[p]]
     /\ waitingAfterFailing' = IF givenUp THEN {} ELSE waitingAfterFailing
     /\ UNCHANGED <<closed, due, finished, choosing, held, addressed, worldEnded, nextObservation, wakes, calls,
-                   passedOn, calledPending, callMissed, wokenPending, wakeMissed, skippedFree, promptBuilt,
+                   passedOn, calledPending, callMissed, wokenPending, wakeMissed, skippedFree,
                    uncalledTurn, restLeft, restCutShort, unableTurn, restReason, skippedWithoutReason,
                    passedWhileChoosing, everChoseToWait, someoneChose, gaveUpWithinOneRound, stillSkippedAfterResuming>>
 
@@ -253,7 +240,7 @@ Done ==
     /\ phase = "stopped"
     /\ UNCHANGED vars
 
-Next == StopBetweenRounds \/ OpenRound \/ BeginChoosingAlone \/ TakeTurn \/ LetEveryoneStopChoosing \/ CloseRound \/ Resume \/ Done
+Next == StopBetweenRounds \/ OpenRound \/ TakeTurn \/ LetEveryoneStopChoosing \/ CloseRound \/ Resume \/ Done
 
 Spec == Init /\ [][Next]_vars
 

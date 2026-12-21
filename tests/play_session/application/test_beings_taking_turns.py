@@ -43,7 +43,12 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.readiness_to_act import FreeToAct
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody
 from ai_rpg_world.play_session.application.beings_taking_turns import BeingsTakingTurnsAtOnce
-from ai_rpg_world.play_session.application.play_rounds import PlayRoundsCommand, PlayStopped, WorldEnded
+from ai_rpg_world.play_session.application.play_rounds import (
+    DiscardedChoice,
+    PlayRoundsCommand,
+    PlayStopped,
+    WorldEnded,
+)
 from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
     ChoseNoAction,
@@ -57,6 +62,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
 from tests.play_session.mine_village_session import WORLD, MineVillageSession, door_breaks_at, mine_village_design
 
 _GEN = PersonId("gen")
+_HARU = PersonId("haru")
 
 
 def _reply(tool_name: str, call_id: str, **arguments: object) -> ActionChoosingReply:
@@ -178,7 +184,7 @@ class _DoorBreaksAndGenFails(_DoorBreaksWhileGenChooses):
 
 
 class TestChoosingOneByOne:
-    """BeingsTakingTurnsOneByOne が、1 人ずつ選び始めと選び終わりを巡りに伝え、選んでいるあいだに届いた観測をターンの後に回すことを保証する。"""
+    """BeingsTakingTurnsOneByOne が、巡りの頭で全員に場面を渡してから 1 人ずつ選ばせ、まだ選び終えていない人に届いた観測をその人のターンの後に回すことを保証する。"""
 
     def test_what_gen_perceived_while_choosing_comes_after_his_own_result(self) -> None:
         """1 人ずつ回すとき、ゲンが選んでいるあいだに南の横坑口で扉が壊れると、ゲンの短期記憶には自分の試みのあとに「扉が壊れた」が並ぶ。"""
@@ -231,17 +237,17 @@ class TestChoosingOneByOne:
             if isinstance(e, Perception)
         ]
 
-    def test_what_an_earlier_turn_caused_reaches_the_next_person_before_choosing(self) -> None:
-        """1 人ずつ回すとき、先に回るゲンがふつうの声で話すと、あとに回るサヨが選ぶときのプロンプトに、もうその言葉が出ている。"""
-        session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
+    def test_what_an_earlier_turn_caused_is_read_from_the_next_round(self) -> None:
+        """1 人ずつ回すとき、先に回るゲンがふつうの声で話しても、あとに回るサヨが同じ巡りで選ぶプロンプトにその言葉は無く、次の巡りのプロンプトに 1 回だけ出る。サヨは、ゲンが話す前の場面を見て選んでいるため (#2738)。"""
+        session = MineVillageSession(round_limit=2, delivers_world_events=True).started()
         answers = _AnswersByPerson(
             session, {_GEN: [_reply("speak", "g1", reach="ふつうの声で話す", content="灯りを点けよう")]}
         )
 
         session.play_rounds(session.beings_taking_turns(answers))(PlayRoundsCommand(WORLD))
 
-        [sayos] = [prompt for person, prompt in answers.prompts if person == PersonId("sayo")]
-        assert "ゲンが「灯りを点けよう」と言った。" in sayos
+        sayos = [prompt for person, prompt in answers.prompts if person == _SAYO]
+        assert [prompt.count("ゲンが「灯りを点けよう」と言った。") for prompt in sayos] == [0, 1]
 
 
 class TestBeingsTakingTurnsOneByOne:
@@ -371,7 +377,7 @@ class TestBeingsTakingTurnsOneByOne:
 
         stopped = session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
 
-        assert stopped == PlayStopped(WorldEnded())
+        assert stopped == PlayStopped(WorldEnded(), (DiscardedChoice(_SAYO, exchange=None, failure=None),))
         assert completion.asked[-1] == _GEN
         [lit, held, started] = _answered_attempts(session, _GEN)
         assert (started.move.call_id, _accepted(started)) == ("start_lift", True)
@@ -1054,6 +1060,107 @@ class TestBeingsTakingTurnsAtOnce:
         mios = session.short_term_memories.get(BeingId("mio")).unsummarized()
         assert "mio_late" not in [e.move.call_id for e in mios if isinstance(e, Attempt)]
         assert session.memo_books.get(BeingId("mio")).memos == ()
+
+
+class _AnsweringInTurn(ActionChoosingCompletion):
+    """並べて呼ばれても、自分より前の人のターンがすべて終わるまで返事を返さない。答えが None の人は LLM の呼び出しの失敗で落ち、決めていない人はふつうの声で一言つぶやく。"""
+
+    def __init__(self, session: MineVillageSession, answers: dict[PersonId, list[ActionChoosingReply | None]]) -> None:
+        self._session = session
+        self._answers = answers
+        self.prompts: dict[PersonId, list[str]] = {person: [] for person in _PEOPLE_BY_NAME.values()}
+
+    def choose_action(
+        self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
+    ) -> ActionChoosingReply:
+        found = re.search(r"あなたは(.+?)、", messages[0]["content"])
+        assert found is not None
+        person = _PEOPLE_BY_NAME[found.group(1)]
+        self.prompts[person].append(messages[-1]["content"])
+        planned = self._answers.get(person, [])
+        reply = planned.pop(0) if planned else _murmur(f"murmur_{person.value}_{len(self.prompts[person])}")
+        deadline = time.monotonic() + 5.0
+        while self._first_remaining() != person:
+            assert time.monotonic() < deadline, f"{person.value} was kept waiting for the others"
+            time.sleep(0.002)
+        if reply is None:
+            raise ActionChoosingCallFailed("no reply")
+        return reply
+
+    def _first_remaining(self) -> PersonId:
+        opened = [e for e in self._session.turn_round_events if isinstance(e, RoundOpenedEvent)][-1]
+        finished = {e.person for e in _finished_turns(self._session) if e.round == opened.round}
+        return next(person for person in opened.due if person not in finished)
+
+
+@dataclass(frozen=True)
+class _WhatCameOfThePlay:
+    prompts: dict[PersonId, list[str]]
+    turns: list[tuple[int, PersonId, int, object]]
+    memories: dict[PersonId, tuple[object, ...]]
+    reason: object
+    discarded: list[PersonId]
+
+
+class TestOneByOneDiffersFromAtOnceOnlyInWhoAnswersFirst:
+    """BeingsTakingTurnsOneByOne が、BeingsTakingTurnsAtOnce で全員の返事が順番どおりに返ったときと、同じプロンプト・ターン・記憶・止まり方になることを保証する (#2738)。"""
+
+    def _play(
+        self,
+        at_once: bool,
+        answers: dict[PersonId, list[ActionChoosingReply | None]],
+        *,
+        rounds: int,
+        prepare: Callable[[WorldSession], None] | None = None,
+    ) -> _WhatCameOfThePlay:
+        session = MineVillageSession(round_limit=rounds, delivers_world_events=True).started()
+        if prepare is not None:
+            session.scope.run(prepare)
+        completion = _AnsweringInTurn(session, {person: list(replies) for person, replies in answers.items()})
+        takers = session.beings_taking_turns_at_once if at_once else session.beings_taking_turns
+        stopped = session.play_rounds(takers(completion))(PlayRoundsCommand(WORLD))
+        return _WhatCameOfThePlay(
+            prompts=completion.prompts,
+            turns=[(e.round, e.person, e.order, e.outcome) for e in _finished_turns(session)],
+            memories={
+                person: session.short_term_memories.get(BeingId(person.value)).unsummarized()
+                for person in _PEOPLE_BY_NAME.values()
+            },
+            reason=stopped.reason,
+            discarded=[choice.person for choice in stopped.discarded],
+        )
+
+    def test_rounds_where_some_calls_fail_come_out_the_same(self) -> None:
+        """1 巡り目にゲンが話し、そのあとサヨの呼び出しが落ち、2 巡り目にゲンの呼び出しが落ちてサヨが待つを選ぶ 4 巡りは、どちらの回し方でも同じになる。サヨは、落ちた次の巡りでゲンの言葉を読む。"""
+        answers: dict[PersonId, list[ActionChoosingReply | None]] = {
+            _GEN: [_reply("speak", "g1", reach="ふつうの声で話す", content="灯りを点けよう"), None],
+            _SAYO: [None, _reply("wait", "s2")],
+        }
+
+        one_by_one, at_once = (self._play(way, answers, rounds=4) for way in (False, True))
+
+        assert one_by_one == at_once
+        failed = [(at, person) for at, person, _, outcome in one_by_one.turns if isinstance(outcome, ChoiceFailed)]
+        assert failed == [(1, _SAYO), (2, _GEN)]
+        assert ["灯りを点けよう" in prompt for prompt in one_by_one.prompts[_SAYO][:2]] == [False, True]
+
+    def test_round_cut_short_by_the_world_ending_comes_out_the_same(self) -> None:
+        """3 巡り目にゲンが昇降機を動かして世界が終わると、どちらの回し方でも、残っていたサヨの選択は捨てられ、サヨの記憶に 3 巡り目の行動は残らない。"""
+        answers: dict[PersonId, list[ActionChoosingReply | None]] = {
+            _GEN: [
+                _reply("interact", "light", target="カンテラ", how="油を足して灯す"),
+                _reply("hold_item", "hold", item="カンテラの灯"),
+                _reply("interact", "start_lift", target="籠の操作盤", how="鍵を差して昇降機を動かす"),
+            ]
+        }
+
+        one_by_one, at_once = (
+            self._play(way, answers, rounds=20, prepare=_ready_to_start_the_lift) for way in (False, True)
+        )
+
+        assert (one_by_one.reason, one_by_one.discarded) == (WorldEnded(), [_SAYO])
+        assert (at_once.reason, at_once.discarded) == (WorldEnded(), [_SAYO])
+        assert (one_by_one.turns, one_by_one.memories) == (at_once.turns, at_once.memories)
 
 
 class TestNoTurnOnTheWay:

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from functools import partial
 from typing import Protocol, final
 
 from ai_rpg_world.being.application.choose_action import (
@@ -99,7 +101,7 @@ class BeingTurnSteps:
         self._mark_body_as_shown = mark_body_as_shown
         self._offer_choices = offer_choices
         self._tell_time = tell_time
-        self.choose_action = choose_action
+        self._choose_action = choose_action
         self._take_chosen_action = take_chosen_action
         self._describe_taken = describe_taken
         self._receive_taken = receive_taken
@@ -109,7 +111,31 @@ class BeingTurnSteps:
     def being_of(self, person: PersonId) -> BeingId:
         return self._scope.run(lambda session: session.casts().get(self.world).being_of(person))
 
-    def command_for(self, person: PersonId) -> ChooseActionCommand:
+    def begin_choosing(self, people: Sequence[PersonId]) -> tuple[tuple[PersonId, ActionPrompt], ...]:
+        # 全員が巡りの頭の同じ世界を見て選ぶよう、誰かの行為を確定させる前に全員の場面を組む
+        prompts = tuple((person, self._choose_action.prompt(self._command_for(person))) for person in people)
+        self._scope.run(lambda session: session.turn_rounds().get(self.world).begin_choosing(people))
+        return prompts
+
+    def think(self, prompt: ActionPrompt) -> ActionThought:
+        return self._choose_action.think(prompt)
+
+    def take_turn(self, person: PersonId, thinking: Callable[[], ActionThought]) -> FinishedTurn:
+        outcome = self._outcome_of(person, thinking)
+        self._end_being_turn.execute(EndBeingTurnCommand(self.being_of(person)))
+        return FinishedTurn(person, outcome)
+
+    def _outcome_of(self, person: PersonId, thinking: Callable[[], ActionThought]) -> TurnOutcome:
+        # LLM の呼び出しの失敗だけを、選べなかったターンとして数える。それ以外の例外は世界か記憶の不具合なので、隠さずに run を止める
+        try:
+            thought = thinking()
+        except ActionChoosingCallFailed as error:
+            return self._choosing_failed(person, error)
+        finally:
+            self._finish_choosing(person)
+        return self._carry_out(person, self._choose_action.settle(thought))
+
+    def _command_for(self, person: PersonId) -> ChooseActionCommand:
         being_id, orientation, imposed_goal = self._scope.run(
             lambda session: _cast_for_choosing(session.casts().get(self.world), person)
         )
@@ -128,7 +154,7 @@ class BeingTurnSteps:
         self._mark_body_as_shown(MarkBodyAsShownCommand(person))
         return command
 
-    def carry_out(self, person: PersonId, chosen: ChoiceOutcome) -> TurnOutcome:
+    def _carry_out(self, person: PersonId, chosen: ChoiceOutcome) -> TurnOutcome:
         if not isinstance(chosen, ActionChosen):
             self._choice_results.kept_from_world(person, chosen)
             return ChoseNoAction()
@@ -149,18 +175,12 @@ class BeingTurnSteps:
         self._choice_results.handed_to_world(person, chosen, reply, described)
         return Waited() if reply.was_waiting() else Acted()
 
-    def choosing_failed(self, person: PersonId, error: ActionChoosingCallFailed) -> ChoiceFailed:
+    def _choosing_failed(self, person: PersonId, error: ActionChoosingCallFailed) -> ChoiceFailed:
         self._choice_results.choosing_failed(person, error)
         return ChoiceFailed(str(error))
 
-    def begin_choosing(self, people: Sequence[PersonId]) -> None:
-        self._scope.run(lambda session: session.turn_rounds().get(self.world).begin_choosing(people))
-
-    def finish_choosing(self, person: PersonId) -> None:
+    def _finish_choosing(self, person: PersonId) -> None:
         self._scope.run(lambda session: session.turn_rounds().get(self.world).finish_choosing(person))
-
-    def end_turn(self, person: PersonId) -> None:
-        self._end_being_turn.execute(EndBeingTurnCommand(self.being_of(person)))
 
 
 def _cast_for_choosing(cast: Cast, person: PersonId) -> tuple[BeingId, Orientation, str | None]:
@@ -181,31 +201,18 @@ class _TurnsOneByOne:
     def __init__(self, steps: BeingTurnSteps, people: Sequence[PersonId]) -> None:
         self._steps = steps
         self._people = tuple(people)
+        self._not_asked: deque[tuple[PersonId, ActionPrompt]] = deque()
 
     def __iter__(self) -> Iterator[FinishedTurn]:
-        for person in self._people:
-            outcome = self._take_turn(person)
-            self._steps.end_turn(person)
-            yield FinishedTurn(person, outcome)
+        self._not_asked = deque(self._steps.begin_choosing(self._people))
+        while self._not_asked:
+            person, prompt = self._not_asked.popleft()
+            yield self._steps.take_turn(person, partial(self._steps.think, prompt))
 
     def let_go(self) -> tuple[DiscardedChoice, ...]:
-        return ()
-
-    def _take_turn(self, person: PersonId) -> TurnOutcome:
-        command = self._steps.command_for(person)
-        choose_action = self._steps.choose_action
-        self._steps.begin_choosing((person,))
-        try:
-            prompt = choose_action.prompt(command)
-            # LLM の呼び出しの失敗だけを、選べなかったターンとして数える。それ以外の例外は世界か記憶の不具合なので、隠さずに run を止める
-            try:
-                thought = choose_action.think(prompt)
-            except ActionChoosingCallFailed as error:
-                return self._steps.choosing_failed(person, error)
-            chosen = choose_action.settle(thought)
-        finally:
-            self._steps.finish_choosing(person)
-        return self._steps.carry_out(person, chosen)
+        discarded = tuple(DiscardedChoice(person=person, exchange=None, failure=None) for person, _ in self._not_asked)
+        self._not_asked.clear()
+        return discarded
 
 
 @final
@@ -231,25 +238,18 @@ class _TurnsAtOnce:
         self._let_go = False
 
     def __iter__(self) -> Iterator[FinishedTurn]:
-        # 全員が巡りの頭の同じ世界を見て選ぶよう、誰かの行為を確定させる前に全員の場面を組む
-        prompts = [
-            (person, self._steps.choose_action.prompt(self._steps.command_for(person))) for person in self._people
-        ]
+        prompts = self._steps.begin_choosing(self._people)
         if prompts:
-            self._steps.begin_choosing(tuple(person for person, _ in prompts))
             self._executor = ThreadPoolExecutor(
                 max_workers=min(len(prompts), self._max_thinking or len(prompts)), thread_name_prefix="being_thinking"
             )
-            self._thinking = {
-                self._executor.submit(self._steps.choose_action.think, prompt): p for p, prompt in prompts
-            }
+            self._thinking = {self._executor.submit(self._steps.think, prompt): person for person, prompt in prompts}
         if self._executor is None:
             return
         try:
             for future in as_completed(tuple(self._thinking)):
                 person = self._thinking.pop(future)
-                self._steps.finish_choosing(person)
-                yield self._finished(person, self._settled(person, future))
+                yield self._steps.take_turn(person, future.result)
         finally:
             self._executor.shutdown(wait=False)
 
@@ -264,17 +264,6 @@ class _TurnsAtOnce:
         if self._executor is not None:
             self._executor.shutdown(wait=True)
         return discarded
-
-    def _settled(self, person: PersonId, future: Future[ActionThought]) -> TurnOutcome:
-        try:
-            thought = future.result()
-        except ActionChoosingCallFailed as error:
-            return self._steps.choosing_failed(person, error)
-        return self._steps.carry_out(person, self._steps.choose_action.settle(thought))
-
-    def _finished(self, person: PersonId, outcome: TurnOutcome) -> FinishedTurn:
-        self._steps.end_turn(person)
-        return FinishedTurn(person, outcome)
 
 
 def _discarded(person: PersonId, future: Future[ActionThought]) -> DiscardedChoice:

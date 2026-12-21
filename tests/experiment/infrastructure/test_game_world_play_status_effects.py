@@ -291,7 +291,8 @@ class TestGameWorldPlayCuresStatusEffects:
         assert any("（96/100）" in line for line in _body_of(last))
         assert '  - "毒消し"' not in last
         seen = [_line_of(_HARU, prompt) for prompt in choosing.prompts[_MIO]]
-        assert seen[0] == '  - "ハル" (青ざめて、脂汗をかいている)'
+        assert seen[0] == '  - "ハル"'
+        assert seen[1] == '  - "ハル" (青ざめて、脂汗をかいている)'
         assert seen[-1] == '  - "ハル"'
 
     def test_one_of_two_is_cured_and_the_other_keeps_hurting(self, tmp_path: Path) -> None:
@@ -306,7 +307,7 @@ class TestGameWorldPlayCuresStatusEffects:
         assert _body_of(cured)[-1] == bleeds
         assert any("（92/100）、前回 -2" in line for line in _body_of(cured))
         seen = [_line_of(_HARU, prompt) for prompt in choosing.prompts[_MIO]]
-        assert seen[0] == '  - "ハル" (傷口から血を流している) (青ざめて、脂汗をかいている)'
+        assert seen[1] == '  - "ハル" (傷口から血を流している) (青ざめて、脂汗をかいている)'
         assert seen[-1] == '  - "ハル" (傷口から血を流している)'
 
     def test_one_cured_by_another_is_told_of_the_hand_and_of_the_end(self, tmp_path: Path) -> None:

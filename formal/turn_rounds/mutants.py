@@ -44,8 +44,8 @@ MUTANTS = [
         "CallGivesTheNextTurn",
     ),
     (
-        "BeingsTakingTurnsAtOnce が、巡りの頭で誰にも考えさせない (begin_choosing を呼ばない)",
-        "           /\\ choosing' = IF AtOnce THEN d ELSE {}\n",
+        "BeingTurnSteps.begin_choosing が、巡りの頭で誰にも考えさせない (TurnRounds.begin_choosing を呼ばない)",
+        "           /\\ choosing' = d\n",
         "           /\\ choosing' = {}\n",
         "at_once.cfg",
         "Deadlock",
@@ -67,8 +67,8 @@ MUTANTS = [
     ),
     (
         "ChoiceFailureStreak.broken が、選べた手番のあとも、失敗がまたがった巡りを覚えている",
-        "               rounds1 == IF outcome = \"failed\" THEN streakRounds \\cup {Current} ELSE {}\n",
-        "               rounds1 == IF outcome = \"failed\" THEN streakRounds \\cup {Current} ELSE streakRounds\n",
+        '               rounds1 == IF outcome = "failed" THEN streakRounds \\cup {Current} ELSE {}\n',
+        '               rounds1 == IF outcome = "failed" THEN streakRounds \\cup {Current} ELSE streakRounds\n',
         "resuming_at_once.cfg",
         "NobodyGivesUpWithinOneRound",
     ),
@@ -109,7 +109,7 @@ MUTANTS = [
     ),
     (
         "TurnRounds.finish_turn が、待つと決めた人を待たせない",
-        "               waiting2 == IF outcome = \"waited\" \\/ waitsAfterFailing THEN [waiting1 EXCEPT ![p] = Current]\n"
+        '               waiting2 == IF outcome = "waited" \\/ waitsAfterFailing THEN [waiting1 EXCEPT ![p] = Current]\n'
         "                           ELSE waiting1\n",
         "               waiting2 == waiting1\n",
         "one_by_one.cfg",
