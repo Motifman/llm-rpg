@@ -9,6 +9,7 @@ from ai_rpg_world.eventing import new_event_stamp
 from ai_rpg_world.eventing.aggregate_root import AggregateRoot
 from ai_rpg_world.game_world.domain.exception.person_exception import (
     HitPointsDoNotMatchLifeStateException,
+    PersonAlreadyDeadException,
     PersonNotAliveException,
     PersonNotDownException,
     PersonStartsFallenException,
@@ -205,6 +206,8 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
             self._add(PersonHealedEvent, hp_before=before, hp_after=self._hp)
 
     def revive(self, hp_rate: Rate, now: WorldTick) -> None:
+        if self.is_dead():
+            raise PersonAlreadyDeadException(f"{self._person.value} cannot be revived after dying")
         if not isinstance(self._life_state, Down):
             raise PersonNotDownException(f"{self._person.value} is not down: {self._life_state}")
         # 起きたのに HP 0 のままにしないよう、率が小さくても 1 は戻す。
