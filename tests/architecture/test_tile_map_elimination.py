@@ -3,21 +3,11 @@
 from __future__ import annotations
 
 import importlib
-from dataclasses import fields
 from pathlib import Path
 
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_current_state_query_has_no_tile_settings() -> None:
-    """現在状態の問い合わせにはプレイヤーの指定だけがあり、タイル用の設定は無い。"""
-    from ai_rpg_world.application.world.contracts.queries import GetPlayerCurrentStateQuery
-
-    assert {field.name for field in fields(GetPlayerCurrentStateQuery)} == {
-        "player_id",
-    }
 
 
 def test_spot_graph_augmenting_world_query_module_is_removed() -> None:

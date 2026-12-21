@@ -184,16 +184,16 @@ class TestTheGuardedPopulationIsNotEmpty:
         """
         found = _contract_modules()
 
-        assert len(found) >= 30, (
+        assert len(found) >= 18, (
             f"contracts / interfaces のモジュールが {len(found)} 件しか"
-            f"見つかりません (順 5 を消したあとで 32 件)。走査条件か _SRC "
+            f"見つかりません (順 6-1 を消したあとで 20 件)。走査条件か _SRC "
             f"({_SRC}) を確認してください"
         )
 
     def test_the_known_target_is_in_the_guarded_set(self) -> None:
         """今回の欠陥があったモジュールが、走査範囲に入っている。
 
-        件数だけ見ていると、別の 30 件を拾って本命が漏れていても気づけない。
+        件数だけ見ていると、別の 18 件を拾って本命が漏れていても気づけない。
         """
         assert "ai_rpg_world.application.observation.contracts.interfaces" in _contract_modules()
 
@@ -215,10 +215,6 @@ class TestTheGuardedPopulationIsNotEmpty:
 _MAX_MODULES_ON_IMPORT: dict[str, int] = {
     # world_graph: 238 → 4
     "ai_rpg_world.application.world_graph.distant_view_service": 20,
-    # guild: 144 → 6
-    "ai_rpg_world.application.guild.contracts.commands": 20,
-    # inventory: 58 → 11
-    "ai_rpg_world.application.inventory.exceptions": 30,
     # llm: #1018 で services の再輸出を外した先。実測 82 で他より大きいが、
     # 内訳は domain.memory 27 / domain.player 9 など **この DTO 自身のドメイン
     # 依存**で、パッケージ再輸出の問題ではない。再輸出が戻れば 82 を大きく

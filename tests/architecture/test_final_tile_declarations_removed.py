@@ -10,7 +10,6 @@ import pytest
     [
         ("domain.monster.exception.monster_exceptions", "MonsterPursuitException"),
         ("domain.world.enum.world_enum", "EnvironmentTypeEnum"),
-        ("application.world.exceptions.base_exception", "WorldSystemErrorException"),
     ],
 )
 def test_retired_tile_type_is_absent(module_name: str, type_name: str) -> None:
