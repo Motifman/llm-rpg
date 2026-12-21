@@ -35,8 +35,7 @@ Preconditions:
 ## Gotchas
 
 - 新しい世界の `trace.jsonl` には `run_start` と `run_end` しか入らない。「trace にイベントが無い」ことは、何も起きなかった証拠にならない。calls と `world.sqlite` を見る
-- 新しい世界は snapshot を書かない。`[warn] the game world does not save snapshots yet` が出るのは正常。続きから回すには [再開](./game-world-resume.md) を使う
-- HTML ビューア (`trace.html` など) は新しい世界では出ない
-- fuzz に古い世界の profile (`FUZZ_PROFILE=data/experiment_profiles/smoke_stub.json`) を付けると、回さずに終了コード 2 で止まる。`FUZZ_PROFILE` を外す
+- 続きから回すには [再開](./game-world-resume.md) を使う
+- fuzz は、`"world": "game_world"` でない profile や、YAML でないシナリオを渡すと、回さずに終了コード 2 で止まる
 - 作業ツリーが dirty だと、`summary` に `dirty=True` が出る。未コミットの変更込みで回ったということなので、どの変更を確かめたのかを報告に書く
 - `outcome` は、巡りの上限で止まれば `ROUND_LIMIT_REACHED`。全員が死ぬなど、別の結末で止まったときは別の値になる

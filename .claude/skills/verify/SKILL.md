@@ -1,11 +1,11 @@
 ---
 name: verify
-description: llm-rpg の実験 run (`make experiment`) を実際に回し、エージェントに見えたプロンプト・選んだ行動・世界の終わりの状態を証拠として残して、変更が本当に効いているかを確かめる。新しい世界 (game_world) と古い世界の両方、途中からの再開、実 LLM の短い run を扱う。プロンプトの文面・ツール・世界の規則・記憶・run の配線を変えたあと、テストの緑だけでなく本物の run で確かめたいときに使う。
+description: llm-rpg の実験 run (`make experiment`) を実際に回し、エージェントに見えたプロンプト・選んだ行動・世界の終わりの状態を証拠として残して、変更が本当に効いているかを確かめる。途中からの再開、実 LLM の短い run を扱う。プロンプトの文面・ツール・世界の規則・記憶・run の配線を変えたあと、テストの緑だけでなく本物の run で確かめたいときに使う。
 ---
 
 # llm-rpg を実際に回して確かめる
 
-この repo の利用者が触るのは CLI だけです。`make experiment` で profile を指定して run を回し、`OUT` に残る `report.md`・`prompt_dataset/calls.jsonl`・`world.sqlite` などを読みます。ゲームの中を動くのは LLM のエージェントで、人がゲームを操作する画面はありません。`presentation/spot_graph_game/` の FastAPI サーバは古い世界の入口で、実験では使いません。
+この repo の利用者が触るのは CLI だけです。`make experiment` で profile を指定して run を回し、`OUT` に残る `report.md`・`prompt_dataset/calls.jsonl`・`world.sqlite` などを読みます。ゲームの中を動くのは LLM のエージェントで、人がゲームを操作する画面はありません。
 
 確かめ方は、run を回して、エージェントに届いた文面と、世界に残った状態を読むことです。テスト専用の入口や内部の setter は使いません。
 
@@ -22,7 +22,6 @@ make dev-install                                   # .venv が uv.lock とずれ
 V=.claude/skills/verify/bin/verify
 $V run <ID> smoke_stub_game_world                  # 新しい世界、スタブ、3 巡り。6 秒ほど
 $V run <ID> smoke_stub_game_world MAX_WORLD_TICKS=1
-$V run <ID> smoke_stub                             # 古い世界、スタブ、2 tick。trace.html も出る
 $V run <ID> path/to/experiment.json                # 自分で作った設定 JSON
 ```
 
@@ -44,7 +43,7 @@ $V doctor [PROFILE|CONFIG.json]
 
 - git の commit とブランチ、作業ツリーに未コミットの変更があるか (dirty)
 - `.venv` が `uv.lock` と合っているか
-- profile があるか、`LLM_CLIENT` は何か、どちらの世界か
+- profile があるか、`LLM_CLIENT` は何か、`world` は何か
 - 実 LLM の profile なら、キーを入れるラッパーがあるか
 - `var/verify/*/run.pid` のうち、まだ動いている run
 
@@ -64,7 +63,6 @@ $V inspect <ID> world world_clock whereabouts # その種類の集約の JSON
 
 - 新しい世界の `trace.jsonl` には `run_start` と `run_end` しか入りません。エージェントが見たもの、選んだものは `prompt_dataset/calls.jsonl` を、終わりの状態は `world.sqlite` と `beings.sqlite` を読みます。表の形は `docs/environment_model/design/persistence.md` にあります
 - `smoke_stub_game_world` のスタブは、毎ターンふつうの声で「ふむ」と言うだけです。移動・拾う・メモなど、エージェントの選択で動く機能は、スタブでは「選べる操作としてプロンプトに出るか」までしか確かめられません。実行の結果まで確かめるには実 LLM の run が要ります ([features/real-llm-run.md](features/real-llm-run.md))
-- 古い世界の run には、`trace.jsonl` に細かいイベントがあり、`trace.html`・`viewer.html`・`timeline.html`・`prompt.html` も出ます
 
 ## Evidence
 
@@ -72,7 +70,7 @@ $V inspect <ID> world world_clock whereabouts # その種類の集約の JSON
 
 - `verify.console.log`: 実行したコマンドの出力と終了コード
 - `experiment.config.resolved.json`: 実際に使われた profile、シナリオとその hash、tick 数、git commit と dirty
-- `report.md`、`trace.jsonl`、`prompt_dataset/`、`world.sqlite`、`beings.sqlite` (新しい世界)、`*.html` (古い世界)
+- `report.md`、`trace.jsonl`、`prompt_dataset/`、`world.sqlite`、`beings.sqlite`
 
 証拠として扱う基準は次のとおりです。
 

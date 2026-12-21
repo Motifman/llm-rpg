@@ -27,7 +27,7 @@ profile を指定せずに回した run は、新しい世界 (`game_world`) を
 
 - run id: `var/runs/...` に使う名前
 - run の型: 探索 / 観察 / 比較
-- profile: どの世界で回すかは、profile の `"world"` で決まる (D2234)
+- profile: `"world": "game_world"` と書いたものだけが回る。書いていない profile は、run を始めずに止まる (D2668)
   - 廃坑の山村の本命: `game_world_mine_v2_v41_thinking_capped` (実 LLM)
   - 観測所の点検の本命: `game_world_station_v2_v41_thinking_capped` (実 LLM)
   - スタブ: `smoke_stub_game_world` (既定)
@@ -82,20 +82,6 @@ make experiment-resume-game-world EXPERIMENT_PROFILE=game_world_mine_v2_v41_thin
 
 run 後はまず `experiment.config.resolved.json` を見て、意図した profile、scenario、巡りの数、git commit で動いたことを確認します。次に、run 前に決めた「見たい記録」が残っているかを確認します。残っていない run は、効果測定に使わず原因を切り分けます。プロンプトは `uv run python scripts/build_prompt_viewer.py <OUT>` で HTML にして読めます。
 
-### 古い世界の run
-
-古い世界のコードを消すまでのあいだ (#2236) だけ使います。消すときは、この節と [docs/old_world_runs.md](docs/old_world_runs.md) を一緒に消します。
-
-```bash
-# スタブ (無人島、2 tick)。
-make experiment EXPERIMENT_PROFILE=smoke_stub OUT=/tmp/llm-rpg-smoke
-
-# 古い世界の本命。実 LLM を呼ぶ。
-make experiment EXPERIMENT_PROFILE=memory_jev_mine_v1_v41_thinking_capped_being_memory OUT=var/runs/<run_id>
-```
-
-snapshot からの再開、gist の公開、古い世界のコードを変えるときの決まりは [docs/old_world_runs.md](docs/old_world_runs.md) にあります。`experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop` は古い世界だけのものです。profile を省くと、run を始めずに止まります。
-
 ## セットアップとテスト実行
 
 依存のインストール (uv で `.venv` に入れる。`uv.lock` と食い違えば止まる):
@@ -130,7 +116,6 @@ uv run pytest --cov=src --cov-report=term-missing  # カバレッジつき
 `src/ai_rpg_world/` 配下にドメイン駆動設計 (DDD) のレイヤードアーキテクチャを採用しています。
 
 ```
-presentation/   ← FastAPI サーバ、WebSocket、REST エンドポイント
 application/    ← ユースケース、DTO、LLM オーケストレーション、観測パイプライン
 domain/         ← 集約、エンティティ、値オブジェクト、リポジトリインタフェース
 infrastructure/ ← リポジトリ実装 (インメモリ + SQLite)、LLM アダプタ
@@ -146,7 +131,7 @@ Bounded Context として境界を守れているのは Being だけです。経
 
 ゲームの側は、`domain/` の下をフォルダ (`world_graph`、`player`、`monster` など) に分けていますが、Bounded Context としての境界はまだ守れていません。境界の引き直しは、シナリオエンジンのモデリング (#1339) で行います。
 
-エージェントの 1 ターンの流れ: 担当エージェント選定 → 現在状態と直近イベントの収集 → `prompt_builder.py` が環境の材料 (案内・場面・目的・締め) を集め、Being の作業記憶 (`being/domain/working_memory.py`、D1630-3) からシステム / ユーザプロンプトを組む → LLM がツール呼び出しを返す → 実行 → ドメインイベントが観測に変換され短期記憶へ入る (短期記憶を畳むときと環境を離れるときに、本人がエピソードを書き起こす) → WebSocket で観戦者に配信。詳細は `application/llm/services/world_llm_turn/` (Phase A / B とツールの実行) と `application/llm/services/prompt_builder.py`。
+エージェントの 1 ターンの流れ: 担当エージェント選定 → 現在状態と直近イベントの収集 → `prompt_builder.py` が環境の材料 (案内・場面・目的・締め) を集め、Being の作業記憶 (`being/domain/working_memory.py`、D1630-3) からシステム / ユーザプロンプトを組む → LLM がツール呼び出しを返す → 実行 → ドメインイベントが観測に変換され短期記憶へ入る (短期記憶を畳むときと環境を離れるときに、本人がエピソードを書き起こす)。詳細は `application/llm/services/world_llm_turn/` (Phase A / B とツールの実行) と `application/llm/services/prompt_builder.py`。
 
 ## コーディング規約
 

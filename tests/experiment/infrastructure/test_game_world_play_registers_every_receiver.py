@@ -23,7 +23,7 @@ from ai_rpg_world.game_world.application.committed_events_distributor import (
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
-_OLD_WORLD_PACKAGES = frozenset({"application", "domain", "infrastructure", "presentation"})
+_OLD_WORLD_PACKAGES = frozenset({"application", "domain", "infrastructure"})
 _UNREGISTERED_RECEIVERS_ALLOWED: frozenset[str] = frozenset()
 
 

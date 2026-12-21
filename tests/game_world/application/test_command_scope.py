@@ -10,8 +10,9 @@ from ai_rpg_world.game_world.domain.exception.game_world_exception import CountB
 from ai_rpg_world.game_world.domain.exception.world_consistency_exception import WorldInconsistentException
 from ai_rpg_world.game_world.domain.exception.world_progress_exception import WorldAlreadyEndedException
 from ai_rpg_world.game_world.domain.objects_and_items import Item, ItemInstanceId, ItemLeftWorldEvent
-from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonOutcomes
-from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
+from ai_rpg_world.game_world.domain.person import Died, PersonDiedEvent, PersonOutcomes, WorldHappening
+from ai_rpg_world.game_world.domain.value_object import Damage, PersonId, WorldTick
+from ai_rpg_world.game_world.domain.whereabouts import PersonBody, Route, Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding, WorldStage
 from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
 from tests.game_world.application.changes_recorded import ChangesRecorded
@@ -31,7 +32,7 @@ from tests.game_world.application.world_for_scope_tests import (
     raised,
     store_holding,
 )
-from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, spot, world_stage
+from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, passage, spot, world_stage
 
 
 def _raise_bell_then_end_world(session: WorldSession) -> None:
@@ -271,7 +272,12 @@ def _world_of_natsu() -> WiredWorld:
         nouns(spots=[spot("cave")], characters=[character("natsu", "cave")]),
         world_rules=handler_world_rules(departed_persons_act=False),
     )
-    return WiredWorld(design, PersonOutcomes.start(HANDLER_WORLD, (_NATSU,)), healthy(_NATSU))
+    return WiredWorld(
+        design,
+        PersonOutcomes.start(HANDLER_WORLD, (_NATSU,)),
+        Whereabouts.start(HANDLER_WORLD),
+        healthy(_NATSU),
+    )
 
 
 def _natsu_dies_with_outcome(session: WorldSession) -> None:
@@ -332,6 +338,27 @@ class TestCommandScopeRequiresConsistentWorld:
 
         assert world.read(lambda session: session.aggregates().world_stage().current().value) == "night"
         assert receiver.batches == []
+
+    def test_fallen_person_still_travelling_is_rolled_back_before_commit(self) -> None:
+        """3 tick の道を歩いているナツを、移動を止めずに倒れさせて確定しようとすると、WorldInconsistentException で止まり、範囲は巻き戻ってナツは立ったまま歩いている (#2687)。"""
+        cave, road = spot("cave"), passage("road", ("cave", "pass"), travel_ticks=3)
+        design = compose_world(
+            nouns(spots=[cave, spot("pass")], characters=[character("natsu", "cave")], passages=[road]),
+            world_rules=handler_world_rules(departed_persons_act=False),
+        )
+        whereabouts = Whereabouts.start(HANDLER_WORLD)
+        whereabouts.place(PersonBody(_NATSU), cave)
+        whereabouts.start_travel(PersonBody(_NATSU), Route(cave.spot_id, (road,)))
+        world = WiredWorld(design, PersonOutcomes.start(HANDLER_WORLD, (_NATSU,)), healthy(_NATSU), whereabouts)
+
+        with pytest.raises(WorldInconsistentException, match="natsu has fallen but is still travelling"):
+            world.scope.run(
+                lambda session: (
+                    session.aggregates().vitals(_NATSU).take_damage(Damage(100), WorldTick(0), WorldHappening())
+                )
+            )
+
+        assert world.scope.read(lambda facts: facts.vitals(_NATSU).can_act()) is True
 
 
 class TestCommandScopeRead:

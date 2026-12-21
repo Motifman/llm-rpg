@@ -5,22 +5,22 @@
 [旧実装計画](spot_graph_world_implementation_plan.md)は移行前の検討記録であり、
 そこにあるタイルマップとスポットグラフの並存構成は現在の構成ではない。
 
+ここに書いてあるのは古い世界の部品で、消している途中 ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。組み立てて回す `create_world_runtime` はもう無い。
+新しい世界は [環境のモデル](../environment_model/design/) を読む。
+
 ## 実装をたどる入口
 
 パスはこの文書からの相対リンク。識別子はコード上の名前を使う。
 
 | 確認したいこと | 入口 |
 | --- | --- |
-| シナリオからの構築と接続 | [`create_world_runtime`](../../src/ai_rpg_world/application/world_runtime/world_runtime.py) |
 | スポット・経路・作用・音の世界 | [`domain/world_graph/`](../../src/ai_rpg_world/domain/world_graph/)と[`application/world_graph/`](../../src/ai_rpg_world/application/world_graph/) |
-| 現在状態をプロンプトへ渡す | [`WorldRuntimeQueryAdapter`](../../src/ai_rpg_world/application/world_runtime/default_prompt_builder_adapters.py) → ランタイムの `_build_minimal_player_state_dto` |
 | 現在地と周囲の表示 | [`SpotGraphCurrentStateFormatter`](../../src/ai_rpg_world/application/llm/services/spot_graph_current_state_formatter.py)と[`SpotGraphUiContextBuilder`](../../src/ai_rpg_world/application/llm/services/spot_graph_ui_context_builder.py) |
 | 天候の更新 | [`SpotGraphEnvironmentStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_environment_stage_service.py) |
-| 時刻・昼夜 | [`world_runtime.py`](../../src/ai_rpg_world/application/world_runtime/world_runtime.py)の時刻進行と[`SpotGraphDayNightStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_day_night_stage_service.py) |
+| 時刻・昼夜 | [`SpotGraphDayNightStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_day_night_stage_service.py) |
 | 攻撃の調整 | [`SpotAttackOrchestrator`](../../src/ai_rpg_world/application/world_graph/spot_attack_orchestrator.py) |
 | 観測するイベントの集合 | [`observed_event_registry.py`](../../src/ai_rpg_world/application/observation/services/observed_event_registry.py) |
 | 配信先と観測文 | [`recipient_strategies/`](../../src/ai_rpg_world/application/observation/services/recipient_strategies/)と[`formatters/`](../../src/ai_rpg_world/application/observation/services/formatters/) |
-| WebSocket・RESTの入口 | [`presentation/spot_graph_game/`](../../src/ai_rpg_world/presentation/spot_graph_game/) |
 
 現在状態はスポットグラフのスナップショットから組み立てる。
 旧 `WorldQueryService` やタイル向けの `DefaultCurrentStateFormatter` は削除済み。

@@ -523,14 +523,7 @@ class TestTheImpostorNeedsTimeButNotTooMuch:
 
         最初の 1 手は tick 1 から可能とみなし、以後は間隔ぶん空く。
         """
-        import json
-
-        profile = json.loads(
-            (
-                Path(__file__).resolve().parents[2] / "data" / "experiment_profiles" / "station_drill_lean.json"
-            ).read_text(encoding="utf-8")
-        )
-        ticks = int(profile["max_world_ticks"])
+        ticks = 50
         needed = self._kills_to_win(scenario)
         # 二人のインポスターが独立した待ち時間を持つため、二人ずつ倒せる。
         waves = (needed + 1) // 2
@@ -538,7 +531,7 @@ class TestTheImpostorNeedsTimeButNotTooMuch:
 
         assert earliest_last_kill <= ticks, (
             f"間隔 {self._cooldown(scenario)} で {needed} 人倒すには "
-            f"最短 {earliest_last_kill} tick 要るが、profile は {ticks} tick"
+            f"最短 {earliest_last_kill} tick 要るが、run は {ticks} tick"
         )
 
 

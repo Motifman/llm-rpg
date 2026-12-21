@@ -12,7 +12,6 @@ from ai_rpg_world.application.llm.services.available_tools_provider import (
 from ai_rpg_world.application.llm.services.game_tool_registry import (
     DefaultGameToolRegistry,
 )
-from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.llm.services.llm_player_resolver import (
     ProfileBasedLlmPlayerResolver,
     SetBasedLlmPlayerResolver,
@@ -41,7 +40,6 @@ __all__ = [
     "ProfileBasedLlmPlayerResolver",
     "SetBasedLlmPlayerResolver",
     "NoOpAvailabilityResolver",
-    "StubLlmClient",
     "ToolCommandMapper",
     "register_default_tools",
 ]

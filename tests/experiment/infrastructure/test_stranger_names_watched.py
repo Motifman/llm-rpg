@@ -190,6 +190,13 @@ class TestStrangerNamesWatched:
         """「シナリオ」の中の「リオ」は、名前として返さない。"""
         assert StrangerNamesWatched(island).lines_naming_strangers(_ADA, ["このシナリオの目的"]) == []
 
+    def test_turn_that_names_a_stranger_without_showing_the_looks_is_counted(self, island: LoadedScenario) -> None:
+        """知らない相手が見た目ではなく名前だけで出たターンも、1 ターンと数える。漏れを見つけたのに、見ていないとは出さない。"""
+        watched = StrangerNamesWatched(island)
+        watched.lines_naming_strangers(_ADA, ["リオが来た。"])
+
+        assert watched.turns_seeing_strangers == 1
+
     def test_turns_are_counted_only_when_a_stranger_is_in_sight(self, island: LoadedScenario) -> None:
         """名前を知らない相手の見た目が出た文だけを、1 ターンと数える。"""
         watched = StrangerNamesWatched(island)

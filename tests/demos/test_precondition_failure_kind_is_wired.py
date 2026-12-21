@@ -97,32 +97,6 @@ class TestTheDeclarationsReachTheClassifier:
 class TestTheExecutorReceivesTheBindings:
     """executor まで材料が渡っている。"""
 
-    def test_the_runtime_manager_passes_the_bindings(self) -> None:
-        """ターン実行の tool_dispatch が executor へ bindings を渡している。
-
-        ソースを読んで確かめる。実行時に組み立てると LLM 経路まで通す必要があり
-        重いので、**渡し忘れ**という 1 点だけを構造で見る。
-
-        `getattr(scenario, "reactive_object_state_bindings", ())` の形なので、
-        属性名が変われば静かに空になる。ここが消えたら落ちる。
-        """
-        source = (
-            Path(__file__).resolve().parents[2]
-            / "src"
-            / "ai_rpg_world"
-            / "application"
-            / "llm"
-            / "services"
-            / "world_llm_turn"
-            / "tool_dispatch.py"
-        ).read_text(encoding="utf-8")
-
-        assert "reactive_object_state_bindings=" in source, (
-            "tool_dispatch が executor へ reactive_object_state_bindings を"
-            " 渡していません。渡さないと「待てば戻る」が判別できず、"
-            " 逆の助言が出ます。"
-        )
-
     def test_the_executor_stores_them(self) -> None:
         """executor が受け取った bindings を保持している。"""
         from unittest.mock import MagicMock

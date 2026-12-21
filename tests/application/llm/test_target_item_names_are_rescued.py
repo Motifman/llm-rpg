@@ -21,7 +21,6 @@ from ai_rpg_world.application.llm.services._argument_resolvers.target_item_name_
     QUESTION_NAME,
     TargetItemNameRescue,
 )
-from ai_rpg_world.application.llm.services.typed_judgment_stub import DeterministicTypedJudgmentPort
 
 _CANDIDATES = {"昇降機の起動鍵": "鉄でできた太い鍵。", "燃料の缶": "燃料の入った缶。"}
 
@@ -111,12 +110,6 @@ class TestNoCandidate:
 
         assert (answer.accepted, answer.confident_no_match) == (False, False)
         assert answer.payload["unavailable_reason"] == "TYPED_JUDGMENT_TRANSPORT_FAILED"
-
-    def test_the_stub_judge_neither_chooses_nor_denies(self) -> None:
-        """実 API を呼ばない stub の判断は確率が均等なので、候補を採らず「どれでもない」とも言わない。"""
-        answer = _rescue(DeterministicTypedJudgmentPort())
-
-        assert (answer.accepted, answer.confident_no_match) == (False, False)
 
 
 class TestWhatTheJudgeIsAsked:

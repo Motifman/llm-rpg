@@ -35,46 +35,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-from tests.demos.station_drill_lighting_helpers import darken_spot
-
 from ai_rpg_world.application.llm.services.world_briefing import (
     build_meeting_rules_text,
 )
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.service.vote_tally import resolve_vote
-from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
 
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
-#: 話し合いの仕組みを宣言していない世界。
-_WITHOUT_MEETING = _SCENARIOS / "survival_island_v3_coop.json"
 _ABSTENTION_COST = "棄権が誰も追放しない結果につながれば、襲う者には次に襲える機会が残る"
-
-
-def _system_prompt(path: Path, player_id: int = 1) -> str:
-    runtime = create_world_runtime(path)
-    return runtime._world_llm_system_prompts_by_player_id.get(player_id) or runtime._world_llm_system_prompt
 
 
 class TestTheVotingRulesReachEveryone:
     """投票の決まりが、全員のシステムプロンプトに載る。"""
-
-    def test_the_section_is_there(self) -> None:
-        """話し合いを宣言した世界に、決まりの節が出る。"""
-        assert "【話し合いと投票の決まり】" in _system_prompt(_DRILL)
-
-    def test_abstaining_is_told_to_shield_the_accused(self) -> None:
-        """棄権が名指しの最多と並ぶか上回ると追放されない、と書いてある。
-
-        **run 011 でこれだけが抜けていた。** 「棄権も 1 票として数える」
-        までは書いてあったが、そこから帰結は導けない。
-        """
-        prompt = _system_prompt(_DRILL)
-
-        assert "棄権の数が名指しの最多と並ぶか上回ると、誰も追放されない" in prompt
 
     def test_abstention_is_explained_as_a_choice_with_a_consequence(self) -> None:
         """棄権で追放を止めると、襲う者に次の機会が残ると説明する。
@@ -86,10 +59,6 @@ class TestTheVotingRulesReachEveryone:
         text = build_meeting_rules_text(meeting_enabled=True)
 
         assert _ABSTENTION_COST in text
-
-    def test_the_abstention_consequence_reaches_the_real_prompt(self) -> None:
-        """生成した棄権の代償が、station_drill の実 prompt に届く。"""
-        assert _ABSTENTION_COST in _system_prompt(_DRILL)
 
     def test_the_words_match_what_the_tally_actually_does(self) -> None:
         """書いてある帰結が、集計の実装と一致する。
@@ -105,15 +74,6 @@ class TestTheVotingRulesReachEveryone:
 
         assert result.counts == {kuze: 1}
         assert result.skip_count == 2
-        assert result.ejected_player_id is None
-
-    def test_a_split_vote_ejects_nobody(self) -> None:
-        """名指しが割れたときも追放されない、と書いてあり、実装もそうである。"""
-        a, b, c, d = (PlayerId(i) for i in (1, 2, 3, 4))
-
-        result = resolve_vote({a: c, b: d})
-
-        assert "名指しが割れて最多が複数居るときも、誰も追放されない" in _system_prompt(_DRILL)
         assert result.ejected_player_id is None
 
     def test_a_clear_majority_still_ejects(self) -> None:
@@ -132,25 +92,6 @@ class TestTheVotingRulesReachEveryone:
 class TestTheNumbersUseTheWorldsOwnClock:
     """持ち時間が、世界の時計と同じ単位で出る。"""
 
-    def test_the_limits_are_shown_in_minutes(self) -> None:
-        """打ち切り・沈黙・再招集の長さが分で出る。
-
-        シナリオの宣言は 10 / 3 / 6 で、1 手番 5 分の世界なので 50 / 15 / 30。
-        """
-        prompt = _system_prompt(_DRILL)
-
-        assert "話し合いには 50 分の持ち時間がある" in prompt
-        assert "誰も口を開かない時間が 15 分続くと" in prompt
-        assert "次に集まれるまで 30 分かかる" in prompt
-
-    def test_the_engines_own_unit_never_appears(self) -> None:
-        """決まりの節に tick が出ない (#892)。"""
-        prompt = _system_prompt(_DRILL)
-        section = prompt[prompt.index("【話し合いと投票の決まり】") :]
-        section = section[: section.index("\n\n")] if "\n\n" in section else section
-
-        assert "tick" not in section
-
     def test_a_world_without_a_clock_counts_turns_instead(self) -> None:
         """分に直せない世界では「手番 N 回ぶん」と書く。
 
@@ -165,10 +106,6 @@ class TestTheNumbersUseTheWorldsOwnClock:
 
 class TestSilenceWhereTheConceptIsAbsent:
     """その世界に無い決まりは 1 行も出さない。"""
-
-    def test_a_world_without_meetings_gets_no_section(self) -> None:
-        """話し合いを宣言していない世界に、節が出ない。"""
-        assert "【話し合いと投票の決まり】" not in _system_prompt(_WITHOUT_MEETING)
 
     def test_a_world_without_meetings_gets_no_abstention_consequence(self) -> None:
         """話し合いの無い世界に、棄権の代償だけが漏れ出さない。"""
@@ -221,49 +158,3 @@ class TestTheHandWrittenCopiesAreGone:
                     continue
                 for wrong in (f"他の {crew_count} 人", f"他の {crew_count - 1} 人"):
                     assert wrong not in value, f"{player['id']}: {wrong}"
-
-    def test_the_generated_headcount_is_still_right(self) -> None:
-        """人数がデータと一致したまま出ている。"""
-        raw = json.loads(_DRILL.read_text(encoding="utf-8"))
-
-        assert f"参加者は {len(raw['players'])} 人" in _system_prompt(_DRILL)
-
-
-class TestWaitingIsExplainedInWorldTerms:
-    """再使用の間隔を伝える文に、engine の単位が出ない。"""
-
-    def _after_one_strike(self):
-        runtime = create_world_runtime(_DRILL)
-        kuze, sena, aoi = PlayerId(3), PlayerId(2), PlayerId(4)
-
-        def move(player_id, spot):
-            graph = runtime._spot_graph_repo.find_graph()
-            graph.unplace_entity(EntityId.create(int(player_id)))
-            graph.place_entity(
-                EntityId.create(int(player_id)),
-                SpotId.create(runtime.id_mapper.get_int("spot", spot)),
-            )
-            runtime._spot_graph_repo.save(graph)
-
-        move(kuze, "storage")
-        runtime.do_interact(kuze, "supply_shelf", "find_cutter")
-        for player_id in (sena, kuze, aoi):
-            move(player_id, "corridor")
-        darken_spot(runtime)
-        runtime.do_interact_with_player(kuze, sena, "strike_down")
-        return runtime, kuze, aoi
-
-    def test_the_remaining_wait_is_shown_in_minutes(self) -> None:
-        """続けて仕掛けると、残りが分で返る。
-
-        ``あと 13 tick`` と返していた。**tick は世界の中に無い語** (#892)。
-        実 run 011 でインポスターがこの文を読んでいる。宣言は 15 手番、
-        1 手番 5 分なので 75 分。
-        """
-        runtime, kuze, aoi = self._after_one_strike()
-
-        with pytest.raises(Exception) as caught:
-            runtime.do_interact_with_player(kuze, aoi, "strike_down")
-
-        assert "あと 75 分" in str(caught.value)
-        assert "tick" not in str(caught.value)

@@ -5,9 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 
 _ASSIGNED = {
@@ -179,26 +176,6 @@ class TestSixteenTaskCopy:
         assert len(task_end["required_flags"]) == 16
         assert len(set(task_end["required_flags"])) == 16
         assert task_end["min_set_count"] == 12
-
-    def test_each_crew_objective_names_their_two_rooms_and_two_tasks(self) -> None:
-        """六人それぞれの実プロンプトで、自分の担当二件と16件中12件を読める。"""
-        runtime = create_world_runtime(_DRILL)
-        expected = (
-            ("モリ", "観測室", "風向風速計", "連絡通路", "外気導入路"),
-            ("セナ", "通信室", "本土連絡無線", "温室", "照明設備"),
-            ("アオイ", "医務室", "給食用衛生品", "物資庫", "冷蔵庫"),
-            ("ハギ", "燃料庫", "燃料ポンプ", "機関室", "発電機"),
-            ("ユラ", "温室", "栽培棚", "燃料庫", "加温系"),
-            ("サキ", "観測室", "観測記録", "物資庫", "棚卸し帳"),
-        )
-        player_id_by_name = {spawn.name: PlayerId(spawn.player_id) for spawn in runtime.scenario.player_spawns}
-
-        for name, *terms in expected:
-            prompt = "\n".join(
-                str(message["content"]) for message in runtime.build_full_prompt(player_id_by_name[name])["messages"]
-            )
-            assert all(term in prompt for term in terms)
-            assert "16 件の点検のうち 12 件" in prompt
 
     def test_the_board_lists_six_professions_and_the_sixteen_of_twelve_rule(
         self,

@@ -32,79 +32,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
-
 from ai_rpg_world.application.world_graph.player_interaction_application_service import (  # noqa: E501
     PlayerInteractionApplicationService,
 )
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world_graph.enum.interaction_condition_type import (
     InteractionConditionTypeEnum,
 )
-
-_SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
-
-_MORI = PlayerId(1)  # crew
-_KUZE = PlayerId(3)  # keeper
-
-#: 全員が集会室に居る状態で観測すれば、同席者行が 3 人ぶん出る。
-_KILL_LABEL = "人を襲う"
-
-
-@pytest.fixture()
-def runtime():
-    return create_world_runtime(_SCENARIO)
-
-
-def _rows_offering_the_kill(runtime, player_id: PlayerId) -> list[str]:
-    return [line.strip() for line in runtime.build_observation(player_id).splitlines() if _KILL_LABEL in line]
-
-
-class TestTheKillIsOnlyOfferedToWhoCanDoIt:
-    """殺せる者にだけ出る。"""
-
-    def test_a_crew_member_is_not_offered_the_kill(self, runtime) -> None:
-        """クルーの同席者行に「人を襲う」が出ない。"""
-        assert _rows_offering_the_kill(runtime, _MORI) == []
-
-    def test_the_impostor_is_still_offered_the_kill(self, runtime) -> None:
-        """インポスターには今までどおり出る。
-
-        消しすぎると殺しそのものが発見されなくなる。宣言されていても
-        行動一覧に出なければ、LLM からは存在しないのと同じ。
-        """
-        # 人数を焼き付けない。**シナリオに人を足すたびに落ちる**のは、
-        # このテストが見たいこと (襲えるのはインポスターだけか) と関係が無い。
-        crew_count = sum(1 for p in runtime.scenario.player_spawns if p.initial_state.get("role") == "crew")
-
-        assert len(_rows_offering_the_kill(runtime, _KUZE)) == crew_count
-
-    def test_the_hints_survive_for_the_impostor(self, runtime) -> None:
-        """インポスター側では所持品の前提条件ヒントも残る。"""
-        row = _rows_offering_the_kill(runtime, _KUZE)[0]
-
-        assert "解体用カッター" in row
-
-
-class TestTheRestOfTheRowIsUntouched:
-    """同席者行の他の要素は変わらない。"""
-
-    def test_the_names_are_still_listed(self, runtime) -> None:
-        """同席者の名前は今までどおり並ぶ。
-
-        行ごと消えると、誰が居るのか分からなくなる。
-        """
-        observation = runtime.build_observation(_MORI)
-
-        for name in ("セナ", "クゼ", "アオイ"):
-            assert f'"{name}"' in observation
-
-    def test_the_header_still_explains_giving(self, runtime) -> None:
-        """物を渡せることの案内は残る。"""
-        assert "give_item" in runtime.build_observation(_MORI)
 
 
 class _Cond:

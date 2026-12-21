@@ -22,7 +22,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _HANDLER_BASES = (EventHandler, AsyncEventHandler)
-_OLD_WORLD_PACKAGES = frozenset({"application", "domain", "infrastructure", "presentation"})
+_OLD_WORLD_PACKAGES = frozenset({"application", "domain", "infrastructure"})
 _REGISTRATIONS = (
     (CommittedEventsDistributor, "register_handler"),
     (EventDispatcher, "register_required_before_commit"),

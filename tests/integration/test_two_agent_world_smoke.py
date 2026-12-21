@@ -5,19 +5,14 @@
 通して、以下のピース群が他コンポーネントなしで正しく連携することだけを
 保証する:
 
-1. ``SimulationTickLoop`` が ``GameRuntimeManager`` 経由でランタイムを駆動する
-2. ``HeartbeatObservationEmitter`` が idle tick で観測を投入し turn を積む
-3. ``IntentResolutionService`` が tool 呼び出しを intent VO 経由で resolve する
-4. 失敗 DTO が ``ActionFailedObservationEmitter`` 経由で
+1. ``HeartbeatObservationEmitter`` が idle tick で観測を投入し turn を積む
+2. ``IntentResolutionService`` が tool 呼び出しを intent VO 経由で resolve する
+3. 失敗 DTO が ``ActionFailedObservationEmitter`` 経由で
    ``type: action_failed`` 観測になる
-
-フル E2E (実 LLM での 2-agent デモ) は ``docs/demos/two_agent_world_issue.md``
-を参照。本テストはあくまで PR1-5 のコンポーネント配線の回帰防止が目的。
 """
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -56,13 +51,6 @@ from ai_rpg_world.application.observation.services.observation_turn_scheduler im
 from ai_rpg_world.domain.common.value_object import WorldTick
 from ai_rpg_world.domain.intent.aggregate.intent_queue import IntentQueue
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-    _SessionState,
-)
-from ai_rpg_world.presentation.spot_graph_game.tick_loop import (
-    SimulationTickLoop,
-)
 
 
 class _AllLlm(ILLMPlayerResolver):
@@ -205,35 +193,3 @@ class TestPr15ComponentIntegration:
         assert failed.output.structured["error_code"] == "LOST_RACE"
         # should_reschedule=True なので turn も積まれる
         assert 1 in scheduled
-
-    def test_tick_loop_drives_runtime_in_background(self) -> None:
-        """``SimulationTickLoop`` が runtime.advance_tick() を背景で呼び続ける。"""
-        runtime, buffer, _trigger, _service, _scheduled = _build_world()
-
-        manager = GameRuntimeManager()
-        manager._sessions["demo"] = _SessionState(
-            session_id="demo",
-            world_id="w",
-            world_title="W",
-            character_ids=[],
-            status="running",
-            created_at="now",
-            runtime=runtime,
-        )
-
-        async def scenario() -> None:
-            loop = SimulationTickLoop(manager=manager, interval_seconds=0.02)
-            loop.start()
-            try:
-                # 4 tick 進むまで待つ
-                deadline = asyncio.get_event_loop().time() + 2.0
-                while runtime.tick < 4 and asyncio.get_event_loop().time() < deadline:
-                    await asyncio.sleep(0.01)
-            finally:
-                await loop.stop()
-
-        asyncio.run(scenario())
-        assert runtime.tick >= 4
-        # tick 自走で heartbeat も走っているはず (interval_ticks=2 → tick 3 で emit)
-        all_obs = buffer.get_observations(PlayerId(1))
-        assert any(o.output.structured.get("type") == "heartbeat" for o in all_obs)

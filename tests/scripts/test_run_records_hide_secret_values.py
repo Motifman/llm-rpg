@@ -53,16 +53,12 @@ class TestSecretsInTheSettings:
             scenario_path=scenario,
             trace_path=tmp_path / "trace.jsonl",
             report_path=tmp_path / "report.md",
-            html_path=tmp_path / "trace.html",
             config_source={},
             config_source_path=None,
             runtime_config_source={},
             resolved_config=SimpleNamespace(to_trace_dict=dict),
             max_world_ticks=1,
-            snapshot_save_dir=None,
-            snapshot_load_dir=None,
-            no_html=True,
-            no_progress_jsonl=True,
+            world="game_world",
         )
 
         assert json.loads(manifest.read_text())["argv"] == ["run.py", "--note", "api_key=<masked>"]

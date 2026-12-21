@@ -541,7 +541,9 @@ _STATE_CHANGING_CALLS: dict[str, Callable[[], _PreparedCall]] = {
     ),
     # 道の途中の進みはイベントにせず、着いたときと止められたときだけイベントにする。
     "Whereabouts.advance_travels": lambda: _with(_travelling(), lambda w: w.advance_travels(frozenset(), _NOW)),
-    "Whereabouts.cancel_travel": lambda: _with(_travelling(), lambda w: w.cancel_travel(_ALICE_BODY, _NOW)),
+    "Whereabouts.stop_travel_if_fallen": lambda: _with(
+        _travelling(), lambda w: w.stop_travel_if_fallen(_ALICE, Dead(died_at=WorldTick(1)))
+    ),
     "Whereabouts.teleport": lambda: _with(_whereabouts(), lambda w: w.teleport(_ALICE_BODY, _MINE, _NOW)),
     "Whereabouts.enter_section": lambda: _with(
         _whereabouts(), lambda w: w.enter_section(_ALICE_BODY, _BENCH, frozenset())

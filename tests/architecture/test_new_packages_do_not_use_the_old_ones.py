@@ -1,6 +1,6 @@
-"""古いコード (domain、application、infrastructure、presentation) を消しても新しい側が動くよう、使っていないことを見張る (#2599)。
+"""古いコード (domain、application、infrastructure) を消しても新しい側が動くよう、使っていないことを見張る (#2599)。
 
-見張るのは、古い 4 つ以外のすべて。新しく足したパッケージも、ここを直さずに見張りに入る。
+見張るのは、古い 3 つ以外のすべて。新しく足したパッケージも、ここを直さずに見張りに入る。
 """
 
 from __future__ import annotations
@@ -17,8 +17,12 @@ from tests.architecture.test_being_package_import_boundary import _imported_modu
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src" / "ai_rpg_world"
-_GAME_WORLD_SCRIPTS = ("run_game_world_experiment.py", "experiment_run_records.py")
-_OLD = ("application", "domain", "infrastructure", "presentation")
+_GAME_WORLD_SCRIPTS = (
+    "run_scenario_experiment.py",
+    "experiment_run_records.py",
+    "fuzz_scenario_with_random_agents.py",
+)
+_OLD = ("application", "domain", "infrastructure")
 _OLD_NAME = re.compile(rf"\bai_rpg_world\.({'|'.join(_OLD)})\b")
 
 
@@ -45,7 +49,7 @@ def _uses_of_old_packages(root: Path) -> list[str]:
 
 
 def test_new_packages_do_not_use_the_old_ones() -> None:
-    """古い 4 つ以外のどのモジュールも、古いパッケージを import せず、モジュール名の文字列としても書かない。"""
+    """古い 3 つ以外のどのモジュールも、古いパッケージを import せず、モジュール名の文字列としても書かない。"""
     watched = {path.relative_to(_SRC).parts[0] for path in _watched(_SRC)}
 
     assert {"being", "eventing", "experiment", "game_world", "persistence", "play_session"} <= watched
@@ -54,7 +58,7 @@ def test_new_packages_do_not_use_the_old_ones() -> None:
 
 @pytest.mark.parametrize("name", _GAME_WORLD_SCRIPTS)
 def test_game_world_scripts_do_not_use_the_old_packages(name: str) -> None:
-    """新しい世界の run を回すスクリプトは、失敗したときだけ通る所も含めて、古いパッケージを使わない。"""
+    """run と fuzz を回すスクリプトは、失敗したときだけ通る所も含めて、古いパッケージを使わない。"""
     assert _old_names_in(_REPO_ROOT / "scripts" / name, "scripts") == []
 
 
@@ -103,7 +107,7 @@ def test_game_world_played_from_the_entrances_loads_no_old_module(tmp_path: Path
         "from ai_rpg_world.application.llm.wiring import x\n",
         "import ai_rpg_world.domain.player\n",
         "from ai_rpg_world import infrastructure\n",
-        "from ..presentation import app\n",
+        "from ..infrastructure import llm\n",
         "def f():\n    from ai_rpg_world.application import llm\n",
         "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from ai_rpg_world.domain.player import x\n",
         'import importlib\nimportlib.import_module("ai_rpg_world.infrastructure.llm")\n',

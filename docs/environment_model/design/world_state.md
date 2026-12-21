@@ -28,13 +28,15 @@ class Whereabouts:                                # 世界に 1 つ
     def place(self, occupant: Occupant, spot: SpotDeclaration) -> None: ...
     def remove(self, occupant: Occupant) -> None: ...
     def place_departed_if_dead(self, person: PersonId, life_state: LifeState, departed_persons_act: bool) -> None: ...
-        # 去った人の動く世界でだけ、死んだ人の体のある場所の区画の外に DepartedPerson を置く。体が移動の途中なら、今の区間の出発点 (departed_from) に置く (#2151)
+        # 去った人の動く世界でだけ、死んだ人の体のある場所の区画の外に DepartedPerson を置く。体が移動の途中で死んだときは、先に体が今の区間の出発点 (departed_from) に止まる (#2151、D2687)
         # 時間を進める手順が死んだのと同じ確定で呼ぶ。もう置いてあれば何もしない (D2531)
     def start_travel(self, occupant: Occupant, route: Route) -> None: ...
     def advance_travels(self, closed_passages: frozenset[PassageId], now: WorldTick) -> None: ...
         # 1 tick ぶん進める。今の区間の通路が閉じていれば、その区間の出発点 (departed_from) に戻って止まる (TravelBlockedEvent)
         # 次の区間に差しかかったときも同じ tick の中で確かめる。travel_ticks が 0 の区間は時間を使わない
-    def cancel_travel(self, occupant: Occupant, now: WorldTick) -> None: ...      # departed_from に戻る
+    def stop_travel_if_fallen(self, person: PersonId, life_state: LifeState) -> None: ...
+        # 倒れたか死んだ人の体が移動の途中なら、今の区間の出発点 (departed_from) に止める (TravellerFellEvent)。倒れたのと同じ確定で呼ぶ (D2687)
+        # 歩いて戻ったのではないので、着いたこと (OccupantEnteredSpotEvent) にはしない
     def teleport(self, occupant: Occupant, spot: SpotDeclaration, now: WorldTick, seen_arriving: SeenArriving | NotSeenArriving = NotSeenArriving()) -> None: ...
     def enter_section(self, occupant: Occupant, section: SpotSectionDeclaration, not_counted: frozenset[PersonId]) -> None: ...
         # その場所にいるときだけ。満員ならドメイン例外。定員に数えるのは Alive の人と去った人
@@ -446,7 +448,7 @@ class ActorSituation:                     # 世界を変える前の、行う人
 
 ```python
 OccupantPlacedEvent, OccupantRemovedEvent, TravelStartedEvent, OccupantLeftSpotEvent,
-OccupantEnteredSpotEvent, TravelBlockedEvent, TravelCancelledEvent, OccupantTeleportedEvent,
+OccupantEnteredSpotEvent, TravelBlockedEvent, TravellerFellEvent, OccupantTeleportedEvent,
 OccupantEnteredSectionEvent, OccupantLeftSectionEvent
 
 PersonDamagedEvent, PersonFellEvent, PersonRevivedEvent, PersonDiedEvent, PersonHealedEvent,
@@ -487,5 +489,5 @@ PersonActedEvent, ActionAttemptFailedEvent
   - `ShopItemsRanOutEvent` は店・品物の種類ごとの数と、人の店なら持ち主を持つ。品物ごとの `ItemRanOutEvent` (`where` は `KeptInShop`) も出るが、刺激はこの店のイベントから持ち主への知らせだけを作る
   - `ShopClosedEvent` は閉じた理由 (`BY_OWNER` / `OWNER_GONE`) を持つ。持ち主が死んだ (`PersonDiedEvent`)・世界から外れた (`PersonOutcomeDecidedEvent`) ことへの反応で、ハンドラ (`CloseShopOfGoneOwnerHandler`) が `close_for_gone_owner` を呼ぶ。店を閉じなくても死や結末は果たせるので、ユースケースの手順に入れない
 - 店は世界の snapshot に入れる。預けた品と受け取った品の `ItemInstanceId` も店の中身として残す
-- 場所に着いたこと (`OccupantEnteredSpotEvent`) は、来た場所と通ってきた通路の組 (`origin: CameThrough(spot, passage) | Teleported`) と着いた時刻 (`at`) を持つ。来た場所は最後に歩き切った区間の出発点、通路はその区間。区間を歩き切る前に通路が閉じて引き返したときや移動をやめたときは、歩いていた区間の向こうの端と、その区間になる。次の通路が閉じていて止まったときは、歩き切った区間になる。teleport では `Teleported`。`Teleported` は、効果に書いた着いたところの見え方 (`SeenArriving`、書かなければ `NotSeenArriving`) を持つ (D2487)。arrival の文の `{origin}`・`{passage}` を、確定したあとの世界から読まずに埋めるため (#2152、D2268-15)
-- 移動 (`Whereabouts.advance_travels`) は、着いたとき (`OccupantEnteredSpotEvent`) と止められたとき (`TravelBlockedEvent`) だけイベントにする。道の途中で残りの tick が減ること、途中の場所を通り過ぎることはイベントにしない。tick ごとに出すと、何も起きていない知らせがハンドラと観測に流れるため。見張りのテスト (`tests/architecture/test_world_aggregates_emit_events.py`) もこの例外を持つ
+- 場所に着いたこと (`OccupantEnteredSpotEvent`) は、来た場所と通ってきた通路の組 (`origin: CameThrough(spot, passage) | Teleported`) と着いた時刻 (`at`) を持つ。来た場所は最後に歩き切った区間の出発点、通路はその区間。区間を歩き切る前に通路が閉じて引き返したときは、歩いていた区間の向こうの端と、その区間になる。次の通路が閉じていて止まったときは、歩き切った区間になる。teleport では `Teleported`。`Teleported` は、効果に書いた着いたところの見え方 (`SeenArriving`、書かなければ `NotSeenArriving`) を持つ (D2487)。arrival の文の `{origin}`・`{passage}` を、確定したあとの世界から読まずに埋めるため (#2152、D2268-15)
+- 移動 (`Whereabouts.advance_travels`) は、着いたとき (`OccupantEnteredSpotEvent`) と止められたとき (`TravelBlockedEvent`) だけイベントにする。途中で倒れて止まったことは、`stop_travel_if_fallen` が `TravellerFellEvent` にする (D2687)。道の途中で残りの tick が減ること、途中の場所を通り過ぎることはイベントにしない。tick ごとに出すと、何も起きていない知らせがハンドラと観測に流れるため。見張りのテスト (`tests/architecture/test_world_aggregates_emit_events.py`) もこの例外を持つ

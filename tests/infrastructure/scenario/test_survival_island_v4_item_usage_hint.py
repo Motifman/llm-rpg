@@ -5,13 +5,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tests.support.overflow_sinks import IGNORE_OVERFLOW
-
-from ai_rpg_world.application.world_graph.spot_inventory_helpers import (
-    grant_item_specs_to_inventory,
-)
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
 
 SCENARIO_PATH = Path(__file__).resolve().parents[3] / "data" / "scenarios" / "survival_island_v4_coop.json"
@@ -75,54 +68,3 @@ class TestSurvivalIslandV4ItemUsageHint:
             hint = by_id[string_id].usage_hint or ""
             for token in forbidden_specific_names:
                 assert token not in hint
-
-    def test_fire_item_usage_hint_reaches_inventory_prompt_without_internal_ids(self) -> None:
-        """v4 起動後、火打ち石の用途ヒントが所持品欄へ出て内部 ID は出ない。"""
-        runtime = create_world_runtime(SCENARIO_PATH)
-        scenario = _load_v4()
-        rio_id = PlayerId(scenario.id_mapper.get_int("player", "rio"))
-        flint = next(item for item in scenario.item_spec_definitions if item.string_id == "flint")
-        grant_item_specs_to_inventory(
-            rio_id,
-            (flint.spec_id,),
-            runtime._item_repo,
-            runtime._item_spec_repo,
-            runtime._player_inventory_repo,
-            overflow_sink=IGNORE_OVERFLOW,
-        )
-        text = runtime.build_llm_context(rio_id).current_state_text
-        inventory_line = next(line for line in text.splitlines() if '"火打ち石"' in line)
-
-        assert "火を起こす道具。焚き火跡や狼煙台のような火を扱う場所で interact して使う" in inventory_line
-        for token in (
-            "item_spec_id",
-            "spot_id",
-            "object_id",
-            "flint",
-            "campsite",
-            "summit",
-            "fire_pit",
-            "signal_fire_pit",
-        ):
-            assert token not in inventory_line
-
-    def test_lore_category_reaches_inventory_prompt_without_false_interact_usage(self) -> None:
-        """古い徽章は LORE として表示し、存在しない interact 用途を案内しない。"""
-        runtime = create_world_runtime(SCENARIO_PATH)
-        scenario = _load_v4()
-        noah_id = PlayerId(scenario.id_mapper.get_int("player", "noah"))
-        emblem = next(item for item in scenario.item_spec_definitions if item.string_id == "military_emblem")
-        grant_item_specs_to_inventory(
-            noah_id,
-            (emblem.spec_id,),
-            runtime._item_repo,
-            runtime._item_spec_repo,
-            runtime._player_inventory_repo,
-            overflow_sink=IGNORE_OVERFLOW,
-        )
-        text = runtime.build_llm_context(noah_id).current_state_text
-        inventory_line = next(line for line in text.splitlines() if '"古い徽章"' in line)
-
-        assert "手がかり・使う物ではない" in inventory_line
-        assert "食べられない" not in inventory_line
-        assert "interact" not in inventory_line

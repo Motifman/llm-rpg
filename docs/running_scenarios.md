@@ -1,6 +1,6 @@
 # シナリオを回すときの補足
 
-実験の入口、profile の選び方、標準コマンドは CLAUDE.md の「実験の進め方」にある。ここには、そこに書ききれないことだけを置く。古い世界 (JSON のシナリオ) の分は [old_world_runs.md](old_world_runs.md) にある。
+実験の入口、profile の選び方、標準コマンドは CLAUDE.md の「実験の進め方」にある。ここには、そこに書ききれないことだけを置く。
 
 ## 新しいシナリオを試す
 
@@ -9,7 +9,7 @@
 3. `make experiment SCENARIO=data/scenarios/<シナリオ>.yaml MAX_WORLD_TICKS=3` で、スタブの run を回し、プロンプトの出方を見る (実 LLM なし)
 4. 実 LLM で回すときは、`"world": "game_world"` と `"scenario"` を書いた profile を `data/experiment_profiles/` に作り、名前を付けて回す
 
-`make experiment` の既定は新しい世界なので、JSON のシナリオだけを渡すと、run は始まらずに止まる。JSON のシナリオを回すときは、古い世界の profile も渡す。
+回せるのは YAML のシナリオだけ。`data/scenarios/*.json` は古い世界のもので、渡すと run は始まらずに止まる。
 
 ## 記録を読む
 

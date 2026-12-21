@@ -14,6 +14,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, Mock
 
+from tests.support.game_time_provider_in_memory import (
+    InMemoryGameTimeProvider,
+)
+
 from ai_rpg_world.application.player.services.departed_position_store import (
     DepartedPositionStore,
 )
@@ -34,9 +38,6 @@ from ai_rpg_world.domain.player.service.player_outcome_registry import (
     PlayerOutcomeRegistry,
 )
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.infrastructure.services.in_memory_game_time_provider import (
-    InMemoryGameTimeProvider,
-)
 
 GRACE_TICKS = 30
 

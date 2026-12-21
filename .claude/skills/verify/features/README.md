@@ -40,4 +40,3 @@
 - [エージェントに見えるもの](./agent-view.md): プロンプトの節、選べる操作、ツールの一覧、他人の発言が届くこと
 - [新しい世界の再開](./game-world-resume.md): 止めた run を別の `OUT` で続きから回す
 - [実 LLM の短い run](./real-llm-run.md): スタブでは選ばれない行動の結果まで確かめる
-- [古い世界の run と fuzz](./legacy-world-run.md): 古い世界の run、HTML ビューア、snapshot、でたらめに行動させて穴を探す fuzz
