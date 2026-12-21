@@ -14,7 +14,6 @@ import pytest
 from ai_rpg_world.application.llm.contracts.dtos import (
     DestinationToolRuntimeTargetDto,
     InventoryToolRuntimeTargetDto,
-    LlmCommandResultDto,
     MonsterToolRuntimeTargetDto,
     PlayerToolRuntimeTargetDto,
     ToolRuntimeContextDto,
@@ -26,16 +25,6 @@ from ai_rpg_world.application.llm.services._argument_resolvers.spot_graph_resolv
 from ai_rpg_world.application.llm.services._resolver_helpers import (
     ToolArgumentResolutionException,
 )
-from ai_rpg_world.application.llm.services.world_llm_turn.tool_dispatch import (
-    adapt_executor_handler_with_resolver,
-    build_interact_invalid_label_failure,
-    build_travel_to_invalid_label_failure,
-)
-from ai_rpg_world.application.llm.tool_constants import (
-    TOOL_NAME_SPOT_GRAPH_INTERACT,
-    TOOL_NAME_SPOT_GRAPH_TRAVEL_TO,
-)
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 
 
 def _context() -> ToolRuntimeContextDto:
@@ -190,60 +179,3 @@ class TestTravelToIsToldWhichToolTheNameBelongsTo:
         assert "「焚き火跡」はこの場所の区画で、接続先名には使えません。" in str(exc)
         assert "set_sub_location" in str(exc)
         assert "有効な接続先: 川の上流" in str(exc)
-
-
-class TestTheDispatchBuildersKeepTheExplanation:
-    """interact と travel_to は専用の失敗組み立てを持つ。そこで文面を捨てないこと。"""
-
-    def test_interact_builder_passes_the_wrong_kind_message_through(self) -> None:
-        exc = _fail("interact", {"target_label": "大型カニ", "action_name": "harvest"})
-
-        result = build_interact_invalid_label_failure(_context(), {"target_label": "大型カニ"}, exc)
-
-        assert result.success is False
-        assert result.error_code == "INVALID_TARGET_KIND"
-        assert "attack" in result.message
-
-    def test_travel_to_builder_passes_the_wrong_kind_message_through(self) -> None:
-        exc = _fail("travel_to", {"destination_label": "焚き火跡"})
-
-        result = build_travel_to_invalid_label_failure(_context(), {"destination_label": "焚き火跡"}, exc)
-
-        assert result.error_code == "INVALID_DESTINATION_KIND"
-        assert "set_sub_location" in result.message
-
-    def test_interact_builder_still_owns_the_not_found_message(self) -> None:
-        """どこにも無い名前の文面は従来どおり builder が組む (正の対照)。"""
-        exc = _fail("interact", {"target_label": "大樫の樹", "action_name": "harvest"})
-
-        result = build_interact_invalid_label_failure(_context(), {"target_label": "大樫の樹"}, exc)
-
-        assert result.error_code == "INVALID_TARGET_LABEL"
-        assert result.message.startswith("対象の名前が見つかりません: 大樫の樹")
-
-    def test_the_explanation_reaches_the_agent_through_the_adapted_handler(self) -> None:
-        """配線を通しても、当人に届く結果文に使うツールの案内が残る。"""
-
-        def raw(_pid: int, _resolved: dict[str, Any], _ctx: Any) -> LlmCommandResultDto:
-            raise AssertionError("resolver must fail before the executor runs")
-
-        handler = adapt_executor_handler_with_resolver(
-            raw,
-            TOOL_NAME_SPOT_GRAPH_INTERACT,
-            SpotGraphArgumentResolver(),
-            invalid_label_failure_builder=build_interact_invalid_label_failure,
-        )
-        result = handler(PlayerId(3), {"target_label": "川の上流", "action_name": "harvest"}, _context())
-
-        assert result.success is False
-        assert "travel_to" in result.message
-
-        handler = adapt_executor_handler_with_resolver(
-            raw,
-            TOOL_NAME_SPOT_GRAPH_TRAVEL_TO,
-            SpotGraphArgumentResolver(),
-            invalid_label_failure_builder=build_travel_to_invalid_label_failure,
-        )
-        result = handler(PlayerId(3), {"destination_label": "大型カニ"}, _context())
-
-        assert "attack" in result.message

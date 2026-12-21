@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -22,14 +24,14 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
 )
 
 from ai_rpg_world.being.application.action_tools import ActionTools  # noqa: E402
-from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # noqa: E402
+from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply  # noqa: E402
+from ai_rpg_world.being.contract import Description  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
 from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
 _MINE_VILLAGE_V1 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v1.json"
-_OLD_PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub.json"
 
 
 def _fuzz(seed: int = 0, ticks: int = 3) -> Any:
@@ -83,6 +85,15 @@ class TestFuzzActionsIgnoreStringHashing:
 
         assert first
         assert first == second
+
+
+def _describe_every_tool_as(monkeypatch: pytest.MonkeyPatch, text: str) -> None:
+    definitions = ActionTools.definitions
+
+    def described(self: ActionTools) -> tuple[dict[str, Any], ...]:
+        return tuple({**tool, "function": {**tool["function"], "description": text}} for tool in definitions(self))
+
+    monkeypatch.setattr(ActionTools, "definitions", described)
 
 
 class TestFuzzInTheGameWorld:
@@ -174,6 +185,57 @@ class TestFuzzInTheGameWorld:
         assert {f.kind for f in result.findings} == {"exception"}
         assert "candidate table changed shape" in result.findings[0].detail
 
+    def test_scenario_identifier_only_in_a_tool_description_is_found_as_a_leak(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """送る文には出ず、ツールの説明にだけシナリオの ID (lift_key) が混ざっても、leak として見つける。"""
+        _describe_every_tool_as(monkeypatch, "lift_key を使う。")
+
+        assert [(f.kind, f.detail) for f in _fuzz(ticks=1).findings] == [("leak", "lift_key を使う。")]
+
+    def test_candidate_row_the_stub_cannot_read_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """候補表に、でたらめなスタブが読み戻せない書き方の行が混ざると、unreadable_candidates としてその行を 1 回だけ出す。"""
+        candidate_table = ActionTools.candidate_table
+
+        def with_a_broken_row(self: ActionTools) -> Description | None:
+            table = candidate_table(self)
+            assert table is not None
+            return replace(table, text=f"つるはし → 拾う\n{table.text}")
+
+        monkeypatch.setattr(ActionTools, "candidate_table", with_a_broken_row)
+
+        findings = _fuzz(ticks=1).findings
+
+        assert [(f.kind, f.detail) for f in findings] == [("unreadable_candidates", "つるはし → 拾う")]
+
+    def test_error_log_during_the_run_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """run を止めずに ERROR ログだけを出す不具合があると、logged_error としてログの文を出す。"""
+        choose = random_action_choosing.choose_random_call
+
+        def logging_an_error(*args: Any, **kwargs: Any) -> dict[str, Any] | None:
+            logging.getLogger("fuzz_test").error("could not keep the candidate")
+            return choose(*args, **kwargs)
+
+        monkeypatch.setattr(random_action_choosing, "choose_random_call", logging_an_error)
+
+        findings = _fuzz(ticks=1).findings
+
+        assert {(f.kind, f.detail) for f in findings} == {("logged_error", "fuzz_test: could not keep the candidate")}
+
+    def test_failed_choosing_call_is_found_though_the_run_goes_on(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """行動を選ぶ LLM の呼び出しが失敗し続けると、run は巡りの上限まで進み、失敗の理由を swallowed_exception として出す。"""
+
+        def failing(*_: Any, **__: Any) -> dict[str, Any] | None:
+            raise ActionChoosingCallFailed("no reply from the model")
+
+        monkeypatch.setattr(random_action_choosing, "choose_random_call", failing)
+
+        result = _fuzz(ticks=1)
+
+        assert result.reached_tick == 1
+        assert {f.kind for f in result.findings} == {"swallowed_exception"}
+        assert all("no reply from the model" in f.detail for f in result.findings)
+
     def test_identifiers_come_from_the_nouns_and_the_item_specs(self) -> None:
         """廃坑の山村 v2 の識別子に、場所 (north_shaft_head) と品物 (lift_key) が入り、下線の無い名前は入らない。"""
         identifiers = game_world_identifiers(_MINE_VILLAGE_V2)
@@ -234,15 +296,7 @@ class TestFuzzFindsNamesOfStrangers:
 
     def test_name_shown_only_in_tool_definitions_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """送る文には出ず、ツールの説明にだけリオの名前を足すと、リオを知らない 3 人が読んだものとして見つける。"""
-        definitions = ActionTools.definitions
-
-        def naming_rio(self: ActionTools) -> tuple[dict[str, Any], ...]:
-            return tuple(
-                {**tool, "function": {**tool["function"], "description": "リオと話せる。"}}
-                for tool in definitions(self)
-            )
-
-        monkeypatch.setattr(ActionTools, "definitions", naming_rio)
+        _describe_every_tool_as(monkeypatch, "リオと話せる。")
 
         result = run_random_agents_in_game_world(_SURVIVAL_ISLAND_V5, seed=0, max_world_ticks=1, profile_path=_PROFILE)
 
@@ -284,23 +338,19 @@ class TestFuzzFindsNamesOfStrangers:
         assert "名前を知らない人がいたターン: 0 回 (知らない名前の漏れは見ていない)" in fuzz.summarize([_fuzz(ticks=1)])
 
 
-def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
-    calls: list[tuple[str, Path]] = []
+def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    calls: list[Path] = []
 
-    def fake_run(world: str) -> Any:
-        def run(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path, **_: Any) -> Any:
-            calls.append((world, profile_path))
-            return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
+    def run(scenario: Path, *, seed: int, max_world_ticks: int, **_: Any) -> Any:
+        calls.append(scenario)
+        return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
 
-        return run
-
-    monkeypatch.setattr(fuzz, "run_random_agents", fake_run("old"))
-    monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake_run("game_world"))
+    monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", run)
     return calls
 
 
-class TestFuzzPicksTheWorldFromTheScenario:
-    """fuzz が、どちらの世界で回すかをシナリオの形式 (YAML か JSON か) で決め、profile と食い違えば回さずに止まることを保証する。"""
+class TestFuzzRefusesWhatTheGameWorldCannotPlay:
+    """fuzz が、YAML のシナリオを既定の profile で回し、古い世界のシナリオや profile を渡されたら回さずに止まることを保証する。"""
 
     def test_make_without_scenario_runs_mine_village_v2_without_a_profile(self) -> None:
         """make fuzz-scenario を SCENARIO も FUZZ_PROFILE も付けずに呼ぶと、廃坑の山村 v2 の YAML を --profile 無しで渡す。"""
@@ -314,50 +364,31 @@ class TestFuzzPicksTheWorldFromTheScenario:
         assert "--profile" not in command
 
     def test_yaml_scenario_without_profile_runs_in_the_game_world(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """YAML のシナリオを --profile 無しで渡すと、新しい世界で回し、0 で終わる。"""
+        """YAML のシナリオを --profile 無しで渡すと、回して 0 で終わる。"""
         code = main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1"])
 
         assert code == 0
         assert "OK   mine_village_v2 seed=0 ticks=1 reached=1" in capsys.readouterr().out
 
-    def test_json_scenario_without_profile_runs_in_the_old_world(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """JSON のシナリオを --profile 無しで渡すと、古い世界の smoke_stub で回し、新しい世界では回さない。"""
-        calls = _fake_runs(monkeypatch)
-
-        code = main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1"])
-
-        assert (code, calls) == (0, [("old", fuzz.SMOKE_STUB_PROFILE)])
-
     def test_yaml_scenario_with_an_old_world_profile_stops_and_says_how_to_fix(
-        self, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """YAML のシナリオに古い世界の profile (smoke_stub.json) を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
+        """ "world" の無い profile (古い世界のもの) を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
+        old_profile = tmp_path / "old.json"
+        old_profile.write_text(json.dumps({"runtime_config": {"LLM_CLIENT": "stub"}}), encoding="utf-8")
+
         with pytest.raises(SystemExit) as stopped:
-            main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1", "--profile", str(_OLD_PROFILE)])
+            main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1", "--profile", str(old_profile)])
 
         captured = capsys.readouterr()
         assert stopped.value.code == 2
         assert "FUZZ_PROFILE (--profile) を外す" in captured.err
         assert captured.out == ""
 
-    def test_json_scenario_with_a_game_world_profile_stops_and_says_how_to_fix(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """JSON のシナリオに新しい世界の profile を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
-        with pytest.raises(SystemExit) as stopped:
-            main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1", "--profile", str(_PROFILE)])
-
-        captured = capsys.readouterr()
-        assert stopped.value.code == 2
-        assert "FUZZ_PROFILE (--profile) を外す" in captured.err
-        assert captured.out == ""
-
-    def test_mismatch_in_a_later_scenario_stops_before_running_the_earlier_one(
+    def test_json_scenario_stops_before_any_scenario_runs(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """新しい世界の profile で YAML、JSON の順にシナリオを渡すと、後ろの JSON が食い違うので、前の YAML も 1 シードも回さずに終了コード 2 で止まる。"""
+        """YAML、JSON の順にシナリオを渡すと、JSON は回せないと言い、前の YAML も 1 シードも回さずに終了コード 2 で止まる。"""
         calls = _fake_runs(monkeypatch)
 
         with pytest.raises(SystemExit) as stopped:
@@ -371,9 +402,9 @@ class TestFuzzPicksTheWorldFromTheScenario:
                     "0",
                     "--ticks",
                     "1",
-                    "--profile",
-                    str(_PROFILE),
                 ]
             )
 
-        assert (stopped.value.code, calls, capsys.readouterr().out) == (2, [], "")
+        captured = capsys.readouterr()
+        assert (stopped.value.code, calls, captured.out) == (2, [], "")
+        assert "mine_village_v1.json は YAML ではありません" in captured.err

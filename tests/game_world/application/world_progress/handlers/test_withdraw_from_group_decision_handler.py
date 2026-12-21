@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.effect.flag_effects import RaiseFlagEffect
 from ai_rpg_world.game_world.domain.person import PersonFellEvent
 from ai_rpg_world.game_world.domain.value_object import FlagId, PersonId
+from ai_rpg_world.game_world.domain.whereabouts import Whereabouts
 from ai_rpg_world.game_world.domain.world_progress import (
     Ballot,
     GroupDecision,
@@ -58,7 +59,9 @@ def _world_where_votes_were_cast_for_natsu(*, by: tuple[PersonId, ...] = (AKI, H
     decision.start(EVERYONE, EVERYONE)
     for voter in by:
         decision.cast(voter, VoteFor(NATSU))
-    world = WiredWorld(design, decision, WorldFlags.start(WORLD), healthy(AKI), healthy(HARU), healthy(NATSU))
+    world = WiredWorld(
+        design, decision, WorldFlags.start(WORLD), Whereabouts.start(WORLD), healthy(AKI), healthy(HARU), healthy(NATSU)
+    )
     handler = WithdrawFromGroupDecisionHandler(WithdrawFromGroupDecisions(world.scope, design))
     world.distributor.register_handler(PersonFellEvent, handler)
     reached = _Reached()

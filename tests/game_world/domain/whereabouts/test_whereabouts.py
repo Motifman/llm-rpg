@@ -15,7 +15,6 @@ from ai_rpg_world.game_world.domain.exception.whereabouts_exception import (
     OccupantNotInSectionException,
     OccupantNotPlacedException,
     OccupantNotStandingOnSpotException,
-    OccupantNotTravellingException,
     SectionFullException,
     TicksLeftOutsidePassageException,
     TravelNotDepartedFromPassageStartException,
@@ -53,8 +52,8 @@ from ai_rpg_world.game_world.domain.whereabouts import (
     Route,
     Teleported,
     TravelBlockedEvent,
-    TravelCancelledEvent,
     TravelInProgress,
+    TravellerFellEvent,
     TravelPosition,
     TravelStartedEvent,
     Whereabouts,
@@ -71,6 +70,7 @@ _BEAST = MonsterBody(MonsterId("bear_1"))
 CAROL = PersonBody(PersonId("carol"))
 _NOW = WorldTick(0)
 _DEAD = Dead(died_at=_NOW)
+_DOWN = Down(fell_at=_NOW, cause=WorldHappening())
 
 PLAZA = spot("plaza")
 WELL = spot("well")
@@ -201,7 +201,7 @@ class TestWhereaboutsPlaceDepartedIfDead:
         assert whereabouts.spot_of(DepartedPerson(PersonId("alice"))) == SpotId("plaza")
         assert whereabouts.get_events() == []
 
-    @pytest.mark.parametrize("life_state", [Alive(), Down(fell_at=_NOW, cause=WorldHappening())])
+    @pytest.mark.parametrize("life_state", [Alive(), _DOWN])
     def test_nobody_is_placed_while_the_person_is_not_dead(self, life_state: LifeState) -> None:
         """去った人の動く世界でも、alice が生きているか倒れているだけなら、去った alice を置かず、イベントもためない。"""
         whereabouts = _whereabouts((ALICE, "plaza"))
@@ -475,28 +475,57 @@ class TestWhereaboutsAdvanceTravels:
         assert whereabouts.get_events() == []
 
 
-class TestWhereaboutsCancelTravel:
-    """cancel_travel が移動をやめさせ、歩いていた区間の出発点に戻すことを保証する。"""
+class TestWhereaboutsStopTravelIfFallen:
+    """stop_travel_if_fallen が、移動の途中で倒れた人の体だけを、歩いていた区間の出発点に止めることを保証する (#2687)。"""
 
-    def test_cancel_travel_returns_to_the_start_of_the_current_passage(self) -> None:
-        """2 本目の区間を歩いている人の移動をやめると、途中の場所に戻り、TravelCancelledEvent と OccupantEnteredSpotEvent をためる。"""
-        whereabouts = _whereabouts((ALICE, "plaza"))
-        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET, LANE)))
-        whereabouts.advance_travels(frozenset(), _NOW)
-        whereabouts.advance_travels(frozenset(), _NOW)
-        whereabouts.clear_events()
+    @pytest.mark.parametrize("life_state", [_DOWN, _DEAD])
+    def test_fallen_traveller_stops_at_the_start_of_the_current_passage(self, life_state: LifeState) -> None:
+        """2 本目の区間を歩いている人が倒れるか死ぬと、途中の場所に止まり、TravellerFellEvent だけをためる。着いたことにはならないので OccupantEnteredSpotEvent は無い。"""
+        whereabouts = _on_the_second_passage()
 
-        whereabouts.cancel_travel(ALICE, _NOW)
+        whereabouts.stop_travel_if_fallen(PersonId("alice"), life_state)
 
         assert whereabouts.location_of(ALICE) == AtSpot(spot=SpotId("well"), section=OpenArea())
-        cancelled, entered = whereabouts.get_events()
-        assert isinstance(cancelled, TravelCancelledEvent) and cancelled.returned_to == SpotId("well")
-        assert isinstance(entered, OccupantEnteredSpotEvent)
+        (fell,) = whereabouts.get_events()
+        assert isinstance(fell, TravellerFellEvent)
+        assert (fell.person, fell.stopped_at) == (PersonId("alice"), SpotId("well"))
 
-    def test_cancel_travel_of_someone_not_travelling_is_rejected(self) -> None:
-        """移動中でない人の cancel_travel は OccupantNotTravellingException を投げる。"""
-        with pytest.raises(OccupantNotTravellingException):
-            _whereabouts((ALICE, "plaza")).cancel_travel(ALICE, _NOW)
+    def test_standing_traveller_keeps_walking(self) -> None:
+        """立っている人の移動は止まらず、イベントも出ない。"""
+        whereabouts = _on_the_second_passage()
+
+        whereabouts.stop_travel_if_fallen(PersonId("alice"), Alive())
+
+        assert whereabouts.is_travelling(ALICE)
+        assert whereabouts.get_events() == []
+
+    def test_person_who_falls_inside_a_section_stays_in_it(self) -> None:
+        """籠の中にいる人が倒れても、体は籠の中のままで、イベントも出ない。"""
+        whereabouts = _whereabouts((ALICE, "plaza"))
+        whereabouts.enter_section(ALICE, LIFT, NOBODY_DOWN)
+        whereabouts.clear_events()
+
+        whereabouts.stop_travel_if_fallen(PersonId("alice"), _DOWN)
+
+        assert whereabouts.is_in_section(ALICE, LIFT)
+        assert whereabouts.get_events() == []
+
+    def test_person_whose_body_is_gone_is_left_alone(self) -> None:
+        """体が世界に無い人を渡しても、何も起きない。"""
+        whereabouts = _whereabouts()
+
+        whereabouts.stop_travel_if_fallen(PersonId("alice"), _DEAD)
+
+        assert whereabouts.get_events() == []
+
+
+def _on_the_second_passage() -> Whereabouts:
+    whereabouts = _whereabouts((ALICE, "plaza"))
+    whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET, LANE)))
+    whereabouts.advance_travels(frozenset(), _NOW)
+    whereabouts.advance_travels(frozenset(), _NOW)
+    whereabouts.clear_events()
+    return whereabouts
 
 
 class TestWhereaboutsTeleport:
@@ -695,7 +724,6 @@ class TestWhereaboutsRefusalLeavesNothingBehind:
                 lambda w: w.start_travel(BOB, Route(start=SpotId("plaza"), passages=(STREET,))),
                 OccupantNotAtRouteStartException,
             ),
-            (lambda w: w.cancel_travel(ALICE, _NOW), OccupantNotTravellingException),
             (lambda w: w.teleport(CAROL, MINE, _NOW), OccupantNotPlacedException),
             (lambda w: w.remove(CAROL), OccupantNotPlacedException),
             (lambda w: w.place(ALICE, WELL), OccupantAlreadyPlacedException),
@@ -996,41 +1024,6 @@ class TestWhereaboutsArrivalOrigin:
         assert (entered.spot, entered.origin) == (
             SpotId("well"),
             CameThrough(SpotId("mine_entrance"), PassageId("tunnel")),
-        )
-
-    def test_cancelling_on_the_second_passage_comes_through_that_passage(self) -> None:
-        """段を上がって井戸に着き、続く長い坑道の途中で移動をやめて井戸に戻ると、origin は坑道の向こうの端と、段ではなく坑道になる。"""
-        whereabouts = _whereabouts((ALICE, "plaza"))
-        step = path("step", "plaza", "well", ticks=1)
-        tunnel = path("tunnel", "well", "mine_entrance", ticks=3)
-        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(step, tunnel)))
-        whereabouts.advance_travels(frozenset(), WorldTick(1))
-        whereabouts.clear_events()
-
-        whereabouts.cancel_travel(ALICE, WorldTick(2))
-
-        _, entered = whereabouts.get_events()
-        assert isinstance(entered, OccupantEnteredSpotEvent)
-        assert (entered.spot, entered.origin) == (
-            SpotId("well"),
-            CameThrough(SpotId("mine_entrance"), PassageId("tunnel")),
-        )
-
-    def test_cancelling_on_a_passage_comes_from_its_far_end(self) -> None:
-        """通りを歩いている途中で移動をやめて広場に戻ると、origin は通りの向こうの端の井戸と通り、at はやめた tick になる。"""
-        whereabouts = _whereabouts((ALICE, "plaza"))
-        whereabouts.start_travel(ALICE, Route(start=SpotId("plaza"), passages=(STREET,)))
-        whereabouts.advance_travels(frozenset(), WorldTick(1))
-        whereabouts.clear_events()
-
-        whereabouts.cancel_travel(ALICE, WorldTick(1))
-
-        _, entered = whereabouts.get_events()
-        assert isinstance(entered, OccupantEnteredSpotEvent)
-        assert (entered.spot, entered.origin, entered.at) == (
-            SpotId("plaza"),
-            CameThrough(SpotId("well"), PassageId("street")),
-            WorldTick(1),
         )
 
     def test_teleporting_keeps_how_it_is_seen_arriving(self) -> None:

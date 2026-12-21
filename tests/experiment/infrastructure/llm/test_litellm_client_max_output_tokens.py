@@ -14,12 +14,6 @@ from unittest.mock import patch
 
 import pytest
 
-from ai_rpg_world.application.llm.wiring._llm_client_factory import (
-    create_llm_client_from_config,
-)
-from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
-    ResolvedLlmRuntimeConfig,
-)
 from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
@@ -257,41 +251,3 @@ class TestPromptDatasetKeepsTheSentWritingRequest:
         files = [path for path in (tmp_path / "prompt_dataset").rglob("*") if path.is_file()]
         assert "calls.jsonl" in {path.name for path in files}
         assert [path.name for path in files if self._KEY in path.read_text(encoding="utf-8")] == []
-
-
-class TestRuntimeConfigCarriesTheCap:
-    """profile の runtime_config の LLM_MAX_OUTPUT_TOKENS が、クライアントまで届くか。"""
-
-    def test_key_resolves_to_the_config(self) -> None:
-        """LLM_MAX_OUTPUT_TOKENS="4096" は llm_max_output_tokens=4096 に解決される。"""
-        cfg = ResolvedLlmRuntimeConfig.from_mapping(values={"LLM_MAX_OUTPUT_TOKENS": "4096"})
-
-        assert cfg.llm_max_output_tokens == 4096
-
-    def test_unset_key_resolves_to_none(self) -> None:
-        """LLM_MAX_OUTPUT_TOKENS を書かない profile は llm_max_output_tokens=None になり、上限を送らない。"""
-        cfg = ResolvedLlmRuntimeConfig.from_mapping(values={})
-
-        assert cfg.llm_max_output_tokens is None
-
-    @pytest.mark.parametrize("raw", ["0", "-5", "many"])
-    def test_invalid_key_fails_fast(self, raw: str) -> None:
-        """1 未満や整数でない値は、run を始める前に ValueError で止める (design_decisions #10)。"""
-        with pytest.raises(ValueError, match="LLM_MAX_OUTPUT_TOKENS="):
-            ResolvedLlmRuntimeConfig.from_mapping(values={"LLM_MAX_OUTPUT_TOKENS": raw})
-
-    def test_factory_passes_the_cap_to_the_litellm_client(self) -> None:
-        """litellm のクライアントを組むとき、設定の上限がクライアントに渡り、呼び出しで送られる。"""
-        cfg = ResolvedLlmRuntimeConfig.from_mapping(
-            values={
-                "LLM_CLIENT": "litellm",
-                "LLM_MODEL": _MODEL,
-                "LLM_MAX_OUTPUT_TOKENS": "4096",
-            }
-        )
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "sk-x"}):
-            client = create_llm_client_from_config(cfg)
-
-            kwargs = _sent_kwargs(client)
-
-        assert kwargs["max_tokens"] == 4096

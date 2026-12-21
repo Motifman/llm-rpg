@@ -83,12 +83,12 @@ uv run pytest -m live_api
   - `required` を付けると、Baidu / StreamLake / GMICloud / Venice / DigitalOcean / SiliconFlow / Alibaba / Novita / Parasail / Mancer 2 が OpenRouter のツール互換性の判定で外れる。8 月の Baidu の run は同じ版で通っていた
   - DeepSeek 直営と Cloudflare は、0423 版の provider 一覧から消えた
   - `required` で通ったのは DeepInfra (fp8、入力 0.09 ドル / MTok)
-  - `station_drill` / `station_drill_jev` など、0423 版を指す既存 profile はこのままでは動かない
+  - 0423 版を指していた当時の profile (`station_drill` / `station_drill_jev` など。今は無い) は、このままでは動かなかった
 - **0731 版 (`deepseek/deepseek-v4-flash-0731`)**
   - provider は 30 件ある
   - Baidu (fp8、入力 0.44 / キャッシュ 0.014 / 出力 1.32 ドル / MTok): `required` で 12/12 通過。0423 版の約 5 倍の単価
   - DeepInfra (fp8、入力 0.06 / キャッシュ 0.015 / 出力 0.18 ドル / MTok): `required` で通過。設計判断 #39 を書いた時点では fp4 だったが、fp8 に変わっていた
-  - `station_drill_jev_deepinfra_0731` profile で使っている。run `station_drill_deepseek0731_deepinfra_001` (37 tick、8 並列) の実測は次のとおり
+  - 当時の `station_drill_jev_deepinfra_0731` profile (今は無い) で使った。run `station_drill_deepseek0731_deepinfra_001` (37 tick、8 並列) の実測は次のとおり
     - 主ターン 161 回のうち 7 回が失敗し、その手番の行動を失った。共有プールの 429 が 3 回の再試行でも通らなかったのが 4 回、API の失敗が 3 回
     - 応答時間の中央値は 16 秒、90 パーセンタイルは 35 秒、最大は 97 秒
     - キャッシュ率は 0.60、主ターンの費用は 0.07 ドル

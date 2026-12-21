@@ -53,11 +53,10 @@ class ChosenActionAttempts:
     warnings: tuple[str, ...] = ()
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
-        reply = self.main.entered_through(entrances)
-        # 一言は主の行為が断られても届ける (D2231)。一言が断られた理由は観測で届くので、返事は主の行為のものだけにする。
+        # 主の行為で居場所や姿が変わる前に、選んだ場所で言う (D2690)。一言が断られても、返事は主の行為のものだけにする。
         for speech in self.inline_speech:
             speech.entered_through(entrances)
-        return reply
+        return self.main.entered_through(entrances)
 
 
 @final

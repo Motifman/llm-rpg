@@ -13,26 +13,6 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_spot_graph_wiring_module_is_removed() -> None:
-    """退役したスポット用の配線モジュールは読み込めない。"""
-    with pytest.raises(ImportError):
-        importlib.import_module("ai_rpg_world.application.llm.wiring.spot_graph_wiring")
-
-
-def test_spot_graph_wiring_is_not_exported() -> None:
-    """退役したスポット用の配線関数はパッケージから再公開されない。"""
-    wiring_pkg = importlib.import_module("ai_rpg_world.application.llm.wiring")
-    assert not hasattr(wiring_pkg, "create_spot_graph_wiring")
-    assert "create_spot_graph_wiring" not in getattr(wiring_pkg, "__all__", ())
-
-
-def test_full_wiring_is_retired_from_package() -> None:
-    """退役した create_llm_agent_wiring はパッケージから再公開されない。"""
-    wiring_pkg = importlib.import_module("ai_rpg_world.application.llm.wiring")
-    assert not hasattr(wiring_pkg, "create_llm_agent_wiring")
-    assert "create_llm_agent_wiring" not in getattr(wiring_pkg, "__all__", ())
-
-
 def test_create_observation_recipient_resolver_has_no_tile_repositories() -> None:
     """観測の配信先の組み立ては、物理マップと当たり判定の保存先を受け取らない。"""
     from ai_rpg_world.application.observation.services.observation_recipient_resolver import (
@@ -87,13 +67,6 @@ def test_spot_graph_augmenting_world_query_module_is_removed() -> None:
         importlib.import_module("ai_rpg_world.application.world_graph.spot_graph_augmenting_world_query")
 
 
-def test_world_runtime_does_not_import_in_memory_physical_map_repository() -> None:
-    """本番の実行環境は InMemoryPhysicalMapRepository を読み込まない。"""
-    runtime_file = _REPO_ROOT / "src/ai_rpg_world/application/world_runtime/world_runtime.py"
-    text = runtime_file.read_text(encoding="utf-8")
-    assert "InMemoryPhysicalMapRepository" not in text
-
-
 @pytest.mark.parametrize(
     "relative_path",
     [
@@ -113,18 +86,6 @@ def test_tile_llm_modules_are_removed(relative_path: str) -> None:
     """旧タイル用LLMの実装ファイルは存在せず、再公開によって復活しない。"""
     base = _REPO_ROOT / "src/ai_rpg_world/application/llm/services"
     assert not (base / relative_path).exists()
-
-
-def test_production_prompt_builder_injects_ui_context() -> None:
-    """本番のプロンプト構築はUI構築器を明示注入し、省略時の旧実装に頼らない。"""
-    path = _REPO_ROOT / "src/ai_rpg_world/application/world_runtime/world_runtime.py"
-    calls = [
-        node
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "DefaultPromptBuilder"
-    ]
-    assert calls
-    assert all(any(kw.arg == "ui_context_builder" for kw in call.keywords) for call in calls)
 
 
 @pytest.mark.parametrize(

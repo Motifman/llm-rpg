@@ -45,7 +45,7 @@ doctor() {
     local f; f="$(config_file "$1")"
     if [ -f "$f" ]; then
       local c; c="$(llm_client "$f")"
-      echo "profile: $f LLM_CLIENT=$c world=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("world", "legacy"))' "$f")"
+      echo "profile: $f LLM_CLIENT=$c world=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("world", "MISSING"))' "$f")"
       if [ "$c" != "stub" ]; then
         if command -v with-openrouter-key >/dev/null; then echo "real LLM: key wrapper with-openrouter-key found (costs money, needs approval)"; else echo "real LLM: with-openrouter-key not on PATH"; ok=0; fi
       fi

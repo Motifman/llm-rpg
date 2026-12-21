@@ -211,7 +211,7 @@ class DropMonsterLootHandler(EventHandler[MonsterDiedEvent]): ...   # 死んだ�
 ## 1 つの行為のユースケースの流れ
 
 ```
-1. ツール呼び出しを、行為の試みに変える (行動しながらの一言は、2 つ目の SpeechAttempt)
+1. ツール呼び出しを、行為の試みに変える (行動しながらの一言は別の SpeechAttempt にし、主の行為より先に 2 から 6 を通す)
    変えられなければ (無いツール名、場面に無い呼び方) TurnGuidance をコマンドへの返事として返して終わる
 ── CommandScope の中 (1 つの確定の範囲。どこで断られても全部巻き戻す)
 2. ActionPrerequisiteCheck.cleared (行っているあいだは Busy。話すことだけはできる。通ったら暗がりの誰かに向けた相手をその場から選ぶ)
