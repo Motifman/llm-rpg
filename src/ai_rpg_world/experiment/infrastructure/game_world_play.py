@@ -48,6 +48,7 @@ from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     LlmCallCapture,
     LlmCallLabel,
 )
+from ai_rpg_world.experiment.infrastructure.observations_written import ObservationsWritten
 from ai_rpg_world.game_world.application.accept_world_time_passage import AcceptWorldTimePassage
 from ai_rpg_world.game_world.application.brief_entering_person import BriefEnteringPerson
 from ai_rpg_world.game_world.application.check_readiness_to_act import CheckReadinessToAct
@@ -98,7 +99,6 @@ from ai_rpg_world.game_world.application.world_progress.withdraw_from_group_deci
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster import MonsterDiedEvent
 from ai_rpg_world.game_world.domain.people.names_known_by_person import PersonLearnedNameEvent
-from ai_rpg_world.game_world.domain.perception.perception_delivery_report import PerceptionDeliveryReport
 from ai_rpg_world.game_world.domain.person import (
     PersonFellEvent,
     PersonOutcomeDecidedEvent,
@@ -189,6 +189,9 @@ class GameWorldPlayResult:
     llm_calls_not_recorded: int = 0
     choice_results_recorded: int = 0
     choice_results_not_recorded: int = 0
+    observations_recorded: int = 0
+    observations_not_recorded: int = 0
+    outcomes_decided: tuple[PersonOutcomeDecidedEvent, ...] = ()
     left_environment: tuple[PersonLeftEnvironment, ...] = ()
     late_ranges_dropped: dict[PersonId, int] = field(default_factory=dict)
     stopped_as: RoundsStoppedAs = RoundsStoppedAs.ENDED
@@ -198,13 +201,12 @@ class GameWorldPlayResult:
     misfit_choices: Mapping[str, int] = field(default_factory=dict)
 
 
-class _PerceptionReportsCounted:
-    # 書き出しは #2233 で足す。run のあいだ全部ためると、長い run でメモリが増え続ける
+class _OutcomesInOrderDecided(EventHandler[PersonOutcomeDecidedEvent]):
     def __init__(self) -> None:
-        self.count = 0
+        self.decided: list[PersonOutcomeDecidedEvent] = []
 
-    def receive(self, report: PerceptionDeliveryReport) -> None:
-        self.count += 1
+    def handle(self, event: PersonOutcomeDecidedEvent) -> None:
+        self.decided.append(event)
 
 
 class _RefusedActionsCounted(EventHandler[ActionAttemptFailedEvent]):
@@ -358,11 +360,12 @@ class GameWorldPlay:
             guarantee=DeliveryGuarantee.DURABLE_RETRY,
         )
 
-        self.perception_reports = _PerceptionReportsCounted()
         observation_exit = ObservationExit(
             world, day_night, design.clock_wording, HandObservationToBeing(world, play_scope)
         )
-        deliver_perception = DeliverPerception(scope, observation_exit, self.perception_reports)
+        deliver_perception = DeliverPerception(
+            scope, observation_exit, ObservationsWritten(observation_exit, self._capture)
+        )
         distributor.register_receiver(DeliverPerceptionOfCommittedEvents(scope, design, deliver_perception))
         _register_perception_handlers(distributor, scope, design, deliver_perception, observation_exit)
         distributor.register_handler(
@@ -372,6 +375,8 @@ class GameWorldPlay:
         _register_world_reactions(distributor, scope, design)
         self._refused_actions = _RefusedActionsCounted()
         distributor.register_handler(ActionAttemptFailedEvent, self._refused_actions)
+        self._outcomes = _OutcomesInOrderDecided()
+        distributor.register_handler(PersonOutcomeDecidedEvent, self._outcomes)
         self._misfit_choices = _MisfitChoicesCounted()
 
         self._start = StartPlaySession(
@@ -513,6 +518,9 @@ class GameWorldPlay:
             llm_calls_not_recorded=0 if self._capture.sink is None else self._capture.sink.failed,
             choice_results_recorded=0 if self._capture.sink is None else self._capture.sink.turn_results_recorded,
             choice_results_not_recorded=0 if self._capture.sink is None else self._capture.sink.turn_results_failed,
+            observations_recorded=0 if self._capture.sink is None else self._capture.sink.observations_recorded,
+            observations_not_recorded=0 if self._capture.sink is None else self._capture.sink.observations_failed,
+            outcomes_decided=tuple(self._outcomes.decided),
             left_environment=left_environment,
             late_ranges_dropped=self._late_ranges_dropped(),
             stopped_as=stopped_as,

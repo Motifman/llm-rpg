@@ -76,6 +76,7 @@ make experiment-resume-game-world EXPERIMENT_PROFILE=game_world_mine_v2_v41_thin
 - `report.md`: run の概要
 - `prompt_dataset/calls.jsonl`: エージェントに見せたプロンプトと、返ってきた行動の全文
 - `prompt_dataset/turn_results.jsonl`: 選んだ行動がどうなったか (行えた、断られた理由、本人に出た文)。`llm_call_id` で `calls.jsonl` と結ぶ (D2672)
+- `prompt_dataset/observations.jsonl`: 1 つの行為や出来事ごとに、誰にどの文が届いたか (D2672-4)
 - `world.sqlite` / `beings.sqlite`: 終わりの世界と記憶。読み方は [docs/environment_model/design/persistence.md](docs/environment_model/design/persistence.md)
 - `trace.jsonl`: run の始まりと終わり、書き起こしの呼び出しの費用
 

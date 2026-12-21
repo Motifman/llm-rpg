@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 from pathlib import Path
 from statistics import median
@@ -25,7 +25,9 @@ from ai_rpg_world.experiment.infrastructure.recorded_end_state import (
     ends_of_people,
     events_in,
     remembered_events,
+    with_who_left_early,
 )
+from ai_rpg_world.experiment.infrastructure.recorded_occurrences import occurrences_in
 from ai_rpg_world.experiment.infrastructure.recorded_run import RecordedRun, read_recorded_run
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 
@@ -105,13 +107,17 @@ class TurnedDownGroup:
 @final
 @dataclass(frozen=True, kw_only=True)
 class NotableEvent:
-    """``first_hand`` は、それを知って最初に選んだ手。誰も手を選ばないうちに run が終わったなら None。"""
+    """``first_hand`` は、それを知って最初に選んだ手。誰も手を選ばないうちに run が終わったなら None。
+
+    ``tellings`` は、人ごとに違った文と、その文を受け取った人。1 通りだけなら空。
+    """
 
     text: str
     people: int
     first_hand: RecordedCall | None
     world_round: int
     stands_out: bool
+    tellings: Mapping[str, Sequence[str]] = field(default_factory=dict)
 
 
 @final
@@ -184,7 +190,52 @@ class RunAnalysis:
     def learned_after_last_hand(self, person_id: str) -> Sequence[str]:
         return [event.text for event in self.remembered.get(person_id, ()) if event.after_last_hand]
 
+    @property
+    def origins_recorded(self) -> bool:
+        return all(run.observations is not None for run in self.runs)
+
     def notable_events(self) -> Sequence[NotableEvent]:
+        return self._notable_by_origin() if self.origins_recorded else self._notable_by_text()
+
+    def _notable_by_origin(self) -> Sequence[NotableEvent]:
+        """世界か作者が目立つとした出来事と、人の半分以上 (2 人以上) が知ったほかの出来事。発言は除く。"""
+        first_hands: dict[tuple[str, str], int] = {}
+        for at, hand in enumerate(self.hands):
+            for event in hand.learned:
+                first_hands.setdefault((hand.person_id, event), at)
+        told = [one for run in self.runs for row in run.observations or () for one in occurrences_in(row)]
+        same_text = Counter(_without_time(one.text) for one in told)
+        notable = []
+        for one in told:
+            if one.is_speech or (
+                not one.stands_out
+                and (len(one.people) < max(2, len(self.names) / 2) or same_text[_without_time(one.text)] > 1)
+            ):
+                continue
+            known = [
+                first_hands[person, text]
+                for text, people in one.people_by_text.items()
+                for person in people
+                if (person, text) in first_hands
+            ]
+            notable.append(
+                NotableEvent(
+                    text=one.text,
+                    people=len(one.people),
+                    first_hand=self.hands[min(known)] if known else None,
+                    world_round=one.world_round,
+                    stands_out=one.stands_out,
+                    tellings={
+                        text: [self.names.get(person, person) for person in sorted(people)]
+                        for text, people in one.people_by_text.items()
+                    }
+                    if len(one.people_by_text) > 1
+                    else {},
+                )
+            )
+        return notable
+
+    def _notable_by_text(self) -> Sequence[NotableEvent]:
         """世界が手を止めさせるつもりで知らせた、目立つ出来事と、人の半分以上 (2 人以上) が知ったほかの出来事。
 
         ほかの出来事からは、同じ文がほかにもあるものと、部屋の全員に届いて数が多い発言を除く。run の終わりの短期記憶に
@@ -327,14 +378,16 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
             seen_events[call.person_id] = events
             hands.append(_with_learned(call, before, events))
     memories = [remembered_events(run.run_dir / "beings.sqlite") for run in runs]
+    remembered = _remembered_in(memories)
+    ends = ends_of_people(runs[-1].run_dir / "world.sqlite")
     return RunAnalysis(
         runs=runs,
         earlier_run_not_found=not_found,
         hands=hands,
         cut_off=cut_off,
         writings=writings,
-        ends=ends_of_people(runs[-1].run_dir / "world.sqlite"),
-        remembered=_remembered_in(memories),
+        ends=None if ends is None else with_who_left_early(ends, [run.ending or {} for run in runs], remembered),
+        remembered=remembered,
         memories_not_read=[run.run_dir.name for run, memory in zip(runs, memories, strict=True) if memory is None],
         outcome_announcements=_outcome_announcements(runs[-1]),
     )

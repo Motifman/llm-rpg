@@ -92,7 +92,7 @@ class _HandingOver:
         else:
             self._not_perceived(person, NotPerceivedReason.ALREADY_PERCEIVED, tally)
             return
-        tally.perceived(person)
+        tally.perceived(perceived)
 
     def noticed_later(
         self,
@@ -177,12 +177,12 @@ class _Offered:
 class _StimulusTally:
     def __init__(self, stimulus: Stimulus) -> None:
         self._stimulus = stimulus
-        self._perceived_by: list[PersonId] = []
+        self._perceived: dict[PersonId, Perceived] = {}
         self._kept_for: list[PersonId] = []
         self._missed_by: dict[PersonId, NotPerceivedReason] = {}
 
-    def perceived(self, person: PersonId) -> None:
-        self._perceived_by.append(person)
+    def perceived(self, perceived: Perceived) -> None:
+        self._perceived[perceived.perceiver] = perceived
 
     def kept(self, person: PersonId) -> None:
         self._kept_for.append(person)
@@ -192,13 +192,14 @@ class _StimulusTally:
             self._missed_by[person] = reason
 
     def superseded(self, person: PersonId) -> None:
-        self._perceived_by.remove(person)
+        del self._perceived[person]
         self._missed_by[person] = NotPerceivedReason.ALREADY_PERCEIVED
 
     def result(self) -> StimulusDeliveryResult:
         return StimulusDeliveryResult(
             stimulus=self._stimulus.described(),
-            perceived_by=tuple(self._perceived_by),
+            rank=self._stimulus.delivery_rank(),
+            perceived=tuple(self._perceived.values()),
             kept_for=tuple(self._kept_for),
             missed_by=self._missed_by,
         )

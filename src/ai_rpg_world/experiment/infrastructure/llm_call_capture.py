@@ -93,6 +93,8 @@ class CountedPromptSink:
         self.failed = 0
         self.turn_results_recorded = 0
         self.turn_results_failed = 0
+        self.observations_recorded = 0
+        self.observations_failed = 0
 
     def record_call(self, **kwargs: Any) -> None:
         try:
@@ -115,6 +117,17 @@ class CountedPromptSink:
             return
         with self._lock:
             self.turn_results_recorded += 1
+
+    def record_observations(self, **kwargs: Any) -> None:
+        try:
+            self._inner.record_observations(**kwargs)
+        except Exception:
+            with self._lock:
+                self.observations_failed += 1
+            _logger.warning("failed to write game world observations to prompt_dataset", exc_info=True)
+            return
+        with self._lock:
+            self.observations_recorded += 1
 
 
 @final
@@ -185,6 +198,14 @@ class LlmCallCapture:
             player_id=label.player_number,
             result=result,
         )
+
+    def record_observations(
+        self, world_tick: int, action_kind: str | None, observations: Sequence[Mapping[str, Any]]
+    ) -> None:
+        if self._sink is not None:
+            self._sink.record_observations(
+                run_id=self._run_id, world_tick=world_tick, action_kind=action_kind, observations=observations
+            )
 
 
 @final

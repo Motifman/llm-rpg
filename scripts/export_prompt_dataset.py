@@ -265,6 +265,8 @@ def _write_raw_archive(raw_dir: Path, runs: Iterable[RecordedRun]) -> None:
             "turn_results.jsonl",
             "system_prompts.jsonl",
             "toolsets.jsonl",
+            # この記録が入る前の run には無い
+            *(() if run.observations is None else ("observations.jsonl",)),
         ):
             with (dataset_dir / name).open("rb") as src:
                 with gzip.open(run_raw_dir / f"{name}.gz", "wb") as dst:

@@ -42,20 +42,20 @@ class ObservationExit:
         self._receiver = receiver
 
     def hand_over(self, perceived: Perceived) -> None:
-        self._receiver.receive(
-            perceived.perceiver,
-            Observation(
-                body=text_with_people(perceived.text),
-                route=perceived.route(),
-                time=self._clock.observed_time_at(perceived.happened_at, self._day_night),
-                subject_is_self=False,
-                subject_name=UNKNOWN,
-                source=UNKNOWN,
-                place=UNKNOWN,
-                addressed_to_self=perceived.addressed_to_perceiver,
-                wants_wake=perceived.calls_attention,
-                order=OccurrenceOrder(environment=self._world.value, value=perceived.happened_at.value),
-            ),
+        self._receiver.receive(perceived.perceiver, self.observation_of(perceived))
+
+    def observation_of(self, perceived: Perceived) -> Observation:
+        return Observation(
+            body=text_with_people(perceived.text),
+            route=perceived.route(),
+            time=self._clock.observed_time_at(perceived.happened_at, self._day_night),
+            subject_is_self=False,
+            subject_name=UNKNOWN,
+            source=UNKNOWN,
+            place=UNKNOWN,
+            addressed_to_self=perceived.addressed_to_perceiver,
+            wants_wake=perceived.calls_attention,
+            order=OccurrenceOrder(environment=self._world.value, value=perceived.happened_at.value),
         )
 
 

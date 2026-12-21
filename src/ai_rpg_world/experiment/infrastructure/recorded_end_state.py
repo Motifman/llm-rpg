@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 from typing import Any, final
@@ -25,6 +25,7 @@ _UNREADABLE = (sqlite3.Error, StoredMementoUnreadableException, ValueError, Look
 class Fate(Enum):
     DIED = "死亡"
     REACHED_AN_OUTCOME_ALIVE = "生きて終わった"
+    LEFT_BEFORE_THE_END = "途中で世界を離れた"
     UNDECIDED = "決着なし"
 
 
@@ -34,6 +35,7 @@ class EndOfPerson:
     fate: Fate
     outcome_id: str | None
     died_in_round: int | None
+    left_in_round: int | None = None
 
 
 @final
@@ -79,6 +81,47 @@ def _fate(outcome: object, dead: bool) -> Fate:
     if dead or isinstance(outcome, Died):
         return Fate.DIED
     return Fate.UNDECIDED if isinstance(outcome, Undecided) else Fate.REACHED_AN_OUTCOME_ALIVE
+
+
+def with_who_left_early(
+    ends: Mapping[str, EndOfPerson],
+    endings: Sequence[Mapping[str, Any]],
+    remembered: Mapping[str, Sequence[RememberedEvent]],
+) -> Mapping[str, EndOfPerson]:
+    """世界が終わったときに一緒に結末が決まった人と、その前に離れた人を分ける。"""
+    ending = endings[-1]
+    last_tick = ending.get("last_tick")
+    if last_tick is None:
+        return ends
+    decided = _outcomes_in_order(endings)
+    last = next(((row["world_tick"], row["outcome_id"]) for row in reversed(decided or ())), None)
+    left_at = {row["person"]: (row["world_tick"], row["outcome_id"]) for row in decided or ()}
+    told: dict[str, EndOfPerson] = {}
+    for person, end in ends.items():
+        told[person] = end
+        if end.fate is not Fate.REACHED_AN_OUTCOME_ALIVE:
+            continue
+        if decided is None:
+            # 世界を離れた人には、そのあと何も届かない
+            known = [event.world_round for event in remembered.get(person, ()) if event.world_round is not None]
+            left_in_round = max(known, default=None)
+            with_the_last = True
+        else:
+            left_in_round = left_at[person][0] + 1 if person in left_at else None
+            with_the_last = left_at.get(person) == last
+        if left_in_round is None:
+            continue
+        stayed = ending.get("outcome") == "WORLD_ENDED" and with_the_last and left_in_round == last_tick + 1
+        told[person] = replace(end, left_in_round=left_in_round, fate=end.fate if stayed else Fate.LEFT_BEFORE_THE_END)
+    return told
+
+
+def _outcomes_in_order(endings: Sequence[Mapping[str, Any]]) -> Sequence[Mapping[str, Any]] | None:
+    """結末の決まった順。どれかの run に記録が無ければ None。"""
+    recorded = [ending.get("outcomes_decided") for ending in endings]
+    if any(rows is None for rows in recorded):
+        return None
+    return [row for rows in recorded for row in rows or () if row["outcome_id"] is not None]
 
 
 def remembered_events(beings_sqlite: Path) -> Mapping[str, Sequence[RememberedEvent]] | None:

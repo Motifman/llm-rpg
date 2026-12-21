@@ -25,7 +25,7 @@ from ai_rpg_world.being.contract.observation import Route
 from ai_rpg_world.being.contract_json.observation_json import observation_to_json
 from ai_rpg_world.experiment.infrastructure import game_world_run
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
-from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, rewrite_rows
+from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, rewrite_rows, told
 
 
 class _Page(HTMLParser):
@@ -341,6 +341,165 @@ class TestWhereTheRunTurned:
         assert "2†" in flow and "終生きて終わった死亡決着なし生きて終わった" in flow and "lost" not in flow
         assert "アン 1 手、終わり: 生きて終わったアンは門を出た。" in text
         assert "記録に無い (シナリオの中だけの名前: lost)" in text
+
+
+class TestOccurrencesOfOneOrigin:
+    """観測の記録 (observations.jsonl) がある run で、1 つの出来事が 1 度だけ、run の前半でも並ぶことを保証する。"""
+
+    def _listed(self, tmp_path: Path, *rows: dict[str, Any], **calls: dict[str, Any]) -> tuple[str, str]:
+        run = record_run(tmp_path / "r", dict.fromkeys("abcd", CHOOSING), {}, observations=rows)
+        for name in "abcd":
+            change_call(run, name, being_id=name, character_name=name, **calls.get(name, {}))
+        outstanding, _, others = _page(run).text.partition("1 つにまとめた。")[2].partition("ほかの出来事")
+        return outstanding, others.partition("転機")[0]
+
+    def test_different_words_for_one_occurrence_become_one_event(self, tmp_path: Path) -> None:
+        """同じ出来事を「あなたが」「アンが」と人ごとに違う文で知った 3 人は 1 件にまとまり、多くの人に届いた文が見出しになり、人ごとの文は開くと出る。最初に知った手も全員の文から探す。"""
+        said = "アンが鐘を鳴らした。"
+        outstanding, _ = self._listed(
+            tmp_path,
+            told(2, {"a": "あなたが鐘を鳴らした。", "b": said, "c": said}),
+            c={"prompt": _prompt(said), "world_tick": 3},
+        )
+
+        assert outstanding.startswith(
+            "3 巡り目[1 日目] アンが鐘を鳴らした。3 / 4 人、知って最初の手: 4 巡り目 c人ごとの文: 2 通り"
+            "a[1 日目] あなたが鐘を鳴らした。b、c[1 日目] アンが鐘を鳴らした。"
+        )
+        assert outstanding.count("巡り目[") == 1
+
+    def test_same_words_from_two_occurrences_stay_two_events(self, tmp_path: Path) -> None:
+        """同じ巡りに同じ文が届いても、元の出来事が違えば 2 件並ぶ。"""
+        outstanding, _ = self._listed(tmp_path, *[told(0, {"a": "鐘が鳴った。"})] * 2)
+
+        assert outstanding.count("鐘が鳴った。") == 2
+
+    def test_two_texts_told_to_one_person_are_two_events(self, tmp_path: Path) -> None:
+        """1 つの行為から同じ人に 2 つの文が届いたら、別のことを伝えているので、まとめずに 2 件並べる。"""
+        row = told(0, {"a": "鐘が鳴った。", "b": "鐘が鳴った。"})
+        row["observations"] += told(0, {"a": "門が開いた。", "b": "門が開いた。"})["observations"]
+
+        outstanding, _ = self._listed(tmp_path, row)
+
+        assert "鐘が鳴った。2 / 4 人" in outstanding and "門が開いた。2 / 4 人" in outstanding
+        assert "人ごとの文" not in outstanding
+
+    def test_headline_is_what_was_seen_rather_than_only_heard(self, tmp_path: Path) -> None:
+        """音だけで知った人の方が多くても、見出しは見た人の文になる。"""
+        row = told(0, dict.fromkeys("abc", "どこかで物音がした。"), sense="SOUND", route="seen_or_heard")
+        row["observations"] += told(0, {"d": "岩が崩れた。"}, sense="SIGHT", route="seen_or_heard")["observations"]
+
+        outstanding, _ = self._listed(tmp_path, row)
+
+        assert outstanding.startswith("1 巡り目[1 日目] 岩が崩れた。4 / 4 人")
+
+    def test_headline_names_the_person_when_as_many_people_read_you(self, tmp_path: Path) -> None:
+        """「あなたが」で知った人と名前で知った人が同じ数なら、誰のことか分かる名前の文が見出しになる。"""
+        outstanding, _ = self._listed(tmp_path, told(0, {"a": "あなたが鐘を鳴らした。", "b": "アンが鐘を鳴らした。"}))
+
+        assert outstanding.startswith("1 巡り目[1 日目] アンが鐘を鳴らした。2 / 4 人")
+
+    def test_what_people_were_told_of_their_own_action_is_not_an_event(self, tmp_path: Path) -> None:
+        """自分の行為について本人に届いた文は、目立つとされていても出来事に入れない。流れの表にその人の手として出ているため。"""
+        outstanding, others = self._listed(
+            tmp_path, told(0, dict.fromkeys("ab", "広場に着いた。"), route="own_action", wants_wake=False)
+        )
+
+        assert "広場に着いた。" not in outstanding + others
+
+    def test_notable_sound_stands_out_but_what_people_did_does_not(self, tmp_path: Path) -> None:
+        """目立つとされた遠吠えは、音で届いても目立つ出来事に入る。目立つとされても、人の動作を見たこと、歩いて着いたことは入らない。目立たないとされた出来事は、半分以上の人が知ればほかの出来事に入る。"""
+        seen: dict[str, Any] = {"route": "seen_or_heard", "wants_wake": False}
+        two = ("a", "b")
+        outstanding, others = self._listed(
+            tmp_path,
+            told(0, {"a": "獣が吠えた。"}, sense="SOUND", **seen),
+            told(0, dict.fromkeys(two, "ベンが棚を探った。"), action_kind="EXPLORE", sense="SIGHT", **seen),
+            told(0, dict.fromkeys(two, "ベンが来た。"), sense="SIGHT", kind="PERSON_WALKED_IN", **seen),
+            told(0, dict.fromkeys(two, "風が吹いた。"), sense="SOUND", stands_out=False, **seen),
+        )
+
+        assert "獣が吠えた。" in outstanding
+        for quiet in ("ベンが棚を探った。", "ベンが来た。", "風が吹いた。"):
+            assert quiet not in outstanding and quiet in others
+
+    @pytest.mark.parametrize("action_kind", ["SPEAK", "INTRODUCE_SELF"])
+    def test_only_speech_is_left_out_even_when_a_speech_is_one_letter(self, tmp_path: Path, action_kind: str) -> None:
+        """「門」とだけ言った人がいても、その字を含む出来事は消えない。発言として届いた観測だけが除かれる。"""
+        outstanding, others = self._listed(
+            tmp_path,
+            told(0, dict.fromkeys("ab", "門が開いた。")),
+            told(0, dict.fromkeys("ab", "アンが「門」と言った。"), action_kind=action_kind, route="seen_or_heard"),
+            a={"output": _speaking("門")},
+        )
+
+        assert "門が開いた。" in outstanding
+        assert "と言った。" not in outstanding + others
+
+    def test_run_without_the_record_says_why_nothing_is_put_together(self, tmp_path: Path) -> None:
+        """観測の記録が無い run では、人ごとに文が違う出来事をまとめていないことと、その理由を書く。記録がある run では書かない。"""
+        why = "どの文が同じ出来事から出たかの記録が無い run なので"
+
+        assert why in _page(record_run(tmp_path / "old", {"a": CHOOSING}, {})).text
+        assert why not in _page(record_run(tmp_path / "new", {"a": CHOOSING}, {}, observations=[told(0, {})])).text
+
+
+class TestWhoLeftBeforeTheEnd:
+    """世界が終わったときに一緒に結末が決まった人と、その前に離れた人が、シナリオの言葉に頼らず分かれることを保証する。"""
+
+    def _flow(self, tmp_path: Path, ending: dict[str, Any], **outcomes: str) -> str:
+        run = record_run(tmp_path / "r", dict.fromkeys(outcomes, CHOOSING), {}, ending=ending)
+        for name in outcomes:
+            change_call(run, name, being_id=name, character_name=name)
+        decided = [{"person": person, "outcome": {"outcome_id": outcome}} for person, outcome in outcomes.items()]
+        _keep_states(run / "world.sqlite", "world_state", [("person_outcomes", {"world_id": "w", "outcomes": decided})])
+        return _page(run).text.partition("空いた所は手番が無かった。")[2].partition("目立つ出来事")[0]
+
+    def test_who_was_out_before_the_last_outcome_left_early(self, tmp_path: Path) -> None:
+        """5 巡り目に世界が終わったとき、2 巡り目に結末が決まった人と、同じ 5 巡り目でも先に別の結末になった人は「途中で世界を離れた」、最後の結末の人は「生きて終わった」。決まった巡りに ◆ が付く。"""
+        decided = [("a", "out", 1), ("b", "out", 4), ("c", "won", 4), ("d", "won", 4)]
+        rows = [{"person": person, "outcome_id": outcome, "world_tick": tick} for person, outcome, tick in decided]
+
+        flow = self._flow(
+            tmp_path,
+            {"outcome": "WORLD_ENDED", "last_tick": 4, "outcomes_decided": rows},
+            a="out",
+            b="out",
+            c="won",
+            d="won",
+        )
+
+        assert flow.endswith(
+            "2◆5◆◆◆終途中で世界を離れた (2 巡り目)途中で世界を離れた (5 巡り目)"
+            "生きて終わった (5 巡り目)生きて終わった (5 巡り目)"
+        )
+
+    def test_who_reached_an_outcome_while_the_world_went_on_left_early(self, tmp_path: Path) -> None:
+        """世界が終わらず巡りの上限で止まった run では、結末になった人は、最後の巡りに決まっていても途中で離れた人になる。"""
+        rows = [{"person": "a", "outcome_id": "out", "world_tick": 4}]
+
+        flow = self._flow(
+            tmp_path, {"outcome": "ROUND_LIMIT_REACHED", "last_tick": 4, "outcomes_decided": rows}, a="out"
+        )
+
+        assert flow.endswith("途中で世界を離れた (5 巡り目)")
+
+    def test_old_run_takes_the_last_thing_the_person_knew(self, tmp_path: Path) -> None:
+        """結末の決まった巡りの記録が無い run では、最後に何かが届いた巡りを離れた巡りとみる。"""
+        for name, last_known in {"a": 2, "b": 5}.items():
+            (tmp_path / name).mkdir()
+            run = record_run(
+                tmp_path / name / "r", {name: CHOOSING}, {}, ending={"outcome": "WORLD_ENDED", "last_tick": 4}
+            )
+            change_call(run, name, being_id=name, character_name=name)
+            _keep_memory(
+                run, name, [_noticed("終わった。", route=EnvironmentNotice(), wakes=True, world_round=last_known)]
+            )
+            outcome = {"world_id": "w", "outcomes": [{"person": name, "outcome": {"outcome_id": "out"}}]}
+            _keep_states(run / "world.sqlite", "world_state", [("person_outcomes", outcome)])
+
+        assert "終途中で世界を離れた (2 巡り目)" in _page(tmp_path / "a" / "r").text
+        assert "終生きて終わった (5 巡り目)" in _page(tmp_path / "b" / "r").text
 
 
 class TestTheNumbers:
