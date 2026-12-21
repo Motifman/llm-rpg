@@ -21,6 +21,7 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
     run_random_agents_in_game_world,
 )
 
+from ai_rpg_world.being.application.action_tools import ActionTools  # noqa: E402
 from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
 from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
@@ -230,6 +231,53 @@ class TestFuzzFindsNamesOfStrangers:
 
         assert {f.kind for f in result.findings} == {"stranger_name"}
         assert {f.detail.split(":")[0] for f in result.findings} == {"エイダ", "ノア", "リオ", "カイ"}
+
+    def test_name_shown_only_in_tool_definitions_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """送る文には出ず、ツールの説明にだけリオの名前を足すと、リオを知らない 3 人が読んだものとして見つける。"""
+        definitions = ActionTools.definitions
+
+        def naming_rio(self: ActionTools) -> tuple[dict[str, Any], ...]:
+            return tuple(
+                {**tool, "function": {**tool["function"], "description": "リオと話せる。"}}
+                for tool in definitions(self)
+            )
+
+        monkeypatch.setattr(ActionTools, "definitions", naming_rio)
+
+        result = run_random_agents_in_game_world(_SURVIVAL_ISLAND_V5, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert {(f.kind, f.detail) for f in result.findings} == {
+            ("stranger_name", f"{reader}: リオと話せる。") for reader in ("エイダ", "ノア", "カイ")
+        }
+
+    def test_names_learned_during_the_run_are_not_found(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """初対面の 4 人が同じ場所で名乗り合うと、2 巡り目には互いの名前が文に出るが、知ったあとなので見つけたものにしない。"""
+        shown: list[str] = []
+
+        def introduce(rng: Any, user_text: str, tools: Any, lean_to: Any = ()) -> dict[str, Any]:
+            shown.append(user_text)
+            return {"name": "introduce_self", "arguments": {}}
+
+        monkeypatch.setattr(random_action_choosing, "choose_random_call", introduce)
+        scenario = _everyone_starts_together(tmp_path, _SURVIVAL_ISLAND_V5)
+
+        result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=2, profile_path=_PROFILE)
+
+        assert all(sum(name in text for name in ("エイダ", "ノア", "リオ", "カイ")) >= 3 for text in shown[-4:])
+        assert result.findings == []
+
+    def test_world_with_name_tags_is_reported_as_not_watched(self, tmp_path: Path) -> None:
+        """名札のある世界では、初対面の相手の名前が文に出ても見つけたものにせず、まとめに、見ていないと出る。"""
+        scenario = _everyone_starts_together(tmp_path, _SURVIVAL_ISLAND_V5)
+        common = tmp_path / "common" / "ja_default.yaml"
+        common.write_text(
+            common.read_text(encoding="utf-8").replace("name_tags: false", "name_tags: true"), encoding="utf-8"
+        )
+
+        result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert result.findings == []
+        assert "知らない名前の漏れ: 名札のある世界なので見ていない" in fuzz.summarize([result])
 
     def test_summary_says_when_no_stranger_was_in_sight(self) -> None:
         """名前を知らない人のいたターンが 0 のとき、まとめに、漏れを見ていないと出る。"""

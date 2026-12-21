@@ -258,7 +258,9 @@ def describe_path(path: str, count: int, seeds: int, *, declared: bool) -> str:
     return f"{path}: {count} {unit} ({seeds} シードで通った)"
 
 
-def describe_strangers_seen(turns: int) -> str:
+def describe_strangers_seen(turns: int, *, wears_name_tags: bool) -> str:
+    if wears_name_tags:
+        return "知らない名前の漏れ: 名札のある世界なので見ていない"
     unseen = " (知らない名前の漏れは見ていない)" if turns == 0 else ""
     return f"名前を知らない人がいたターン: {turns} 回{unseen}"
 
@@ -279,6 +281,8 @@ class FuzzResult:
     findings: list[FuzzFinding] = field(default_factory=list)
     #: 名前を知らない相手が、見た目で文に出た手番の数。0 なら ``stranger_name`` の検査は何も見ていない。
     strangers_seen: int = 0
+    #: 全員の名前が見える世界。知らない名前の漏れが無いので、``stranger_name`` の検査をしない。
+    wears_name_tags: bool = False
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
     async_event_delivery_failures: dict[str, int] = field(default_factory=dict)
     #: 道筋ごとに通った回数。古い世界では数えないので None。
@@ -820,6 +824,7 @@ def run_random_agents_in_game_world(
     )
     identifiers = game_world_identifiers(scenario_path)
     strangers = StrangerNamesWatched(scenario)
+    result.wears_name_tags = strangers.wears_name_tags
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
     seen_stranger_names: set[str] = set()
@@ -1023,7 +1028,8 @@ def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
             taken = [run.paths_taken[path] for run in runs if run.paths_taken is not None]
             declared = path not in runs[0].paths_not_declared
             lines.append(f"  {describe_path(path, sum(taken), sum(n > 0 for n in taken), declared=declared)}")
-        lines.append(f"  {describe_strangers_seen(sum(run.strangers_seen for run in runs))}")
+        strangers_seen = sum(run.strangers_seen for run in runs)
+        lines.append(f"  {describe_strangers_seen(strangers_seen, wears_name_tags=runs[0].wears_name_tags)}")
         for outcome_id in runs[0].outcomes_reached or {}:
             reached = [(run.outcomes_reached or {}).get(outcome_id, 0) for run in runs]
             lines.append(f"  {describe_outcome(outcome_id, sum(reached), sum(n > 0 for n in reached))}")
