@@ -29,8 +29,6 @@ def test_legacy_tile_action_is_absent(method: str) -> None:
 @pytest.mark.parametrize(
     "module",
     [
-        "service.behavior_state_transition_service",
-        "service.monster_behavior_state_machine",
         "value_object.behavior_state_snapshot",
     ],
 )

@@ -60,7 +60,7 @@ provider の対応状況・単価・量子化は、予告なく変わる。2026-
 
 ## 実呼び出しのプローブ
 
-provider の対応が変わったことに気づくための試験を、`live_api` marker で置いている。`.env` の `OPENAI_API_KEY` を読んで実 endpoint を叩くので、通常の pytest、CI、`-m quality` のいずれでも選ばれない。回すときは `-m live_api` を明示する。
+provider の対応が変わったことに気づくための試験を、`live_api` marker で置いている。`.env` の `OPENAI_API_KEY` を読んで実 endpoint を叩くので、通常の pytest でも CI でも選ばれない。回すときは `-m live_api` を明示する。
 
 ```bash
 uv run pytest -m live_api
@@ -70,7 +70,7 @@ uv run pytest -m live_api
 |---|---|---|
 | `tests/quality/test_deepseek_v4_flash_0731_required_probe.py` | OpenRouter 経由の DeepSeek 公式 provider | 公式が `required` に対応した。Cloudflare 固定を見直す (設計判断 #39) |
 
-実 endpoint を叩く試験を新しく足すときも `live_api` を付ける。`quality` を付けると、golden を直すために `-m quality` を回した人が知らずに実 API を呼ぶ。
+実 endpoint を叩く試験を新しく足すときも `live_api` を付ける。付け忘れると、通常の pytest と CI が実 API を呼ぶ。
 
 ## 記録
 

@@ -1,25 +1,12 @@
-"""
-SqliteUnitOfWork — 接続共有・rollback・Trade ReadModel の UoW 共有接続（遅延 commit）
-"""
+"""SqliteUnitOfWork の接続の共有、巻き戻し、始めと終わりの順の見張りを保証する。"""
 
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime
 from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.domain.item.enum.item_enum import EquipmentType, ItemType, Rarity
-from ai_rpg_world.domain.item.value_object.item_instance_id import ItemInstanceId
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.domain.trade.enum.trade_enum import TradeStatus
-from ai_rpg_world.domain.trade.read_model.trade_read_model import TradeReadModel
-from ai_rpg_world.domain.trade.value_object.trade_id import TradeId
-from ai_rpg_world.domain.trade.value_object.trade_requested_gold import TradeRequestedGold
-from ai_rpg_world.infrastructure.repository.sqlite_trade_read_model_repository import (
-    SqliteTradeReadModelRepository,
-)
 from ai_rpg_world.infrastructure.unit_of_work.sqlite_unit_of_work import (
     SqliteUnitOfWork,
     SqliteUnitOfWorkFactory,
@@ -31,28 +18,6 @@ def _count_rows(conn: sqlite3.Connection, table: str) -> int:
     row = cur.fetchone()
     assert row is not None
     return int(row[0])
-
-
-def _make_trade(trade_id: int, seller_id: int) -> TradeReadModel:
-    return TradeReadModel.create_from_trade_and_item(
-        trade_id=TradeId(trade_id),
-        seller_id=PlayerId(seller_id),
-        seller_name="seller",
-        buyer_id=None,
-        buyer_name=None,
-        item_instance_id=ItemInstanceId(trade_id),
-        item_name=f"item-{trade_id}",
-        item_quantity=1,
-        item_type=ItemType.EQUIPMENT,
-        item_rarity=Rarity.COMMON,
-        item_description="d",
-        item_equipment_type=EquipmentType.WEAPON,
-        durability_current=10,
-        durability_max=10,
-        requested_gold=TradeRequestedGold(100),
-        status=TradeStatus.ACTIVE,
-        created_at=datetime(2025, 1, 1, 12, 0, 0),
-    )
 
 
 @pytest.fixture
@@ -144,49 +109,6 @@ class TestSqliteUnitOfWorkConnectionSharing:
         try:
             n = _count_rows(conn2, "x")
             assert n == 1
-        finally:
-            conn2.close()
-
-
-class TestSqliteUnitOfWorkTradeReadModel:
-    def test_shared_connection_defers_commit_until_uow_commit(self, tmp_path: Path) -> None:
-        db = tmp_path / "t.db"
-        fac = SqliteUnitOfWorkFactory(db)
-        uow = fac.create()
-        uow.begin()
-        repo = SqliteTradeReadModelRepository.for_shared_unit_of_work(uow.connection)
-        repo.save(_make_trade(1, 1))
-        uow.commit()
-
-        conn2 = sqlite3.connect(str(db))
-        try:
-            conn2.row_factory = sqlite3.Row
-            cur = conn2.execute("SELECT trade_id FROM trade_read_models WHERE trade_id = 1")
-            assert cur.fetchone() is not None
-        finally:
-            conn2.close()
-
-    def test_shared_connection_rollbacks_trade_row(self, tmp_path: Path) -> None:
-        db = tmp_path / "t2.db"
-        fac = SqliteUnitOfWorkFactory(db)
-        # スキーマだけ先にコミットしておく（失敗トランザクションの rollback で DDL まで巻き戻ると後続 SELECT でテーブルが無い）
-        with fac.create() as bootstrap:
-            SqliteTradeReadModelRepository.for_shared_unit_of_work(bootstrap.connection)
-
-        uow = fac.create()
-        try:
-            with uow:
-                repo = SqliteTradeReadModelRepository.for_shared_unit_of_work(uow.connection)
-                repo.save(_make_trade(99, 1))
-                raise ValueError("fail")
-        except ValueError:
-            pass
-
-        conn2 = sqlite3.connect(str(db))
-        try:
-            conn2.row_factory = sqlite3.Row
-            cur = conn2.execute("SELECT trade_id FROM trade_read_models WHERE trade_id = 99")
-            assert cur.fetchone() is None
         finally:
             conn2.close()
 

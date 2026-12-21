@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜4 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜7 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -52,7 +52,7 @@
 
 | 残したもの | 消す順 |
 |---|---|
-| `in_memory_spot_repository.py`、`in_memory_guild_repository.py`、`in_memory_quest_repository.py`、`in_memory_trade_command_repository_provider.py`、`in_memory_recent_trade_read_model_repository.py` | 使っている試験の対象と一緒に、順 4〜6 |
+| `in_memory_spot_repository.py`、`in_memory_guild_repository.py`、`in_memory_quest_repository.py`、`in_memory_trade_command_repository_provider.py`、`in_memory_recent_trade_read_model_repository.py` | 順 6 (6-1) で消した |
 | `unit_of_work_factory_impl.py` の `InMemoryUnitOfWorkFactory` (環境変数で SQLite に切り替える関数は消した) | SNS の試験が使うので、SNS と一緒 |
 
 ### 1 本が大きいとき
@@ -63,7 +63,7 @@
 
 - 消すファイルを import している試験を、消すか直す
 - `pyproject.toml` の mypy の `files` から、空になったフォルダを外す。外さないと mypy が止まる
-- `.ci_test_file_seconds.json` は、消した試験のファイルの行が残っても動く。順 7 のあとに測り直す (D2660)
+- `.ci_test_file_seconds.json` は、消した試験のファイルの行が残っても動く。順 7 のあとに測り直した (D2660)
 - 試験どうしの借りも切る。消す試験の補助の関数を、残る試験が借りていたら、先に `tests/support/` へ出す
 
 ### 順 2 で消したもの
@@ -86,9 +86,9 @@
 `application/world_runtime` と `infrastructure/services` の 8 ファイル、7,243 行。古い世界を組み立てて回すものは、これで無くなった。順 4〜7 のコードは、それぞれの試験だけが使う。
 
 - 試験は、`world_runtime` に届くものを関数ごとに消した。1 つのファイルに、届くものと、残る古い側のコードやシナリオのデータを見るものが混ざっていれば、後のものを残した。見出しに `world_runtime` のことを書いたままのファイルも、中の試験は順 4〜7 の対象を見ている
-- 時計の代わりに `InMemoryGameTimeProvider` だけを借りていた試験は残した。時計は `tests/support/game_time_provider_in_memory.py` へ移した。使う試験と一緒に、順 5 と順 6 で消す
+- 時計の代わりに `InMemoryGameTimeProvider` だけを借りていた試験は残した。時計は `tests/support/game_time_provider_in_memory.py` へ移し、使う試験と一緒に 6-4 で消した
 - `tests/support` の `old_world_session.py`、`prompt_baseline.py`、`ticks_without_rollback_copies.py`、`tests/` の直下の `judgment_helpers.py`、`runtime_config_helpers.py`、`trace_helpers.py`、`memory_turn_helpers.py`、比べる資料の `tests/fixtures/prompts` は、使う試験が無くなったので消した
-- `tests/fixtures/scenarios` は残した。シナリオの読み込みの試験 (順 6) が、フォルダごと読む
+- `tests/fixtures/scenarios` は残した。フォルダごと読むシナリオの読み込みの試験と一緒に、6-5 で消した
 
 ### 順 4 の分け方
 
@@ -102,9 +102,51 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 4-4 (済み) | 引数の解決、失敗と繰り返しの扱い | 25 ファイル、6,878 行 |
 | 4-5 (済み) | `tool_catalog` と残り | 23 ファイル、3,368 行 |
 
-`contracts`、`services/world_llm_turn/types.py`、`tool_constants.py`、`tool_exposure.py`、`services/market_board_text.py`、`services/unified_recent_event_store.py`、`services/world_vocabulary.py` は、順 5 と順 6 の対象が使うので残る。一緒に消す。
+`contracts`、`services/world_llm_turn/types.py`、`tool_constants.py`、`tool_exposure.py`、`services/market_board_text.py`、`services/unified_recent_event_store.py`、`services/world_vocabulary.py` は、順 5 と順 6 の対象が使うので残した。このうち `types.py` と `unified_recent_event_store.py` は順 5、`tool_exposure.py`・`market_board_text.py`・`world_vocabulary.py` と `contracts/interfaces.py` は 6-5 で消した。残りは SNS の `public_sns/prompt_projection.py` か、残る試験が使う。
 
 4-1 では、残す試験が古いクライアントの組み立てを借りていた所を、新しい側の `LiteLLMClient.from_settings` に替えた。`test_llm_requests_and_records_stay_the_same.py` の、古い世界だけが渡していた引数を付ける場合は、`invoke` の引数を減らすとき (順 10) に一緒に消す。
+
+### 順 5 の分け方
+
+順 4 で空いたものも数え直し、使う側から 2 本に分けて消す。
+
+| 本 | 消すもの | src |
+|---|---|---|
+| 5-1 (済み) | Being と世界の snapshot。`application/being`、`domain/being`、`infrastructure/repository` の Being の保存先 2 つ | 62 ファイル、8,034 行 |
+| 5-2 (済み) | 観測、出会い、発話。`application` の `observation`・`encounter`・`speech`、`domain/memory`、`domain/intent` と、`application/llm` のうち順 4 で空いたもの | 80 ファイル、9,326 行 |
+
+`application/being/acting_being.py`、`application/llm` の 9 ファイル、`application/observation` の 5 ファイルは、順 6 と SNS のコードが使うので残した。`acting_being.py` と 2 つの `contracts/interfaces.py` は、使い手が無くなった 6-5 で消した。パッケージの `__init__.py` も残す。
+
+5-1 で、保存した snapshot を読むコードは無くなった。古い世界の run は、もう再開できない。新しい世界の再開は、`world.sqlite` と `beings.sqlite` を写して開く別の仕組みで、[persistence.md](../design/persistence.md) にある。
+
+### 順 6 の分け方
+
+数え直すと 239 ファイル、42,059 行。使う側から 5 本に分けて消す。
+
+| 本 | 消すもの | src |
+|---|---|---|
+| 6-1 (済み) | 保存先と小さな領域。`infrastructure/repository` と `infrastructure/events` のうち SNS が使わないもの、`application` の `inventory`・`quest`・`shop`・`guild` と `world` の一部 | 73 ファイル、7,545 行 |
+| 6-2 (済み) | 取引とモンスター、`application/world_graph` のうち tick ごとに動くもの (会議、同時操作、腐敗、反応、状態など)、`infrastructure/repository` の `in_memory_trade_repository.py` と `in_memory_player_inventory_repository.py` | 65 ファイル、10,277 行 |
+| 6-3 (済み) | 行為と場面。`application/world_graph` のうち、操作、場面の組み立て、受け渡し、攻撃 | 19 ファイル、9,167 行 |
+| 6-4 (済み) | 時間の進行と残り。`application` の `world_graph` の残り・`player`・`trace`・`observation`・`common`、`infrastructure/scenario` の `scenario_loader.py` と `parse_*.py`、`infrastructure/repository` の `in_memory_item_spec_repository.py`・`in_memory_player_status_repository.py`・`in_memory_player_profile_repository.py` | 66 ファイル、10,158 行 |
+| 6-5 (済み) | シナリオの読み込みの残り (`infrastructure/scenario`)、`data/scenarios/*.json` の 19 本、`application/llm` の `tool_exposure.py` と `services`、`application/being`、`application/llm` と `application/observation` の `contracts/interfaces.py` | 25 ファイル、5,789 行 |
+
+保存先を先に消せるのは、`src` に残るコードがどれも保存先を import しておらず、使い手が試験だけだったため。
+
+次の 5 ファイルは、SNS の試験だけが使うので、SNS と一緒に残す: `application/common/event_delivery.py`、`infrastructure/events` の `__init__.py`・`command_event_dispatcher.py`・`sns_event_handler_registry.py`、`infrastructure/unit_of_work/unit_of_work_factory_impl.py`。
+
+SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消した `world_tick_failure_isolation.py` の型を借りていた。確定後に失敗した配送を補助が自分で控える形に直して残した。
+
+### 順 7 の分け方
+
+順 6 で空いたものも数え直すと 166 ファイル、15,103 行。SNS と新しい側のどちらからも届かないもの。使う側から 2 本に分けて消す。
+
+| 本 | 消すもの | src |
+|---|---|---|
+| 7-1 (済み) | `domain/trade`、`domain/world_graph` が使わない `player`・`monster`・`shop`・`quest`・`skill`・`item`・`world`・`common` のコード、`application` の `world`・`world_graph` の残りと `common/interfaces.py` | 82 ファイル、5,832 行 |
+| 7-2 (済み) | `domain/world_graph` のうち SNS が引き連れていないものと、それだけが使う `player_outcome_enum.py` | 84 ファイル、9,271 行 |
+
+`domain/player`、`domain/monster`、`domain/world_graph` (33 ファイル) などの残りは、SNS が使う `in_memory_data_store.py` が読み込むので残る。
 
 ## 4. 種類ごとの一覧
 
@@ -126,6 +168,12 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
 | profile の `snapshot_save` と、真なら断る `run_scenario_experiment.py` の検査 | 新しい世界は snapshot を使わない。4 つの profile から消し、検査も消す |
+| `acquaintance.py` の `AcquaintanceRoster.meet` | `src` では使われていない (使っていた `player_acquaintances.py` は順 5 で消した)。新しい世界で名簿に載せるのは `introduce` と `hear_name_of` なので、会った回数は 1 より増えない。回数を数えないと決めたら、`met_count` と一緒に減らす |
+| `being.py` の `Being.move_to`、`memory_turn_clock.py` の `MemoryTurnReader` | `src` では使われていない。Being の試験と一緒に消す |
+| 記憶の保存先の `replace_all_by_being` | snapshot から戻すためのもの。`src` では使われていない。Being の試験の下ごしらえを替えてから消す |
+| `short_term_memory.py` の `lapse` と `Lapse`、`recent_events_text.py` と `short_term_memory_codec.py` の対応する分岐 | 古い世界の、迷いと一瞬の空白の行。`src` では書く所が無い。消す |
+| `short_term_memory.py` の `ShortTermMemoryOldestTurnsDroppedEvent` | 受け手が無い (trace に書いていた受け手は順 5 で消した)。記録に残すことを #2715 で扱っている |
+| `write_episodes_on_leaving.py` の `EpisodesOnLeaving.awaited_until_turn` | `src` では読まれていない (読んでいた `player_episode_writing.py` は順 5 で消した)。Being の試験と一緒に消す |
 | `being/infrastructure/scripted_action_choosing.py` | `src` では使われていない。使うのは Being と play_session の試験だけなので、`tests/` へ移す |
 
 ### 4-2. scripts
@@ -145,21 +193,19 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 残す | `tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment`、`docs` |
 | 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures` |
 | 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
-| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_fakes.py`、`command_scope_stack.py`、`overflow_sinks.py`、`trace_recorders.py`、`game_time_provider_in_memory.py`。使うのは古い側の試験と `tests/support` の中だけ。ほかは順 3 で消した |
+| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_stack.py`。使うのは SNS の試験だけなので、SNS と一緒に扱う。ほかは順 3、6-1、6-3、6-4 で消した |
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
-| 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験。`test_jev_typed_judgment_probe.py` は順 4 で消した |
+| 消した (`tests/quality`) | `-m quality` で回す `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験 (6-5)、`test_scenario_state_display_inventory.py` (6-4)、`test_jev_typed_judgment_probe.py` (順 4) |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
 | 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` (最後の 2 つは順 4 で消した) |
 | 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |
 
-golden の試験を消すと、CI の `quality-goldens` の job で回る試験が無くなる。job も一緒に消す。
+`-m quality` で回る試験が無くなったので、CI の `quality-goldens` の job と、`pytest.ini` の `quality` の marker も 6-5 で消した。
 
 残す試験が、古い側のものを借りている所。消す前に直す:
 
 | 試験 | 借りているもの | 直す時期 |
 |---|---|---|
-| `tests/being/infrastructure/test_in_memory_episode_repository.py` | `application/being` の変換 | 順 5 |
-| `tests/being/domain/test_being.py` | `PlayerId`、`WorldId` (取り違えないことを見るため) | 順 7 |
 | `tests/being/application/test_episode_index_revision_tool.py`、`tests/eventing/test_aggregate_root.py` | `action_argument_classification`、`domain/common` の集約の基底 | 順 8 |
 
 ### 4-4. SNS を残すときに切る所
@@ -191,7 +237,7 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 
 - 残す: `game_world_*` の 2 本、`smoke_stub_game_world*` の 2 本、`data/scenarios/*.yaml` の 4 本、`data/scenarios/common/`
 - 消した (順 2): ほかの profile など 19 本 (run の profile 17 本と、`issue_1429_*` の実験の定義 2 本)
-- 消す (順 6): `data/scenarios/*.json` の 19 本。#2236 で決まっている。`infrastructure/scenario` の試験が読むので、読み込みのコードと一緒に消す
+- 消した (6-5): `data/scenarios/*.json` の 19 本。中身はタグ `before-old-world-removal` から読める
 - 消してよさそう: `data/maps/*.json` の 4 つ。コード、試験、文書から名前で参照されていない
 
 ### 4-6. 文書とスキル
@@ -199,7 +245,9 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 | 扱い | もの |
 |---|---|
 | 消した (順 2) | `docs/old_world_runs.md` と、CLAUDE.md の「古い世界の run」。`docs/README.md`、`docs/running_scenarios.md`、`.env.example` からの参照と、`docs/running_scenarios.md` の JSON のシナリオの注意も外す |
-| 直す | CLAUDE.md の「アーキテクチャ」の図と 1 ターンの流れ、ドメイン例外の参考先。`docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`.env.example` |
+| SNS と一緒に消す | `docs/domain_events_sync_async_rules.md`。表にある登録のうち、残るのは SNS のものだけ |
+| 直した (順 7 のあと) | CLAUDE.md の「アーキテクチャ」、ドメイン例外の参考先、`-m quality` の説明、消したクラスを使った例 |
+| 直す | `docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`.env.example` |
 | 直す (古い側を消すのを待たずにできる) | `docs/trace_observability_review.md`。CLAUDE.md と PR のテンプレートから案内され、これからも使う。「発火・配信・表示」の節が、recipient strategy、formatter、`schedules_turn` という古い世界の仕組みで書かれているので、新しい世界の言葉 (ドメインイベント、刺激への翻訳と知覚、本人の観測とプロンプト) に書き直す |
 | 作り直す (#2672) | `trace-analysis` スキル (古い trace の種類を読む) |
 | 記録として残す | `docs/design_decisions/`、`docs/memory_system/`、`docs/experiments/`、`docs/quality_checks/` の過去の検証、`docs/test_audits/`、`docs/refactoring/`、`docs/refactor_plans/`、この `inventory/` |
