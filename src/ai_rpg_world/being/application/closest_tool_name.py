@@ -66,16 +66,11 @@ def _closest(requested: str, valid_list: list[str]) -> tuple[str | None, float]:
     return best, best_score
 
 
-def format_unsupported_tool_message(*, requested: str, valid_tools: Iterable[str], suggestion: str | None) -> str:
-    """使える tool の一覧は、提案が外れても選び直せるよう、提案の有無によらず添える。"""
-    valid_sorted = sorted(v for v in valid_tools if isinstance(v, str) and v)
-    head = f"未対応のツールです: {requested}"
-    if suggestion:
-        head += f"。もしかして '{suggestion}' ですか?"
-    else:
-        head += "。"
-    tail = f" 現在使える tool: [{', '.join(valid_sorted)}]"
-    return head + tail
+def _unsupported_tool_message(requested: str, valid_tools: list[str], suggestion: str | None) -> str:
+    """選べるツールの一覧は、提案が外れても選び直せるよう、提案の有無によらず添える。"""
+    guess = "" if suggestion is None else f"「{suggestion}」のことかもしれない。"
+    listed = "".join(f"「{name}」" for name in sorted(valid_tools)) or "(なし)"
+    return f"「{requested}」という行動は無かった。{guess}選べるのは{listed}。"
 
 
 @dataclass(frozen=True)
@@ -88,23 +83,20 @@ class UnsupportedToolFailure:
 
 
 def unsupported_tool_failure(
-    *, requested: str, valid_tools: Iterable[str], call_id: str, now: ObservedTime, action_summary: str
+    *, requested: str, valid_tools: Iterable[str], call_id: str, now: ObservedTime, told_of_unused: str
 ) -> UnsupportedToolFailure:
     """別のツールとして実行すると引数の写し替えが要るので、近い名前を添えて失敗のまま返す (design_decisions #231)。"""
     valid = list(valid_tools)
     suggestion = suggest_closest_tool_name(requested, valid)
     return UnsupportedToolFailure(
-        taken=ActionTaken(call_id=call_id, action_summary=action_summary, accepted=False, time=now),
-        noticed=own_action_noticed(
-            format_unsupported_tool_message(requested=requested, valid_tools=valid, suggestion=suggestion), now
-        ),
+        taken=ActionTaken(call_id=call_id, action_summary=f"「{requested}」を選んだ", accepted=False, time=now),
+        noticed=own_action_noticed(_unsupported_tool_message(requested, valid, suggestion) + told_of_unused, now),
         suggestion=suggestion,
     )
 
 
 __all__ = [
     "UnsupportedToolFailure",
-    "format_unsupported_tool_message",
     "suggest_closest_tool_name",
     "unsupported_tool_failure",
 ]

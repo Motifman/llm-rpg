@@ -156,7 +156,7 @@ class TakeChosenAction:
     def __call__(self, command: TakeChosenActionCommand) -> ReplyToChosenAction:
         chosen, now = self._scope.read(lambda facts: self._read(facts, command))
         entrances = _ActionEntrancesOf(self._settle, self._carry_out, self._design, command, now, self._misfits)
-        return chosen.entered_through(entrances).warned(chosen.warnings)
+        return chosen.entered_through(entrances)
 
     def _read(
         self, facts: WorldFacts, command: TakeChosenActionCommand

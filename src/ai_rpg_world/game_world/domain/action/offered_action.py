@@ -16,6 +16,7 @@ class OfferedValue:
     name: str
     label: str
     hidden_as: str | None = None
+    told_when_unused: str | None = None
     max_length: int | None = None
     listed: bool = False
     fixed_values: tuple[str, ...] = ()
@@ -43,10 +44,12 @@ ITEM = OfferedValue("item", "品物")
 RECIPIENT = OfferedValue("to", "渡す相手")
 DECISION = OfferedValue("decision", "決めごと", listed=True)
 BALLOT = OfferedValue("choice", "選び先", listed=True)
+INLINE_SPEECH_LEFT_UNSAID = "添えた一言は、誰にも言わなかった。"
 SAY_INLINE = OfferedValue(
     "say_inline",
     "この行動をしながら発する一言 (任意、200 字以内)。書き方は【この世界の決まり】。",
     hidden_as="発言",
+    told_when_unused=INLINE_SPEECH_LEFT_UNSAID,
     max_length=200,
     optional=True,
 )
@@ -55,6 +58,7 @@ INTRODUCTION_WORDS = OfferedValue(
     SAY_INLINE.name,
     "名乗りながら言う一言 (任意、200 字以内)。書き方は【この世界の決まり】。",
     hidden_as="発言",
+    told_when_unused=INLINE_SPEECH_LEFT_UNSAID,
     max_length=200,
     optional=True,
 )

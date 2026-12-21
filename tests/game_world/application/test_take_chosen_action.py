@@ -320,7 +320,7 @@ class TestTakeChosenAction:
     def test_inline_speech_is_spoken_in_an_ordinary_voice_before_the_main_action(
         self, mine_village: WorldDesign
     ) -> None:
-        """待つ行動に一言を添えると、その一言がふつうの声の話す試みとして確定してから、待つことが確定する (#2690)。"""
+        """待つ行動に一言を添えると、その一言がふつうの声の話す試みとして確定してから、待つことが確定する (#2690)。言わなかったとは伝えない (#2689)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("wait", say_inline="少し休もう")
@@ -328,6 +328,7 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert [type(attempt).__name__ for attempt in office.acted()] == ["SpeechAttempt", "WaitAttempt"]
         assert office.acted()[0] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("少し休もう"))
+        assert reply.warnings == ()
 
     def test_holding_an_item_with_inline_speech_takes_effect_and_speaks(self, mine_village: WorldDesign) -> None:
         """カンテラを手に持つ行動に一言を添えると、一言がふつうの声の話す試みとして確定してから、手に持つことが確定する (#2377、#2690)。"""
@@ -379,13 +380,14 @@ class TestTakeChosenAction:
         assert reply.was_waiting() is False
 
     def test_inline_speech_is_still_spoken_when_the_main_action_is_refused(self, mine_village: WorldDesign) -> None:
-        """主の行為が断られても、添えた一言は話す試みとして確定し、返事は主の行為の断りになる。"""
+        """主の行為が断られても、添えた一言は話す試みとして確定し、返事は主の行為の断りになる。一言は言えたので、言わなかったとは伝えない (#2689)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="0000", say_inline="違ったか")
 
         assert isinstance(reply, ActionRefused)
         assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("違ったか"))]
+        assert reply.warnings == ()
 
     def test_inline_speech_on_speaking_is_warned_and_the_content_is_spoken(self, mine_village: WorldDesign) -> None:
         """ゲンが話すに content「おい」と添える一言「待ってくれ」を書くと、話すは content の「おい」だけで確定し、一言は話さずに「「話す」では「say_inline」を指定できないので、使わなかった。」と警告する (#2459、run の _004 のサヨ)。"""
@@ -424,6 +426,7 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert office.acted() == [IntroductionAttempt(_GEN, IntroductionWords(SpeechContent("よろしく頼む")))]
         assert office.voices() == ["{actor}が「よろしく頼む」と名乗った。"]
+        assert reply.warnings == ()
         summary = reply.outcome.summary
         assert not isinstance(summary, UnsummarizedAction)
         assert summary.template.template == "名乗った: 「よろしく頼む」"
@@ -459,12 +462,15 @@ class TestTakeChosenAction:
         assert summary.template.template == "名乗った"
 
     def test_inline_speech_is_not_spoken_when_the_main_action_is_guided(self, mine_village: WorldDesign) -> None:
-        """主の行為が案内になったときは、添えた一言も話す試みにならず、世界に何も起きない。"""
+        """主の行為が案内になったときは、添えた一言も話す試みにならず、世界に何も起きない。案内の後ろに、誰にも言わなかったことが付き、一言が無ければ付かない (#2689)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("travel_to", destination="北の坑道", say_inline="行ってくる")
+        without_remark = office.gen_chooses("travel_to", destination="北の坑道")
 
-        assert isinstance(reply, TurnGuidance)
+        assert isinstance(reply, TurnGuidance) and isinstance(without_remark, TurnGuidance)
+        assert reply.text == f"{without_remark.text}添えた一言は、誰にも言わなかった。"
+        assert "一言" not in str(without_remark.text)
         assert office.acted() == [] and office.failed() == []
 
     def test_blank_inline_speech_is_treated_as_not_added(self, mine_village: WorldDesign) -> None:
@@ -595,6 +601,15 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert text_naming_people(reply.text) == (
             "「机」は選べなかった。「相手」(物も人も)に選べるのは「金庫」「事務机」「カンテラ」「サヨ」。"
         )
+
+    def test_unsaid_remark_is_told_after_a_guide_that_names_people(self, mine_village: WorldDesign) -> None:
+        """人の呼び名を並べる案内でも、一言を添えていれば、同じ案内の後ろに、誰にも言わなかったことが付く (#2689)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("interact", target="机", how="調べる", say_inline="見てくれ")
+
+        assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
+        assert text_naming_people(reply.text).endswith("「サヨ」。添えた一言は、誰にも言わなかった。")
 
     def test_spoken_words_that_match_another_choice_are_not_taken_for_it(self, mine_village: WorldDesign) -> None:
         """届け方に無い「大声」で、中身に行き先の名前「井戸」を話そうとすると、中身は自由に書く値なので「行く」へは案内せず、届け方に選べるものを並べる。"""
