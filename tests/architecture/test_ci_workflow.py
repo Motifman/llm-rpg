@@ -128,7 +128,26 @@ def test_the_test_job_spreads_pytest_across_the_runner_cores() -> None:
     arguments = _test_job_pytest_arguments()
 
     assert _option_value(arguments, "-n") == "auto"
-    assert "--dist=worksteal" in arguments
+
+
+def test_each_test_file_goes_whole_to_one_worker_in_the_order_given() -> None:
+    """CI は、ファイルを 1 つの worker にまるごと渡し、渡された順 (時間のかかる順) に始める。
+
+    class に 1 回の準備は、同じ class の試験が worker に分かれると作り直される。
+    重いファイルをあとに始めると、ほかの worker がそれを待つ。
+    """
+    arguments = _test_job_pytest_arguments()
+
+    assert "--dist=loadfile" in arguments
+    assert "--no-loadscope-reorder" in arguments
+
+
+def test_a_crashed_worker_ends_the_test_job() -> None:
+    """worker の Python が途中で落ちたら、代わりの worker を立てずに、job を失敗で終わらせる。
+
+    loadfile は落ちた試験を代わりの worker へ配り直し、試験が終わらないことがある。
+    """
+    assert "--max-worker-restart=0" in _test_job_pytest_arguments()
 
 
 def test_every_group_of_test_files_has_its_own_matrix_job() -> None:

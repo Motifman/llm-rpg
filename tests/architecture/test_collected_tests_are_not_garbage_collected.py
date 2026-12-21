@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gc
+import weakref
 
 
 def test_collected_tests_are_out_of_reach_of_the_gc() -> None:
@@ -10,6 +11,16 @@ def test_collected_tests_are_out_of_reach_of_the_gc() -> None:
     assert gc.get_freeze_count() > 0
 
 
+class _PointsToItself:
+    def __init__(self) -> None:
+        self.itself = self
+
+
 def test_gc_still_runs_for_what_the_tests_make() -> None:
-    """集める間だけ止めた GC は、試験が走るときには動いていて、試験が作った循環を片付ける。"""
-    assert gc.isenabled()
+    """試験が作った循環は、gc.collect() を呼ばなくても、物を作り続けるうちに GC が片付ける。"""
+    abandoned = weakref.ref(_PointsToItself())
+    made: list[list[object]] = []
+    while abandoned() is not None and len(made) < 100_000:
+        made.append([])
+
+    assert abandoned() is None

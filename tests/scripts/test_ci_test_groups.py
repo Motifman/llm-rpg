@@ -95,10 +95,12 @@ class TestSecondsInLogs:
 
 
 def test_files_command_prints_the_files_of_the_group(capsys: pytest.CaptureFixture[str]) -> None:
-    """files 1 3 は、3 組に分けた 1 組目のファイルを 1 行に 1 つ、名前の順に出す。"""
+    """files 1 3 は、3 組に分けた 1 組目のファイルを 1 行に 1 つ、時間のかかる順に出す。"""
     main(["files", "1", "3"])
 
     printed = capsys.readouterr().out.splitlines()
     seconds = json.loads((_REPO_ROOT / SECONDS_OF_TEST_FILES).read_text(encoding="utf-8"))
     assert printed == split_into_groups(all_test_files(_REPO_ROOT), seconds, 3)[0]
-    assert printed == sorted(printed)
+    assert [seconds.get(file, 0.0) for file in printed] == sorted(
+        (seconds.get(file, 0.0) for file in printed), reverse=True
+    )
