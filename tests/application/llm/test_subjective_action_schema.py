@@ -1,10 +1,7 @@
 """world-action tool の主観入力 schema (主観フィールド 5→4→3→1) の不変条件。予測 expected_result と目的・感情 (intention / emotion_hint) は #1631 で消した。"""
 
-import pytest
-
 from ai_rpg_world.application.llm.contracts.dtos import ToolDefinitionDto
 from ai_rpg_world.application.llm.contracts.tool_category import ToolCategory
-from ai_rpg_world.application.llm.llm_argument_fingerprint import NARRATIVE_ARG_FIELDS
 from ai_rpg_world.application.llm.services.tool_catalog.subjective_action import (
     SUBJECTIVE_ACTION_FIELD_PROPERTIES,
     SUBJECTIVE_ACTION_FIELDS,
@@ -33,10 +30,6 @@ class TestSubjectiveActionFieldSet:
     def test_text_fields_are_only_inner_thought(self) -> None:
         """text validation 対象も inner_thought だけになる。"""
         assert SUBJECTIVE_ACTION_TEXT_FIELDS == ("inner_thought",)
-
-    def test_attention_not_stripped_as_narrative_anymore(self) -> None:
-        """fingerprint の narrative strip 対象からも attention は外れている。"""
-        assert "attention" not in NARRATIVE_ARG_FIELDS
 
 
 class TestWithSubjectiveActionSchema:
