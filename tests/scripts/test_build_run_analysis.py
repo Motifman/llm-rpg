@@ -1,0 +1,486 @@
+"""scripts/build_run_analysis.py が、run の記録だけから、数字と表の入った 1 枚の HTML を作ることを保証する。"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from html.parser import HTMLParser
+from pathlib import Path
+from typing import Any
+
+import pytest
+from scripts.build_run_analysis import main
+from scripts.run_scenario_experiment import main as run_experiment
+
+from ai_rpg_world.being.contract import (
+    UNKNOWN,
+    EnvironmentNotice,
+    Observation,
+    ObservedTime,
+    OccurrenceOrder,
+    SeenOrHeard,
+)
+from ai_rpg_world.being.contract.observation import Route
+from ai_rpg_world.being.contract_json.observation_json import observation_to_json
+from ai_rpg_world.experiment.infrastructure import game_world_run
+from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
+from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, rewrite_rows
+
+
+class _Page(HTMLParser):
+    def __init__(self, text: str) -> None:
+        super().__init__()
+        self.ids: list[str] = []
+        self.links: list[str] = []
+        self.tags: list[str] = []
+        self.outside: list[str] = []
+        self.words: list[str] = []
+        self.feed(text)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.tags.append(tag)
+        for name, value in attrs:
+            if name == "id":
+                self.ids.append(value or "")
+            if name == "href" and value is not None and value.startswith("#"):
+                self.links.append(value[1:])
+            elif name in ("src", "href"):
+                self.outside.append(value or "")
+
+    def handle_data(self, data: str) -> None:
+        if self.tags[-1] not in ("style", "script"):
+            self.words.append(data)
+
+    @property
+    def text(self) -> str:
+        return "".join(self.words)
+
+
+def _lines(path: Path) -> list[str]:
+    return [line for line in path.read_text(encoding="utf-8").split("\n") if line]
+
+
+def _noticed(text: str, *, route: Route, wakes: bool | None, world_round: int = 1) -> dict[str, Any]:
+    observation = Observation(
+        body=text,
+        route=route,
+        time=ObservedTime(display=f"{world_round} 日目"),
+        subject_is_self=False,
+        subject_name=UNKNOWN,
+        source=UNKNOWN,
+        place=UNKNOWN,
+        addressed_to_self=UNKNOWN,
+        wants_wake=wakes,
+        order=OccurrenceOrder(environment="w", value=world_round - 1),
+    )
+    return {"perception": {"turn": 1, "observation": observation_to_json(observation)}}
+
+
+def _keep_states(path: Path, table: str, states: list[tuple[str, dict[str, Any]]]) -> None:
+    connection = sqlite3.connect(path)
+    connection.execute(f"CREATE TABLE {table} (kind TEXT, state TEXT)")
+    connection.executemany(f"INSERT INTO {table} VALUES (?, ?)", [(kind, json.dumps(state)) for kind, state in states])
+    connection.commit()
+    connection.close()
+
+
+def _keep_memory(run: Path, being_id: str, experiences: list[dict[str, Any]]) -> None:
+    state = {"being_id": being_id, "experiences": experiences}
+    _keep_states(run / "beings.sqlite", "being_state", [("short_term_memory", state)])
+
+
+def _html(run: Path, *options: str) -> str:
+    assert main([str(run), *options]) == 0
+    return (run / "analysis.html").read_text(encoding="utf-8")
+
+
+def _page(run: Path, *options: str) -> _Page:
+    return _Page(_html(run, *options))
+
+
+def _prompt(*events: str) -> dict[str, Any]:
+    lines = "\n".join(f"- [1 日目] {event}" for event in events)
+    content = f"【直近の出来事】\n{lines}\n\n【メモ】\n(なし)"
+    messages = [{"role": "user", "content": content}]
+    return {"messages": messages, "system_prompt_id": None, "toolset_id": None}
+
+
+def _speaking(text: str, **arguments: Any) -> dict[str, Any]:
+    return {"name": "speak", "arguments": {"content": text, **arguments}}
+
+
+class TestThePageOfAPlayedRun:
+    """入口から回したスタブの run の画面が、決まった並びで、1 枚で読めることを保証する。"""
+
+    def test_page_reads_from_the_overview_down_to_every_hand(self, tmp_path: Path) -> None:
+        """画面は、概要、出来事の流れ、見どころ、詳しい数字、すべての手の順に並び、手の数、終わり方、人の終わりが入る。"""
+        run = tmp_path / "r"
+        run_experiment(["--profile", "smoke_stub_game_world", "--out", str(run), "--max-world-ticks", "1"])
+
+        page = _page(run)
+
+        order = [name for name in page.ids if name in ("top", "nagare", "midokoro", "suji", "te")]
+        assert order == ["top", "nagare", "midokoro", "suji", "te"]
+        assert "手の数4 手 (4 人)" in page.text.partition("詳しい数字")[2]
+        assert "行えた手4 / 4 手 (100%)" in page.text
+        assert "巡りの上限まで回った" in page.text
+        assert page.text.count("終わり: 決着なし") == 4
+
+    def test_overview_keeps_only_what_tells_how_the_run_went(self, tmp_path: Path) -> None:
+        """概要には、シナリオ、モデル、回った巡り、終わり方、費用、時間、行えた手と断られた手だけがあり、commit などは詳しい数字にある。"""
+        text = _page(record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()})).text
+
+        overview, _, rest = text.partition("出来事の流れ")
+        for name in ("シナリオの hash", "commit", "profile"):
+            assert name not in overview and name in rest
+
+    def test_refused_choices_add_up_to_what_the_run_counted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """でたらめに選ぶスタブで回した run では、失敗の欄の数が、run_end の数えた断られた手と選び間違いの数に合う。"""
+        monkeypatch.setattr(
+            game_world_run, "MurmuringActionChoosing", lambda: RandomActionChoosing(seed=0, explores=True)
+        )
+        run = tmp_path / "r"
+        run_experiment(["--profile", "smoke_stub_game_world", "--out", str(run), "--max-world-ticks", "3"])
+
+        text = _page(run).text
+
+        ending = json.loads((run / "trace.jsonl").read_text(encoding="utf-8").strip().split("\n")[-1])["payload"]
+        rows = [json.loads(line)["result"] for line in _lines(run / "prompt_dataset" / "turn_results.jsonl")]
+        own = sum(row["outcome"] == "OWN_TOOL_REFUSED" for row in rows)
+        counted = ending["refused_actions"]["total"] + ending["misfit_choices"]["total"] + own
+        assert counted > 0
+        assert f"断られた手と選び間違い: {counted} / {len(rows)} 手" in text
+
+    def test_page_needs_nothing_from_outside(self, tmp_path: Path) -> None:
+        """外のファイルを読む src や href は無く、外との通信を禁じる印が付き、押す先はすべて同じ画面の中にある。"""
+        text = _html(record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}))
+
+        page = _Page(text)
+
+        assert page.outside == []
+        assert "Content-Security-Policy\" content=\"default-src 'none';" in text
+        assert set(page.links) <= set(page.ids)
+
+    def test_parts_for_the_ai_are_visibly_unwritten(self, tmp_path: Path) -> None:
+        """AI が書く 4 つの欄は、空ではなく、まだ書いていないと書いてある。"""
+        page = _page(record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}))
+
+        for title in ("どんな run だったか", "転機", "面白かった所", "直したい所"):
+            assert f"{title}まだ書いていない" in page.text
+
+
+class TestWhatAgentsSawAndSaid:
+    """エージェントの文を、壊さず、画面の部品にせずに載せることを保証する。"""
+
+    def test_markup_in_the_texts_stays_text(self, tmp_path: Path) -> None:
+        """発言、心の声、プロンプト、道具の名前に HTML の記号があっても、タグにならず、書いたとおりの文で出る。"""
+        evil = "</script><img src=x onerror=alert(1)>&amp;\"'"
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": {**result(), "noticed": evil}})
+        change_call(
+            run,
+            "a",
+            character_name=evil,
+            prompt=_prompt(evil),
+            output={"name": evil, "arguments": {"content": evil, "inner_thought": evil}},
+        )
+
+        text = _html(run)
+
+        page = _Page(text)
+        assert "img" not in page.tags
+        assert (page.tags.count("script"), text.count("</script>")) == (2, 2)
+        assert f"「{evil}」" in page.text and f"心の声{evil}" in page.text and f"本人に出た文{evil}" in page.text
+
+    def test_whole_prompt_can_be_put_back_together(self, tmp_path: Path) -> None:
+        """手ごとのプロンプトは行の番号で持ち、番号をたどると、U+2028 を含む文も送ったとおりの全文に戻る。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING, "b": CHOOSING}, {}, system="指示\n指示の 2 行目")
+        prompt = _prompt("鐘が\u2028鳴った。", "鐘が\u2028鳴った。")
+        change_call(run, "b", prompt=prompt)
+
+        found = re.search(r'id="prompts">(.*?)</script>', _html(run), flags=re.DOTALL)
+
+        assert found is not None
+        prompts = json.loads(found.group(1))
+        texts = {name: "\n".join(prompts["lines"][i] for i in at) for name, at in prompts["texts"].items()}
+        assert texts["te1-system"] == "指示\n指示の 2 行目"
+        assert texts["te2-user"] == prompt["messages"][0]["content"]
+
+    def test_only_what_is_new_since_the_last_hand_is_listed(self, tmp_path: Path) -> None:
+        """手には、同じ人の前の手のあとに増えた出来事だけが出て、自分の行動の行は出ない。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING, "b": CHOOSING}, {})
+        change_call(run, "a", prompt=_prompt("鐘が鳴った。"))
+        change_call(run, "b", prompt=_prompt("鐘が鳴った。", "[行動] 待った", "雨が降りだした。"))
+
+        second = _page(run).text.rpartition("この手の前に知ったこと")[2]
+
+        assert "雨が降りだした。" in second
+        assert "鐘が鳴った。" not in second and "[行動]" not in second
+
+    def test_hand_whose_events_do_not_continue_is_marked(self, tmp_path: Path) -> None:
+        """前の手の出来事が 1 つも残っていない手には、あいだの出来事が出ていないことがあると書き、記録の欠けに数える。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING, "b": CHOOSING}, {})
+        change_call(run, "a", prompt=_prompt("鐘が鳴った。"))
+        change_call(run, "b", prompt=_prompt("雨が降りだした。"))
+
+        assert "前の手から出来事がつながらない手: 1 / 2 手 (50%) 1 巡り目 エイダ" in _page(run).text
+
+    def test_event_known_to_half_of_the_people_is_listed_once(self, tmp_path: Path) -> None:
+        """人の半分以上が知った出来事は、最初に知った手への印つきで 1 度だけ並び、1 人だけが知ったことと発言は並ばない。"""
+        run = record_run(tmp_path / "r", {name: CHOOSING for name in "abcd"}, {})
+        heard = {
+            "a": ["門が開いた。", "ベンが「行こう」と言った。"],
+            "b": ["門が開いた。", "ベンが「行こう」と言った。"],
+            "c": ["足をくじいた。"],
+            "d": [],
+        }
+        for name, events in heard.items():
+            change_call(
+                run, name, being_id=name, character_name=name, prompt=_prompt(*events), output=_speaking("行こう")
+            )
+
+        listed = _page(run).text.partition("同じ文がほかにもある出来事は除く。")[2].partition("転機")[0]
+
+        assert listed == "1 巡り目[1 日目] 門が開いた。2 / 4 人、知って最初の手: 1 巡り目 a"
+
+
+class TestWhereTheRunTurned:
+    """目立つ出来事、死亡、結末が、シナリオの言葉に頼らず記録から出ることを保証する。"""
+
+    def test_notice_that_wakes_people_stands_out_and_is_starred(self, tmp_path: Path) -> None:
+        """世界が手を止めさせるつもりで知らせた出来事は、1 人にしか届かなくても目立つ出来事に並び、起きた巡りの ★ から飛べる。"""
+        run = record_run(tmp_path / "r", dict.fromkeys("ab", CHOOSING), {})
+        for name in "ab":
+            change_call(run, name, being_id=name, character_name=name, prompt=_prompt("ベンが門を眺めている。"))
+        experiences = [
+            _noticed("ベンが門を眺めている。", route=SeenOrHeard(), wakes=False),
+            {"attempt": {}},
+            _noticed("山が崩れた。", route=EnvironmentNotice(), wakes=True, world_round=3),
+            _noticed("夜になった。", route=EnvironmentNotice(), wakes=False, world_round=3),
+        ]
+        _keep_memory(run, "a", experiences)
+
+        page = _page(run)
+
+        outstanding, _, others = page.text.partition("全員が知ったものだけを並べた。")[2].partition("ほかの出来事")
+        assert outstanding.startswith("3 巡り目[3 日目] 山が崩れた。1 / 2 人")
+        assert "ベンが門を眺めている。" not in outstanding and "ベンが門を眺めている。" in others
+        assert "夜になった。" not in outstanding
+        assert "3★" in page.text and page.links.count("dekigoto1") == 1
+
+    def test_old_event_of_unknown_kind_stands_out_only_when_everyone_knew(self, tmp_path: Path) -> None:
+        """終わりの記憶に残っていない出来事は、全員が知ったものだけが目立つ出来事に入り、起きた時刻の巡りに ★ が付く。"""
+        run = record_run(tmp_path / "r", dict.fromkeys("abc", CHOOSING), {})
+        for name, events in {
+            "a": ["鐘が鳴った。", "門が開いた。"],
+            "b": ["鐘が鳴った。", "門が開いた。"],
+            "c": ["鐘が鳴った。"],
+        }.items():
+            change_call(run, name, being_id=name, character_name=name, prompt=_prompt(*events), world_tick=4)
+        now = {
+            "messages": [{"role": "user", "content": "現在時刻: 1 日目"}],
+            "system_prompt_id": None,
+            "toolset_id": None,
+        }
+        first = json.loads(_lines(run / "prompt_dataset" / "calls.jsonl")[0])
+        rows = [json.loads(line) for line in _lines(run / "prompt_dataset" / "calls.jsonl")]
+        rewrite_rows(
+            run / "prompt_dataset" / "calls.jsonl",
+            [{**first, "llm_call_id": "z", "prompt": now, "world_tick": 1}, *rows],
+        )
+
+        outstanding, _, others = (
+            _page(run).text.partition("全員が知ったものだけを並べた。")[2].partition("ほかの出来事")
+        )
+
+        assert outstanding.startswith("2 巡り目[1 日目] 鐘が鳴った。3 / 3 人") and "門が開いた。" not in outstanding
+        assert "門が開いた。" in others
+
+    def test_unreadable_memory_is_said_to_be_missing(self, tmp_path: Path) -> None:
+        """終わりの記憶が無いか形の違う run では、知らせの種類が出ていないことを、記録の欠けに書く。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {})
+        _keep_states(run / "beings.sqlite", "being_state", [("short_term_memory", {"being_id": "a"})])
+
+        assert "r: 終わりの記憶を読めない" in _page(run).text
+
+    def test_memory_with_one_unknown_experience_is_said_to_be_unreadable(self, tmp_path: Path) -> None:
+        """終わりの記憶に、知らない形の経験が 1 つでもあれば、読めた分だけを黙って出さず、読めないと書く。考えの途切れ (lapse) は知っている形。"""
+        known = [{"attempt": {}}, _noticed("山が崩れた。", route=EnvironmentNotice(), wakes=True), {"lapse": {}}]
+        readable, changed = (record_run(tmp_path / name, {"a": CHOOSING}, {}) for name in ("readable", "changed"))
+        _keep_memory(readable, "a", known)
+        _keep_memory(changed, "a", [*known, {"a_kind_of_a_later_version": {}}])
+
+        assert "山が崩れた。" in _page(readable).text and "終わりの記憶を読めない" not in _page(readable).text
+        assert "changed: 終わりの記憶を読めない" in _page(changed).text
+
+    def test_people_end_in_words_that_fit_every_scenario(self, tmp_path: Path) -> None:
+        """人の終わりは、死亡、生きて終わった、決着なしのどれかで出て、死んだ巡りに † が付く。結末の文はシナリオの写しから取り、無ければ中だけの名前と断って出す。"""
+        names = {"a": "アン", "b": "ベン", "c": "シア", "d": "ダン"}
+        run = record_run(
+            tmp_path / "r", dict.fromkeys(names, CHOOSING), {}, conditions={"scenario_path": "data/scenarios/s.yaml"}
+        )
+        for being_id, name in names.items():
+            change_call(run, being_id, being_id=being_id, character_name=name)
+        (run / "s.yaml").write_text(
+            'outcomes:\n  won: { announcement: "{each_person}は門を出た。" }\n', encoding="utf-8"
+        )
+        ends = {"a": {"outcome_id": "won"}, "b": {"died": {}}, "c": {"undecided": {}}, "d": {"outcome_id": "lost"}}
+        outcomes = [{"person": person, "outcome": outcome} for person, outcome in ends.items()]
+        states: list[tuple[str, dict[str, Any]]] = [
+            ("person_outcomes", {"world_id": "w", "outcomes": outcomes}),
+            ("person_vitals", {"person": "a", "life_state": {"alive": {}}}),
+            ("person_vitals", {"person": "b", "life_state": {"dead": {"died_at": 1}}, "a_field_of_a_later_version": 1}),
+        ]
+        _keep_states(run / "world.sqlite", "world_state", states)
+
+        text = _page(run).text
+
+        flow = text.partition("出来事の流れ")[2].partition("詳しい数字")[0]
+        assert "2†" in flow and "終生きて終わった死亡決着なし生きて終わった" in flow and "lost" not in flow
+        assert "アン 1 手、終わり: 生きて終わったアンは門を出た。" in text
+        assert "記録に無い (シナリオの中だけの名前: lost)" in text
+
+
+class TestTheNumbers:
+    """数字が分母つきで正しく、記録の無い数を 0 と見せないことを保証する。"""
+
+    def test_run_without_results_says_so_instead_of_zero(self, tmp_path: Path) -> None:
+        """結果の記録が無い run では、行えた手、断られた手、失敗の欄に「この run には記録が無い」と出る。"""
+        text = _page(record_run(tmp_path / "r", {"a": CHOOSING}, {})).text
+
+        assert "行えた手この run には記録が無い" in text
+        assert "断られた手と選び間違いこの run には記録が無い" in text
+        assert "失敗この run には記録が無い" in text
+        assert "どうなったかの記録がある手: 0 / 1 手" in text
+
+    def test_failures_are_grouped_by_the_text_shown_and_lead_back_to_the_hands(self, tmp_path: Path) -> None:
+        """同じ文で断られた手は 1 つにまとまり、数、くり返した人、元の手への印が付き、次の手で行えた割合も出る。"""
+        refused = {**result("REFUSED", "PRECONDITION"), "noticed": "鍵が掛かっている。"}
+        results = {"a": refused, "b": refused, "c": result(), "d": {**result("MISFIT"), "noticed": "その扉は無い。"}}
+        run = record_run(tmp_path / "r", dict.fromkeys(results, CHOOSING), results)
+
+        page = _page(run)
+
+        failures = page.text.partition("失敗断られた手")[2].partition("効率")[0]
+        assert "断られた手と選び間違い: 3 / 4 手 (75%)" in page.text
+        assert "断られた次の手で行えた: 1 / 2 手 (50%)" in failures
+        assert "× 断られた (PRECONDITION) 2 / 4 手鍵が掛かっている。同じ文を 2 回以上: エイダ 2 回" in failures
+        assert "× 選び間違い 1 / 4 手その扉は無い。" in failures
+        assert page.links.count("te1") == 2
+
+    def test_cost_is_shared_out_and_unknown_cost_is_counted(self, tmp_path: Path) -> None:
+        """費用は、行えなかった手の分と書き起こしの分を全体に対して出し、費用の分からない呼び出しの数も書く。"""
+        run = record_run(
+            tmp_path / "r",
+            {"a": CHOOSING, "b": CHOOSING, "w": WRITING, "x": WRITING},
+            {"a": result(), "b": result("REFUSED", "BUSY")},
+            metrics={"a": {"cost_usd": 0.05}, "b": {"cost_usd": 0.03}, "w": {"cost_usd": 0.02}},
+        )
+
+        text = _page(run).text
+
+        assert "費用0.100 ドル (4 回、うち 1 回は記録なし)" in text
+        assert "世界で行えなかった手の費用0.030 / 0.100 ドル (30%)" in text
+        assert "エピソードを書く2 / 4 回 (50%)0.020 / 0.100 ドル (20%)" in text
+
+    def test_tokens_the_provider_did_not_return_are_not_counted_as_zero(self, tmp_path: Path) -> None:
+        """キャッシュの割合は、接続先の返事に、入力と当たった分の両方の数がある呼び出しだけで出し、その呼び出しの数を添える。当たらなかった (0) 呼び出しは数に入り、metrics に 0 とあっても返事に数の無い呼び出しは入らない。どの返事にも数が無ければ、記録なしと出す。"""
+        run = record_run(
+            tmp_path / "r", dict.fromkeys("abc", CHOOSING), {}, metrics={"c": {"prompt_tokens": 0, "cached_tokens": 0}}
+        )
+        hit = {"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 600}}
+        missed = {"prompt_tokens": 1000, "prompt_tokens_details": {"cached_tokens": 0}}
+        for name, usage in {"a": hit, "b": missed, "c": {"prompt_tokens": 5000}}.items():
+            change_call(run, name, response={"raw": {"usage": usage}})
+
+        text = _page(run).text
+
+        assert "キャッシュに当たった入力600 / 2,000 トークン (30%)、数の記録がある 2 / 3 回の合計" in text
+        assert "出力のうち考えた分記録なし (0 / 3 回)" in text
+
+    @pytest.mark.parametrize("has_results", [True, False])
+    def test_call_sent_again_is_not_a_hand(self, tmp_path: Path, has_results: bool) -> None:
+        """途中で切れて送り直した呼び出しは、手の数と「次の手」に入らず、費用と「道具を選ばずに終わった呼び出し」に入る。知ったことは送り直した方の手に出る。結果の記録が無い run でも同じ数になる。"""
+        refused = {**result("REFUSED", "PRECONDITION"), "noticed": "鍵が掛かっている。"}
+        results = {"a": refused, "b": result("CUT_OFF_AND_RESENT"), "c": result()} if has_results else {}
+        costs = {name: {"cost_usd": 0.01} for name in "abc"}
+        run = record_run(tmp_path / "r", dict.fromkeys("abc", CHOOSING), results, metrics=costs)
+        change_call(run, "b", output={}, world_tick=1, prompt=_prompt("鐘が鳴った。"))
+        change_call(run, "c", world_tick=1, prompt=_prompt("鐘が鳴った。"))
+
+        page = _page(run)
+
+        assert "手の数2 手 (1 人)" in page.text and "費用0.030 ドル (3 回)" in page.text
+        assert "道具を選ばずに終わった呼び出し1 / 3 回 (33%)" in page.text
+        assert "この手の前に知ったこと- [1 日目] 鐘が鳴った。" in page.text
+        assert [name for name in page.ids if name.startswith("te") and name != "te"] == ["te1", "te2"]
+        if has_results:
+            assert "断られた次の手で行えた: 1 / 1 手 (100%)" in page.text
+            assert "世界で行えなかった手の費用0.020 / 0.030 ドル (67%)" in page.text
+
+    def test_run_that_stopped_on_an_error_says_so(self, tmp_path: Path) -> None:
+        """例外で止まった run は、途中で落ちたことと、記録に残った例外の文が概要に出る。数えずに終わった数を 0 件とは書かない。"""
+        ending = {"outcome": "ERROR", "error": "Boom()", "llm_calls_not_recorded": None}
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, ending=ending)
+
+        text = _page(run).text
+
+        assert "途中で落ちた: Boom()" in text
+        assert "書けなかった呼び出しrun の終わりに数えていない" in text
+
+
+class TestRunsReadTogether:
+    """止めて再開した run と、比べる run の扱いを保証する。"""
+
+    def test_resumed_run_is_counted_with_the_run_it_continues(self, tmp_path: Path) -> None:
+        """再開した run は、隣にある元の run とつなげて数え、つなげたことを書く。"""
+        record_run(tmp_path / "first", {"a": CHOOSING}, {"a": result()})
+        second = record_run(
+            tmp_path / "second", {"b": CHOOSING}, {"b": result()}, ending={"resumed_from": "/gone/var/runs/first"}
+        )
+
+        text = _page(second).text
+
+        assert "手の数2 手 (1 人)" in text and "つなげて数えた: first → second" in text
+
+    def test_missing_earlier_run_is_named(self, tmp_path: Path) -> None:
+        """再開した run の元の run が手元に無ければ、その名前を挙げ、その分が入っていないと書く。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, ending={"resumed_from": "/gone/first"})
+
+        assert "続きの元の run (first) が手元に無く" in _page(run).text
+
+    def test_run_that_continues_a_run_of_its_own_name_ends(self, tmp_path: Path) -> None:
+        """続きの元の run の名前が自分と同じでも画面はでき、元の run が手元に無いと書く。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, ending={"resumed_from": "/gone/r"})
+
+        text = _page(run).text
+
+        assert "続きの元の run (r) が手元に無く" in text and "手の数1 手" in text
+
+    def test_hands_before_the_record_starts_are_said_to_be_absent(self, tmp_path: Path) -> None:
+        """続きの元が分からないまま途中の巡りから始まる記録では、それまでの手が入っていないと書く。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {})
+        change_call(run, "a", world_tick=4)
+
+        assert "4 巡り目までの手は、この記録に入っていない" in _page(run).text
+
+    def test_comparison_names_the_conditions_that_differ_first(self, tmp_path: Path) -> None:
+        """比べる run を渡すと、条件の違う所を先に挙げ、両方の数を並べる。"""
+        ours = record_run(tmp_path / "ours", {"a": CHOOSING}, {}, conditions={"profile": "p", "max_world_ticks": 3})
+        theirs = record_run(tmp_path / "theirs", dict.fromkeys("ab", CHOOSING), {}, conditions={"profile": "p"})
+
+        text = _page(ours, "--compare-with", str(theirs)).text
+
+        assert "条件が違う: 巡りの上限。" in text
+        assert "手の数1 手 (1 人)2 手 (1 人)" in text
+
+    def test_run_of_the_old_world_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """古い世界の run では画面を作らず、理由を出して失敗で終わる。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, world="world_graph")
+
+        assert main([str(run)]) == 2
+
+        assert not (run / "analysis.html").exists()
+        assert "新しい世界の run の記録ではない" in capsys.readouterr().err
