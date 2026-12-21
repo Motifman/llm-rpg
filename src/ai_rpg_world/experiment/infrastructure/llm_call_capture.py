@@ -118,9 +118,9 @@ class CountedPromptSink:
         with self._lock:
             self.turn_results_recorded += 1
 
-    def record_observations(self, **kwargs: Any) -> None:
+    def record_observations(self, row: Callable[[], Mapping[str, Any]]) -> None:
         try:
-            self._inner.record_observations(**kwargs)
+            self._inner.record_observations(**row())
         except Exception:
             with self._lock:
                 self.observations_failed += 1
@@ -199,13 +199,9 @@ class LlmCallCapture:
             result=result,
         )
 
-    def record_observations(
-        self, world_tick: int, action_kind: str | None, observations: Sequence[Mapping[str, Any]]
-    ) -> None:
+    def record_observations(self, row: Callable[[], Mapping[str, Any]]) -> None:
         if self._sink is not None:
-            self._sink.record_observations(
-                run_id=self._run_id, world_tick=world_tick, action_kind=action_kind, observations=observations
-            )
+            self._sink.record_observations(lambda: {"run_id": self._run_id, **row()})
 
 
 @final

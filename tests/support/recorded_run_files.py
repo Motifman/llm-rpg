@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -94,9 +94,14 @@ def change_call(out: Path, call_id: str, **changed: Any) -> None:
 
 
 def told(
-    world_tick: int, texts: Mapping[str, str], *, action_kind: str | None = None, **changed: Any
+    world_tick: int,
+    texts: Mapping[str, str],
+    *,
+    action_kind: str | None = None,
+    named_you: Collection[str] = (),
+    **changed: Any,
 ) -> dict[str, Any]:
-    """1 つの行為か出来事から届いた観測の 1 行。``texts`` は人の id と、その人に届いた文。時刻はどれも「1 日目」。"""
+    """1 つの行為か出来事から届いた観測の 1 行。``texts`` は人の id と、その人に届いた文。時刻はどれも「1 日目」。``named_you`` は、文の中で自分が「あなた」と呼ばれた人。"""
     one = {
         "time": "1 日目",
         "route": "environment_notice",
@@ -106,7 +111,10 @@ def told(
         "wants_wake": True,
         **changed,
     }
-    observations = [{"person_id": person, "text": text, **one} for person, text in texts.items()]
+    observations = [
+        {"person_id": person, "text": text, "names_reader": person in named_you, **one}
+        for person, text in texts.items()
+    ]
     return {"world_tick": world_tick, "action_kind": action_kind, "observations": observations}
 
 

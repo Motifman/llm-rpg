@@ -88,14 +88,17 @@ def with_who_left_early(
     endings: Sequence[Mapping[str, Any]],
     remembered: Mapping[str, Sequence[RememberedEvent]],
 ) -> Mapping[str, EndOfPerson]:
-    """世界が終わったときに一緒に結末が決まった人と、その前に離れた人を分ける。"""
+    """世界が終わったときに一緒に結末が決まった人と、その前に離れた人を分ける。
+
+    1 つの出来事で、側ごとに別の結末が付く終わり方がある。結末の種類ではなく、同じ出来事で決まったかで分ける。
+    """
     ending = endings[-1]
     last_tick = ending.get("last_tick")
     if last_tick is None:
         return ends
     decided = _outcomes_in_order(endings)
-    last = next(((row["world_tick"], row["outcome_id"]) for row in reversed(decided or ())), None)
-    left_at = {row["person"]: (row["world_tick"], row["outcome_id"]) for row in decided or ()}
+    last_occurrence = decided[-1].occurrence if decided else None
+    left_at = {one.person: one for one in decided or ()}
     told: dict[str, EndOfPerson] = {}
     for person, end in ends.items():
         told[person] = end
@@ -107,8 +110,10 @@ def with_who_left_early(
             left_in_round = max(known, default=None)
             with_the_last = True
         else:
-            left_in_round = left_at[person][0] + 1 if person in left_at else None
-            with_the_last = left_at.get(person) == last
+            if person not in left_at:
+                continue
+            left_in_round = left_at[person].world_tick + 1
+            with_the_last = left_at[person].occurrence == last_occurrence
         if left_in_round is None:
             continue
         stayed = ending.get("outcome") == "WORLD_ENDED" and with_the_last and left_in_round == last_tick + 1
@@ -116,12 +121,28 @@ def with_who_left_early(
     return told
 
 
-def _outcomes_in_order(endings: Sequence[Mapping[str, Any]]) -> Sequence[Mapping[str, Any]] | None:
+@final
+@dataclass(frozen=True, kw_only=True)
+class _OutcomeOfTheLiving:
+    person: str
+    world_tick: int
+    occurrence: tuple[int, int]
+
+
+def _outcomes_in_order(endings: Sequence[Mapping[str, Any]]) -> Sequence[_OutcomeOfTheLiving] | None:
     """結末の決まった順。どれかの run に記録が無ければ None。"""
     recorded = [ending.get("outcomes_decided") for ending in endings]
     if any(rows is None for rows in recorded):
         return None
-    return [row for rows in recorded for row in rows or () if row["outcome_id"] is not None]
+    # 出来事の番号は、再開した run ごとに 0 から付く
+    return [
+        _OutcomeOfTheLiving(
+            person=row["person"], world_tick=row["world_tick"], occurrence=(run_number, row["occurrence"])
+        )
+        for run_number, rows in enumerate(recorded)
+        for row in rows or ()
+        if row["outcome_id"] is not None
+    ]
 
 
 def remembered_events(beings_sqlite: Path) -> Mapping[str, Sequence[RememberedEvent]] | None:
