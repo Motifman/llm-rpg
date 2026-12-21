@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 import re
-import sqlite3
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -11,9 +9,6 @@ from pathlib import Path
 from statistics import median
 from typing import Any, final
 
-from ai_rpg_world.being.application.recent_events_text import experience_lines
-from ai_rpg_world.being.domain.short_term_memory import Attempt
-from ai_rpg_world.being.infrastructure.persistence.short_term_memory_codec import ShortTermMemoryCodec
 from ai_rpg_world.experiment.infrastructure.choice_results import (
     DONE,
     MISFIT,
@@ -23,10 +18,15 @@ from ai_rpg_world.experiment.infrastructure.choice_results import (
     UNOFFERED_TOOL,
 )
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import CHOOSING_ACTION
+from ai_rpg_world.experiment.infrastructure.recorded_end_state import (
+    EndOfPerson,
+    RememberedEvent,
+    ends_of_people,
+    events_in,
+    remembered_events,
+)
 from ai_rpg_world.experiment.infrastructure.recorded_run import RecordedRun, read_recorded_run
-from ai_rpg_world.game_world.domain.person.person_outcomes import Died, Undecided
-from ai_rpg_world.game_world.infrastructure.persistence.person_outcomes_codec import PersonOutcomesCodec
-from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
+from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 
 PERFORMED = frozenset({DONE, OWN_TOOL_DONE})
 TURNED_DOWN = frozenset({REFUSED, MISFIT, UNOFFERED_TOOL, OWN_TOOL_REFUSED})
@@ -102,12 +102,14 @@ class TurnedDownGroup:
 
 @final
 @dataclass(frozen=True, kw_only=True)
-class WidelyLearnedEvent:
+class NotableEvent:
     """``first_hand`` は、それを知って最初に選んだ手。誰も手を選ばないうちに run が終わったなら None。"""
 
     text: str
     people: int
     first_hand: RecordedCall | None
+    world_round: int
+    stands_out: bool
 
 
 @final
@@ -127,8 +129,10 @@ class RunAnalysis:
     earlier_run_not_found: str | None
     hands: Sequence[RecordedCall]
     writings: Sequence[RecordedCall]
-    outcomes: Mapping[str, str] | None
-    learned_after_last_hand: Mapping[str, Sequence[str]] | None
+    ends: Mapping[str, EndOfPerson] | None
+    remembered: Mapping[str, Sequence[RememberedEvent]]
+    memories_not_read: Sequence[str]
+    outcome_announcements: Mapping[str, str]
 
     @property
     def last_run(self) -> RecordedRun:
@@ -159,26 +163,62 @@ class RunAnalysis:
         known = self.hands_with_result
         return Share(count=sum(hand.outcome in outcomes for hand in known), total=len(known))
 
-    def widely_learned_events(self) -> Sequence[WidelyLearnedEvent]:
-        """人の半分以上 (2 人以上) が知った、ほかに同じ文の無い出来事。発言は、部屋の全員に届いて数が多いので除く。"""
+    def learned_after_last_hand(self, person_id: str) -> Sequence[str]:
+        return [event.text for event in self.remembered.get(person_id, ()) if event.after_last_hand]
+
+    def notable_events(self) -> Sequence[NotableEvent]:
+        """世界が手を止めさせるつもりで知らせた、目立つ出来事と、人の半分以上 (2 人以上) が知ったほかの出来事。
+
+        ほかの出来事からは、同じ文がほかにもあるものと、部屋の全員に届いて数が多い発言を除く。run の終わりの短期記憶に
+        残っていない古い出来事は、知らせの種類が分からないので、そのうち全員が知ったものを目立つ出来事とする。
+        """
         learners: dict[str, set[str]] = defaultdict(set)
         first_hands: dict[str, RecordedCall] = {}
         for hand in self.hands:
             for event in hand.learned:
                 learners[event].add(hand.person_id)
                 first_hands.setdefault(event, hand)
-        for person_id, events in (self.learned_after_last_hand or {}).items():
-            for event in events:
+        for person_id in self.remembered:
+            for event in self.learned_after_last_hand(person_id):
                 learners[event].add(person_id)
         same_text = Counter(_without_time(event) for event in learners)
         speeches = {hand.speech for hand in self.hands if hand.speech}
-        return [
-            WidelyLearnedEvent(text=event, people=len(people), first_hand=first_hands.get(event))
+        stands_out = {event.text: event.stands_out for events in self.remembered.values() for event in events}
+        rounds = self._rounds_by_time()
+        notable = [
+            NotableEvent(
+                text=event,
+                people=len(people),
+                first_hand=(first := first_hands.get(event)),
+                world_round=rounds.get(_time_of(event), self.rounds if first is None else first.world_round),
+                stands_out=stands_out.get(event, len(people) == len(self.names)),
+            )
             for event, people in learners.items()
-            if len(people) >= max(2, len(self.names) / 2)
-            and same_text[_without_time(event)] == 1
-            and not any(speech in event for speech in speeches)
+            if stands_out.get(event)
+            or (
+                len(people) >= max(2, len(self.names) / 2)
+                and same_text[_without_time(event)] == 1
+                and not any(speech in event for speech in speeches)
+            )
         ]
+        return sorted(notable, key=lambda event: event.world_round)
+
+    def _rounds_by_time(self) -> Mapping[str, int]:
+        rounds: dict[str, int] = {}
+        for hand in self.hands:
+            if now := re.search(r"^現在時刻: (.+)$", hand.user_text, flags=re.MULTILINE):
+                rounds.setdefault(now.group(1), hand.world_round)
+        for events in self.remembered.values():
+            for event in events:
+                if event.world_round is not None:
+                    rounds.setdefault(_time_of(event.text), event.world_round)
+        return rounds
+
+    def end_text(self, person_id: str) -> str | None:
+        """シナリオが、その結末になった人に知らせる文。結末が無いか、文が記録に無ければ None。"""
+        end = (self.ends or {}).get(person_id)
+        text = None if end is None or end.outcome_id is None else self.outcome_announcements.get(end.outcome_id)
+        return None if text is None else text.replace("{each_person}", self.names.get(person_id, person_id))
 
     def turned_down_groups(self) -> Sequence[TurnedDownGroup]:
         groups: dict[tuple[str, str | None, str | None], list[RecordedCall]] = defaultdict(list)
@@ -226,8 +266,8 @@ def conditions_of(analysis: RunAnalysis) -> Mapping[str, str]:
     settings = conditions.get("runtime_config") or {}
     return {
         "シナリオ": Path(conditions.get("scenario_path") or "記録なし").name,
-        "シナリオの hash": str(conditions.get("scenario_sha256") or "記録なし")[:12],
         "モデル": (settings.get("llm_values") or {}).get("LLM_MODEL") or settings.get("llm_client") or "記録なし",
+        "シナリオの hash": str(conditions.get("scenario_sha256") or "記録なし")[:12],
         "profile": str(conditions.get("profile") or "記録なし"),
         "巡りの上限": " + ".join(
             str((run.conditions or {}).get("max_world_ticks") or "記録なし") for run in analysis.runs
@@ -253,14 +293,51 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
             before = seen_events.get(call.person_id, [])
             seen_events[call.person_id] = events
             hands.append(_with_learned(call, before, events))
+    memories = [remembered_events(run.run_dir / "beings.sqlite") for run in runs]
     return RunAnalysis(
         runs=runs,
         earlier_run_not_found=not_found,
         hands=hands,
         writings=writings,
-        outcomes=_outcomes_in(runs[-1].run_dir / "world.sqlite"),
-        learned_after_last_hand=_learned_after_last_hand(runs[-1].run_dir / "beings.sqlite"),
+        ends=ends_of_people(runs[-1].run_dir / "world.sqlite"),
+        remembered=_remembered_in(memories),
+        memories_not_read=[run.run_dir.name for run, memory in zip(runs, memories, strict=True) if memory is None],
+        outcome_announcements=_outcome_announcements(runs[-1]),
     )
+
+
+def _remembered_in(
+    memories: Sequence[Mapping[str, Sequence[RememberedEvent]] | None],
+) -> Mapping[str, Sequence[RememberedEvent]]:
+    """最後の run の記憶に、前の run の終わりにはまだ残っていた、古い出来事を足す。"""
+    *earlier, last = [memory or {} for memory in memories]
+    remembered: dict[str, list[RememberedEvent]] = defaultdict(list)
+    for run in earlier:
+        for person_id, events in run.items():
+            remembered[person_id].extend(replace(event, after_last_hand=False) for event in events)
+    for person_id, events in last.items():
+        remembered[person_id].extend(events)
+    return remembered
+
+
+def _outcome_announcements(run: RecordedRun) -> Mapping[str, str]:
+    scenario = _scenario_of(run)
+    outcomes = scenario.get("outcomes")
+    if not isinstance(outcomes, dict):
+        return {}
+    return {
+        str(outcome_id): str(declared["announcement"])
+        for outcome_id, declared in outcomes.items()
+        if isinstance(declared, dict) and "announcement" in declared
+    }
+
+
+def _scenario_of(run: RecordedRun) -> Mapping[str, Any]:
+    path = run.run_dir / Path((run.conditions or {}).get("scenario_path") or "").name
+    if path.suffix != ".yaml" or not path.is_file():
+        return {}
+    value = read_yaml_document(path.read_text(encoding="utf-8")).value
+    return value if isinstance(value, dict) else {}
 
 
 def _chain_of(run_dir: Path) -> tuple[Sequence[RecordedRun], str | None]:
@@ -313,56 +390,12 @@ def _recent_events_in(user_text: str) -> list[str]:
     section = re.search(r"^【直近の出来事】\n(.*?)(?=^【|\Z)", user_text, flags=re.MULTILINE | re.DOTALL)
     if section is None:
         return []
-    return _events_in(section.group(1))
-
-
-def _events_in(lines: str) -> list[str]:
-    return [event.strip() for event in re.split(r"^- (?=\[)", lines, flags=re.MULTILINE)[1:]]
+    return events_in(section.group(1))
 
 
 def _without_time(event: str) -> str:
     return event.partition("] ")[2]
 
 
-def _outcomes_in(path: Path) -> Mapping[str, str] | None:
-    states = _states_in(path, "world_state", PersonOutcomesCodec.kind)
-    try:
-        mementos = [PersonOutcomesCodec().from_json(state) for state in states]
-    except StoredMementoUnreadableException:
-        return None
-    if not mementos:
-        return None
-    return {entry.person.value: _outcome_text(entry.outcome) for memento in mementos for entry in memento.outcomes}
-
-
-def _outcome_text(outcome: Any) -> str:
-    if isinstance(outcome, Died):
-        return "死亡"
-    return "決着なし" if isinstance(outcome, Undecided) else outcome.value
-
-
-def _learned_after_last_hand(path: Path) -> Mapping[str, Sequence[str]] | None:
-    states = _states_in(path, "being_state", ShortTermMemoryCodec.kind)
-    try:
-        mementos = [ShortTermMemoryCodec().from_json(state) for state in states]
-    except StoredMementoUnreadableException:
-        return None
-    if not mementos:
-        return None
-    learned = {}
-    for memento in mementos:
-        last = max((i for i, e in enumerate(memento.experiences) if isinstance(e, Attempt)), default=-1)
-        learned[memento.being_id.value] = _events_in(experience_lines(memento.experiences[last + 1 :]) or "")
-    return learned
-
-
-def _states_in(path: Path, table: str, kind: str) -> Sequence[Any]:
-    if not path.is_file():
-        return []
-    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-    try:
-        return [json.loads(row[0]) for row in connection.execute(f"SELECT state FROM {table} WHERE kind = ?", (kind,))]
-    except sqlite3.DatabaseError:
-        return []
-    finally:
-        connection.close()
+def _time_of(event: str) -> str:
+    return event[1:].partition("]")[0]

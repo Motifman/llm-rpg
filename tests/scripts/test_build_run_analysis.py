@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,19 @@ import pytest
 from scripts.build_run_analysis import main
 from scripts.run_scenario_experiment import main as run_experiment
 
-from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result
+from ai_rpg_world.being.contract import (
+    UNKNOWN,
+    EnvironmentNotice,
+    Observation,
+    ObservedTime,
+    OccurrenceOrder,
+    SeenOrHeard,
+)
+from ai_rpg_world.being.contract.observation import Route
+from ai_rpg_world.being.contract_json.observation_json import observation_to_json
+from ai_rpg_world.experiment.infrastructure import game_world_run
+from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
+from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, rewrite_rows
 
 
 class _Page(HTMLParser):
@@ -42,6 +55,39 @@ class _Page(HTMLParser):
     @property
     def text(self) -> str:
         return "".join(self.words)
+
+
+def _lines(path: Path) -> list[str]:
+    return [line for line in path.read_text(encoding="utf-8").split("\n") if line]
+
+
+def _noticed(text: str, *, route: Route, wakes: bool | None, world_round: int = 1) -> dict[str, Any]:
+    observation = Observation(
+        body=text,
+        route=route,
+        time=ObservedTime(display=f"{world_round} 日目"),
+        subject_is_self=False,
+        subject_name=UNKNOWN,
+        source=UNKNOWN,
+        place=UNKNOWN,
+        addressed_to_self=UNKNOWN,
+        wants_wake=wakes,
+        order=OccurrenceOrder(environment="w", value=world_round - 1),
+    )
+    return {"perception": {"turn": 1, "observation": observation_to_json(observation)}}
+
+
+def _keep_states(path: Path, table: str, states: list[tuple[str, dict[str, Any]]]) -> None:
+    connection = sqlite3.connect(path)
+    connection.execute(f"CREATE TABLE {table} (kind TEXT, state TEXT)")
+    connection.executemany(f"INSERT INTO {table} VALUES (?, ?)", [(kind, json.dumps(state)) for kind, state in states])
+    connection.commit()
+    connection.close()
+
+
+def _keep_memory(run: Path, being_id: str, experiences: list[dict[str, Any]]) -> None:
+    state = {"being_id": being_id, "experiences": experiences}
+    _keep_states(run / "beings.sqlite", "being_state", [("short_term_memory", state)])
 
 
 def _html(run: Path, *options: str) -> str:
@@ -76,10 +122,37 @@ class TestThePageOfAPlayedRun:
 
         order = [name for name in page.ids if name in ("top", "nagare", "midokoro", "suji", "te")]
         assert order == ["top", "nagare", "midokoro", "suji", "te"]
-        assert "手の数4 手 (4 人)" in page.text
+        assert "手の数4 手 (4 人)" in page.text.partition("詳しい数字")[2]
         assert "行えた手4 / 4 手 (100%)" in page.text
         assert "巡りの上限まで回った" in page.text
         assert page.text.count("終わり: 決着なし") == 4
+
+    def test_overview_keeps_only_what_tells_how_the_run_went(self, tmp_path: Path) -> None:
+        """概要には、シナリオ、モデル、回った巡り、終わり方、費用、時間、行えた手と断られた手だけがあり、commit などは詳しい数字にある。"""
+        text = _page(record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()})).text
+
+        overview, _, rest = text.partition("出来事の流れ")
+        for name in ("シナリオの hash", "commit", "profile"):
+            assert name not in overview and name in rest
+
+    def test_refused_choices_add_up_to_what_the_run_counted(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """でたらめに選ぶスタブで回した run では、失敗の欄の数が、run_end の数えた断られた手と選び間違いの数に合う。"""
+        monkeypatch.setattr(
+            game_world_run, "MurmuringActionChoosing", lambda: RandomActionChoosing(seed=0, explores=True)
+        )
+        run = tmp_path / "r"
+        run_experiment(["--profile", "smoke_stub_game_world", "--out", str(run), "--max-world-ticks", "3"])
+
+        text = _page(run).text
+
+        ending = json.loads((run / "trace.jsonl").read_text(encoding="utf-8").strip().split("\n")[-1])["payload"]
+        rows = [json.loads(line)["result"] for line in _lines(run / "prompt_dataset" / "turn_results.jsonl")]
+        own = sum(row["outcome"] == "OWN_TOOL_REFUSED" for row in rows)
+        counted = ending["refused_actions"]["total"] + ending["misfit_choices"]["total"] + own
+        assert counted > 0
+        assert f"断られた手と選び間違い: {counted} / {len(rows)} 手" in text
 
     def test_page_needs_nothing_from_outside(self, tmp_path: Path) -> None:
         """外のファイルを読む src や href は無く、外との通信を禁じる印が付き、押す先はすべて同じ画面の中にある。"""
@@ -168,9 +241,96 @@ class TestWhatAgentsSawAndSaid:
                 run, name, being_id=name, character_name=name, prompt=_prompt(*events), output=_speaking("行こう")
             )
 
-        listed = _page(run).text.partition("左は、それを知って最初に選んだ手。")[2].partition("転機")[0]
+        listed = _page(run).text.partition("同じ文がほかにもある出来事は除く。")[2].partition("転機")[0]
 
-        assert listed == "1 巡り目 a[1 日目] 門が開いた。 2 / 4 人"
+        assert listed == "1 巡り目[1 日目] 門が開いた。2 / 4 人、知って最初の手: 1 巡り目 a"
+
+
+class TestWhereTheRunTurned:
+    """目立つ出来事、死亡、結末が、シナリオの言葉に頼らず記録から出ることを保証する。"""
+
+    def test_notice_that_wakes_people_stands_out_and_is_starred(self, tmp_path: Path) -> None:
+        """世界が手を止めさせるつもりで知らせた出来事は、1 人にしか届かなくても目立つ出来事に並び、起きた巡りの ★ から飛べる。"""
+        run = record_run(tmp_path / "r", dict.fromkeys("ab", CHOOSING), {})
+        for name in "ab":
+            change_call(run, name, being_id=name, character_name=name, prompt=_prompt("ベンが門を眺めている。"))
+        experiences = [
+            _noticed("ベンが門を眺めている。", route=SeenOrHeard(), wakes=False),
+            {"attempt": {}},
+            _noticed("山が崩れた。", route=EnvironmentNotice(), wakes=True, world_round=3),
+            _noticed("夜になった。", route=EnvironmentNotice(), wakes=False, world_round=3),
+        ]
+        _keep_memory(run, "a", experiences)
+
+        page = _page(run)
+
+        outstanding, _, others = page.text.partition("全員が知ったものだけを並べた。")[2].partition("ほかの出来事")
+        assert outstanding.startswith("3 巡り目[3 日目] 山が崩れた。1 / 2 人")
+        assert "ベンが門を眺めている。" not in outstanding and "ベンが門を眺めている。" in others
+        assert "夜になった。" not in outstanding
+        assert "3★" in page.text and page.links.count("dekigoto1") == 1
+
+    def test_old_event_of_unknown_kind_stands_out_only_when_everyone_knew(self, tmp_path: Path) -> None:
+        """終わりの記憶に残っていない出来事は、全員が知ったものだけが目立つ出来事に入り、起きた時刻の巡りに ★ が付く。"""
+        run = record_run(tmp_path / "r", dict.fromkeys("abc", CHOOSING), {})
+        for name, events in {
+            "a": ["鐘が鳴った。", "門が開いた。"],
+            "b": ["鐘が鳴った。", "門が開いた。"],
+            "c": ["鐘が鳴った。"],
+        }.items():
+            change_call(run, name, being_id=name, character_name=name, prompt=_prompt(*events), world_tick=4)
+        now = {
+            "messages": [{"role": "user", "content": "現在時刻: 1 日目"}],
+            "system_prompt_id": None,
+            "toolset_id": None,
+        }
+        first = json.loads(_lines(run / "prompt_dataset" / "calls.jsonl")[0])
+        rows = [json.loads(line) for line in _lines(run / "prompt_dataset" / "calls.jsonl")]
+        rewrite_rows(
+            run / "prompt_dataset" / "calls.jsonl",
+            [{**first, "llm_call_id": "z", "prompt": now, "world_tick": 1}, *rows],
+        )
+
+        outstanding, _, others = (
+            _page(run).text.partition("全員が知ったものだけを並べた。")[2].partition("ほかの出来事")
+        )
+
+        assert outstanding.startswith("2 巡り目[1 日目] 鐘が鳴った。3 / 3 人") and "門が開いた。" not in outstanding
+        assert "門が開いた。" in others
+
+    def test_unreadable_memory_is_said_to_be_missing(self, tmp_path: Path) -> None:
+        """終わりの記憶が無いか形の違う run では、知らせの種類が出ていないことを、記録の欠けに書く。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {})
+        _keep_states(run / "beings.sqlite", "being_state", [("short_term_memory", {"being_id": "a"})])
+
+        assert "r: 終わりの記憶を読めない" in _page(run).text
+
+    def test_people_end_in_words_that_fit_every_scenario(self, tmp_path: Path) -> None:
+        """人の終わりは、死亡、生きて終わった、決着なしのどれかで出て、死んだ巡りに † が付く。結末の文はシナリオの写しから取り、無ければ中だけの名前と断って出す。"""
+        names = {"a": "アン", "b": "ベン", "c": "シア", "d": "ダン"}
+        run = record_run(
+            tmp_path / "r", dict.fromkeys(names, CHOOSING), {}, conditions={"scenario_path": "data/scenarios/s.yaml"}
+        )
+        for being_id, name in names.items():
+            change_call(run, being_id, being_id=being_id, character_name=name)
+        (run / "s.yaml").write_text(
+            'outcomes:\n  won: { announcement: "{each_person}は門を出た。" }\n', encoding="utf-8"
+        )
+        ends = {"a": {"outcome_id": "won"}, "b": {"died": {}}, "c": {"undecided": {}}, "d": {"outcome_id": "lost"}}
+        outcomes = [{"person": person, "outcome": outcome} for person, outcome in ends.items()]
+        states: list[tuple[str, dict[str, Any]]] = [
+            ("person_outcomes", {"world_id": "w", "outcomes": outcomes}),
+            ("person_vitals", {"person": "a", "life_state": {"alive": {}}}),
+            ("person_vitals", {"person": "b", "life_state": {"dead": {"died_at": 1}}, "a_field_of_a_later_version": 1}),
+        ]
+        _keep_states(run / "world.sqlite", "world_state", states)
+
+        text = _page(run).text
+
+        flow = text.partition("出来事の流れ")[2].partition("詳しい数字")[0]
+        assert "2†" in flow and "終生きて終わった死亡決着なし生きて終わった" in flow and "lost" not in flow
+        assert "アン 1 手、終わり: 生きて終わったアンは門を出た。" in text
+        assert "記録に無い (シナリオの中だけの名前: lost)" in text
 
 
 class TestTheNumbers:

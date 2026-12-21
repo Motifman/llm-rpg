@@ -2,9 +2,9 @@ from __future__ import annotations
 
 STYLE = """
 :root{color-scheme:light;--page:#f6f6f5;--card:#fff;--ink:#191919;--ink2:#5c5c5c;--line:#dededc;--accent:#1d63b8;
---spoke:#dbe9fb;--good:#0a7d1c;--bad:#b92a2b;--badbg:#fbe6e6;--bar:#257de0;--empty:#f0f0ee}
+--spoke:#dbe9fb;--good:#0a7d1c;--bad:#b92a2b;--badbg:#fbe6e6;--bar:#257de0;--star:#9a5b00;--empty:#f0f0ee}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101010;--card:#191919;--ink:#efefef;--ink2:#a8a8a8;
---line:#363636;--accent:#7db4f5;--spoke:#1d3553;--good:#4cc75f;--bad:#f58a8a;--badbg:#451f20;--bar:#338ced;--empty:#242424}}
+--line:#363636;--accent:#7db4f5;--spoke:#1d3553;--good:#4cc75f;--bad:#f58a8a;--badbg:#451f20;--bar:#338ced;--star:#fbb315;--empty:#242424}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;scroll-padding-top:3.2rem}
 body{margin:0;background:var(--page);color:var(--ink);font:16px/1.7 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;
@@ -23,7 +23,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:t
 th,td{border-bottom:1px solid var(--line);padding:.3rem .35rem;text-align:left;vertical-align:top}
 th{color:var(--ink2);font-weight:600}
 .flow{table-layout:fixed;font-size:.8rem}.flow th,.flow td{padding:2px;text-align:center}
-.flow th:first-child{width:2.1rem}.flow thead th{position:sticky;top:2.6rem;background:var(--card);line-height:1.2}
+.flow th:first-child{width:2.2rem}.flow thead th{position:sticky;top:2.6rem;background:var(--card);line-height:1.2}
 .flow td{height:32px}.flow a{display:inline-block;min-width:26px;height:26px;line-height:24px;border-radius:5px;
 text-decoration:none;color:var(--ink);background:var(--empty);border:1px solid transparent;margin:1px;padding:0 2px}
 a.spoke{background:var(--spoke)}a.down{border-color:var(--bad);color:var(--bad);font-weight:700}
@@ -38,8 +38,10 @@ summary .say{display:block}.down-label{color:var(--bad);font-weight:600}.done-la
 .scroll{max-height:70vh;overflow:auto;border-top:1px solid var(--line);padding:.5rem 0}
 button{font:inherit;font-size:.9rem;color:var(--accent);background:none;border:1px solid var(--line);border-radius:6px;
 padding:.35rem .7rem;margin:.4rem .75rem}
-.events td:first-child{width:6.5rem}
-details:target{outline:2px solid var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.events td:first-child{width:5.2rem}.events p{margin:0}.star{color:var(--star)}
+.flow th a.star{display:block;height:auto;min-width:0;line-height:1.5;font-size:1rem;background:none;color:var(--star)}
+.died{font-size:1.1rem}
+tr:target,details:target{outline:2px solid var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 """
 
 SCRIPT = """

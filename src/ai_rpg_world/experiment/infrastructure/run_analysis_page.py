@@ -23,6 +23,7 @@ from ai_rpg_world.experiment.infrastructure.run_analysis import (
     PERFORMED,
     TURNED_DOWN,
     CallCosts,
+    NotableEvent,
     RecordedCall,
     RunAnalysis,
     Share,
@@ -85,6 +86,8 @@ def page_of(analysis: RunAnalysis, compared: RunAnalysis | None = None) -> str:
         _unwritten("面白かった所"),
         _unwritten("直したい所"),
         '<h2 id="suji">詳しい数字</h2>',
+        '<h3 id="joken">run の条件</h3>',
+        f'<div class="card">{_facts({**conditions_of(analysis), "手の数": _hand_count(analysis)})}</div>',
         *_people(analysis),
         *_memory(analysis),
         *_turned_down(analysis),
@@ -123,12 +126,8 @@ def _prompts_json(calls: Sequence[RecordedCall]) -> str:
 
 
 def _overview(analysis: RunAnalysis) -> list[str]:
-    facts = {
-        **conditions_of(analysis),
-        "回った巡り": _rounds_text(analysis),
-        "終わり方": _ending_text(analysis),
-        **_headline(analysis),
-    }
+    conditions = conditions_of(analysis)
+    facts = {"シナリオ": conditions["シナリオ"], "モデル": conditions["モデル"], **_headline(analysis)}
     notes = []
     if len(analysis.runs) > 1:
         names = " → ".join(run.run_dir.name for run in analysis.runs)
@@ -148,12 +147,17 @@ def _headline(analysis: RunAnalysis) -> Mapping[str, str]:
     elapsed = analysis.elapsed_sec
     has_results = bool(analysis.hands_with_result)
     return {
-        "手の数": f"{len(analysis.hands)} 手 ({len(analysis.names)} 人)",
-        "行えた手": _share(analysis.share_of(PERFORMED)) if has_results else _NO_RESULTS,
-        "断られた手と選び間違い": _share(analysis.share_of(TURNED_DOWN)) if has_results else _NO_RESULTS,
+        "回った巡り": f"{analysis.rounds} 巡り",
+        "終わり方": _ending_text(analysis),
         "費用": _cost(costs_of(analysis.calls)),
         "かかった時間": "記録なし" if elapsed is None else f"{elapsed / 60:.1f} 分",
+        "行えた手": _share(analysis.share_of(PERFORMED)) if has_results else _NO_RESULTS,
+        "断られた手と選び間違い": _share(analysis.share_of(TURNED_DOWN)) if has_results else _NO_RESULTS,
     }
+
+
+def _hand_count(analysis: RunAnalysis) -> str:
+    return f"{len(analysis.hands)} 手 ({len(analysis.names)} 人)"
 
 
 def _flow(analysis: RunAnalysis) -> list[str]:
@@ -161,43 +165,79 @@ def _flow(analysis: RunAnalysis) -> list[str]:
     cells: dict[tuple[int, str], list[str]] = defaultdict(list)
     for hand in analysis.hands:
         cells[hand.world_round, hand.person_id].append(_cell(hand))
+    deaths = {
+        person: end.died_in_round for person, end in (analysis.ends or {}).items() if end.died_in_round is not None
+    }
+    for person, world_round in deaths.items():
+        cells[world_round, person].append('<b class="died" title="死亡">†</b>')
+    events = analysis.notable_events()
+    outstanding = [event for event in events if event.stands_out]
+    first_in_round = {event.world_round: at for at, event in reversed(list(enumerate(outstanding, start=1)))}
     rows = [
-        f'<tr><th scope="row">{world_round}</th>'
-        + "".join(f"<td>{''.join(cells[world_round, person])}</td>" for person in people)
-        + "</tr>"
-        for world_round in sorted({hand.world_round for hand in analysis.hands})
+        _round_row(world_round, first_in_round.get(world_round), [cells[world_round, person] for person in people])
+        for world_round in sorted(
+            {hand.world_round for hand in analysis.hands} | {*deaths.values()} | {*first_in_round}
+        )
     ]
-    if analysis.outcomes is not None:
-        ends = "".join(f"<td>{escape(analysis.outcomes.get(person, ''))}</td>" for person in people)
-        rows.append(f'<tr><th scope="row">終</th>{ends}</tr>')
+    if analysis.ends is not None:
+        fates = "".join(f"<td>{_fate(analysis, person)}</td>" for person in people)
+        rows.append(f'<tr><th scope="row">終</th>{fates}</tr>')
     used = Counter(hand.tool for hand in analysis.hands if hand.tool)
     marks = [f"<span><b>{escape(_mark(tool))}</b> {escape(_tool_name(tool))}</span>" for tool in used]
     return [
         '<h2 id="nagare">出来事の流れ</h2>',
-        '<p class="note">縦が巡り、横が人。押すとその手が開く。青い地は声を出した手、赤い枠と × は断られた手と選び間違い、'
-        "点線の – は道具を選ばずに終わった呼び出し。空いた所は手番が無かった。</p>",
+        '<p class="note">縦が巡り、横が人。押すとその手が開く。<b class="star">★</b> は目立つ出来事のあった巡りで、押すと下の出来事へ'
+        "飛ぶ。† は死亡。青い地は声を出した手、赤い枠と × は断られた手と選び間違い、点線の – は道具を選ばずに終わった呼び出し。"
+        "空いた所は手番が無かった。</p>",
         f'<div class="legend">{"".join(marks)}</div>',
         '<div class="card"><table class="flow"><thead><tr><th scope="col">巡り</th>',
         *(f'<th scope="col">{escape(name)}</th>' for name in people.values()),
         f"</tr></thead><tbody>{''.join(rows)}</tbody></table></div>",
-        *_widely_learned(analysis),
+        *_notable(analysis, outstanding, [event for event in events if not event.stands_out]),
         _unwritten("転機"),
     ]
 
 
-def _widely_learned(analysis: RunAnalysis) -> list[str]:
-    rows = "".join(
-        f"<tr><td>{'run の終わり' if event.first_hand is None else _link(event.first_hand)}</td>"
-        f"<td>{escape(event.text)} <span class='note'>{event.people} / {len(analysis.names)} 人</span></td></tr>"
-        for event in analysis.widely_learned_events()
+def _round_row(world_round: int, event_number: int | None, cells: Sequence[Sequence[str]]) -> str:
+    label = f"{world_round} 巡り目の目立つ出来事"
+    star = (
+        ""
+        if event_number is None
+        else f'<a class="star" href="#dekigoto{event_number}" title="{label}" aria-label="{label}">★</a>'
     )
+    row = "".join(f"<td>{''.join(cell)}</td>" for cell in cells)
+    return f'<tr><th scope="row">{world_round}{star}</th>{row}</tr>'
+
+
+def _fate(analysis: RunAnalysis, person: str) -> str:
+    end = (analysis.ends or {}).get(person)
+    return "記録なし" if end is None else end.fate.value
+
+
+def _notable(analysis: RunAnalysis, outstanding: Sequence[NotableEvent], others: Sequence[NotableEvent]) -> list[str]:
+    rows = "".join(_event_row(analysis, event, f"dekigoto{at}") for at, event in enumerate(outstanding, start=1))
+    other_rows = "".join(_event_row(analysis, event, None) for event in others)
     return [
-        "<h3>おおぜいが知った出来事</h3>",
-        '<p class="note">人の半分以上が知り、同じ文がほかに無い出来事。発言は除く。左は、それを知って最初に選んだ手。</p>',
+        "<h3>目立つ出来事</h3>",
+        '<p class="note">世界が手を止めさせるつもりで知らせた出来事。知らせの種類が記録に残っていない古い出来事は、'
+        "全員が知ったものだけを並べた。</p>",
         f'<div class="card"><table class="events"><tbody>{rows}</tbody></table></div>'
         if rows
         else "<p>無い (0 件)</p>",
+        f"<details><summary>人の半分以上が知った、ほかの出来事: {len(others)} 件</summary>"
+        f'<p class="note">発言と、同じ文がほかにもある出来事は除く。</p><table class="events"><tbody>{other_rows}</tbody></table></details>'
+        if others
+        else "",
     ]
+
+
+def _event_row(analysis: RunAnalysis, event: NotableEvent, anchor: str | None) -> str:
+    hand = "" if event.first_hand is None else f"、知って最初の手: {_link(event.first_hand)}"
+    row = "<tr>" if anchor is None else f'<tr id="{anchor}">'
+    return (
+        f"{row}<td>{event.world_round} 巡り目</td>"
+        f'<td>{escape(event.text)}<p class="note">{event.people} / {len(analysis.names)} 人{hand}</p></td></tr>'
+    )
 
 
 def _cell(hand: RecordedCall) -> str:
@@ -227,21 +267,31 @@ def _people(analysis: RunAnalysis) -> list[str]:
             else _NO_RESULTS,
             "声を出した手": _share(Share(count=sum(bool(hand.speech) for hand in hands), total=len(hands))),
             "書き起こし": f"{len(written)} 回",
-            "終わり": "記録なし" if analysis.outcomes is None else analysis.outcomes.get(person, "記録なし"),
+            "終わり": _fate(analysis, person),
+            "結末の文": _end_text(analysis, person),
         }
         bars = "".join(
             f'<tr><td>{escape(tool)}<span class="bar" style="width:{100 * count / len(hands):.0f}%"></span></td>'
             f"<td>{_share(Share(count=count, total=len(hands)))}</td></tr>"
             for tool, count in tools.most_common()
         )
-        last = "\n".join(f"- {event}" for event in (analysis.learned_after_last_hand or {}).get(person, ()))
+        last = "\n".join(f"- {event}" for event in analysis.learned_after_last_hand(person))
         parts.append(
-            f"<details><summary><b>{escape(name)}</b> {len(hands)} 手、終わり: {escape(facts['終わり'])}</summary>"
+            f"<details><summary><b>{escape(name)}</b> {len(hands)} 手、終わり: {escape(facts['終わり'])}"
+            + (f'<span class="say">{escape(end_text)}</span>' if (end_text := analysis.end_text(person)) else "")
+            + "</summary>"
             f"{_facts(facts)}<table><thead><tr><th>選んだ行動</th><th>回数</th></tr></thead><tbody>{bars}</tbody></table>"
             + (f'<h3>最後の手のあとに知ったこと</h3><div class="text">{escape(last)}</div>' if last else "")
             + "</details>"
         )
     return parts
+
+
+def _end_text(analysis: RunAnalysis, person: str) -> str:
+    end = (analysis.ends or {}).get(person)
+    if end is None or end.outcome_id is None:
+        return "無い"
+    return analysis.end_text(person) or f"記録に無い (シナリオの中だけの名前: {end.outcome_id})"
 
 
 def _memory(analysis: RunAnalysis) -> list[str]:
@@ -364,8 +414,8 @@ def _comparison(analysis: RunAnalysis, compared: RunAnalysis) -> list[str]:
         else "条件は同じ。同じ条件でも、LLM の返事が変わるので数は変わる"
     )
     sides = [
-        {**ours, "回った巡り": _rounds_text(analysis), "終わり方": _ending_text(analysis), **_headline(analysis)},
-        {**theirs, "回った巡り": _rounds_text(compared), "終わり方": _ending_text(compared), **_headline(compared)},
+        {**ours, "手の数": _hand_count(analysis), **_headline(analysis)},
+        {**theirs, "手の数": _hand_count(compared), **_headline(compared)},
     ]
     rows = "".join(
         f"<tr><th scope='row'>{escape(name)}</th><td>{escape(sides[0][name])}</td><td>{escape(sides[1][name])}</td></tr>"
@@ -391,6 +441,10 @@ def _record_gaps(analysis: RunAnalysis) -> list[str]:
     absent = [run.run_dir.name for run in analysis.runs if run.calls is None]
     return [
         '<h3 id="kake">記録の欠け</h3>',
+        *(
+            f'<p class="note lack">{escape(name)}: 終わりの記憶を読めない。知らせの種類と、最後の手のあとの出来事は出ていない</p>'
+            for name in analysis.memories_not_read
+        ),
         *(f'<p class="note lack">{escape(name)}: 呼び出しの記録がファイルごと無い</p>' for name in absent),
         f'<div class="card">{_facts(counts)}'
         f"<p>前の手から出来事がつながらない手: {_share(Share(count=len(gaps), total=len(analysis.hands)))} {links}</p></div>",
@@ -494,10 +548,6 @@ def _outcome_name(outcome: str) -> str:
 
 def _outcome_label(hand: RecordedCall) -> str:
     return "結果の記録なし" if hand.outcome is None else _outcome_name(hand.outcome)
-
-
-def _rounds_text(analysis: RunAnalysis) -> str:
-    return f"{analysis.rounds} 巡り"
 
 
 def _ending_text(analysis: RunAnalysis) -> str:
