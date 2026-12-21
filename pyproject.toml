@@ -134,8 +134,6 @@ files = [
     "src/ai_rpg_world/application/llm",
     "src/ai_rpg_world/application/observation",
     "src/ai_rpg_world/application/social",
-    "src/ai_rpg_world/application/world",
-    "src/ai_rpg_world/application/world_graph",
     "src/ai_rpg_world/infrastructure",
     "tests/game_world/support",
 ]
