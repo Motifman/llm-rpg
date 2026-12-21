@@ -5,7 +5,10 @@ from dataclasses import dataclass
 import pytest
 
 from ai_rpg_world.persistence.aggregate_codecs import AggregateCodecs, StoredMemento
-from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
+from ai_rpg_world.persistence.stored_memento_exception import (
+    MementoNotStorableException,
+    StoredMementoUnreadableException,
+)
 
 
 class _BrokenRow(Exception):
@@ -56,3 +59,44 @@ class TestReadableErrors:
 
         with pytest.raises(_OtherError):
             codecs.memento(_row(), _Memento)
+
+
+@dataclass(frozen=True)
+class _MeasuredMemento:
+    amount: float
+
+
+class _MeasuredCodec:
+    kind = "measured"
+    version = 1
+    memento_type = _MeasuredMemento
+
+    def to_json(self, memento: _MeasuredMemento) -> object:
+        return {"amount": memento.amount, "量": ["中"]}
+
+    def from_json(self, raw: object) -> _MeasuredMemento:
+        assert isinstance(raw, dict)
+        return _MeasuredMemento(raw["amount"])
+
+
+class TestOneRowDoesNotAffectTheNext:
+    """AggregateCodecs が、読めない行や書けない値に当たったあとも、次の行をふつうに読み書きすることを保証する。"""
+
+    @pytest.mark.parametrize("broken", ['{"amount": ', '{"amount": 1, "amount": 2}'])
+    def test_row_is_read_after_an_unreadable_row(self, broken: str) -> None:
+        """途中で切れた行や同じ鍵を 2 度書いた行を断ったあと、正しい行は元の値で読める。"""
+        codecs = AggregateCodecs([_MeasuredCodec()], readable_errors=())
+
+        with pytest.raises(StoredMementoUnreadableException):
+            codecs.memento(StoredMemento("measured", 1, broken), _MeasuredMemento)
+
+        assert codecs.memento(StoredMemento("measured", 1, '{"amount": 1.5}'), _MeasuredMemento).amount == 1.5
+
+    def test_row_is_written_after_a_number_json_cannot_hold(self) -> None:
+        """JSON に無い数 (NaN) は MementoNotStorableException で断り、次の値は鍵の順をそろえ、日本語をそのまま書く。"""
+        codecs = AggregateCodecs([_MeasuredCodec()], readable_errors=())
+
+        with pytest.raises(MementoNotStorableException):
+            codecs.stored(_MeasuredMemento(float("nan")))
+
+        assert codecs.stored(_MeasuredMemento(1.5)).state == '{"amount": 1.5, "量": ["中"]}'
