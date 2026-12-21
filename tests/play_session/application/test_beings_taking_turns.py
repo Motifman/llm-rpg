@@ -1260,7 +1260,7 @@ class TestLettingGoWhileCallsFail:
             ActionChoosingCallFailed("LlmApiCallException: no reply in 95 seconds")
         )
 
-        assert [d.failure for d in stopped.discarded] == ["LlmApiCallException: no reply in 95 seconds"] * 3
+        assert [str(d.failure) for d in stopped.discarded] == ["LlmApiCallException: no reply in 95 seconds"] * 3
 
     def test_exception_other_than_a_failed_llm_call_is_raised_while_letting_go(self) -> None:
         """最初の人のターンのあとで世界が終わり、考え中の呼び出しが LLM の呼び出しの失敗でない例外 (KeyError) で落ちると、捨てた選択に紛れさせず、遊びの外まで上がる。"""

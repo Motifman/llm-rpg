@@ -91,6 +91,8 @@ class CountedPromptSink:
         self._lock = threading.Lock()
         self.recorded = 0
         self.failed = 0
+        self.turn_results_recorded = 0
+        self.turn_results_failed = 0
 
     def record_call(self, **kwargs: Any) -> None:
         try:
@@ -103,6 +105,24 @@ class CountedPromptSink:
         with self._lock:
             self.recorded += 1
 
+    def record_turn_result(self, **kwargs: Any) -> None:
+        try:
+            self._inner.record_turn_result(**kwargs)
+        except Exception:
+            with self._lock:
+                self.turn_results_failed += 1
+            _logger.warning("failed to write a game world choice result to prompt_dataset", exc_info=True)
+            return
+        with self._lock:
+            self.turn_results_recorded += 1
+
+
+@final
+@dataclass(frozen=True)
+class ChoosingCalls:
+    label: LlmCallLabel
+    llm_call_ids: tuple[str, ...]
+
 
 @final
 class LlmCallCapture:
@@ -113,6 +133,7 @@ class LlmCallCapture:
         self._run_id = ""
         self._lock = threading.Lock()
         self._turns: dict[tuple[PersonId, str], int] = {}
+        self._choosing: dict[PersonId, ChoosingCalls] = {}
 
     @property
     def sink(self) -> CountedPromptSink | None:
@@ -129,10 +150,14 @@ class LlmCallCapture:
         with self._lock:
             key = (label.person, label.purpose)
             self._turns[key] = turn = self._turns.get(key, 0) + 1
+            llm_call_id = f"llm_{uuid4().hex}"
+            if label.purpose == CHOOSING_ACTION:
+                made = self._choosing.get(label.person, ChoosingCalls(label, ()))
+                self._choosing[label.person] = ChoosingCalls(label, (*made.llm_call_ids, llm_call_id))
         return PromptCapture(
             sink=self._sink,
             context=PromptDatasetCallContext(
-                llm_call_id=f"llm_{uuid4().hex}",
+                llm_call_id=llm_call_id,
                 run_id=self._run_id,
                 world_id=None,
                 being_id=label.being_id.value,
@@ -144,6 +169,21 @@ class LlmCallCapture:
                 phase=label.purpose,
                 provenance={"world": "game_world", "person_id": label.person.value, "purpose": label.purpose},
             ),
+        )
+
+    def take_choosing_calls(self, person: PersonId) -> ChoosingCalls | None:
+        with self._lock:
+            return self._choosing.pop(person, None)
+
+    def record_choice_result(self, label: LlmCallLabel, llm_call_id: str, result: Mapping[str, Any]) -> None:
+        if self._sink is None:
+            return
+        self._sink.record_turn_result(
+            llm_call_id=llm_call_id,
+            run_id=self._run_id,
+            world_tick=label.tick,
+            player_id=label.player_number,
+            result=result,
         )
 
 

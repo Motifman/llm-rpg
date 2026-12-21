@@ -8,9 +8,8 @@ from ai_rpg_world.being.contract import (
     Observation,
     OccurrenceOrder,
 )
-from ai_rpg_world.game_world.application.action.action_reply import ActionReply
 from ai_rpg_world.game_world.application.command_scope import CommandScope
-from ai_rpg_world.game_world.application.take_chosen_action import TurnGuidance
+from ai_rpg_world.game_world.application.take_chosen_action import ReplyToChosenAction
 from ai_rpg_world.game_world.application.world_perception_senses import WorldPerceptionSenses
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayNightDeclaration, NoDayNight
@@ -21,7 +20,7 @@ from ai_rpg_world.game_world.domain.value_object import WorldId
 @final
 @dataclass(frozen=True)
 class DescribeActionTakenCommand:
-    reply: ActionReply | TurnGuidance
+    reply: ReplyToChosenAction
     call_id: str
 
 
