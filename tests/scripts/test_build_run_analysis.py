@@ -26,7 +26,16 @@ from ai_rpg_world.being.contract_json.observation_json import observation_to_jso
 from ai_rpg_world.experiment.infrastructure import game_world_run
 from ai_rpg_world.experiment.infrastructure.random_action_choosing import RandomActionChoosing
 from ai_rpg_world.experiment.infrastructure.recorded_end_state import EndOfPerson, Fate, with_who_left_early
-from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, rewrite_rows, told
+from tests.support.recorded_run_files import (
+    CHOOSING,
+    WRITING,
+    change_call,
+    forgotten,
+    record_run,
+    result,
+    rewrite_rows,
+    told,
+)
 
 
 class _Page(HTMLParser):
@@ -618,6 +627,36 @@ class TestTheNumbers:
 
         assert "途中で落ちた: Boom()" in text
         assert "書けなかった呼び出しrun の終わりに数えていない" in text
+
+
+class TestWhatWasLost:
+    """書き起こしの費用を書けなかったことと、いきさつ無しで忘れたことが、画面で 0 と「記録なし」を混ぜずに読めることを保証する。"""
+
+    def test_forgotten_ranges_say_who_and_how_far(self, tmp_path: Path) -> None:
+        """忘れた範囲は、人の名前、忘れた巡り、どの巡りまでの出来事かが 1 から数えて出る。いきさつがあとから書けた範囲は、忘れた回数に入れず、別に数える。書けなかった費用は件数で出る。"""
+        ranges = [forgotten(0, 3), forgotten(None, 4), forgotten(2, 5, came_later=True)]
+        ending = {"forgotten_without_backstory": ranges, "aux_llm_calls_not_recorded": 2}
+        text = _page(record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}, ending=ending)).text
+
+        assert "いきさつ無しで古い出来事を忘れたこと: 2 回 (ほかに、いきさつがあとから書けたもの 1 回)" in text
+        assert "エイダ4 巡り目に、1 巡り目までの出来事 3 件を忘れた" in text
+        assert "エイダ5 巡り目に、出来事 3 件を忘れた (どの巡りまでかは記録なし)" in text
+        assert "エイダ6 巡り目に、3 巡り目までの出来事 3 件を忘れた。いきさつは、忘れたあとに書けた" in text
+        assert "書けなかった書き起こしの費用2 件" in text
+
+    def test_nothing_lost_and_not_counted_are_told_apart(self, tmp_path: Path) -> None:
+        """数えて 0 だった run は 0 と出る。欄の無い前の run と、つなげた run の片方にだけ欄がある run は、数えていないと出る。"""
+        none = {"forgotten_without_backstory": [], "aux_llm_calls_not_recorded": 0}
+        counted = _page(record_run(tmp_path / "counted", {"a": CHOOSING}, {}, ending=none)).text
+        before = _page(record_run(tmp_path / "before", {"a": CHOOSING}, {})).text
+        joined = {**none, "resumed_from": "/gone/before"}
+        resumed = _page(record_run(tmp_path / "resumed", {"b": CHOOSING}, {}, ending=joined)).text
+
+        assert "いきさつ無しで古い出来事を忘れたこと: 0 回" in counted
+        assert "書けなかった書き起こしの費用0 件" in counted
+        for text in (before, resumed):
+            assert "いきさつ無しで古い出来事を忘れたかは、run の終わりに数えていない" in text
+            assert "書けなかった書き起こしの費用run の終わりに数えていない" in text
 
 
 class TestRunsReadTogether:

@@ -39,6 +39,10 @@ def _metrics(run: RecordedRun) -> dict[str, Any]:
         "elapsed_sec": ending.get("elapsed_sec"),
         "llm_calls_not_recorded": ending.get("llm_calls_not_recorded"),
         "choice_results_not_recorded": ending.get("choice_results_not_recorded"),
+        "aux_llm_calls_not_recorded": ending.get("aux_llm_calls_not_recorded"),
+        "ranges_forgotten_without_backstory": None
+        if (forgotten := ending.get("forgotten_without_backstory")) is None
+        else sum(not one["backstory_came_later"] for one in forgotten),
         "unreadable_lines": len(run.unreadable_lines),
         **({} if run.calls is None else _call_metrics(run, run.calls)),
         **({} if run.choice_results is None else _choice_metrics(run, run.choice_results)),

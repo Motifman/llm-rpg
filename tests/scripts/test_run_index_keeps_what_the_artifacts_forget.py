@@ -10,7 +10,7 @@ import pytest
 from scripts.build_run_index import build_index, main, read_index, write_index
 from scripts.run_scenario_experiment import main as run_experiment
 
-from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, result
+from tests.support.recorded_run_files import CHOOSING, WRITING, forgotten, record_run, result
 
 
 def _run_dir(root: Path, name: str, *, config: dict[str, Any] | None = None, **recorded: Any) -> Path:
@@ -116,6 +116,32 @@ class TestOneRowPerRun:
         metrics = row["metrics"]
         assert (metrics["action_results"], metrics["choices_without_result"]) == (1, 1)
         assert (metrics["llm_calls_not_recorded"], metrics["choice_results_not_recorded"]) == (2, 1)
+
+    @pytest.mark.parametrize(
+        ("ending", "costs", "ranges"),
+        [
+            (
+                {
+                    "aux_llm_calls_not_recorded": 3,
+                    "forgotten_without_backstory": [forgotten(0, 3), forgotten(1, 4), forgotten(2, 5, came_later=True)],
+                },
+                3,
+                2,
+            ),
+            ({"aux_llm_calls_not_recorded": 0, "forgotten_without_backstory": []}, 0, 0),
+            ({}, None, None),
+        ],
+    )
+    def test_costs_and_memories_lost_are_kept(
+        self, ending: dict[str, Any], costs: int | None, ranges: int | None, tmp_path: Path
+    ) -> None:
+        """書けなかった書き起こしの費用の数と、いきさつ無しで忘れた範囲の数が残る。いきさつがあとから書けた範囲は数えず、欄の無い前の run は 0 ではなく None になる。"""
+        _run_dir(tmp_path, "r1", ending=ending)
+
+        [row] = _rows(tmp_path)
+
+        metrics = row["metrics"]
+        assert (metrics["aux_llm_calls_not_recorded"], metrics["ranges_forgotten_without_backstory"]) == (costs, ranges)
 
     def test_run_without_the_calls_file_has_no_call_counts(self, tmp_path: Path) -> None:
         """呼び出しの記録がファイルごと無い run も行になるが、呼び出しと費用は 0 と書かず、欄を置かない。"""

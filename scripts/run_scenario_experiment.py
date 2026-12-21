@@ -13,7 +13,8 @@ import json
 import logging
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -383,6 +384,15 @@ def _misfit_choices_line(misfits: Mapping[str, Any]) -> str:
     return f"{line} ({counts})"
 
 
+def _forgotten_line(forgotten: Sequence[Mapping[str, Any]]) -> str:
+    lost = Counter(one["person"] for one in forgotten if not one["backstory_came_later"])
+    line = f"- ranges of old experiences forgotten without a backstory: {lost.total()}"
+    came_later = len(forgotten) - lost.total()
+    notes = [f"{person}: {count}" for person, count in sorted(lost.items())]
+    notes += [f"backstory came later: {came_later}"] if came_later else []
+    return f"{line} ({', '.join(notes)})" if notes else line
+
+
 def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
     failures = summary["memory_writing_failures"]
     lines = [
@@ -394,11 +404,13 @@ def _game_world_report(scenario_path: Path, summary: Mapping[str, Any]) -> str:
         f"- LLM calls written to prompt_dataset: {summary['llm_calls_recorded']} (not written: {summary['llm_calls_not_recorded']})",
         f"- choice results written to prompt_dataset: {summary['choice_results_recorded']} (not written: {summary['choice_results_not_recorded']})",
         f"- observations written to prompt_dataset: {summary['observations_recorded']} (not written: {summary['observations_not_recorded']})",
+        f"- costs of background LLM calls written to trace: {summary['aux_llm_calls_recorded']} (not written: {summary['aux_llm_calls_not_recorded']})",
         f"- choices resent without thinking after being cut off while thinking: {summary['choices_resent_without_thinking']} (still without a move: {summary['resent_choices_still_without_a_move']})",
         "- end state: world.sqlite, beings.sqlite (how to read them: docs/environment_model/design/persistence.md)",
         f"- elapsed: {format_duration(summary['elapsed_sec'])}",
         f"- discarded choices: {summary['discarded_choices']}",
         f"- memory writing failures: {failures if failures else 'none'}",
+        _forgotten_line(summary["forgotten_without_backstory"]),
         _refused_handlers_line(summary["refused_handlers"]),
         _refused_actions_line(summary["refused_actions"]),
         _misfit_choices_line(summary["misfit_choices"]),
