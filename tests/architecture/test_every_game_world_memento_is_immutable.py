@@ -4,14 +4,13 @@
 from __future__ import annotations
 
 import enum
-import inspect
-import sys
 import types
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields, is_dataclass, make_dataclass
 from typing import Literal, Union, get_args, get_origin
 
 import pytest
+from tests.game_world.support.forms_of_memento_fields import NamesElsewhere
 
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.people.text_about_people import TextAboutPeople
@@ -29,52 +28,8 @@ _MAPPINGS_FROZEN_WHEN_MADE = frozenset(
 )
 
 
-def _is_declared_form(value: object) -> bool:
-    if isinstance(value, type):
-        return value.__module__.startswith("ai_rpg_world.")
-    return get_origin(value) in (Union, types.UnionType)
-
-
-@dataclass(frozen=True)
-class _NamesElsewhere:
-    """TYPE_CHECKING の中でだけ import した型と別名も解けるように、読み込み済みのモジュールから集めた名前。"""
-
-    written_once: Mapping[str, object]
-    written_twice: frozenset[str]
-
-    @classmethod
-    def in_modules(cls, modules: Iterable[types.ModuleType]) -> _NamesElsewhere:
-        once: dict[str, object] = {}
-        twice: set[str] = set()
-        for module in modules:
-            for name, value in vars(module).items():
-                if _is_declared_form(value) and once.setdefault(name, value) != value:
-                    twice.add(name)
-        return cls({name: value for name, value in once.items() if name not in twice}, frozenset(twice))
-
-    @classmethod
-    def in_game_world(cls) -> _NamesElsewhere:
-        return cls.in_modules(
-            [module for name, module in sys.modules.items() if name.startswith("ai_rpg_world.game_world.")]
-        )
-
-    def forms_of_fields(self, owner: type) -> dict[str, object]:
-        """欄の型を、その欄を書いたモジュールの名前で解く。そこに無く、ほかに同じ名前の別の型が 2 つあれば、選ばずに落とす。"""
-        forms: dict[str, object] = {}
-        for declaring in reversed(owner.__mro__):
-            names = {**self.written_once, **vars(sys.modules[declaring.__module__])}
-            for field, written in inspect.get_annotations(declaring).items():
-                try:
-                    forms[field] = eval(written, names) if isinstance(written, str) else written
-                except NameError as unknown:
-                    if unknown.name in self.written_twice:
-                        raise AssertionError(f"{owner.__name__}.{field}: two types are named {unknown.name}") from None
-                    raise
-        return forms
-
-
 def _places_that_can_change(memento_types: Iterable[type]) -> set[str]:
-    names = _NamesElsewhere.in_game_world()
+    names = NamesElsewhere.in_game_world()
     seen: set[type] = set()
     found: set[str] = set()
 
@@ -114,7 +69,7 @@ def test_every_memento_cannot_be_changed_however_deep() -> None:
 
 def test_field_type_is_looked_up_in_the_module_that_wrote_it() -> None:
     """Busy という名前の型は 2 つある。PersonVitalsMemento.busy は、同じモジュールに書かれた、していることの文を持つ Busy と読む。"""
-    assert _NamesElsewhere.in_game_world().forms_of_fields(PersonVitalsMemento)["busy"] == Busy | NotBusy
+    assert NamesElsewhere.in_game_world().forms_of_fields(PersonVitalsMemento)["busy"] == Busy | NotBusy
 
 
 def test_name_given_to_two_types_elsewhere_is_not_guessed() -> None:
@@ -125,7 +80,7 @@ def test_name_given_to_two_types_elsewhere_is_not_guessed() -> None:
     owner = make_dataclass("Owner", [("twin", "Twin")], frozen=True)
 
     with pytest.raises(AssertionError, match="Owner.twin: two types are named Twin"):
-        _NamesElsewhere.in_modules(modules).forms_of_fields(owner)
+        NamesElsewhere.in_modules(modules).forms_of_fields(owner)
 
 
 @dataclass

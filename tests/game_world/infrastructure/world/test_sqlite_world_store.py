@@ -17,7 +17,7 @@ from ai_rpg_world.game_world.domain.objects_and_items import ItemSerialCounter
 from ai_rpg_world.game_world.domain.people.names_known_by_person import NamesKnownByPerson
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldTick
 from ai_rpg_world.game_world.domain.world_progress import WorldEndedEvent, WorldEnding, WorldEndingMemento
-from ai_rpg_world.game_world.domain.world_records import WorldFlagRaisedEvent, WorldFlags
+from ai_rpg_world.game_world.domain.world_records import WorldFlagLoweredEvent, WorldFlagRaisedEvent, WorldFlags
 from ai_rpg_world.game_world.infrastructure.persistence.aggregate_codecs import GAME_WORLD_CODECS
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import (
@@ -152,6 +152,72 @@ class TestSqliteWorldSessionWriting:
         session.commit()
 
         assert len([s for s in statements if s.startswith("UPDATE")]) == 1
+
+    def test_unchanged_aggregate_is_not_turned_into_text(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """引いただけで変えていない集約は、行と比べるための文にも書き出さない。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+        session = store.session()
+        session.facts().flags()
+        written: list[object] = []
+        monkeypatch.setattr(AggregateCodecs, "stored", lambda codecs, memento: written.append(memento))
+
+        session.commit()
+
+        assert written == []
+
+    def test_change_undone_after_an_earlier_part_was_written_reaches_the_row(self, tmp_path: Path) -> None:
+        """旗を立てて区切り、同じ確定の中で下ろして始まりの値に戻すと、行は区切りで書いた値ではなく、下ろした値になる。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags(WORLD, {BELL.flag_id: False}))
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, _NOW)
+        session.end_part()
+        session.aggregates().flags().lower_flag(BELL, _NOW)
+        session.commit()
+
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is False
+
+    def test_events_of_changes_that_cancel_out_are_committed_without_writing_the_row(self, tmp_path: Path) -> None:
+        """旗を立ててから下ろし、中身が元に戻ったときは、UPDATE を出さずに、2 つのイベントだけを確定する。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags(WORLD, {BELL.flag_id: False}))
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, _NOW)
+        session.aggregates().flags().lower_flag(BELL, _NOW)
+        statements: list[str] = []
+        store._connection.set_trace_callback(statements.append)
+
+        events = session.commit()
+
+        assert [type(event) for event in events] == [WorldFlagRaisedEvent, WorldFlagLoweredEvent]
+        assert [s for s in statements if s.startswith("UPDATE")] == []
+
+    def test_item_brought_and_taken_out_in_separate_parts_leaves_no_row(self, tmp_path: Path) -> None:
+        """品物を持ち込んで区切り、同じ確定の中で取り除くと、区切りで書いた品物の行は残らない。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), ItemSerialCounter.start(WORLD))
+        session = store.session()
+        item = session.aggregates().bring_item_into_world(ROPE, WorldTick(1))
+        session.end_part()
+        session.aggregates().take_item_out_of_world(item)
+        session.commit()
+
+        assert store._connection.execute("SELECT kind FROM world_state").fetchall() == [("item_serial_counter",)]
+
+    def test_change_after_a_refused_attempt_apart_reaches_the_row(self, tmp_path: Path) -> None:
+        """旗を立て、断られる小さな範囲の中で下ろして巻き戻ったあと、もう一度下ろすと、行は下ろした値になる。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags(WORLD, {BELL.flag_id: False}))
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, _NOW)
+
+        def lower_then_fail() -> None:
+            session.aggregates().flags().lower_flag(BELL, _NOW)
+            raise LookupError("the attempt failed")
+
+        with pytest.raises(LookupError, match="the attempt failed"):
+            session.attempt_apart(lower_then_fail)
+        assert session.facts().flags().is_raised(BELL) is True
+        session.aggregates().flags().lower_flag(BELL, _NOW)
+        session.commit()
+
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is False
 
 
 class TestSqliteWorldCommitInParts:

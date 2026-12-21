@@ -413,15 +413,25 @@ def _with_schema(connection: sqlite3.Connection) -> sqlite3.Connection:
 @dataclass
 class _HeldAggregate:
     aggregate: AggregateWithMemento
-    read_state: str | None
-    read_memento: object = None
+    state_in_row: str | None
+    memento_in_row: object = None
 
     def has_changed(self) -> bool:
         if isinstance(self.aggregate, AggregateRoot) and self.aggregate.get_events():
             return True
+        return self.row_to_write() is not None
+
+    def row_to_write(self) -> StoredMemento | None:
         memento = self.aggregate.memento()
-        # 書き出して比べるのは遅いので、値が違うときにだけ、確定が書くかどうかと同じ比べ方で確かめる
-        return memento != self.read_memento and GAME_WORLD_CODECS.stored(memento).state != self.read_state
+        # 書き出して比べるのは遅い。等しい memento が同じ文に書かれることは、memento の欄の決まりが支える (D2659-4)
+        if memento == self.memento_in_row:
+            return None
+        stored = GAME_WORLD_CODECS.stored(memento)
+        return None if stored.state == self.state_in_row else stored
+
+    def note_written(self, stored: StoredMemento) -> None:
+        self.state_in_row = stored.state
+        self.memento_in_row = self.aggregate.memento()
 
 
 @final
@@ -553,10 +563,10 @@ class SqliteWorldSession(WorldSession):
 
     def _write_held(self) -> None:
         for (kind, key), held in self._held.items():
-            stored = GAME_WORLD_CODECS.stored(held.aggregate.memento())
-            if stored.state == held.read_state:
+            stored = held.row_to_write()
+            if stored is None:
                 continue
-            if held.read_state is None:
+            if held.state_in_row is None:
                 self._connection.execute(
                     "INSERT INTO world_state (kind, key, version, state) VALUES (?, ?, ?, ?)",
                     (kind, key, stored.version, stored.state),
@@ -566,7 +576,7 @@ class SqliteWorldSession(WorldSession):
                     "UPDATE world_state SET version = ?, state = ? WHERE kind = ? AND key = ?",
                     (stored.version, stored.state, kind, key),
                 )
-            held.read_state = stored.state
+            held.note_written(stored)
         for kind, key in self._taken_out:
             self._connection.execute("DELETE FROM world_state WHERE kind = ? AND key = ?", (kind, key))
             self._last_read.forget(kind, key)

@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.sound.loudness import Loudness
 from ai_rpg_world.game_world.domain.sound.sound_level import SoundLevel
 from ai_rpg_world.game_world.domain.sound.sound_network import NotReached, SoundReach
 from ai_rpg_world.game_world.domain.value_object import PassageId, SpotId, SpotSectionId, Ticks, WorldTick
+from ai_rpg_world.game_world.domain.value_object._checks import require_int_at_least
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
 
 
@@ -115,6 +116,9 @@ class TravelPosition:
     passage_index: int
     ticks_left_on_passage: Ticks
     departed_from: SpotId
+
+    def __post_init__(self) -> None:
+        require_int_at_least("TravelPosition.passage_index", self.passage_index, 0)
 
     def resumed_on(self, passages: tuple[PassageDeclaration, ...]) -> TravelInProgress:
         return TravelInProgress(
