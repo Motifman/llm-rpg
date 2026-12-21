@@ -139,7 +139,7 @@ class TestTheVocabularyIsDeclaredOnce:
     def test_the_producers_use_the_enum_values(self) -> None:
         """生産側が enum の値を使っている。
 
-        `world_runtime` / `game_phase_store` が生の文字列リテラルを書くと、語彙が
+        `game_phase_store` が生の文字列リテラルを書くと、語彙が
         2 か所に分かれて網羅テストが意味を失う (表には無いが実際に飛ぶ理由が
         生まれる)。**ソースを読んで、生リテラルが残っていないことを見る。**
         """
@@ -147,7 +147,6 @@ class TestTheVocabularyIsDeclaredOnce:
 
         root = Path(__file__).resolve().parents[3] / "src" / "ai_rpg_world"
         producers = (
-            root / "application" / "world_runtime" / "world_runtime.py",
             root / "application" / "world_graph" / "game_phase_store.py",
         )
         vocabulary = {t.value for t in MeetingStartTrigger} | {r.value for r in MeetingEndReason}

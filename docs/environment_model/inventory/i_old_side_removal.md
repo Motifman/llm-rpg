@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1 と順 2 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -72,7 +72,7 @@
 
 - 分析の道具 (`check_prompt_dataset`、`export_prompt_dataset`、`build_run_index`、`trace-analysis` スキルと `tests/skills/trace_analysis`) は残した。#2672 で作り直してから、古い分を消す
 - マップの検査 (`validate_spot_map`、`render_spot_map`、`check_mine_village_map`) は消した。YAML のシナリオの検査は #2673
-- `tests/support/old_world_session.py` を足した。残る古い側のコードの試験が、消した `GameRuntimeManager` の代わりに、古い世界の 1 回分を組み立てるために使う。順 3 と順 4 で、使う試験と一緒に消す
+- `tests/support/old_world_session.py` を足した。残る古い側のコードの試験が、消した `GameRuntimeManager` の代わりに、古い世界の 1 回分を組み立てるために使う。使う試験はどれも `world_runtime` を通るので、順 3 で消した
 
 直したもの:
 
@@ -80,6 +80,15 @@
 - `scripts/fuzz_scenario_with_random_agents.py`: JSON のシナリオを回す経路を外す (D2431)
 - `"world"` の無い profile を渡したとき、古い世界だったことを言って止める
 - `Makefile`: `experiment-with-snapshot`、`experiment-resume`、`experiment-publish`、`experiment-survival`、`experiment-survival-coop`、`build-trace-viewer` を消し、`experiment` から `PUBLISH` と `SNAPSHOT_*` を外す。これらのターゲットだけが使う変数 (`OLD_WORLD_PROFILE_HINT`、`SURVIVAL_*`、`COOP_*`) と、help の「古い世界だけ」の行も消す。`WRITTEN_EXPERIMENT_PROFILE` と `stop_unless_profile_is_written` は、新しい世界の `experiment-resume-game-world` も使うので残す
+
+### 順 3 で消したもの
+
+`application/world_runtime` と `infrastructure/services` の 8 ファイル、7,243 行。古い世界を組み立てて回すものは、これで無くなった。順 4〜7 のコードは、それぞれの試験だけが使う。
+
+- 試験は、`world_runtime` に届くものを関数ごとに消した。1 つのファイルに、届くものと、残る古い側のコードやシナリオのデータを見るものが混ざっていれば、後のものを残した。見出しに `world_runtime` のことを書いたままのファイルも、中の試験は順 4〜7 の対象を見ている
+- 時計の代わりに `InMemoryGameTimeProvider` だけを借りていた試験は残した。時計は `tests/support/game_time_provider_in_memory.py` へ移した。使う試験と一緒に、順 5 と順 6 で消す
+- `tests/support` の `old_world_session.py`、`prompt_baseline.py`、`ticks_without_rollback_copies.py`、`tests/` の直下の `judgment_helpers.py`、`runtime_config_helpers.py`、`trace_helpers.py`、`memory_turn_helpers.py`、比べる資料の `tests/fixtures/prompts` は、使う試験が無くなったので消した
+- `tests/fixtures/scenarios` は残した。シナリオの読み込みの試験 (順 6) が、フォルダごと読む
 
 ## 4. 種類ごとの一覧
 
@@ -117,7 +126,7 @@
 | 残す | `tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment`、`docs` |
 | 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures` |
 | 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
-| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `judgment_helpers.py`、`runtime_config_helpers.py`、`trace_helpers.py`、`support` の `command_scope_fakes.py`、`command_scope_stack.py`、`overflow_sinks.py`、`prompt_baseline.py`、`trace_recorders.py`。使うのは古い側の試験と `tests/support` の中だけ。`memory_turn_helpers.py` は今もどこからも使われていない |
+| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_fakes.py`、`command_scope_stack.py`、`overflow_sinks.py`、`trace_recorders.py`、`game_time_provider_in_memory.py`。使うのは古い側の試験と `tests/support` の中だけ。ほかは順 3 で消した |
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
 | 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験、`test_jev_typed_judgment_probe.py` (古い側の Jev の部品を確かめる) |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
