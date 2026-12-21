@@ -12,7 +12,7 @@ from ai_rpg_world.game_world.application.action.action_reply import ActionReply
 from ai_rpg_world.game_world.application.command_scope import CommandScope
 from ai_rpg_world.game_world.application.take_chosen_action import TurnGuidance
 from ai_rpg_world.game_world.application.world_perception_senses import WorldPerceptionSenses
-from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import DayNightDeclaration, NoDayNight
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.value_object import WorldId
@@ -47,12 +47,12 @@ class DescribeActionTaken:
 
     def __call__(self, command: DescribeActionTakenCommand) -> ActionTakenForActor:
         # 本文と要約の呼び名と時刻を、同じ時点の世界から作る
-        return self._scope.run(lambda session: self._read(session, command))
+        return self._scope.read(lambda facts: self._read(facts, command))
 
-    def _read(self, session: WorldSession, command: DescribeActionTakenCommand) -> ActionTakenForActor:
+    def _read(self, facts: WorldFacts, command: DescribeActionTakenCommand) -> ActionTakenForActor:
         reply = command.reply
-        view = WorldPerceptionSenses(session.facts()).view_for(reply.actor())
-        now = session.clock().now()
+        view = WorldPerceptionSenses(facts).view_for(reply.actor())
+        now = facts.now()
         time = self._clock.observed_time_at(now, self._day_night)
         order = OccurrenceOrder(environment=self._world.value, value=now.value)
         taken = ActionTaken(

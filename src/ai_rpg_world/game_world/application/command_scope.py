@@ -5,6 +5,7 @@ from typing import Protocol, TypeVar, final
 
 from ai_rpg_world.game_world.application.committed_events_distributor import CommittedEventsDistributor
 from ai_rpg_world.game_world.application.world_store import WorldSession, WorldStore
+from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.world_consistency import DeadPeopleSettled, WorldProgressTookEffect
 
 _Result = TypeVar("_Result")
@@ -74,3 +75,7 @@ class CommandScope:
             self._distributor.distribute(part)
         with_changes.hand_off()
         return result
+
+    def read(self, work: Callable[[WorldFacts], _Result]) -> _Result:
+        """世界を読むだけの処理の入口。変えないので、辻褄を確かめ直さず、確定もしない (D2532)。"""
+        return self._store.read(work)

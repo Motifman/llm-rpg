@@ -332,3 +332,21 @@ class TestCommandScopeRequiresConsistentWorld:
 
         assert world.read(lambda session: session.aggregates().world_stage().current().value) == "night"
         assert receiver.batches == []
+
+
+class TestCommandScopeRead:
+    """CommandScope.read が、確定も辻褄の確かめもせずに読んだ値を返し、何も配らないことを保証する。"""
+
+    def test_inconsistent_world_can_be_read_and_the_next_commit_still_stops(self) -> None:
+        """ナツが死んで結末の無い世界を read で読むと、止まらずに死んでいると返る。同じ世界を run で確定しようとすると WorldInconsistentException で止まる。"""
+        world = _world_of_natsu()
+        session = world.store.session()
+        falls_and_dies(_NATSU)(session)
+        session.commit()
+        receiver = BatchesReceived()
+        world.distributor.register_receiver(receiver)
+
+        assert world.scope.read(lambda facts: facts.vitals(_NATSU).is_dead()) is True
+        assert receiver.batches == []
+        with pytest.raises(WorldInconsistentException, match="natsu is dead but has no outcome"):
+            world.scope.run(lambda session: None)

@@ -251,6 +251,27 @@ class TestSqliteWorldStoreSessionsInTurn:
         with pytest.raises(WorldSessionStillOpenException):
             store.session()
 
+    def test_reading_while_a_session_is_open_raises_and_leaves_that_session_as_it_was(self, tmp_path: Path) -> None:
+        """旗を立てた範囲が開いているあいだに read を呼ぶと、読まずに WorldSessionStillOpenException を投げる。開いていた範囲は巻き戻らず、そのまま確定できる。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, WorldTimePassing(WorldTick(3)))
+
+        with pytest.raises(WorldSessionStillOpenException):
+            store.read(lambda facts: facts.flags().is_raised(BELL))
+        session.commit()
+
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is True
+
+    def test_lots_drawn_while_reading_are_not_drawn_again(self, tmp_path: Path) -> None:
+        """くじの続きは世界の行ではなく乱数の側にある。read の中で 1 つ引くと、次に引くのは同じ種の 2 つ目の値になる。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+        in_order = SeedableRandomSource(1)
+
+        drawn = [store.read(lambda facts: facts.random().next_fraction()) for _ in range(2)]
+
+        assert drawn == [in_order.next_fraction(), in_order.next_fraction()]
+
 
 class TestSqliteWorldStoreStartingWhileSessionOpen:
     """範囲が開いているあいだは、始まりの集約を書けないことを保証する。"""

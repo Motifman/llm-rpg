@@ -58,6 +58,7 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
 class WorldStore(Protocol):
     def start_world(self, aggregates: Iterable[AggregateWithMemento]) -> None: ...  # 空の世界に始まりの集約を一度だけ書く
     def session(self) -> WorldSession: ...                    # 1 つの確定の範囲を始める
+    def read(self, work: Callable[[WorldFacts], R]) -> R: ... # 読むだけで終える。確定しない。変えていたら止める (D2659)
 
 class WorldSession(Protocol):
     def facts(self) -> WorldFacts: ...                       # 条件に渡す読む入口

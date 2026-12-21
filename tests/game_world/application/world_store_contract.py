@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from typing import cast
 
 import pytest
 
-from ai_rpg_world.game_world.application.world_store import AggregateWithMemento, WorldStore
+from ai_rpg_world.game_world.application.world_store import (
+    AggregateWithMemento,
+    WorldChangedWhileReadingException,
+    WorldStore,
+)
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
 from ai_rpg_world.game_world.domain.action.trigger import WorldTimePassing
 from ai_rpg_world.game_world.domain.condition.condition import NoText
+from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.condition.world_time_conditions import TickAtLeastCondition
 from ai_rpg_world.game_world.domain.declaration.progress import FlagDeclaration
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoWeather
@@ -32,6 +38,8 @@ from ai_rpg_world.game_world.domain.objects_and_items import (
     SpotSearchProgress,
 )
 from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.people.text_with_assigned_people import TextWithAssignedPeople
+from ai_rpg_world.game_world.domain.perception.missed_notice import MissedNotice
 from ai_rpg_world.game_world.domain.person import PersonVitals
 from ai_rpg_world.game_world.domain.value_object import (
     Capacity,
@@ -487,3 +495,49 @@ class WorldStoreContract(ABC):
             session.attempt_apart(raise_then_break_a_rule)
 
         assert session.facts().flags().is_raised(BELL) is False
+
+    def test_read_returns_what_the_work_read_and_the_next_scope_can_be_opened(self) -> None:
+        """旗が立っているかと世界が終わったかを read で読むと、読んだ値が返り、続けて次の範囲を開いて変えられる。"""
+        store = self.store_holding(design_with_bell(), WorldFlags.start(WORLD), WorldEnding.start(WORLD))
+
+        read = store.read(lambda facts: (facts.flags().is_raised(BELL), facts.ending().has_ended()))
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, _NOW)
+        session.commit()
+
+        assert read == (False, False)
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is True
+
+    def test_change_with_an_event_while_reading_stops_and_is_not_kept(self) -> None:
+        """read の中で旗を立てると WorldChangedWhileReadingException を投げ、旗は立たず、そのイベントも次の確定に出ない。"""
+        store = self.store_holding(design_with_bell(), WorldFlags.start(WORLD))
+
+        with pytest.raises(WorldChangedWhileReadingException, match="world_flags"):
+            store.read(lambda facts: cast(WorldFlags, facts.flags()).raise_flag(BELL, _NOW))
+
+        next_session = store.session()
+        assert next_session.facts().flags().is_raised(BELL) is False
+        assert next_session.commit() == ()
+
+    def test_change_without_an_event_while_reading_stops_and_is_not_kept(self) -> None:
+        """預かった知らせはイベントを出さずに空になる。それでも read の中で空にすると WorldChangedWhileReadingException を投げ、知らせは残る。"""
+        notice = MissedNotice(text=TextWithAssignedPeople(template="鐘が鳴った。", people={}), happened_at=WorldTick(1))
+        store = self.store_holding(design_with_bell(), MissedNotices(ALICE, [notice]))
+
+        with pytest.raises(WorldChangedWhileReadingException, match="missed_notices alice"):
+            store.read(lambda facts: cast(MissedNotices, facts.missed_notices(ALICE)).clear())
+
+        assert store.read(lambda facts: facts.missed_notices(ALICE).notices()) == (notice,)
+
+    def test_failure_while_reading_reaches_the_caller_and_the_next_scope_can_be_opened(self) -> None:
+        """read の中で旗を立ててから例外が出ると、変えたことではなく元の例外が呼び出し元に届き、旗は立たず、次の範囲を開ける。"""
+        store = self.store_holding(design_with_bell(), WorldFlags.start(WORLD))
+
+        def raise_then_fail(facts: WorldFacts) -> None:
+            cast(WorldFlags, facts.flags()).raise_flag(BELL, _NOW)
+            raise LookupError("the reader failed")
+
+        with pytest.raises(LookupError, match="the reader failed"):
+            store.read(raise_then_fail)
+
+        assert store.session().facts().flags().is_raised(BELL) is False

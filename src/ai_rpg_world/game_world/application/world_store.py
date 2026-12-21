@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from ai_rpg_world.eventing import DomainEvent
 from ai_rpg_world.game_world.domain.action.refusal_code import NoRefusal, RefusalCode
@@ -10,6 +10,12 @@ from ai_rpg_world.game_world.domain.effect.world_aggregates import WorldAggregat
 from ai_rpg_world.game_world.domain.people import PeopleRegister
 from ai_rpg_world.game_world.domain.world_progress import WorldClock, WorldEnding
 from ai_rpg_world.game_world.domain.world_records import LatestActions, ScenarioProgress
+
+_Result = TypeVar("_Result")
+
+
+class WorldChangedWhileReadingException(Exception):
+    pass
 
 
 class WorldSession(Protocol):
@@ -48,3 +54,7 @@ class WorldStore(Protocol):
     def start_world(self, aggregates: Iterable[AggregateWithMemento]) -> None: ...
 
     def session(self) -> WorldSession: ...
+
+    def read(self, work: Callable[[WorldFacts], _Result]) -> _Result:
+        """何も書かずに終える。読むあいだに世界を変えていれば、黙って捨てずに WorldChangedWhileReadingException を投げる。"""
+        ...
