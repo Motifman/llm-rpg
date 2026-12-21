@@ -1,22 +1,6 @@
-"""#356 後続: ReactiveObjectStateBinding の narrative 配線検証。
-
-旧コードは reactive_binding で state が flip するたび
-"available が False から True に変わった" を機械生成して prompt に流して
-いた (内部 vocab の漏洩)。
-
-修正後の仕様:
-- binding に `narrative_on_true` / `narrative_on_false` を宣言できる
-- stage service は flip 方向に応じた narrative を SpotObjectStateChangedEvent
-  に乗せる
-- formatter は narrative がある時だけ observation を emit する (無ければ silent)
-
-本テストはこれら 3 層の配線を順に確認する。
-"""
+"""状態の反応の宣言と、物の状態が変わった出来事が、書いた文 (narrative) を持てることを保証する。"""
 
 from __future__ import annotations
-
-import json
-from pathlib import Path
 
 from ai_rpg_world.domain.world_graph.event.spot_graph_event import (
     SpotObjectStateChangedEvent,
@@ -103,32 +87,3 @@ class TestSpotObjectStateChangedEventNarrativeField:
             narrative="花が咲いた",
         )
         assert ev.narrative == "花が咲いた"
-
-
-class TestScenarioLoaderParsesNarrative:
-    """survival_island_v2.json の harvest cooldown binding に narrative_on_true が載っている。"""
-
-    SCENARIO_PATH = Path(__file__).resolve().parents[3] / "data" / "scenarios" / "survival_island_v2.json"
-
-    def test_v2_all_harvest_binding_narrative_true(self) -> None:
-        """資源 cooldown の reset (false→true) は narrative が出る前提に揃える。
-
-        これが無いと、採取資源の自然回復が agent に伝わらない (silent) ため、
-        scenario 設計と整合しない。
-        """
-        raw = json.loads(self.SCENARIO_PATH.read_text(encoding="utf-8"))
-        for i, b in enumerate(raw["reactive_bindings"]["objects"]):
-            assert b.get("narrative_on_true"), (
-                f"reactive_bindings.objects[{i}] target={b['target']} に "
-                f"narrative_on_true が無い。資源回復が silent になり LLM に "
-                "伝わらない"
-            )
-            # 内部 vocab を narrative に含めるのは NG (再発防止)
-            assert "available" not in b["narrative_on_true"]
-            assert "True" not in b["narrative_on_true"]
-            assert "False" not in b["narrative_on_true"]
-
-
-# Note: formatter の silent 動作は tests/application/observation/
-# test_spot_graph_formatter.py::TestSpotObjectStateChanged で別途検証する。
-# こちらでは domain / scenario_loader 層に絞って配線を確認する。

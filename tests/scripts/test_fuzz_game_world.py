@@ -48,7 +48,6 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
-_MINE_VILLAGE_V1 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v1.json"
 
 
 def _fuzz(seed: int = 0, ticks: int = 3) -> Any:
@@ -646,9 +645,11 @@ class TestFuzzRefusesWhatTheGameWorldCannotPlay:
         assert captured.out == ""
 
     def test_json_scenario_stops_before_any_scenario_runs(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """YAML、JSON の順にシナリオを渡すと、JSON は回せないと言い、前の YAML も 1 シードも回さずに終了コード 2 で止まる。"""
+        json_scenario = tmp_path / "old_village.json"
+        json_scenario.write_text("{}", encoding="utf-8")
         calls = _fake_runs(monkeypatch)
 
         with pytest.raises(SystemExit) as stopped:
@@ -657,7 +658,7 @@ class TestFuzzRefusesWhatTheGameWorldCannotPlay:
                     "--scenario",
                     str(_MINE_VILLAGE_V2),
                     "--scenario",
-                    str(_MINE_VILLAGE_V1),
+                    str(json_scenario),
                     "--seeds",
                     "0",
                     "--ticks",
@@ -667,4 +668,4 @@ class TestFuzzRefusesWhatTheGameWorldCannotPlay:
 
         captured = capsys.readouterr()
         assert (stopped.value.code, calls, captured.out) == (2, [], "")
-        assert "mine_village_v1.json は YAML ではありません" in captured.err
+        assert "old_village.json は YAML ではありません" in captured.err

@@ -14,123 +14,6 @@ from ai_rpg_world.domain.world_graph.value_object.game_end_condition import (
     GameEndCondition,
 )
 
-
-def _minimal_scenario() -> dict:
-    return {
-        "scenario_format_version": "1.0",
-        "metadata": {
-            "id": "test",
-            "title": "Test Scenario",
-            "description": "",
-            "theme": "test",
-            "difficulty": "easy",
-            "estimated_ticks": 10,
-            "author": "test",
-            "tags": [],
-        },
-        "item_specs": [
-            {"id": "key", "name": "鍵", "description": "ドアの鍵", "category": "KEY_ITEM"},
-        ],
-        "environment": {
-            "weather": {
-                "enabled": True,
-                "initial": {"weather_type": "FOG", "intensity": 0.5},
-                "update_interval_ticks": 4,
-                "announce_changes": True,
-            }
-        },
-        "spots": [
-            {
-                "id": "room_a",
-                "name": "部屋A",
-                "description": "テスト部屋A",
-                "category": "OTHER",
-                "atmosphere": {"lighting": "BRIGHT", "temperature": "NORMAL"},
-                "interior": {
-                    "objects": [
-                        {
-                            "id": "chest",
-                            "name": "箱",
-                            "description": "テスト箱",
-                            "object_type": "CHEST",
-                            "state": {},
-                            "interactions": [
-                                {
-                                    "action_name": "open",
-                                    "display_label": "開ける",
-                                    "preconditions": [],
-                                    "effects": [
-                                        {
-                                            "effect_type": "CHANGE_OBJECT_STATE",
-                                            "parameters": {"new_state": {"opened": True}},
-                                        },
-                                        {
-                                            "effect_type": "GIVE_ITEM",
-                                            "parameters": {"item_spec": "key"},
-                                        },
-                                    ],
-                                }
-                            ],
-                        }
-                    ],
-                },
-            },
-            {
-                "id": "room_b",
-                "name": "部屋B",
-                "description": "テスト部屋B",
-            },
-        ],
-        "connections": [
-            {
-                "id": "a_to_b",
-                "from": "room_a",
-                "to": "room_b",
-                "name": "扉",
-                "travel_ticks": 1,
-                "is_bidirectional": True,
-                "passage_conditions": [
-                    {
-                        "condition_type": "ITEM_REQUIRED",
-                        "required_item": "key",
-                        "failure_message": "鍵が必要です",
-                    }
-                ],
-                "passage": {"kind": "DOOR", "state": "LOCKED"},
-            }
-        ],
-        "players": [
-            {"id": "p1", "name": "Player 1", "spawn_spot": "room_a", "initial_items": []},
-        ],
-        "game_end_conditions": {
-            "win": {"type": "ALL_AT_SPOT", "target_spot": "room_b"},
-            "lose": {"type": "TICK_LIMIT", "tick_limit": 50},
-        },
-        "initial_flags": [],
-        "scenario_events": [
-            {
-                "id": "tick_event",
-                "trigger": "ON_TICK",
-                "once": True,
-                "conditions": [{"condition_type": "TICK_AT_LEAST", "tick": 3}],
-                "observation": {
-                    "category": "environment",
-                    "recipients": "players_at_spot",
-                    "target_spot": "room_a",
-                    "schedules_turn": True,
-                    "breaks_movement": False,
-                },
-                "effects": [
-                    {
-                        "effect_type": "SET_FLAG",
-                        "parameters": {"flag_name": "tick_event_done"},
-                    }
-                ],
-            }
-        ],
-    }
-
-
 #: 条件型ごとに、構築時に埋まっていなければならないフィールド名。
 #:
 #: 以前ここは if/elif の列挙だった。列挙は **新しい条件型が else 側へ落ちて
@@ -187,13 +70,13 @@ _END_CONDITION_TYPES_WITHOUT_REQUIRED_FIELDS: dict[GameEndConditionTypeEnum, str
 
 
 class TestGameEndConditionScenarioData:
-    """data/scenarios 配下の game_end_conditions が評価可能な形で読まれることを保証する。"""
+    """GameEndCondition が、条件の種類ごとの必須フィールドを欠いたまま作れないことを保証する。"""
 
     def test_every_condition_type_is_covered_by_the_guard(self) -> None:
         """全 GameEndConditionTypeEnum メンバが必須フィールド表か例外表に載っている。
 
-        条件型を足した人が表を更新しないと、その型はどのシナリオで使われても
-        検査されないまま通る。ここで落として気づかせる。
+        条件型を足した人が表を更新しないと、必須フィールドの
+        欠けが検査されないまま通る。ここで落として気づかせる。
         """
         covered = set(_REQUIRED_END_CONDITION_FIELDS) | set(_END_CONDITION_TYPES_WITHOUT_REQUIRED_FIELDS)
         missing = sorted(t.value for t in GameEndConditionTypeEnum if t not in covered)
