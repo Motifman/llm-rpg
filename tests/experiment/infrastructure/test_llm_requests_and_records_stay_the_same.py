@@ -19,12 +19,12 @@ import dotenv
 import litellm
 import pytest
 
-from ai_rpg_world.application.llm.wiring._llm_client_factory import create_llm_client_from_config
-from ai_rpg_world.application.llm.wiring.resolved_runtime_config import ResolvedLlmRuntimeConfig
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import aux_call_payload, game_world_writers
 from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
+from ai_rpg_world.experiment.infrastructure.llm.litellm_client_settings import LiteLlmClientSettings
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCallContext,
@@ -271,12 +271,12 @@ _OLD_WORLD_CASES: Mapping[str, tuple[str, Callable[..., Any]]] = {
 }
 
 
-def _in_the_old_world(profile: str | None, case: str, out: Path) -> dict[str, Any]:
+def _called_as_the_old_world_did(profile: str | None, case: str, out: Path) -> dict[str, Any]:
     purpose, answer = _OLD_WORLD_CASES[case]
     seen = _Seen(out)
     with _outside_replaced(seen, answer):
-        config = ResolvedLlmRuntimeConfig.from_mapping(values=_runtime_config(profile))
-        client: Any = create_llm_client_from_config(config, aux_call_sink=seen)
+        settings = LiteLlmClientSettings.from_runtime_config(_runtime_config(profile))
+        client = LiteLLMClient.from_settings(settings, aux_call_sink=seen)
         context = PromptCapture(
             sink=PromptDatasetCaptureSink(run_dir=out, run_id="run", run_metadata={}),
             context=PromptDatasetCallContext(
@@ -294,7 +294,7 @@ def _in_the_old_world(profile: str | None, case: str, out: Path) -> dict[str, An
             "invoke": lambda: client.invoke(
                 _MESSAGES,
                 _TOOLS,
-                config.llm_tool_choice,
+                "required",
                 metrics_sink=seen,
                 prompt_capture_context=context,
                 session_id="session",
@@ -328,9 +328,11 @@ class TestLlmRequestsAndRecordsStayTheSame:
 
     @pytest.mark.parametrize("case", sorted(_OLD_WORLD_CASES))
     @pytest.mark.parametrize("profile", [_OLD_WORLD, None])
-    def test_old_world_sends_and_records_the_same(self, profile: str | None, case: str, tmp_path: Path) -> None:
-        """古い世界の本命の run の設定と、LLM の鍵を 1 つも書かない設定のどちらでも、送る引数と記録が、移す前と同じ。"""
-        assert _in_the_old_world(profile, case, tmp_path) == _EXPECTED["old_world"][str(profile)][case]
+    def test_arguments_only_the_old_world_passed_send_and_record_the_same(
+        self, profile: str | None, case: str, tmp_path: Path
+    ) -> None:
+        """古い世界の本命の run の設定と、LLM の鍵を 1 つも書かない設定のどちらでも、古い世界だけが渡していた引数 (会話の ID、ツールの名指し、段階の名前) を付けた呼び出しと書き起こしの、送る引数と記録が、移す前と同じ。"""
+        assert _called_as_the_old_world_did(profile, case, tmp_path) == _EXPECTED["old_world"][str(profile)][case]
 
     @pytest.mark.parametrize("case", _CHANGED_CASES)
     def test_new_world_passes_the_settings_the_profiles_leave_out(self, case: str, tmp_path: Path) -> None:
@@ -338,6 +340,8 @@ class TestLlmRequestsAndRecordsStayTheSame:
         assert _in_the_new_world(_CHANGED, case, tmp_path) == _EXPECTED["new_world"][_CHANGED][case]
 
     @pytest.mark.parametrize("case", _CHANGED_CASES)
-    def test_old_world_passes_the_settings_the_profiles_leave_out(self, case: str, tmp_path: Path) -> None:
-        """時間切れ、打ち切りの上限、呼び直しの回数と間隔、量子化の指定を既定と違う値にすると、古い世界の呼び出しがその値で送り、待ち、呼び直す。"""
-        assert _in_the_old_world(_CHANGED, case, tmp_path) == _EXPECTED["old_world"][_CHANGED][case]
+    def test_called_as_the_old_world_did_passes_the_settings_the_profiles_leave_out(
+        self, case: str, tmp_path: Path
+    ) -> None:
+        """時間切れ、打ち切りの上限、呼び直しの回数と間隔、量子化の指定を既定と違う値にすると、古い世界と同じ引数の呼び出しもその値で送り、待ち、呼び直す。"""
+        assert _called_as_the_old_world_did(_CHANGED, case, tmp_path) == _EXPECTED["old_world"][_CHANGED][case]

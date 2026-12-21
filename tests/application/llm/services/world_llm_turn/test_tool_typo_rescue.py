@@ -13,7 +13,6 @@ PR-I で導入した `max_self_reschedule_streak` (= 5) が soft cap として�
 5 連続 typo すると streak pop で chain は終わり、外部観測の起床に戻る。
 """
 
-from ai_rpg_world.application.llm.services.world_llm_turn.tool_name_rescue import build_unsupported_tool_message
 from ai_rpg_world.being.application.closest_tool_name import suggest_closest_tool_name
 
 
@@ -93,37 +92,6 @@ class TestSuggestClosestToolName:
     def test_empty_valid_returns_none(self):
         """valid 一覧が空なら何も提案しない。"""
         assert suggest_closest_tool_name("speak", []) is None
-
-
-class TestBuildUnsupportedToolMessage:
-    """エラーメッセージに fuzzy suggestion と valid 一覧を含める。"""
-
-    def test_message_contains_typoed_name(self):
-        msg = build_unsupported_tool_message(
-            requested="spot_graph_travrl_to",
-            valid_tools=["spot_graph_travel_to"],
-        )
-        assert "spot_graph_travrl_to" in msg
-
-    def test_message_contains_fuzzy_suggestion_when_close(self):
-        """近い候補がある時、「もしかして」風のヒントを含む。"""
-        msg = build_unsupported_tool_message(
-            requested="spot_graph_travrl_to",
-            valid_tools=["spot_graph_travel_to", "spot_graph_explore"],
-        )
-        assert "spot_graph_travel_to" in msg
-        # 日本語の修正ヒントが含まれる
-        assert "もしかして" in msg or "did you mean" in msg.lower()
-
-    def test_message_contains_valid_tools_list(self):
-        """近い候補が無くても valid 一覧を必ず含めることで、LLM が次 tick で
-        正しい tool を選び直せるようにする。"""
-        msg = build_unsupported_tool_message(
-            requested="spot_graph_gather",
-            valid_tools=["explore", "wait", "speak"],
-        )
-        for valid_name in ("explore", "wait", "speak"):
-            assert valid_name in msg
 
 
 class TestUnsupportedToolIsReschedulable:

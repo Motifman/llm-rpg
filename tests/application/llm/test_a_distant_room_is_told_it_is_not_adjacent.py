@@ -35,9 +35,6 @@ from ai_rpg_world.application.llm.services._argument_resolvers.target_label_resc
 from ai_rpg_world.application.llm.services._resolver_helpers import (
     ToolArgumentResolutionException,
 )
-from ai_rpg_world.application.llm.services.world_llm_turn.tool_dispatch import (
-    build_travel_to_invalid_label_failure,
-)
 
 
 class _CountingPort(ITypedJudgmentPort):
@@ -127,17 +124,6 @@ class TestADistantRoomFailsWithItsOwnReason:
 
 
 class TestTheCodeIsWiredEverywhereAFailureCodeMustBe:
-    def test_the_travel_to_builder_keeps_the_reason(self) -> None:
-        """travel_to 専用の失敗組み立ては、この理由を「見つかりません」で上書きしない。"""
-        with pytest.raises(ToolArgumentResolutionException) as caught:
-            _travel("機関室")
-
-        result = build_travel_to_invalid_label_failure(_context(), {"destination_label": "機関室"}, caught.value)
-
-        assert result.error_code == DESTINATION_NOT_ADJACENT
-        assert result.message.startswith("「機関室」はここと隣接していません。")
-        assert "隣の場所" in result.remediation
-
     def test_the_code_has_a_remediation_and_is_rescheduled(self) -> None:
         """失敗コードには復帰の案内があり、次のターンで隣の場所を選び直せるよう再スケジュールされる。"""
         assert DESTINATION_NOT_ADJACENT in DEFAULT_REMEDIATION_BY_ERROR_CODE
