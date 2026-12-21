@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tests.domain.player.aggregate.test_player_status_aggregate import create_test_status_aggregate
+from tests.support.player_status_examples import create_test_status_aggregate
 from tests.support.trace_recorders import CollectingTraceRecorder
 
 from ai_rpg_world.application.trace.events import TraceEventKind

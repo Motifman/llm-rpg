@@ -17,7 +17,7 @@ def _bind_command_scope(monkeypatch) -> None:
     install_passthrough_spot_interaction_constructor(monkeypatch, SpotInteractionApplicationService)
 
 
-from tests.domain.player.aggregate.test_player_status_aggregate import create_test_status_aggregate
+from tests.support.player_status_examples import create_test_status_aggregate
 
 from ai_rpg_world.application.world_graph.spot_graph_world_services import create_spot_graph_world_services
 from ai_rpg_world.application.world_graph.spot_inventory_helpers import (
