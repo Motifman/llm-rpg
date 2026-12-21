@@ -19,7 +19,7 @@ services 一式が読み込まれた。** Python はパッケージの ``__init_
 (例: ``from ...llm.services.prompt_builder import DefaultPromptBuilder``)。
 つまり火種だけを抱えて、利点は無かった。
 
-契約 (contracts) と例外は軽いのでここに残す。**実装は各モジュールから直接
+契約 (contracts) は軽いのでここに残す。**実装は各モジュールから直接
 import する。**
 
 同じ形の再輸出は ``application/guild/__init__.py`` と
@@ -33,10 +33,6 @@ from ai_rpg_world.application.llm.contracts import (
     IPromptBuilder,
     IRecentEventsFormatter,
 )
-from ai_rpg_world.application.llm.exceptions import (
-    LlmApplicationException,
-    PlayerProfileNotFoundForPromptException,
-)
 
 __all__ = [
     "ActionResultEntry",
@@ -44,6 +40,4 @@ __all__ = [
     "ICurrentStateFormatter",
     "IPromptBuilder",
     "IRecentEventsFormatter",
-    "LlmApplicationException",
-    "PlayerProfileNotFoundForPromptException",
 ]
