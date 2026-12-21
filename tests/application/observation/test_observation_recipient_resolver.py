@@ -4,9 +4,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# observation.contracts.interfaces と prompt_builder_config の循環 import を避けるため、
-# observation service を直接 import する単体テストでは prompt_builder を先に初期化する。
-from ai_rpg_world.application.llm.services import prompt_builder as _prompt_builder  # noqa: F401
 from ai_rpg_world.application.observation.services.observation_recipient_resolver import (
     ObservationRecipientResolver,
     create_observation_recipient_resolver,

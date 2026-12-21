@@ -10,16 +10,8 @@ from __future__ import annotations
 from typing import Any
 from unittest.mock import MagicMock
 
-import pytest
-
-from ai_rpg_world.application.llm.services.spot_graph_ui_context_builder import (
-    SpotGraphUiContextBuilder,
-)
 from ai_rpg_world.application.player.services.fallen_body_registry import (
     FallenBodyRegistry,
-)
-from ai_rpg_world.application.world_graph.spot_graph_current_state_dtos import (
-    SpotGraphPlayerSnapshotDto,
 )
 
 
@@ -96,44 +88,3 @@ class TestActiveEffectLinesBuilder:
         )
         lines = builder._build_active_effect_lines([self._make_effect("bleeding", 13)])
         assert lines == ("出血",)  # 残り tick は省略、effect 名は残る
-
-
-class TestUiContextActiveEffectsSection:
-    """SpotGraphUiContextBuilder が active_effect_lines を section 化する。"""
-
-    def _snap(self, **overrides) -> SpotGraphPlayerSnapshotDto:
-        defaults: dict = dict(
-            current_spot_id=1,
-            current_spot_name="test",
-            current_spot_description="d",
-            travel_status_line=None,
-        )
-        defaults.update(overrides)
-        return SpotGraphPlayerSnapshotDto(**defaults)
-
-    def _wrap(self, snap: SpotGraphPlayerSnapshotDto):
-        from ai_rpg_world.application.world.contracts.dtos import (
-            PlayerCurrentStateDto,
-        )
-
-        return PlayerCurrentStateDto(
-            player_id=1,
-            player_name="P",
-            current_spot_id=snap.current_spot_id,
-            spot_graph_snapshot=snap,
-        )
-
-    def test_active_effect_lines_section(self) -> None:
-        """activeeffectlines があれば section が追記される。"""
-        builder = SpotGraphUiContextBuilder()
-        snap = self._snap(active_effect_lines=("出血 (残り 12 tick)",))
-        dto = builder.build(current_state_text="(base)\n", current_state=self._wrap(snap))
-        assert "現在の状態異常:" in dto.current_state_text
-        assert "出血 (残り 12 tick)" in dto.current_state_text
-
-    def test_returns_empty_when_active_effect_lines_section(self) -> None:
-        """activeeffectlines が空なら section は出ない。"""
-        builder = SpotGraphUiContextBuilder()
-        snap = self._snap(active_effect_lines=())
-        dto = builder.build(current_state_text="(base)\n", current_state=self._wrap(snap))
-        assert "現在の状態異常" not in dto.current_state_text

@@ -18,11 +18,6 @@ entity_entered_spot 観測が届く」) はここでは制御せず、observatio
 
 from __future__ import annotations
 
-# circular import 回避 (= Phase 9-4c test と同じ順序)
-from ai_rpg_world.application.llm.services.action_result_store import (  # noqa: F401
-    DefaultActionResultStore,
-)
-
 
 class TestSnapshotRoundTripViaRuntime:
     """実 runtime で encounter を蓄積 → snapshot codec で別 runtime に復元できる。

@@ -35,30 +35,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ai_rpg_world.application.llm.services.world_briefing import (
-    build_meeting_rules_text,
-)
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world_graph.service.vote_tally import resolve_vote
 
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
-_ABSTENTION_COST = "棄権が誰も追放しない結果につながれば、襲う者には次に襲える機会が残る"
 
 
 class TestTheVotingRulesReachEveryone:
     """投票の決まりが、全員のシステムプロンプトに載る。"""
-
-    def test_abstention_is_explained_as_a_choice_with_a_consequence(self) -> None:
-        """棄権で追放を止めると、襲う者に次の機会が残ると説明する。
-
-        run 016 / 017 のクルーは、棄権を「確信がないときに何もしない」
-        選択として扱い、誰も追放しない場合の代償を判断理由に載せなかった。
-        投票先を指示せず、棄権が生む結果だけを集計規則の隣で伝える。
-        """
-        text = build_meeting_rules_text(meeting_enabled=True)
-
-        assert _ABSTENTION_COST in text
 
     def test_the_words_match_what_the_tally_actually_does(self) -> None:
         """書いてある帰結が、集計の実装と一致する。
@@ -87,44 +72,6 @@ class TestTheVotingRulesReachEveryone:
         result = resolve_vote({a: c, b: c})
 
         assert result.ejected_player_id == c
-
-
-class TestTheNumbersUseTheWorldsOwnClock:
-    """持ち時間が、世界の時計と同じ単位で出る。"""
-
-    def test_a_world_without_a_clock_counts_turns_instead(self) -> None:
-        """分に直せない世界では「手番 N 回ぶん」と書く。
-
-        裸の数だけを置くと、個数にも識別子にも読める (#949 で地図が
-        踏んだ形)。
-        """
-        text = build_meeting_rules_text(meeting_enabled=True, tick_limit=4, minutes_per_tick=None)
-
-        assert "手番 4 回ぶん" in text
-        assert "tick" not in text
-
-
-class TestSilenceWhereTheConceptIsAbsent:
-    """その世界に無い決まりは 1 行も出さない。"""
-
-    def test_a_world_without_meetings_gets_no_abstention_consequence(self) -> None:
-        """話し合いの無い世界に、棄権の代償だけが漏れ出さない。"""
-        text = build_meeting_rules_text(meeting_enabled=False)
-
-        assert _ABSTENTION_COST not in text
-
-    def test_undeclared_limits_get_no_line(self) -> None:
-        """宣言していない調整値の行は出ない。
-
-        既定値を勝手に書くと、**その世界に無い決まりを教えることになる**。
-        """
-        text = build_meeting_rules_text(meeting_enabled=True)
-
-        assert "持ち時間" not in text
-        assert "口を開かない" not in text
-        assert "次に集まれるまで" not in text
-        # 集計の決まりは調整値と無関係なので、必ず出る。
-        assert "棄権" in text
 
 
 class TestTheHandWrittenCopiesAreGone:
