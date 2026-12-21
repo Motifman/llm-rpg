@@ -432,7 +432,7 @@ class TestChooseAction:
         assert (outcome.requested_tool, outcome.suggestion) == ("pickup", "pickup_item")
 
     def test_unknown_tool_is_remembered_as_a_failed_attempt(self) -> None:
-        """出していないツール名の呼び出しは、古い run と同じ文面 (近い名前と、名前の順に並べた使えるツールの一覧) の失敗の結果として短期記憶に残る。"""
+        """出していないツール名の呼び出しは、実行したとは書かず、選んだことと、無かったこと (近い名前と、名前の順に並べた選べるツール) として短期記憶に残る (#2689)。"""
         memories = InMemoryShortTermMemoryRepository()
 
         _choose(_reply("pickup", {"item": "ランプ"}, call_id="call_9"), memories=memories)
@@ -441,15 +441,16 @@ class TestChooseAction:
         assert isinstance(attempt.response, AttemptTaken)
         assert attempt.move.tool_name == "pickup" and attempt.is_answered()
         assert noticed.body == (
-            "未対応のツールです: pickup。もしかして 'pickup_item' ですか? 現在使える tool: [interact, pickup_item, speak]"
+            "「pickup」という行動は無かった。「pickup_item」のことかもしれない。"
+            "選べるのは「interact」「pickup_item」「speak」。"
         )
         assert noticed.time == NOW
         assert attempt.response.taken == ActionTaken(
-            call_id="call_9", action_summary='pickup({"item": "ランプ"}) を実行しました。', accepted=False, time=NOW
+            call_id="call_9", action_summary="「pickup」を選んだ", accepted=False, time=NOW
         )
 
     def test_unknown_tool_without_a_close_name_is_remembered_without_suggestion(self) -> None:
-        """近い名前が無い (gather) ときは、提案を添えず、使えるツールの一覧だけを添えて残す。"""
+        """近い名前が無い (gather) ときは、提案を添えず、選べるツールの一覧だけを添えて残す。"""
         memories = InMemoryShortTermMemoryRepository()
 
         outcome, _ = _choose(_reply("gather", {}), memories=memories)
@@ -457,7 +458,26 @@ class TestChooseAction:
         attempt, noticed = _attempt_and_noticed(memories)
         assert isinstance(outcome, ActionNotChosen) and outcome.suggestion is None
         assert isinstance(attempt.response, AttemptTaken)
-        assert noticed.body == "未対応のツールです: gather。 現在使える tool: [interact, pickup_item, speak]"
+        assert noticed.body == ("「gather」という行動は無かった。選べるのは「interact」「pickup_item」「speak」。")
+
+    @pytest.mark.parametrize(
+        ("arguments", "told"),
+        [({"say_inline": "見て"}, "言わなかった。"), ({"say_inline": " "}, ""), ({}, "")],
+        ids=["written", "blank", "left_out"],
+    )
+    def test_unknown_tool_tells_what_its_unused_argument_came_to(self, arguments: dict[str, object], told: str) -> None:
+        """使われなかったときに伝える文を見取り図に持つ引数 (say_inline) を、出していないツール (gather) に書くと、無かったという文のすぐ後にその文が 1 回だけ付く。空白だけか、書いていなければ付かない (#2689)。"""
+        memories = InMemoryShortTermMemoryRepository()
+        remark = ArgumentOutline(name="say_inline", label="一言", told_when_unused="言わなかった。")
+        choices = ActionChoices(tuple(dataclasses.replace(c, outline=(*c.outline, remark)) for c in _choices().choices))
+        command = dataclasses.replace(_command(OfferedBeingTools(inner_thought="inner_thought")), choices=choices)
+
+        _choose(_reply("gather", arguments), command=command, memories=memories)
+
+        _, noticed = _attempt_and_noticed(memories)
+        assert noticed.body == (
+            "「gather」という行動は無かった。選べるのは「interact」「pickup_item」「speak」。" + told
+        )
 
 
 class TestUnofferedToolsAreTold:
@@ -579,8 +599,8 @@ class TestWritingMemoWithTheMove:
 
         assert memo_books.get(GEN).memos == ()
 
-    def test_memo_is_not_written_for_a_tool_that_was_not_offered(self) -> None:
-        """出していないツールの呼び出しに添えたメモは書かない。"""
+    def test_memo_is_written_for_a_tool_that_was_not_offered(self) -> None:
+        """出していないツールの呼び出しに添えたメモも、ほかの選び損ねと同じく書く (#2689)。"""
         memo_books = InMemoryMemoBookRepository(handoff=discard_events)
 
         _choose(
@@ -589,7 +609,7 @@ class TestWritingMemoWithTheMove:
             memo_books=memo_books,
         )
 
-        assert memo_books.get(GEN).memos == ()
+        assert [memo.text for memo in memo_books.get(GEN).memos] == ["拾う"]
 
     def test_memo_over_the_limit_names_the_kind_and_its_limit(self) -> None:
         """やることが上限の 5 件あるときに足そうとすると、分類と上限の件数を理由にして試みに残る。"""

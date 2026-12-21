@@ -373,17 +373,21 @@ class ChooseAction:
         call = turn.call
         arguments = tools.with_names_matched(call.tool_name, call.arguments)
         move = tools.move_from(call_id=turn.call_id, tool_name=call.tool_name, arguments=arguments)
+        # 試みより先に書く。試みを残してから書けずに止まると、世界に渡らない試みが結果を待ち続ける。
+        # 行動が世界に断られても、無いツールの名前でも、書いたことは本人がしたことなので残る。
+        memo_rejections = self._write_memo(turn)
         if move is None:
             failure = unsupported_tool_failure(
                 requested=call.tool_name,
                 valid_tools=tools.tool_names(),
                 call_id=turn.call_id,
                 now=turn.command.now,
-                action_summary=turn.action_summary(),
+                told_of_unused=tools.told_of_unused(call.arguments),
             )
             self._act(
                 turn,
                 AgentMove(call_id=turn.call_id, tool_name=call.tool_name, arguments={}),
+                memo_rejections=memo_rejections,
                 taken=failure.taken,
                 noticed=failure.noticed,
             )
@@ -394,9 +398,6 @@ class ChooseAction:
                 taken=failure.taken,
                 noticed=failure.noticed,
             )
-        # 試みより先に書く。試みを残してから書けずに止まると、世界に渡らない試みが結果を待ち続ける。
-        # 行動が世界に断られても、書いたことは本人がしたことなので残る。
-        memo_rejections = self._write_memo(turn)
         self._act(
             turn,
             move,

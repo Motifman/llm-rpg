@@ -459,12 +459,15 @@ class TestTakeChosenAction:
         assert summary.template.template == "名乗った"
 
     def test_inline_speech_is_not_spoken_when_the_main_action_is_guided(self, mine_village: WorldDesign) -> None:
-        """主の行為が案内になったときは、添えた一言も話す試みにならず、世界に何も起きない。"""
+        """主の行為が案内になったときは、添えた一言も話す試みにならず、世界に何も起きない。案内の後ろに、誰にも言わなかったことが付き、一言が無ければ付かない (#2689)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("travel_to", destination="北の坑道", say_inline="行ってくる")
+        without_remark = office.gen_chooses("travel_to", destination="北の坑道")
 
-        assert isinstance(reply, TurnGuidance)
+        assert isinstance(reply, TurnGuidance) and isinstance(without_remark, TurnGuidance)
+        assert reply.text == f"{without_remark.text}添えた一言は、誰にも言わなかった。"
+        assert "一言" not in str(without_remark.text)
         assert office.acted() == [] and office.failed() == []
 
     def test_blank_inline_speech_is_treated_as_not_added(self, mine_village: WorldDesign) -> None:
@@ -595,6 +598,15 @@ class TestGuidanceListsWhatCouldBeChosen:
         assert text_naming_people(reply.text) == (
             "「机」は選べなかった。「相手」(物も人も)に選べるのは「金庫」「事務机」「カンテラ」「サヨ」。"
         )
+
+    def test_unsaid_remark_is_told_after_a_guide_that_names_people(self, mine_village: WorldDesign) -> None:
+        """人の呼び名を並べる案内でも、一言を添えていれば、同じ案内の後ろに、誰にも言わなかったことが付く (#2689)。"""
+        office = _Office(mine_village)
+
+        reply = office.gen_chooses("interact", target="机", how="調べる", say_inline="見てくれ")
+
+        assert isinstance(reply, TurnGuidance) and isinstance(reply.text, TextWithPeople)
+        assert text_naming_people(reply.text).endswith("「サヨ」。添えた一言は、誰にも言わなかった。")
 
     def test_spoken_words_that_match_another_choice_are_not_taken_for_it(self, mine_village: WorldDesign) -> None:
         """届け方に無い「大声」で、中身に行き先の名前「井戸」を話そうとすると、中身は自由に書く値なので「行く」へは案内せず、届け方に選べるものを並べる。"""

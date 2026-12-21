@@ -965,6 +965,29 @@ class TestVotingEjects:
 
         assert station.stage() == "meeting"
 
+    @pytest.mark.parametrize(
+        ("remark", "told"),
+        [({"say_inline": "誰か見ていないか"}, ("添えた一言は、誰にも言わなかった。",)), ({}, ())],
+        ids=["remark", "no_remark"],
+    )
+    def test_waiting_in_a_stage_without_talk_tells_that_the_remark_was_not_said(
+        self, tmp_path: Path, remark: dict[str, str], told: tuple[str, ...]
+    ) -> None:
+        """話すことを許さない段階で一言を添えて待つと、待つことは確定し、一言を誰にも言わなかったことが本人に伝わる。一言を添えなければ何も伝わらない (#2689)。"""
+        shutil.copytree(_STATION_DRILL.parent / "common", tmp_path / "common")
+        original = _STATION_DRILL.read_text(encoding="utf-8")
+        assert original.count("[speak, cast_ballot, wait]") == 1
+        (tmp_path / "station.yaml").write_text(
+            original.replace("[speak, cast_ballot, wait]", "[cast_ballot, wait]"), encoding="utf-8"
+        )
+        station = _Station(load_scenario(tmp_path / "station.yaml").design)
+        station.chooses(_MORI, "interact", **_PRESS)
+
+        reply = station.chooses(_SENA, "wait", **remark)
+
+        assert isinstance(reply, ActionDone)
+        assert reply.warnings == told
+
     def test_ten_ticks_of_talk_run_out_of_time(self, station_drill: WorldDesign) -> None:
         """話し合いで毎巡りセナが話し続けても、9 巡りでは続き、10 巡りで打ち切られて自由時間に戻る。"""
         station = _Station(station_drill)

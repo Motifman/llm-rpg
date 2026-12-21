@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import TypeVar, final
+from dataclasses import dataclass, replace
+from typing import Protocol, TypeVar, final
+
+from typing_extensions import Self
 
 from ai_rpg_world.being.contract import AgentMove, JsonValue, TextWithPeople
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
@@ -14,6 +16,7 @@ from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.choices_at_one_step import ChoicesAtOneStep
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import NotAllowedInThisStage
 from ai_rpg_world.game_world.domain.action.offered_action import (
+    INLINE_SPEECH_LEFT_UNSAID,
     LISTENER,
     REACH,
     SAY_INLINE,
@@ -34,7 +37,14 @@ from ai_rpg_world.game_world.domain.people.text_with_assigned_people import Text
 from ai_rpg_world.game_world.domain.people.text_with_unassigned_people import TextWithUnassignedPeople
 from ai_rpg_world.game_world.domain.value_object import DisplayName, PersonId
 
-_Reply = TypeVar("_Reply")
+
+class ReplyToAttempt(Protocol):
+    def succeeded(self) -> bool: ...
+
+    def warned(self, warnings: tuple[str, ...]) -> Self: ...
+
+
+_Reply = TypeVar("_Reply", bound=ReplyToAttempt)
 _ChosenValue = TextArgumentValue | ItemInstanceId
 
 
@@ -53,10 +63,10 @@ class ChosenActionAttempts:
     warnings: tuple[str, ...] = ()
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
-        # 主の行為で居場所や姿が変わる前に、選んだ場所で言う (D2690)。一言が断られても、返事は主の行為のものだけにする。
-        for speech in self.inline_speech:
-            speech.entered_through(entrances)
-        return self.main.entered_through(entrances)
+        # 主の行為で居場所や姿が変わる前に、選んだ場所で言う (D2690)
+        left_unsaid = [s for s in self.inline_speech if not s.entered_through(entrances).succeeded()]
+        warnings = (*self.warnings, INLINE_SPEECH_LEFT_UNSAID) if left_unsaid else self.warnings
+        return self.main.entered_through(entrances).warned(warnings)
 
 
 @final
@@ -64,7 +74,6 @@ class ChosenActionAttempts:
 class MisfitChosenAction:
     text: str | TextWithPeople
     summary: str
-    warnings: tuple[str, ...] = ()
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         return entrances.misfit(self.text, self.summary)
@@ -110,6 +119,13 @@ class ChosenActionReading:
         return cls(actor, offers, wording, set_aside, hidden)
 
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
+        chosen = self._chosen_by(move)
+        said = move.arguments.get(SAY_INLINE.name)
+        if isinstance(chosen, MisfitChosenAction) and isinstance(said, str) and said.strip():
+            return replace(chosen, text=_followed_by(chosen.text, INLINE_SPEECH_LEFT_UNSAID))
+        return chosen
+
+    def _chosen_by(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
         kind = next((kind for kind in ActionChoiceKind if kind.choice_name == move.tool_name), None)
         if kind is None:
             return MisfitChosenAction(f"「{move.tool_name}」という行動は無かった。", f"「{move.tool_name}」を選んだ")
@@ -307,6 +323,10 @@ def _misfit_summary(
     if not values:
         return f"「{kind.label}」を選んだ"
     return f"「{kind.label}」で" + "".join(f"「{value}」" for value in values) + "を選んだ"
+
+
+def _followed_by(text: str | TextWithPeople, sentence: str) -> str | TextWithPeople:
+    return replace(text, template=text.template + sentence) if isinstance(text, TextWithPeople) else text + sentence
 
 
 def _left_blank(value: JsonValue) -> bool:
