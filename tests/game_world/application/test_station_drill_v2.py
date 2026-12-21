@@ -1010,6 +1010,7 @@ class TestVotingEjects:
 
         assert isinstance(reply, ActionDone)
         assert reply.warnings == told
+        assert reply.said == ()
 
     def test_ten_ticks_of_talk_run_out_of_time(self, station_drill: WorldDesign) -> None:
         """話し合いで毎巡りセナが話し続けても、9 巡りでは続き、10 巡りで打ち切られて自由時間に戻る。"""

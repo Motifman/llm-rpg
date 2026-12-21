@@ -30,7 +30,7 @@ _UNSAID = "添えた一言は、誰にも言わなかった。"
 def test_person_reads_that_the_remark_was_not_said(
     tmp_path: Path, tool_name: str, arguments: dict[str, Any], summary: str, told: str
 ) -> None:
-    """run の配線で、ミオが選べない行き先か無いツールを一言とメモを添えて選ぶと、次のプロンプトの行動の行の後に、選べなかったことと一言を誰にも言わなかったことが 1 行で並び、メモは書かれる。そばのハルには言葉が届かない (#2689)。"""
+    """run の配線で、ミオが選べない行き先か無いツールを一言とメモを添えて選ぶと、次のプロンプトの行動の行の後に、選べなかったことと一言を誰にも言わなかったことが 1 行で並び、メモは書かれる。言わなかった言葉は、ミオの記録にも残らず、そばのハルにも届かない (#2689、#2694)。"""
     memo = [{"do": "add", "kind": "todo", "text": "峠を見る"}]
     choosing = _ByPerson({"ミオ": [(tool_name, {**arguments, "say_inline": _WORDS, "memo": memo})]})
 
@@ -41,5 +41,6 @@ def test_person_reads_that_the_remark_was_not_said(
     noticed = next(line for line in lines[lines.index(f"[行動] {summary}") + 1 :] if not line.startswith("  "))
     assert noticed.startswith(told) and noticed.endswith(f"。{_UNSAID}")
     assert "実行しました" not in prompt
+    assert _WORDS not in prompt
     assert re.search(r"やること \(1/5 件\):\n.*峠を見る", prompt)
     assert not any(_WORDS in text for text in choosing.prompts["ハル"])

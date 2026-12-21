@@ -143,6 +143,7 @@ class BeingTurnSteps:
                 taken=described.taken,
                 noticed=described.noticed,
                 warnings=described.warnings,
+                said=described.said,
             )
         )
         self._choice_results.handed_to_world(person, chosen, reply, described)

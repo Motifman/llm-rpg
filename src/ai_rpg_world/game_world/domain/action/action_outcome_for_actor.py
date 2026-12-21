@@ -35,3 +35,6 @@ class ActionOutcomeForActor:
         cls, attempt: ActionAttempt, design: WorldDesign, situation: ActorSituation, facts: WorldFacts
     ) -> ActionOutcomeForActor:
         return cls(noticed=attempt.noticed_in(design, situation, facts), summary=attempt.summary_in(design, situation))
+
+    def summary_texts(self) -> tuple[TextAboutPeople, ...]:
+        return () if isinstance(self.summary, UnsummarizedAction) else (self.summary,)
