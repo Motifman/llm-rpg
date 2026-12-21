@@ -126,12 +126,14 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 本 | 消すもの | src |
 |---|---|---|
 | 6-1 (済み) | 保存先と小さな領域。`infrastructure/repository` と `infrastructure/events` のうち SNS が使わないもの、`application` の `inventory`・`quest`・`shop`・`guild` と `world` の一部 | 73 ファイル、7,545 行 |
-| 6-2 | 取引とモンスター、`application/world_graph` のうち tick ごとに動くもの (会議、同時操作、腐敗、反応、状態など) | 63 ファイル、10,150 行 |
+| 6-2 (済み) | 取引とモンスター、`application/world_graph` のうち tick ごとに動くもの (会議、同時操作、腐敗、反応、状態など)、`infrastructure/repository` の `in_memory_trade_repository.py` と `in_memory_player_inventory_repository.py` | 65 ファイル、10,277 行 |
 | 6-3 | 行為と場面。`application/world_graph` のうち、操作、場面の組み立て、受け渡し、攻撃 | 19 ファイル、9,167 行 |
-| 6-4 | 時間の進行と残り。`application` の `world_graph` の残り・`player`・`trace`・`observation`・`common`、`infrastructure/scenario` の一部 | 63 ファイル、9,735 行 |
+| 6-4 | 時間の進行と残り。`application` の `world_graph` の残り・`player`・`trace`・`observation`・`common`、`infrastructure/scenario` の一部、下の保存先 3 つ | 63 ファイル、9,735 行 |
 | 6-5 | シナリオの読み込みと、`data/scenarios/*.json` の 19 本 | 21 ファイル、5,462 行 |
 
 保存先を先に消せるのは、`src` に残るコードがどれも保存先を import しておらず、使い手が試験だけだったため。
+
+`infrastructure/repository` の `in_memory_item_spec_repository.py`・`in_memory_player_status_repository.py`・`in_memory_player_profile_repository.py` は、`src` では `__init__.py` が並べているだけで、使うのは試験だけ。6-4 で、使う試験と一緒に扱う。表の数には入れていない。
 
 次の 5 ファイルは、SNS の試験だけが使うので、SNS と一緒に残す: `application/common/event_delivery.py`、`infrastructure/events` の `__init__.py`・`command_event_dispatcher.py`・`sns_event_handler_registry.py`、`infrastructure/unit_of_work/unit_of_work_factory_impl.py`。
 
