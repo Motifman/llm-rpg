@@ -1,0 +1,27 @@
+{
+  "profile": "game_world_island_v5_v41_thinking_capped",
+  "description": "新しい世界 (game_world) の無人島 (survival_island_v5_coop.yaml、4 人) を実 LLM で回す (#2598)。game_world_mine_v2_v41_thinking_capped と違うのは、シナリオ、巡りの上限、上限で止まったときの止め方の 3 つだけ。巡りの上限は 216。無人島は、助けの望みが尽きて残った全員が取り残される tick 216 で必ず終わるので、そこまで届く長さにした (#2680)。止め方 (PLAY_STOP_AT_ROUND_LIMIT) は interrupt。山村の 5 倍ほど長いので、MAX_WORLD_TICKS で短く区切り、費用を見てから続きを回せるようにする。既定の end だと、区切るたびに全員が環境から離れ、通しで回した run と記憶がずれる。世界が終わったときは、interrupt でも全員が離れて終わる。provider の対応 (tool_choice=required) と単価は、この profile を作ったときには確かめていない。run の直前に docs/llm_provider_selection.md の手順で確かめる。",
+  "world": "game_world",
+  "scenario": "data/scenarios/survival_island_v5_coop.yaml",
+  "max_world_ticks": 216,
+  "snapshot_save": false,
+  "runtime_config": {
+    "LLM_CLIENT": "litellm",
+    "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash",
+    "OPENAI_API_BASE": "https://openrouter.ai/api/v1",
+    "OPENROUTER_PROVIDER": "DeepInfra",
+    "LLM_REASONING_EFFORT": "low",
+    "LLM_MAX_OUTPUT_TOKENS": 4096,
+    "LLM_TURN_PARALLEL_WORKERS": 2,
+    "MEMO_TOOLS_ENABLED": true,
+    "BEING_EPISODE_INDEX_ENABLED": true,
+    "BEING_EPISODE_INDEX_LIMIT": 10,
+    "BEING_EPISODE_RECALL_MAX_HANDLES": 3,
+    "PLAY_WAKE_WAITING_AFTER_ROUNDS": 3,
+    "SCENARIO_RANDOM_SEED": 42,
+    "ASYNC_EVENT_WORKERS": 2,
+    "ASYNC_EVENT_MAX_PENDING": 100,
+    "ASYNC_EVENT_SHUTDOWN_TIMEOUT_SECONDS": 60,
+    "PLAY_STOP_AT_ROUND_LIMIT": "interrupt"
+  }
+}
