@@ -295,6 +295,8 @@ spot_map_validator は通路の状態を見ないので、水門・閂・支柱�
 
 ## 試作 (`data/scenarios/mine_village_v1.json`)
 
+> この試作の JSON と試験は、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。今のシナリオは `data/scenarios/mine_village_v2.yaml`。
+
 1 回だけ遊ぶ形の試作。仕掛けを PR ごとに足していく。テストは `tests/demos/test_mine_village_*.py`。
 
 - 地図: 21 か所と 31 本の通路を `docs/mine_village_map.json` のとおりに置いた。水で沈む通路と支柱の下の道は、通れる状態の障壁 (`BARRIER` / `INACTIVE`) として置き、仕掛けの PR で閉じられるようにした。防火扉は開いた扉
