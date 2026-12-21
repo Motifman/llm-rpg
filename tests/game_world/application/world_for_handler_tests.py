@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
 from ai_rpg_world.game_world.domain.value_object import Damage, HitPoints, PersonId, Ticks, WorldId, WorldTick
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
 WORLD = WorldId("handler_world")
@@ -55,7 +56,9 @@ def healthy(person: PersonId) -> PersonVitals:
 
 def falls(person: PersonId) -> Callable[[WorldSession], None]:
     def work(session: WorldSession) -> None:
-        session.aggregates().vitals(person).take_damage(Damage(FULL_HP.current), NOW, WorldHappening())
+        session.aggregates().vitals(person).take_damage(
+            Damage(FULL_HP.current), NOW, WorldHappening(), happened=UNWATCHED
+        )
 
     return work
 
@@ -70,6 +73,7 @@ def falls_and_dies(person: PersonId) -> Callable[[WorldSession], None]:
             session.facts().rules().hunger,
             session.facts().rules().fatigue,
             travelled=False,
+            happened=UNWATCHED,
         )
 
     return work

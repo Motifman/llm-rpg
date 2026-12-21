@@ -38,6 +38,7 @@ _SEEN_BY_NO_ONE = "unseen"
 _ANNOUNCEMENT = "announcement"
 _PERCEPTION_FIELDS = (_WITNESS, _TARGET, _SOUND, "seen_in_dark", "on_failure", "salience")
 _MONSTER_PERCEPTION_ROWS = ("appeared", "left", "attacked", "fled", "died", "emerged", "vanished")
+_PERSON_PERCEPTION_ROWS = ("fell", "died", "died_on_the_spot", "fell_on_the_way", "died_on_the_way")
 _NOTICE_KINDS = ("sight_at", "sound_from", "announcement_to")
 
 
@@ -83,11 +84,9 @@ class PerceptionReader:
         return node.build(lambda: MonsterPerceptions(**rows))
 
     def person_perceptions(self, node: YamlNode) -> PersonPerceptions:
-        fields = node.fields("fell", "died", "died_on_the_spot")
-        fell = self.perception(fields.required("fell"), has_target=False)
-        died = self.perception(fields.required("died"), has_target=False)
-        died_on_the_spot = self.perception(fields.required("died_on_the_spot"), has_target=False)
-        return node.build(lambda: PersonPerceptions(fell=fell, died=died, died_on_the_spot=died_on_the_spot))
+        fields = node.fields(*_PERSON_PERCEPTION_ROWS)
+        written = {row: self.perception(fields.required(row), has_target=False) for row in _PERSON_PERCEPTION_ROWS}
+        return node.build(lambda: PersonPerceptions(**written))
 
     def monster_perceptions_of_kind(self, spec: MonsterSpecId, node: YamlNode) -> MonsterPerceptionsDeclaration:
         fields = node.fields(*_MONSTER_PERCEPTION_ROWS)

@@ -35,6 +35,7 @@ from ai_rpg_world.game_world.domain.value_object import Count, Damage, PersonId,
 from ai_rpg_world.game_world.domain.value_object.discoverable_id import DiscoverableId
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 from tests.game_world.support.world_design_for_tests import (
     built_in_action_perceptions,
@@ -154,7 +155,9 @@ class WorldForSearchAndTend:
     def knock_down(self, person: PersonId) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().vitals(person).take_damage(Damage(1000), session.facts().now(), WorldHappening())
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(1000), session.facts().now(), WorldHappening(), happened=UNWATCHED)
             )
         )
 

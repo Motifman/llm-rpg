@@ -29,6 +29,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, FlagId, PersonId
 from ai_rpg_world.game_world.domain.world_progress import VoteFor
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds
 from tests.game_world.support.world_design_for_tests import character, compose_world, group_decision, nouns, spot
@@ -85,7 +86,7 @@ class _WorldWhoseVoteResultIsRefused:
     def fall(self, person: PersonId) -> None:
         def work(session: WorldSession) -> None:
             vitals = session.aggregates().vitals(person)
-            vitals.take_damage(Damage(vitals.memento().hp.current), WorldTick(0), WorldHappening())
+            vitals.take_damage(Damage(vitals.memento().hp.current), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         self.scope.run(work)
 

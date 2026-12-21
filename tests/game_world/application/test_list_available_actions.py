@@ -168,6 +168,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
 from tests.game_world.support.busy_for_tests import busy_until
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import (
     everyone_votes_on,
     lever_pulled_quietly,
@@ -415,7 +416,7 @@ def _drop_rope_and_fell_bob(session: WorldSession) -> ItemInstanceId:
     world = session.aggregates()
     rope = world.bring_item_into_world(_ROPE, _NOW)
     world.ground_items(_mine(Lighting.BRIGHT).spot_id).place(rope)
-    world.vitals(_BOB).take_damage(Damage(999), _NOW, WorldHappening())
+    world.vitals(_BOB).take_damage(Damage(999), _NOW, WorldHappening(), happened=UNWATCHED)
     return rope
 
 

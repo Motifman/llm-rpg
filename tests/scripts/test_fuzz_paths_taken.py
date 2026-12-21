@@ -48,6 +48,7 @@ from ai_rpg_world.game_world.domain.world_progress.group_decision import (  # no
 )
 from ai_rpg_world.game_world.domain.world_progress.world_stage import WorldStageChangedEvent  # noqa: E402
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario  # noqa: E402
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _STATION_DRILL_V2 = _REPO_ROOT / "data" / "scenarios" / "station_drill_v2.yaml"
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
@@ -85,8 +86,8 @@ class TestPathsTakenCounted:
     def test_fall_and_death_count_as_their_own_paths(self) -> None:
         """人が倒れたイベントと死んだイベントを 1 件ずつ渡すと、倒れた 1 回・死んだ 1 回で、ほかの道筋は 0 回になる。"""
         counts = _counted(
-            PersonFellEvent(**new_event_stamp(), person=_HAL, fell_at=_NOW, cause=Starvation()),
-            PersonDiedEvent(**new_event_stamp(), person=_HAL, died_at=_NOW, how=DiedAfterFalling()),
+            PersonFellEvent(**new_event_stamp(), person=_HAL, fell_at=_NOW, cause=Starvation(), happened=UNWATCHED),
+            PersonDiedEvent(**new_event_stamp(), person=_HAL, died_at=_NOW, how=DiedAfterFalling(), happened=UNWATCHED),
         )
 
         assert counts == _taken(fell=1, died=1)

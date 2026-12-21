@@ -23,6 +23,7 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import clock_wording, half_hour_ticks_from_midnight
 
 _COMMON = Path(__file__).parents[1] / "infrastructure" / "scenario" / "data" / "common_for_tests.yaml"
@@ -188,7 +189,9 @@ class _Observatory:
     def falls(self, person: PersonId) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().vitals(person).take_damage(Damage(1000), session.clock().now(), WorldHappening())
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(1000), session.clock().now(), WorldHappening(), happened=UNWATCHED)
             )
         )
 

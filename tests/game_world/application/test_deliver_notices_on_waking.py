@@ -45,6 +45,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import (
     character,
     clock_wording,
@@ -136,7 +137,11 @@ class _World:
             exit,
         )
         self._scope.run(
-            lambda session: session.aggregates().vitals(_ALICE).take_damage(Damage(999), _FELL_AT, WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(_ALICE)
+                .take_damage(Damage(999), _FELL_AT, WorldHappening(), happened=UNWATCHED)
+            )
         )
         deliver_perception(DeliverPerceptionCommand(cause=TimePassed(), stimuli=(_collapse(),)))
 

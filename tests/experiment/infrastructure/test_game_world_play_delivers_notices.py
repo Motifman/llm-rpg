@@ -17,6 +17,7 @@ from ai_rpg_world.game_world.domain.person import DeclaredOutcome, WorldHappenin
 from ai_rpg_world.game_world.domain.value_object import Damage, OutcomeId, PersonId, Rate, SpotId
 from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 HARU = PersonId("haru")
@@ -55,7 +56,9 @@ def _perceived_by_haru(play: GameWorldPlay) -> list[str]:
 
 
 def _haru_falls(session: WorldSession) -> None:
-    session.aggregates().vitals(HARU).take_damage(Damage(10_000), session.facts().now(), WorldHappening())
+    session.aggregates().vitals(HARU).take_damage(
+        Damage(10_000), session.facts().now(), WorldHappening(), happened=UNWATCHED
+    )
 
 
 class TestGameWorldPlayDeliversNotices:

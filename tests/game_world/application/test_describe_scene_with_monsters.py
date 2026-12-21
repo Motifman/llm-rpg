@@ -27,6 +27,7 @@ from ai_rpg_world.game_world.domain.whereabouts import PersonBody
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.mine_with_beasts import mine_with_beasts as mine_with_beasts_design
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _WORLD = WorldId("world")
 _GEN, _SAYO = PersonId("gen"), PersonId("sayo")
@@ -74,7 +75,9 @@ def _monster_lines(lines: list[str]) -> list[str]:
 
 def _hurt(monster: str, amount: int) -> Callable[[WorldSession], None]:
     def hurt(session: WorldSession) -> None:
-        session.aggregates().monster(MonsterId(monster)).take_damage(Damage(amount), _SAYO, WorldTick(0))
+        session.aggregates().monster(MonsterId(monster)).take_damage(
+            Damage(amount), _SAYO, WorldTick(0), happened=UNWATCHED
+        )
 
     return hurt
 

@@ -31,6 +31,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 )
 from ai_rpg_world.game_world.domain.whereabouts import MonsterBody
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import nouns, spot
 
 _HARU = PersonId("haru")
@@ -102,7 +103,7 @@ class TestTakeDamage:
         """HP 60 の個体が haru に 15 の痛手を受けると、HP は 45/60 になり、MonsterDamagedEvent に前後の HP と haru が残り、続けて haru を追う状態への MonsterStateChangedEvent が出る。死にはしない。"""
         beast = _beast()
 
-        beast.take_damage(Damage(15), _HARU, WorldTick(2))
+        beast.take_damage(Damage(15), _HARU, WorldTick(2), happened=UNWATCHED)
 
         event, changed = beast.get_events()
         assert isinstance(changed, MonsterStateChangedEvent)
@@ -120,11 +121,11 @@ class TestTakeDamage:
         """HP 60 の個体は 15 の痛手を 3 回受けても生きていて、4 回目で死に、MonsterDiedEvent に倒した人 haru と時刻が残る。"""
         beast = _beast()
         for tick in range(3):
-            beast.take_damage(Damage(15), _HARU, WorldTick(tick))
+            beast.take_damage(Damage(15), _HARU, WorldTick(tick), happened=UNWATCHED)
         assert not beast.is_dead()
         beast.clear_events()
 
-        beast.take_damage(Damage(15), _HARU, WorldTick(3))
+        beast.take_damage(Damage(15), _HARU, WorldTick(3), happened=UNWATCHED)
 
         died = [event for event in beast.get_events() if isinstance(event, MonsterDiedEvent)]
         assert [(event.monster, event.spawn, event.killed_by, event.at) for event in died] == [
@@ -136,18 +137,18 @@ class TestTakeDamage:
         """HP 10 の個体が 15 の痛手を受けると、HP は負にならず 0/10 で止まり、死ぬ。"""
         beast = _beast(max_hp=10)
 
-        beast.take_damage(Damage(15), _HARU, WorldTick(0))
+        beast.take_damage(Damage(15), _HARU, WorldTick(0), happened=UNWATCHED)
 
         assert (beast.health(), beast.is_dead()) == (HitPoints(0, 10), True)
 
     def test_dead_monster_refuses_more_damage(self) -> None:
         """死んだ個体に痛手を与えようとすると MonsterAlreadyDeadException を投げ、イベントはたまらない。"""
         beast = _beast(max_hp=10)
-        beast.take_damage(Damage(15), _HARU, WorldTick(0))
+        beast.take_damage(Damage(15), _HARU, WorldTick(0), happened=UNWATCHED)
         beast.clear_events()
 
         with pytest.raises(MonsterAlreadyDeadException):
-            beast.take_damage(Damage(15), _HARU, WorldTick(1))
+            beast.take_damage(Damage(15), _HARU, WorldTick(1), happened=UNWATCHED)
 
         assert beast.get_events() == []
 
@@ -190,7 +191,7 @@ class TestFromMemento:
     def test_damaged_monster_is_rebuilt_with_the_same_memento(self) -> None:
         """痛手を受けた個体の memento から作り直すと、同じ memento を返し、作り直しではイベントが出ない。"""
         beast = _beast()
-        beast.take_damage(Damage(15), _HARU, WorldTick(1))
+        beast.take_damage(Damage(15), _HARU, WorldTick(1), happened=UNWATCHED)
 
         rebuilt = Monster.from_memento(beast.memento(), _declared())
 
