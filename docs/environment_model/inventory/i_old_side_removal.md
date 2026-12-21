@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜4 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜4 と、順 5 の 1 本目は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -106,6 +106,19 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 
 4-1 では、残す試験が古いクライアントの組み立てを借りていた所を、新しい側の `LiteLLMClient.from_settings` に替えた。`test_llm_requests_and_records_stay_the_same.py` の、古い世界だけが渡していた引数を付ける場合は、`invoke` の引数を減らすとき (順 10) に一緒に消す。
 
+### 順 5 の分け方
+
+順 4 で空いたものも数え直し、使う側から 2 本に分けて消す。
+
+| 本 | 消すもの | src |
+|---|---|---|
+| 5-1 (済み) | Being と世界の snapshot。`application/being`、`domain/being`、`infrastructure/repository` の Being の保存先 2 つ | 62 ファイル、8,034 行 |
+| 5-2 | 観測、出会い、発話。`application` の `observation`・`encounter`・`speech`、`domain/memory`、`domain/intent` と、`application/llm` のうち順 4 で空いたもの | 約 80 ファイル、約 9,300 行 |
+
+`application/being/acting_being.py`、`application/llm` の 9 ファイル、`application/observation` の 5 ファイルは、順 6 と SNS のコードが使うので残る。その使い手と一緒に消す。パッケージの `__init__.py` も残す。
+
+5-1 で、保存した snapshot を読むコードは無くなった。古い世界の run は、もう再開できない。新しい世界の再開は、`world.sqlite` と `beings.sqlite` を写して開く別の仕組みで、[persistence.md](../design/persistence.md) にある。
+
 ## 4. 種類ごとの一覧
 
 ### 4-1. 新しい側に残る、古い世界のためのもの
@@ -126,6 +139,11 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
 | profile の `snapshot_save` と、真なら断る `run_scenario_experiment.py` の検査 | 新しい世界は snapshot を使わない。4 つの profile から消し、検査も消す |
+| `acquaintance.py` の `AcquaintanceRoster.meet` | `src` では使われていない (使っていた `player_acquaintances.py` は順 5 で消した)。新しい世界で名簿に載せるのは `introduce` と `hear_name_of` なので、会った回数は 1 より増えない。回数を数えないと決めたら、`met_count` と一緒に減らす |
+| `being.py` の `Being.move_to`、`memory_turn_clock.py` の `MemoryTurnReader` | `src` では使われていない。Being の試験と一緒に消す |
+| 記憶の保存先の `replace_all_by_being` | snapshot から戻すためのもの。`src` では使われていない。Being の試験の下ごしらえを替えてから消す |
+| `short_term_memory.py` の `lapse` と `Lapse`、`recent_events_text.py` と `short_term_memory_codec.py` の対応する分岐 | 古い世界の、迷いと一瞬の空白の行。`src` では書く所が無い。消す |
+| `short_term_memory.py` の `ShortTermMemoryOldestTurnsDroppedEvent` | 受け手が無い (trace に書いていた受け手は順 5 で消した)。新しい世界で記録に残すと決めたら受け手を付け、残さないなら消す |
 | `being/infrastructure/scripted_action_choosing.py` | `src` では使われていない。使うのは Being と play_session の試験だけなので、`tests/` へ移す |
 
 ### 4-2. scripts
@@ -158,7 +176,6 @@ golden の試験を消すと、CI の `quality-goldens` の job で回る試験�
 
 | 試験 | 借りているもの | 直す時期 |
 |---|---|---|
-| `tests/being/infrastructure/test_in_memory_episode_repository.py` | `application/being` の変換 | 順 5 |
 | `tests/being/domain/test_being.py` | `PlayerId`、`WorldId` (取り違えないことを見るため) | 順 7 |
 | `tests/being/application/test_episode_index_revision_tool.py`、`tests/eventing/test_aggregate_root.py` | `action_argument_classification`、`domain/common` の集約の基底 | 順 8 |
 
