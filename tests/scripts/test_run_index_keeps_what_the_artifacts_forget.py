@@ -1,19 +1,4 @@
-"""run の索引が、成果物が消えた後も条件を覚えていることを保証する。
-
-## なぜ索引が要るか
-
-1 本の run を詳しく見る道具は既にある (report.md / trace.html)。無いのは
-**run を横断して引く手段**である。「同じ profile の run はどれか」「操作名の
-失敗が多いのはどれか」を知るために、69 個のディレクトリを開いて数えていた。
-
-## 成果物より長く生きる
-
-``var/`` は gitignore なので、trace は worktree と一緒に消える。索引は commit
-するので、**成果物が消えた後も「いつ・どの commit で・何を測ったか」が残る**。
-
-そのため索引を作り直すとき、**手元に無い run の行を消してはいけない**。別の
-機材で走らせた run や、掃除したあとの run の記録が、実行しただけで失われる。
-"""
+"""run の索引が、成果物が消えた後も条件を覚えていることを保証する。"""
 
 from __future__ import annotations
 
@@ -22,165 +7,198 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from scripts.build_run_index import build_index, read_index, write_index
+from scripts.build_run_index import build_index, main, read_index, write_index
+from scripts.run_scenario_experiment import main as run_experiment
+
+from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, result
 
 
-def _run_dir(
-    root: Path,
-    name: str,
-    *,
-    config: dict[str, Any] | None = None,
-    events: list[dict[str, Any]] | None = None,
-) -> Path:
-    run = root / name
-    run.mkdir(parents=True)
-    if config is not None:
-        (run / "experiment.config.resolved.json").write_text(json.dumps(config, ensure_ascii=False))
-    (run / "trace.jsonl").write_text("\n".join(json.dumps(e, ensure_ascii=False) for e in (events or [])))
-    return run
+def _run_dir(root: Path, name: str, *, config: dict[str, Any] | None = None, **recorded: Any) -> Path:
+    recorded = {"calls": {"a": CHOOSING}, "results": {"a": result()}, **recorded}
+    return record_run(root / name, conditions=config, **recorded)
 
 
 def _config(**overrides: Any) -> dict[str, Any]:
-    base = {
-        "profile": "belief_goal_full",
-        "scenario_path": "data/scenarios/survival_island_v2.json",
+    return {
+        "profile": "some_profile",
+        "scenario_path": "data/scenarios/some_scenario.yaml",
         "scenario_sha256": "a" * 64,
         "max_world_ticks": 80,
         "git": {"commit": "b" * 40, "dirty": False},
-        "runtime_config": {"llm_model": "openrouter/deepseek/deepseek-v4-flash"},
+        "runtime_config": {"llm_values": {"LLM_MODEL": "some/model"}},
+        **overrides,
     }
-    base.update(overrides)
-    return base
 
 
-def _action(error_code: str | None = None) -> dict[str, Any]:
-    payload: dict[str, Any] = {"tool": "interact", "success": error_code is None}
-    if error_code:
-        payload["error_code"] = error_code
-    return {"kind": "action_result", "tick": 1, "player_id": 1, "payload": payload}
+def _rows(runs_dir: Path) -> list[dict[str, Any]]:
+    return list(build_index(runs_dir).rows)
 
 
 class TestOneRowPerRun:
-    """run 1 本が 1 行になり、後から引ける列を持つことを保証する。"""
+    """新しい世界の run 1 本が 1 行になり、後から引ける列を持つことを保証する。"""
 
-    def test_a_run_becomes_one_row(self, tmp_path: Path) -> None:
-        """trace を持つ run が 1 行になる。"""
-        _run_dir(tmp_path, "r1", config=_config(), events=[_action()])
+    def test_run_played_through_the_entrance_becomes_one_row(self, tmp_path: Path) -> None:
+        """入口から回したスタブの run は、commit、profile、シナリオ、終わり方、呼び出しと行動の数の入った 1 行になる。"""
+        run_experiment(["--profile", "smoke_stub_game_world", "--out", str(tmp_path / "r1"), "--max-world-ticks", "1"])
 
-        rows = build_index(tmp_path)
+        [row] = _rows(tmp_path)
 
-        assert len(rows) == 1
-        assert rows[0]["id"] == "r1"
-        assert rows[0]["kind"] == "run"
+        assert (row["id"], row["kind"], row["world"]) == ("r1", "run", "game_world")
+        assert (row["profile"], row["scenario"]) == ("smoke_stub_game_world", "mine_village_v2.yaml")
+        assert (row["max_world_ticks"], row["conditions_recoverable"]) == (1, True)
+        assert row["git_commit"] is not None and row["scenario_sha256"] is not None
+        metrics = row["metrics"]
+        assert (metrics["outcome"], metrics["last_tick"], metrics["llm_calls"]) == ("ROUND_LIMIT_REACHED", 1, 4)
+        assert (metrics["action_results"], metrics["action_failures"]) == (4, 0)
 
-    def test_the_row_carries_the_conditions_of_the_measurement(self, tmp_path: Path) -> None:
-        """どの commit・どの profile・どのシナリオで走ったかが列に入る。"""
-        _run_dir(tmp_path, "r1", config=_config(), events=[_action()])
+    def test_model_and_the_run_it_continues_are_kept(self, tmp_path: Path) -> None:
+        """使ったモデルと、続きから回した run なら前の run の名前が入る。"""
+        _run_dir(tmp_path, "r1", config=_config(), ending={"resumed_from": "/somewhere/var/runs/r0"})
 
-        row = build_index(tmp_path)[0]
+        [row] = _rows(tmp_path)
 
-        assert row["git_commit"] == "b" * 40
-        assert row["profile"] == "belief_goal_full"
-        assert row["scenario"] == "survival_island_v2.json"
-        assert row["scenario_sha256"] == "a" * 64
-        assert row["max_world_ticks"] == 80
-        assert row["model"] == "openrouter/deepseek/deepseek-v4-flash"
+        assert (row["model"], row["resumed_from"]) == ("some/model", "r0")
 
-    def test_the_row_counts_failures_by_code(self, tmp_path: Path) -> None:
-        """失敗を error_code ごとに数える。横断で「どの失敗が多いか」を引ける。"""
+    def test_choices_are_counted_by_what_became_of_them(self, tmp_path: Path) -> None:
+        """選んだ行動を結果ごとに数え、世界が断った手だけを理由ごとの失敗に入れ、選び間違いは世界で試みた数に入れない。"""
+        results = {
+            "a": result(),
+            "b": result("REFUSED", "PRECONDITION"),
+            "c": result("REFUSED", "PRECONDITION"),
+            "d": result("REFUSED", "BUSY"),
+            "e": result("MISFIT"),
+            "f": result("CALL_FAILED", "Timeout"),
+        }
+        _run_dir(tmp_path, "r1", calls=dict.fromkeys(results, CHOOSING), results=results)
+
+        [row] = _rows(tmp_path)
+
+        metrics = row["metrics"]
+        assert metrics["choices_by_outcome"] == {"DONE": 1, "REFUSED": 3, "MISFIT": 1, "CALL_FAILED": 1}
+        assert (metrics["action_results"], metrics["action_failures"]) == (4, 3)
+        assert metrics["failures_by_code"] == {"PRECONDITION": 2, "BUSY": 1}
+
+    def test_cost_covers_the_memory_writing_calls(self, tmp_path: Path) -> None:
+        """費用は書き起こしの呼び出しも足し、費用の分からない呼び出しは数で残す。"""
         _run_dir(
             tmp_path,
             "r1",
-            config=_config(),
-            events=[
-                _action(),
-                _action("INTERACTION_ACTION_NOT_FOUND"),
-                _action("INTERACTION_ACTION_NOT_FOUND"),
-                _action("INTERACTION_PRECONDITION_FAILED"),
-            ],
+            calls={"a": CHOOSING, "w": WRITING, "x": WRITING},
+            metrics={"a": {"cost_usd": 0.01}, "w": {"cost_usd": 0.002}},
         )
 
-        row = build_index(tmp_path)[0]
+        [row] = _rows(tmp_path)
 
-        assert row["metrics"]["action_results"] == 4
-        assert row["metrics"]["action_failures"] == 3
-        assert row["metrics"]["failures_by_code"] == {
-            "INTERACTION_ACTION_NOT_FOUND": 2,
-            "INTERACTION_PRECONDITION_FAILED": 1,
-        }
+        assert (row["metrics"]["cost_usd"], row["metrics"]["calls_without_cost"]) == (0.012, 1)
+        assert row["metrics"]["llm_calls_by_phase"] == {CHOOSING: 1, WRITING: 2}
 
-    def test_a_run_without_a_config_is_still_listed(self, tmp_path: Path) -> None:
-        """設定ファイルが無い run も行にする。
+    def test_run_from_before_the_results_were_recorded_has_no_action_counts(self, tmp_path: Path) -> None:
+        """結果の記録が無い run も行になるが、行動の数は 0 と書かず、欄を置かない。"""
+        _run_dir(tmp_path, "r1", results={})
 
-        **黙って落とすと、索引が『全部ある』ように見える。** 条件を復元できない
-        run が在ることまで含めて記録する。
-        """
-        _run_dir(tmp_path, "manual", events=[_action()])
+        [row] = _rows(tmp_path)
 
-        row = build_index(tmp_path)[0]
+        assert row["metrics"]["llm_calls"] == 1
+        assert row["metrics"]["choices_without_result"] == 1
+        assert "action_results" not in row["metrics"]
 
-        assert row["id"] == "manual"
-        assert row["git_commit"] is None
-        assert row["conditions_recoverable"] is False
+    def test_what_the_record_lacks_is_kept_beside_the_counts(self, tmp_path: Path) -> None:
+        """結果の無い選択の数と、run_end が数えた書けなかった行の数が残り、少ない数を全部の数と読み違えない。"""
+        _run_dir(
+            tmp_path,
+            "r1",
+            calls={"a": CHOOSING, "b": CHOOSING, "w": WRITING},
+            ending={"llm_calls_not_recorded": 2, "choice_results_not_recorded": 1},
+        )
 
-    def test_a_run_with_a_config_is_marked_recoverable(self, tmp_path: Path) -> None:
-        """設定ファイルがある run は、条件を復元できると印が付く (**正の対照**)。"""
-        _run_dir(tmp_path, "r1", config=_config(), events=[_action()])
+        [row] = _rows(tmp_path)
 
-        assert build_index(tmp_path)[0]["conditions_recoverable"] is True
+        metrics = row["metrics"]
+        assert (metrics["action_results"], metrics["choices_without_result"]) == (1, 1)
+        assert (metrics["llm_calls_not_recorded"], metrics["choice_results_not_recorded"]) == (2, 1)
 
-    def test_a_directory_without_a_trace_is_skipped(self, tmp_path: Path) -> None:
-        """trace が無いディレクトリは run ではない。"""
-        (tmp_path / "not_a_run").mkdir()
+    def test_run_without_the_calls_file_has_no_call_counts(self, tmp_path: Path) -> None:
+        """呼び出しの記録がファイルごと無い run も行になるが、呼び出しと費用は 0 と書かず、欄を置かない。"""
+        (_run_dir(tmp_path, "r1") / "prompt_dataset" / "calls.jsonl").unlink()
 
-        assert build_index(tmp_path) == []
-
-    def test_a_broken_trace_line_does_not_stop_the_scan(self, tmp_path: Path) -> None:
-        """壊れた行があっても、その run を落とさず読める分だけ数える。
-
-        途中で例外にすると、1 行の破損で索引全体が作れなくなる。
-        """
-        run = _run_dir(tmp_path, "r1", config=_config(), events=[_action()])
-        with (run / "trace.jsonl").open("a") as handle:
-            handle.write("\n{壊れた行\n")
-
-        row = build_index(tmp_path)[0]
+        [row] = _rows(tmp_path)
 
         assert row["metrics"]["action_results"] == 1
-        assert row["metrics"]["unreadable_lines"] == 1
+        assert not {"llm_calls", "llm_calls_by_phase", "cost_usd", "calls_without_cost"} & set(row["metrics"])
+
+    def test_broken_run_does_not_stop_the_others(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """設定の記録の形が違って行を作れない run があっても、ほかの run の行は書き、作れなかった run の名前を出して失敗で終わる。"""
+        runs = tmp_path / "runs"
+        _run_dir(runs, "broken", config={"git": "commit ではない文字"})
+        _run_dir(runs, "fine")
+        index = tmp_path / "run_index.jsonl"
+
+        assert main(["--runs-dir", str(runs), "--index", str(index)]) == 1
+
+        assert [row["id"] for row in read_index(index)] == ["fine"]
+        assert "行を作れなかった: broken" in capsys.readouterr().err
+
+    def test_a_run_without_a_config_is_still_listed(self, tmp_path: Path) -> None:
+        """条件の記録が無い run も行にし、条件を復元できないと印を付ける。"""
+        _run_dir(tmp_path, "manual")
+        _run_dir(tmp_path, "with_config", config=_config())
+
+        assert [(row["id"], row["conditions_recoverable"]) for row in _rows(tmp_path)] == [
+            ("manual", False),
+            ("with_config", True),
+        ]
+
+    def test_old_world_runs_are_named_instead_of_read(self, tmp_path: Path) -> None:
+        """古い世界の run は行にせず、読まなかった名前を返す。trace が無いディレクトリは run とみなさない。"""
+        _run_dir(tmp_path, "old", world="world_graph")
+        (tmp_path / "not_a_run").mkdir()
+
+        built = build_index(tmp_path)
+
+        assert (built.rows, built.not_game_world) == ([], ["old"])
+
+    def test_a_broken_line_does_not_stop_the_scan(self, tmp_path: Path) -> None:
+        """壊れた行があっても、その run を落とさず、読めた分と読めなかった行の数を残す。"""
+        run = _run_dir(tmp_path, "r1")
+        with (run / "trace.jsonl").open("a") as handle:
+            handle.write("{壊れた行\n")
+
+        [row] = _rows(tmp_path)
+
+        assert (row["metrics"]["llm_calls"], row["metrics"]["unreadable_lines"]) == (1, 1)
 
 
 class TestTheIndexOutlivesTheArtifacts:
     """手元に無い run の行を、作り直しで失わないことを保証する。"""
 
-    def test_an_existing_row_survives_a_rebuild(self, tmp_path: Path) -> None:
-        """手元に成果物が無い run の行は、作り直しても残る。
-
-        別の機材で走らせた run や、掃除したあとの run の記録が、索引を作り
-        直しただけで消えてはいけない。
-        """
+    def test_rebuilding_keeps_the_rows_it_cannot_read(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """道具を回し直すと、成果物の無い run と古い世界の run の行はそのまま残り、読めた run の行だけが入れ替わる。"""
         index = tmp_path / "run_index.jsonl"
-        write_index(index, [{"kind": "run", "id": "gone", "git_commit": "c" * 40}])
+        gone = {"kind": "run", "id": "gone", "git_commit": "c" * 40}
+        old = {"kind": "run", "id": "old", "metrics": {"action_results": 639}}
+        write_index(index, [gone, old, {"kind": "run", "id": "here", "git_commit": "stale"}])
         runs = tmp_path / "runs"
-        runs.mkdir()
-        _run_dir(runs, "here", config=_config(), events=[_action()])
+        _run_dir(runs, "here", config=_config())
+        _run_dir(runs, "old", world="world_graph")
 
-        merged = write_index(index, build_index(runs), merge=True)
+        main(["--runs-dir", str(runs), "--index", str(index)])
 
-        assert sorted(r["id"] for r in merged) == ["gone", "here"]
+        kept = {row["id"]: row for row in read_index(index)}
+        assert (kept["gone"], kept["old"], kept["here"]["git_commit"]) == (gone, old, "b" * 40)
+        assert "読まなかった: 1 件 (old)" in capsys.readouterr().out
 
-    def test_a_rebuilt_row_replaces_the_old_one(self, tmp_path: Path) -> None:
-        """同じ run を作り直したら、行は増えずに置き換わる。"""
+    @pytest.mark.parametrize("line", ['{"kind": "run", ', '["run"]', '{"kind": "run"}'])
+    def test_unreadable_line_in_the_index_stops_the_rebuilding(self, line: str, tmp_path: Path) -> None:
+        """索引に壊れた行や id の無い行があると、場所を挙げて止まり、索引は 1 文字も書き換えない。"""
         index = tmp_path / "run_index.jsonl"
-        write_index(index, [{"kind": "run", "id": "here", "git_commit": "old"}])
-        runs = tmp_path / "runs"
-        runs.mkdir()
-        _run_dir(runs, "here", config=_config(), events=[_action()])
+        index.write_text(f'{{"id": "gone"}}\n{line}\n', encoding="utf-8")
+        before = index.read_bytes()
+        _run_dir(tmp_path / "runs", "r1")
 
-        merged = write_index(index, build_index(runs), merge=True)
+        with pytest.raises(ValueError, match="run_index.jsonl:2"):
+            main(["--runs-dir", str(tmp_path / "runs"), "--index", str(index)])
 
-        assert len(merged) == 1
-        assert merged[0]["git_commit"] == "b" * 40
+        assert index.read_bytes() == before
 
     def test_rows_are_written_one_per_line(self, tmp_path: Path) -> None:
         """1 行 1 件で書く。grep と jq で引けることが索引の目的なので。"""

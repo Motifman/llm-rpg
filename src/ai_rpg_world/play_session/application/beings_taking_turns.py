@@ -20,13 +20,18 @@ from ai_rpg_world.being.contract import OfferedBeingTools, Orientation
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.working_memory import Closing
 from ai_rpg_world.game_world.application.describe_action_taken import (
+    ActionTakenForActor,
     DescribeActionTaken,
     DescribeActionTakenCommand,
 )
 from ai_rpg_world.game_world.application.describe_scene import DescribeScene, DescribeSceneCommand
 from ai_rpg_world.game_world.application.mark_body_as_shown import MarkBodyAsShown, MarkBodyAsShownCommand
 from ai_rpg_world.game_world.application.offer_action_choices import OfferActionChoices, OfferActionChoicesCommand
-from ai_rpg_world.game_world.application.take_chosen_action import TakeChosenAction, TakeChosenActionCommand
+from ai_rpg_world.game_world.application.take_chosen_action import (
+    ReplyToChosenAction,
+    TakeChosenAction,
+    TakeChosenActionCommand,
+)
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime, TellCurrentTimeCommand
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
 from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, FinishedTurn, TurnsInProgress
@@ -40,7 +45,8 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     Waited,
 )
 
-ChoiceOutcome = ActionChosen | TurnSpentRecalling | TurnSpentRevisingIndex | ActionNotChosen
+ChoiceKeptFromWorld = TurnSpentRecalling | TurnSpentRevisingIndex | ActionNotChosen
+ChoiceOutcome = ActionChosen | ChoiceKeptFromWorld
 
 
 class ChoosingAction(Protocol):
@@ -51,6 +57,16 @@ class ChoosingAction(Protocol):
     def think(self, prompt: ActionPrompt) -> ActionThought: ...
 
     def settle(self, thought: ActionThought) -> ChoiceOutcome: ...
+
+
+class ChoiceResultsReceiver(Protocol):
+    def handed_to_world(
+        self, person: PersonId, chosen: ActionChosen, reply: ReplyToChosenAction, shown: ActionTakenForActor
+    ) -> None: ...
+
+    def kept_from_world(self, person: PersonId, chosen: ChoiceKeptFromWorld) -> None: ...
+
+    def choosing_failed(self, person: PersonId, error: ActionChoosingCallFailed) -> None: ...
 
 
 @final
@@ -72,6 +88,7 @@ class BeingTurnSteps:
         describe_taken: DescribeActionTaken,
         receive_taken: ReceiveActionTaken,
         end_being_turn: EndBeingTurn,
+        choice_results: ChoiceResultsReceiver,
     ) -> None:
         self.world = world
         self._scope = scope
@@ -87,6 +104,7 @@ class BeingTurnSteps:
         self._describe_taken = describe_taken
         self._receive_taken = receive_taken
         self._end_being_turn = end_being_turn
+        self._choice_results = choice_results
 
     def being_of(self, person: PersonId) -> BeingId:
         return self._scope.run(lambda session: session.casts().get(self.world).being_of(person))
@@ -112,6 +130,7 @@ class BeingTurnSteps:
 
     def carry_out(self, person: PersonId, chosen: ChoiceOutcome) -> TurnOutcome:
         if not isinstance(chosen, ActionChosen):
+            self._choice_results.kept_from_world(person, chosen)
             return ChoseNoAction()
         taken = self._take_chosen_action(TakeChosenActionCommand(person, chosen.move))
         # Being が世界に渡さなかった引数の警告も、世界の警告と同じ時刻と順で、行動の行のすぐ後に並べる
@@ -126,7 +145,12 @@ class BeingTurnSteps:
                 warnings=described.warnings,
             )
         )
+        self._choice_results.handed_to_world(person, chosen, reply, described)
         return Waited() if reply.was_waiting() else Acted()
+
+    def choosing_failed(self, person: PersonId, error: ActionChoosingCallFailed) -> ChoiceFailed:
+        self._choice_results.choosing_failed(person, error)
+        return ChoiceFailed(str(error))
 
     def begin_choosing(self, people: Sequence[PersonId]) -> None:
         self._scope.run(lambda session: session.turn_rounds().get(self.world).begin_choosing(people))
@@ -140,10 +164,6 @@ class BeingTurnSteps:
 
 def _cast_for_choosing(cast: Cast, person: PersonId) -> tuple[BeingId, Orientation, str | None]:
     return cast.being_of(person), cast.orientation_of(person), cast.entry_of(person).imposed_goal
-
-
-def _failed(error: ActionChoosingCallFailed) -> ChoiceFailed:
-    return ChoiceFailed(str(error))
 
 
 @final
@@ -180,7 +200,7 @@ class _TurnsOneByOne:
             try:
                 thought = choose_action.think(prompt)
             except ActionChoosingCallFailed as error:
-                return _failed(error)
+                return self._steps.choosing_failed(person, error)
             chosen = choose_action.settle(thought)
         finally:
             self._steps.finish_choosing(person)
@@ -248,7 +268,7 @@ class _TurnsAtOnce:
         try:
             thought = future.result()
         except ActionChoosingCallFailed as error:
-            return _failed(error)
+            return self._steps.choosing_failed(person, error)
         return self._steps.carry_out(person, self._steps.choose_action.settle(thought))
 
     def _finished(self, person: PersonId, outcome: TurnOutcome) -> FinishedTurn:
@@ -262,7 +282,7 @@ def _discarded(person: PersonId, future: Future[ActionThought]) -> DiscardedChoi
     # 走っている呼び出しは止められないので、返るまで待つ。待たないと、遊びを終えたあとに返事が届く
     error = future.exception()
     if isinstance(error, ActionChoosingCallFailed):
-        return DiscardedChoice(person=person, exchange=None, failure=str(error))
+        return DiscardedChoice(person=person, exchange=None, failure=error)
     if error is not None:
         raise error
     return DiscardedChoice(person=person, exchange=future.result().exchange, failure=None)

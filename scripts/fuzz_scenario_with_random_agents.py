@@ -258,6 +258,13 @@ def describe_path(path: str, count: int, seeds: int, *, declared: bool) -> str:
     return f"{path}: {count} {unit} ({seeds} シードで通った)"
 
 
+def describe_strangers_seen(turns: int, *, wears_name_tags: bool) -> str:
+    if wears_name_tags:
+        return "知らない名前の漏れ: 名札のある世界なので見ていない"
+    unseen = " (知らない名前の漏れは見ていない)" if turns == 0 else ""
+    return f"名前を知らない人がいたターン: {turns} 回{unseen}"
+
+
 def describe_outcome(outcome_id: str, people: int, seeds: int) -> str:
     if people == 0:
         return f"結末 {outcome_id}: 0 人 (この結末は見ていない)"
@@ -274,6 +281,8 @@ class FuzzResult:
     findings: list[FuzzFinding] = field(default_factory=list)
     #: 名前を知らない相手が、見た目で文に出た手番の数。0 なら ``stranger_name`` の検査は何も見ていない。
     strangers_seen: int = 0
+    #: 全員の名前が見える世界。知らない名前の漏れが無いので、``stranger_name`` の検査をしない。
+    wears_name_tags: bool = False
     #: 非同期のハンドラの失敗の件数を理由ごとに。穴にしない理由も数える。
     async_event_delivery_failures: dict[str, int] = field(default_factory=dict)
     #: 道筋ごとに通った回数。古い世界では数えないので None。
@@ -803,6 +812,7 @@ def run_random_agents_in_game_world(
     from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
     from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label
     from ai_rpg_world.experiment.infrastructure.random_action_choosing import CandidateTable, RandomActionChoosing
+    from ai_rpg_world.experiment.infrastructure.stranger_names_watched import StrangerNamesWatched
     from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 
     scenario = load_scenario(scenario_path)
@@ -813,8 +823,11 @@ def run_random_agents_in_game_world(
         paths_not_declared=paths_not_declared(scenario.design.nouns),
     )
     identifiers = game_world_identifiers(scenario_path)
+    strangers = StrangerNamesWatched(scenario)
+    result.wears_name_tags = strangers.wears_name_tags
     seen_leaks: set[str] = set()
     seen_unreadable: set[str] = set()
+    seen_stranger_names: set[str] = set()
     profile = json.loads(profile_path.read_text(encoding="utf-8"))
     values = {
         **profile.get("runtime_config", {}),
@@ -840,7 +853,15 @@ def run_random_agents_in_game_world(
             self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
         ) -> ActionChoosingReply:
             tick = now()
-            for text in (*(m["content"] for m in messages), *tool_texts(tools)):
+            texts = (*(m["content"] for m in messages), *tool_texts(tools))
+            reader = current_label()
+            assert reader is not None
+            for line in strangers.lines_naming_strangers(reader.person, texts):
+                shape = f"{reader.name}: {leak_shape(line)}"
+                if shape not in seen_stranger_names:
+                    seen_stranger_names.add(shape)
+                    result.findings.append(FuzzFinding("stranger_name", tick, f"{reader.name}: {line[:200]}"))
+            for text in texts:
                 for line in find_leaks(text, identifiers):
                     if line not in seen_leaks:
                         seen_leaks.add(line)
@@ -851,15 +872,13 @@ def run_random_agents_in_game_world(
                     result.findings.append(FuzzFinding("unreadable_candidates", tick, line[:200]))
             reply = self._inner.choose_action(messages, tools, reasoning_off=reasoning_off)
             if reply.tool_call is not None:
-                # 誰の呼び出しかは、考える段に付いた名札から取る。プロンプトからは誰のターンかが分からない
-                label = current_label()
                 result.actions.append(
                     FuzzAction(
                         tick,
                         0,
                         reply.tool_call.tool_name,
                         dict(reply.tool_call.arguments),
-                        None if label is None else label.name,
+                        reader.name,
                     )
                 )
             return reply
@@ -888,11 +907,13 @@ def run_random_agents_in_game_world(
             holder["play"] = play
             paths = PathsTakenCounted(declared_outcome_ids(scenario.design.nouns))
             play.watch_committed_events(paths)
+            play.watch_committed_events(strangers)
             try:
                 played = play.play()
             finally:
                 result.paths_taken = paths.counts()
                 result.outcomes_reached = paths.outcomes()
+                result.strangers_seen = strangers.turns_seeing_strangers
         # 1 つのシードで落ちても、残りのシードとまとめの行は出す
         except Exception as exc:
             # 落ちた play は世界のファイルを閉じているので、問い直さず最後に読めた tick を使う
@@ -1007,6 +1028,8 @@ def paths_taken_lines(results: Sequence[FuzzResult]) -> list[str]:
             taken = [run.paths_taken[path] for run in runs if run.paths_taken is not None]
             declared = path not in runs[0].paths_not_declared
             lines.append(f"  {describe_path(path, sum(taken), sum(n > 0 for n in taken), declared=declared)}")
+        strangers_seen = sum(run.strangers_seen for run in runs)
+        lines.append(f"  {describe_strangers_seen(strangers_seen, wears_name_tags=runs[0].wears_name_tags)}")
         for outcome_id in runs[0].outcomes_reached or {}:
             reached = [(run.outcomes_reached or {}).get(outcome_id, 0) for run in runs]
             lines.append(f"  {describe_outcome(outcome_id, sum(reached), sum(n > 0 for n in reached))}")

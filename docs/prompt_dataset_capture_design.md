@@ -1,5 +1,7 @@
 # LLM プロンプト保存と Hugging Face データセット化の設計
 
+> この文書は、古い世界の run の記録を設計したときのもの。新しい世界の `turn_results.jsonl` の中身は [D2672](design_decisions/D2672.md)、検査と書き出しは [D2672-2](design_decisions/D2672-2.md) が正しい。
+
 > 2026-11-01: 下に出てくるシステムプロンプトの組み立て (`system_prompt_builder`) と `context_format_strategy.py` は消え、毎ターンのプロンプトは Being の作業記憶から組むようになった (design_decisions D1630-3)。
 
 

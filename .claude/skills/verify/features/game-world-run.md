@@ -26,7 +26,7 @@ Preconditions:
 
 - **回す。** `$V run gw-run smoke_stub_game_world` を打つ。出力の最後に `[done] outcome=ROUND_LIMIT_REACHED last_tick=3` と `exit=0` が出る。
 - **設定を確かめる。** `$V inspect gw-run summary` を打つ。1〜3 行目に `profile=smoke_stub_game_world world=game_world scenario=data/scenarios/mine_village_v2.yaml`、`max_world_ticks=3 llm_client=stub`、今の commit が出る。
-- **報告を確かめる。** 同じ出力の `report.md (head)` に、`outcome: ROUND_LIMIT_REACHED`、`finished turns: 12`、`LLM calls written to prompt_dataset: 12 (not written: 0)`、`memory writing failures: none` が出る。
+- **報告を確かめる。** 同じ出力の `report.md (head)` に、`outcome: ROUND_LIMIT_REACHED`、`finished turns: 12`、`LLM calls written to prompt_dataset: 12 (not written: 0)`、`choice results written to prompt_dataset: 12 (not written: 0)`、`memory writing failures: none` が出る。
 - **行動を確かめる。** 同じ出力の最後に、tick 0〜2 の 4 人ぶん、合わせて 12 行の `choose_action -> speak {"content": "ふむ", ...}` が並ぶ。
 - **終わりの状態を確かめる。** `$V inspect gw-run world world_clock` を打つ。`{"now": 3, ...}` が出る。`$V inspect gw-run world whereabouts` で、4 人の居場所が出る。
 - **巡りの数を変える。** `$V run gw-run-1 smoke_stub_game_world MAX_WORLD_TICKS=1` を打つ。`last_tick=1` で終わり、`summary` の呼び出しは 4 件になる。
