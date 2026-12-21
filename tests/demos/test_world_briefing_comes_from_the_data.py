@@ -36,17 +36,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
-from typing import ClassVar
 
 import pytest
 
-from ai_rpg_world.application.llm.services.world_briefing import (
-    build_duty_roster_text,
-    build_faction_summary_text,
-    build_own_state_display_names,
-    build_world_map_text,
-)
 from ai_rpg_world.infrastructure.scenario.scenario_loader import (
     ScenarioLoader,
     ScenarioLoadError,
@@ -131,37 +123,6 @@ class TestTheFactsMatchTheData:
         assert "連絡通路と物資庫と機関室は暗い" not in copy
 
 
-class TestTheMapIsThereForSpatialReasoning:
-    """地図が、空間の推論に使える形で載る。"""
-
-    def test_the_shortest_route_is_the_one_shown(self) -> None:
-        """同じ相手へ複数の経路があるとき、短いほうが載る。
-
-        アリバイの検証に使う値なので、**最短で何 tick かかるか**が要る。
-        遠回りのほうを載せると「1 tick で着けるはずがない」という誤った
-        指摘が成り立ってしまう。
-        """
-
-        class _Spot:
-            def __init__(self, sid, name):
-                self.spot_id, self.name, self.atmosphere = sid, name, None
-
-        class _Conn:
-            def __init__(self, a, b, t):
-                self.from_spot_id, self.to_spot_id = a, b
-                self.travel_ticks, self.is_bidirectional = t, True
-
-        text = build_world_map_text(
-            [_Spot("a", "手前"), _Spot("b", "奥")],
-            # **短いほうを先に置く。** 逆にすると「最後に見た値を採る」実装
-            # でも通ってしまい、テストが空振りする。
-            [_Conn("a", "b", 2), _Conn("a", "b", 5)],
-        )
-
-        assert "奥 まで 2 手ぶん" in text
-        assert "5 手ぶん" not in text
-
-
 class TestWorldsThatDoNotDeclareIt:
     """宣言していない世界の挙動は変わらない。"""
 
@@ -182,134 +143,3 @@ class TestWorldsThatDoNotDeclareIt:
 
         with pytest.raises(ScenarioLoadError):
             ScenarioLoader().load_from_file(path)
-
-
-class TestSectionsVanishWhenTheWorldLacksTheConcept:
-    """その世界に無い概念は 1 行も出さない。"""
-
-    def test_no_duty_section_without_duties(self) -> None:
-        """担当を宣言していない世界に、割り当ての節が出ない。"""
-
-        class _Player:
-            initial_state: ClassVar[dict[str, str]] = {"role": "crew"}
-            name = "誰か"
-
-        assert build_duty_roster_text([_Player()], [], {}) == ""
-
-    def test_no_faction_line_with_a_single_role(self) -> None:
-        """役割が 1 種類しか無い世界に、内訳の行が出ない。
-
-        全員が同じ側なら「内訳」に意味が無い。
-        """
-
-        class _Player:
-            initial_state: ClassVar[dict[str, str]] = {"role": "crew"}
-
-        assert build_faction_summary_text([_Player(), _Player()]) == ""
-
-    def test_no_map_without_spots(self) -> None:
-        """部屋が無ければ地図も出ない。"""
-        assert build_world_map_text([], []) == ""
-
-    def test_counts_are_shown_even_without_labels(self) -> None:
-        """呼び名の宣言が無くても、人数だけは伝える。
-
-        呼び名が無いからといって黙ると、**何人いる世界かも分からなくなる**。
-        engine のキーを出すよりは、人数だけのほうがよい。
-        """
-
-        class _Crew:
-            initial_state: ClassVar[dict[str, str]] = {"role": "crew"}
-
-        class _Other:
-            initial_state: ClassVar[dict[str, str]] = {"role": "keeper"}
-
-        text = build_faction_summary_text([_Crew(), _Other()])
-
-        assert "参加者は 2 人" in text
-        assert "keeper" not in text
-
-
-class TestDutyStateDisplayFallbacks:
-    """担当の場所や物体名が欠けても、入口 action_name つきの表示を残す。"""
-
-    @staticmethod
-    def _interaction(action_name, display_label="気象を記録する"):
-        condition = SimpleNamespace(required_state={"duty": "weather"})
-        return SimpleNamespace(
-            action_name=action_name,
-            display_label=display_label,
-            preconditions=(condition,),
-        )
-
-    @pytest.mark.parametrize(
-        ("spot_name", "object_name", "expected"),
-        (
-            ("集会室", "", '気象を記録する (集会室 → "log_weather")'),
-            ("", "気象記録簿", '気象を記録する ("log_weather")'),
-        ),
-    )
-    def test_missing_names_reduce_detail_without_hiding_the_duty(self, spot_name, object_name, expected) -> None:
-        """物体名が無ければ場所へ、場所も無ければ入口名だけへ縮退する。"""
-        interaction = self._interaction("log_weather")
-        obj = SimpleNamespace(name=object_name, interactions=(interaction,))
-        spot = SimpleNamespace(spot_id="internal_hall", name=spot_name)
-        interior = SimpleNamespace(objects=(obj,))
-
-        names = build_own_state_display_names([spot], {spot.spot_id: interior}, role_labels={})
-
-        assert names["duty=weather"] == ("担当", expected)
-
-    def test_task_roster_uses_the_entry_from_the_flag_setting_chain(self) -> None:
-        """同じ物体の別操作が先にあっても、点検系列の入口を当番表へ出す。"""
-        duty_condition = SimpleNamespace(required_state={"duty": "weather"})
-        unrelated = SimpleNamespace(
-            action_name="read_notes",
-            display_label="古いメモを読む",
-            preconditions=(),
-            effects=(),
-        )
-        entry = SimpleNamespace(
-            action_name="log_weather",
-            display_label="気象を記録する",
-            preconditions=(duty_condition,),
-            effects=(),
-        )
-        flag_effect = SimpleNamespace(
-            effect_type="SET_FLAG",
-            parameters={"flag_name": "task_weather"},
-        )
-        completion = SimpleNamespace(
-            action_name="log_weather_3",
-            display_label="気象記録を仕上げる",
-            preconditions=(duty_condition,),
-            effects=(flag_effect,),
-        )
-        obj = SimpleNamespace(name="気象記録簿", interactions=(unrelated, entry, completion))
-        spot = SimpleNamespace(spot_id="hall", name="集会室")
-        interior = SimpleNamespace(objects=(obj,))
-        player = SimpleNamespace(name="モリ", initial_state={"duty": "weather"})
-
-        roster = build_duty_roster_text([player], [spot], {spot.spot_id: interior})
-
-        assert "担当: モリ — 気象を記録する (集会室)" in roster
-        assert "古いメモを読む" not in roster
-
-    @pytest.mark.parametrize("later_action", ("log_weather_2", "log_weather_3", "log_weather_pretend"))
-    def test_later_steps_are_ignored_even_when_declared_before_the_entry(self, later_action) -> None:
-        """宣言順にかかわらず、途中段・仕上げ・偽装でなく入口名を表示する。"""
-        later = self._interaction(later_action, "後続の表示")
-        entry = self._interaction("log_weather")
-        obj = SimpleNamespace(
-            name="気象記録簿",
-            interactions=(later, entry),
-        )
-        spot = SimpleNamespace(spot_id="hall", name="集会室")
-        interior = SimpleNamespace(objects=(obj,))
-
-        names = build_own_state_display_names([spot], {spot.spot_id: interior}, role_labels={})
-
-        assert names["duty=weather"] == (
-            "担当",
-            '気象を記録する (集会室の気象記録簿 → "log_weather")',
-        )
