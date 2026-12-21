@@ -37,7 +37,10 @@ from ai_rpg_world.experiment.infrastructure.choice_results_watched import (  # n
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCallContext  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import LlmCallCapture  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.private_briefings_watched import PrivateBriefingsWatched  # noqa: E402
-from ai_rpg_world.experiment.infrastructure.standing_guidance_watched import StandingGuidanceWatched  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.standing_guidance_watched import (  # noqa: E402
+    StandingGuidanceWatched,
+    sections_pointed_but_absent,
+)
 from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId  # noqa: E402
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario  # noqa: E402
@@ -375,6 +378,13 @@ class TestFuzzFindsBrokenPromptRules:
         result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=1, profile_path=_PROFILE)
 
         assert _found(result) == {("section_missing", f"{name}: 【持ち場】") for name in _EVERYONE_IN_THE_MINE}
+
+    @pytest.mark.parametrize(
+        ("line", "absent"), [("【持ち場】は、当番の人だけが使う。", ["持ち場"]), ("【持ち場】", [])]
+    )
+    def test_only_a_line_of_its_own_is_a_section(self, line: str, absent: list[str]) -> None:
+        """見出しだけの行があるときに節があるとみなし、行の先頭でも文が続くものは、節を指しているだけとみなす。"""
+        assert sections_pointed_but_absent("【持ち場】を見る。", f"前の行\n{line}\n次の行", []) == absent
 
     def test_section_pointed_only_by_a_tool_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """ツールの説明だけが、送る文に無い【持ち場】を指しても見つける。"""

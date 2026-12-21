@@ -19,11 +19,7 @@ class PrivateBriefingsWatched:
         }
         self._private_from: Mapping[PersonId, frozenset[str]] = {
             reader: frozenset(
-                sentence
-                for person, text in told.items()
-                if person != reader
-                for sentence in _sentences(text)
-                if sentence not in own
+                sentence for text in told.values() for sentence in _sentences(text) if sentence not in own
             )
             for reader, own in told.items()
         }
