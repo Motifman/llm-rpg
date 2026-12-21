@@ -19,7 +19,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SRC = _REPO_ROOT / "src" / "ai_rpg_world"
 _GAME_WORLD_SCRIPTS = (
     "run_scenario_experiment.py",
-    "run_game_world_experiment.py",
     "experiment_run_records.py",
     "fuzz_scenario_with_random_agents.py",
 )
