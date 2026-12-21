@@ -1,37 +1,15 @@
-"""run と probe を横断して引ける索引を作る。
+"""新しい世界の run を横断して引く索引を作る。
 
-## なぜ要るか
+索引は commit する。``var/`` の成果物は worktree と一緒に消えるので、消えたあとも
+「いつ、どの commit で、何を測ったか」を残すため。作り直すときも、手元に無い run と
+古い世界の run の行は消さない。
 
-1 本の run を詳しく見る道具は既にある (``report.md`` / ``trace.html`` /
-``analysis.html``)。無いのは **run を横断して引く手段**である。「同じ profile の
-run はどれか」「操作名の失敗が多いのはどれか」を知るために、69 個のディレクトリを
-開いて数えていた。
+条件の記録が無い run も行にする。黙って落とすと、索引が「全部ある」ように見える。
 
-## 成果物より長く生きる
-
-``var/`` は gitignore なので、trace は worktree と一緒に消える。索引は commit
-するので、成果物が消えた後も「いつ・どの commit で・何を測ったか」が残る。
-
-そのため作り直すとき、**手元に無い run の行を消さない**。別の機材で走らせた run
-や、掃除したあとの run の記録が、実行しただけで失われてはいけない。
-
-## 何を入れるか
-
-新しく記録するものは無い。``experiment.config.resolved.json`` と ``trace.jsonl``
-に既にあるものを 1 行に畳むだけである。
-
-設定ファイルが無い run も行にする。**黙って落とすと索引が「全部ある」ように
-見える。** 条件を復元できない run が在ることまで含めて記録する。
-
-## 使い方
-
-    # 索引を作る / 更新する
     uv run python scripts/build_run_index.py --runs-dir var/runs
 
-    # 引く (当面はこれで足りる)
-    jq -r 'select(.profile=="belief_goal_full") | .id' docs/experiments/run_index.jsonl
-    jq -r '.metrics.failures_by_code.INTERACTION_ACTION_NOT_FOUND // 0' \\
-        docs/experiments/run_index.jsonl
+    jq -r 'select(.profile=="game_world_mine_v2_v41_thinking_capped") | .id' docs/experiments/run_index.jsonl
+    jq -r '.metrics.failures_by_code.PRECONDITION // 0' docs/experiments/run_index.jsonl
 """
 
 from __future__ import annotations
@@ -45,101 +23,75 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-#: 索引の既定の置き場。**commit する。**
-#:
-#: ``var/`` に置くと gitignore されて、索引そのものが成果物と一緒に消える。
-#: それでは「成果物より長く生きる」という目的を果たせない。
+from ai_rpg_world.experiment.infrastructure.choice_results import DONE, REFUSED
+from ai_rpg_world.experiment.infrastructure.recorded_run import NotAGameWorldRun, RecordedRun, read_recorded_run
+
 DEFAULT_INDEX = Path("docs/experiments/run_index.jsonl")
 
 
-def _read_json(path: Path) -> dict[str, Any] | None:
-    try:
-        return json.loads(path.read_text())
-    except (json.JSONDecodeError, OSError):
-        return None
-
-
-def _summarize_trace(path: Path) -> dict[str, Any]:
-    """trace を 1 回舐めて、横断で引きたい数だけを数える。
-
-    壊れた行は数えて飛ばす。途中で例外にすると、1 行の破損で索引全体が
-    作れなくなる。
-    """
-    kinds: Counter = Counter()
-    failures: Counter = Counter()
-    action_results = 0
-    unreadable = 0
-    ticks: list[int] = []
-    try:
-        handle = path.open(errors="replace")
-    except OSError:
-        return {"unreadable_lines": 0, "kinds": {}}
-    with handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                event = json.loads(line)
-            except json.JSONDecodeError:
-                unreadable += 1
-                continue
-            if not isinstance(event, dict):
-                unreadable += 1
-                continue
-            kinds[event.get("kind")] += 1
-            tick = event.get("tick")
-            if isinstance(tick, int):
-                ticks.append(tick)
-            payload = event.get("payload") or {}
-            if event.get("kind") != "action_result":
-                continue
-            action_results += 1
-            if payload.get("success") is False:
-                failures[str(payload.get("error_code") or "UNKNOWN")] += 1
+def _metrics(run: RecordedRun) -> dict[str, Any]:
+    ending = run.ending or {}
+    costs = [call["metrics"].get("cost_usd") for call in run.calls]
+    known_costs = [cost for cost in costs if cost is not None]
+    metrics = {
+        "outcome": ending.get("outcome"),
+        "last_tick": ending.get("last_tick"),
+        "elapsed_sec": ending.get("elapsed_sec"),
+        "llm_calls": len(run.calls),
+        "llm_calls_by_phase": dict(Counter(call["phase"] for call in run.calls).most_common()),
+        "cost_usd": round(sum(known_costs), 6) if known_costs else None,
+        "calls_without_cost": len(costs) - len(known_costs),
+        "unreadable_lines": len(run.unreadable_lines),
+    }
+    if run.choice_results is None:
+        return metrics
+    choices = run.choices_by_outcome()
+    refused = Counter(row["result"]["reason_code"] for row in run.choice_results if row["result"]["outcome"] == REFUSED)
     return {
-        "action_results": action_results,
-        "action_failures": sum(failures.values()),
-        "failures_by_code": dict(failures.most_common()),
-        "llm_calls": kinds.get("llm_call", 0) or kinds.get("action", 0),
-        "events_total": sum(kinds.values()),
-        "last_tick": max(ticks) if ticks else None,
-        "unreadable_lines": unreadable,
+        **metrics,
+        "choices_by_outcome": dict(choices.most_common()),
+        "action_results": choices[DONE] + choices[REFUSED],
+        "action_failures": choices[REFUSED],
+        "failures_by_code": dict(refused.most_common()),
     }
 
 
-def build_index(runs_dir: Path) -> list[dict[str, Any]]:
-    """``runs_dir`` 配下の run を 1 行ずつに畳む。"""
+def _index_row(run: RecordedRun) -> dict[str, Any]:
+    conditions = run.conditions or {}
+    git = conditions.get("git") or {}
+    settings = conditions.get("runtime_config") or {}
+    resumed_from = (run.ending or {}).get("resumed_from")
+    return {
+        "kind": "run",
+        "id": run.run_dir.name,
+        "world": run.run["world"],
+        "measured_at": datetime.fromtimestamp(os.path.getmtime(run.run_dir / "trace.jsonl"), tz=timezone.utc).isoformat(
+            timespec="seconds"
+        ),
+        "conditions_recoverable": run.conditions is not None,
+        "git_commit": git.get("commit"),
+        "git_dirty": git.get("dirty"),
+        "profile": conditions.get("profile"),
+        "scenario": os.path.basename(conditions.get("scenario_path") or "") or None,
+        "scenario_sha256": conditions.get("scenario_sha256"),
+        "max_world_ticks": conditions.get("max_world_ticks"),
+        "model": (settings.get("llm_values") or {}).get("LLM_MODEL"),
+        "resumed_from": None if resumed_from is None else os.path.basename(resumed_from),
+        "metrics": _metrics(run),
+        "artifacts": str(run.run_dir),
+    }
+
+
+def build_index(runs_dir: Path) -> tuple[list[dict[str, Any]], list[str]]:
+    """読めた run の行と、新しい世界の run ではないので読まなかったディレクトリの名前を返す。"""
     rows: list[dict[str, Any]] = []
-    for trace in sorted(Path(runs_dir).glob("*/trace.jsonl")):
-        run_dir = trace.parent
-        config = _read_json(run_dir / "experiment.config.resolved.json")
-        git = (config or {}).get("git") or {}
-        runtime_config = (config or {}).get("runtime_config") or {}
-        scenario_path = str((config or {}).get("scenario_path") or "")
-        rows.append(
-            {
-                "kind": "run",
-                "id": run_dir.name,
-                "measured_at": datetime.fromtimestamp(os.path.getmtime(trace), tz=timezone.utc).isoformat(
-                    timespec="seconds"
-                ),
-                # 設定ファイルが無い run は条件を復元できない。**後から埋め
-                # られないので、埋まらないことを記録する。**
-                "conditions_recoverable": config is not None,
-                "git_commit": git.get("commit"),
-                "git_dirty": git.get("dirty"),
-                "profile": (config or {}).get("profile"),
-                "scenario": os.path.basename(scenario_path) or None,
-                "scenario_sha256": (config or {}).get("scenario_sha256"),
-                "max_world_ticks": (config or {}).get("max_world_ticks"),
-                "model": runtime_config.get("llm_model"),
-                "typed_judgment_provider": runtime_config.get("typed_judgment_provider"),
-                "metrics": _summarize_trace(trace),
-                "artifacts": str(run_dir),
-            }
-        )
-    return rows
+    not_read: list[str] = []
+    for trace in sorted(runs_dir.glob("*/trace.jsonl")):
+        try:
+            rows.append(_index_row(read_recorded_run(trace.parent)))
+        except NotAGameWorldRun:
+            not_read.append(trace.parent.name)
+    return rows, not_read
 
 
 def read_index(path: Path) -> list[dict[str, Any]]:
@@ -198,10 +150,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    rows = build_index(Path(args.runs_dir))
+    rows, not_read = build_index(Path(args.runs_dir))
     written = write_index(Path(args.index), rows, merge=not args.no_merge)
     recoverable = sum(1 for r in written if r.get("conditions_recoverable"))
-    print(f"走査した run: {len(rows)} 件")
+    print(f"索引に入れた run: {len(rows)} 件")
+    if not_read:
+        print(f"新しい世界の run ではないので読まなかった: {len(not_read)} 件 ({', '.join(not_read)})")
     print(f"索引の行数: {len(written)} 件 (条件を復元できる: {recoverable} 件)")
     print(f"-> {args.index}")
     return 0

@@ -17,6 +17,8 @@
 
 - プロンプトと選ばれた行動: `uv run python scripts/build_prompt_viewer.py <OUT>` で HTML にする。元は `prompt_dataset/calls.jsonl`
 - 選んだ行動がどうなったか: `prompt_dataset/turn_results.jsonl`。欄の意味は [D2672](design_decisions/D2672.md)
+- 記録に抜けや食い違いが無いか: `uv run python scripts/check_prompt_dataset.py --run-dir <OUT>`
+- 複数の run を横断して引く: `uv run python scripts/build_run_index.py` で `docs/experiments/run_index.jsonl` に足し、`jq` で引く
 - 終わりの世界と記憶: `world.sqlite` と `beings.sqlite`。表の形は [persistence.md](environment_model/design/persistence.md)
 
 ## はまりどころ

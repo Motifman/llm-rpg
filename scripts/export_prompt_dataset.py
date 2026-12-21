@@ -1,4 +1,4 @@
-"""prompt_dataset 生 JSONL を Hugging Face datasets 用ディレクトリへ export する。"""
+"""新しい世界の run の prompt_dataset を Hugging Face datasets 用ディレクトリへ export する。"""
 
 from __future__ import annotations
 
@@ -11,6 +11,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from ai_rpg_world.experiment.infrastructure.llm_call_capture import CHOOSING_ACTION
+from ai_rpg_world.experiment.infrastructure.recorded_run import PROMPT_DATASET, RecordedRun, read_recorded_run
 
 _TABLE_DIRS = {
     "default": "data",
@@ -46,8 +49,9 @@ def export_prompt_dataset(
         raise ValueError("at least one --run-dir is required")
 
     split_map = _load_split_map(split_map_path)
-    loaded_runs = [_load_run(run_dir) for run_dir in run_dirs]
-    _validate_unique_run_ids(loaded_runs)
+    runs = [_readable_run(run_dir) for run_dir in run_dirs]
+    _validate_unique_run_ids(runs)
+    turns_by_run = {run.run_id: [_turn(run, call) for call in run.calls] for run in runs}
 
     out_dir = Path(out_dir)
     if out_dir.exists():
@@ -61,43 +65,19 @@ def export_prompt_dataset(
     system_ids_by_split: dict[str, set[str]] = defaultdict(set)
     toolset_ids_by_split: dict[str, set[str]] = defaultdict(set)
 
-    for loaded in loaded_runs:
-        split = _resolve_split(loaded["run_id"], split_map)
-        calls = loaded["calls"]
-        turn_results_by_id = _index_by_key(loaded["turn_results"], "llm_call_id", table_name="turn_results")
-        for call in calls:
-            llm_call_id = _required_str(call, "llm_call_id", table_name="calls")
-            result_row = turn_results_by_id.get(llm_call_id)
-            if result_row is None:
-                raise ValueError(f"turn_results.jsonl missing llm_call_id={llm_call_id!r}")
-            turn = dict(call)
-            turn["result"] = result_row.get("result", {})
-            turn["turn_result"] = result_row
-            turn["result_missing"] = False
+    for run in runs:
+        split = _resolve_split(run.run_id, split_map)
+        for turn in turns_by_run[run.run_id]:
             turns_by_split[split].append(turn)
-            system_id = _extract_system_prompt_id(call)
-            if system_id:
-                system_ids_by_split[split].add(system_id)
-            toolset_id = _extract_toolset_id(call)
-            if toolset_id:
-                toolset_ids_by_split[split].add(toolset_id)
-
-        run_row = dict(loaded["run"])
-        run_row["source_run_dir"] = str(loaded["run_dir"])
-        runs_by_split[split].append(run_row)
-
-        _merge_unique_rows(
-            system_rows_by_id,
-            loaded["system_prompts"],
-            key="system_prompt_id",
-            table_name="system_prompts",
-        )
-        _merge_unique_rows(
-            toolset_rows_by_id,
-            loaded["toolsets"],
-            key="toolset_id",
-            table_name="toolsets",
-        )
+            if turn["prompt"]["system_prompt_id"]:
+                system_ids_by_split[split].add(turn["prompt"]["system_prompt_id"])
+            if turn["prompt"]["toolset_id"]:
+                toolset_ids_by_split[split].add(turn["prompt"]["toolset_id"])
+        runs_by_split[split].append({**run.run, "source_run_dir": str(run.run_dir)})
+        for row in run.system_prompts:
+            system_rows_by_id.setdefault(row["system_prompt_id"], row)
+        for row in run.toolsets:
+            toolset_rows_by_id.setdefault(row["toolset_id"], row)
 
     split_names = tuple(sorted(turns_by_split))
     for split in split_names:
@@ -119,7 +99,7 @@ def export_prompt_dataset(
         )
 
     if include_raw:
-        _write_raw_archive(out_dir / "raw", loaded_runs)
+        _write_raw_archive(out_dir / "raw", runs)
     _write_readme(out_dir, split_names)
     _write_dataset_infos(out_dir, split_names, turns_by_split, runs_by_split)
 
@@ -128,7 +108,7 @@ def export_prompt_dataset(
         turns_count=sum(len(rows) for rows in turns_by_split.values()),
         system_prompts_count=len(system_rows_by_id),
         toolsets_count=len(toolset_rows_by_id),
-        runs_count=len(loaded_runs),
+        runs_count=len(runs),
         splits=split_names,
     )
 
@@ -175,28 +155,26 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _load_run(run_dir: Path) -> dict[str, Any]:
-    dataset_dir = run_dir / "prompt_dataset"
-    if not dataset_dir.is_dir():
-        raise FileNotFoundError(f"prompt_dataset directory not found: {dataset_dir}")
-    run = _read_json(dataset_dir / "run.json")
-    run_id = _required_str(run, "run_id", table_name="run")
-    return {
-        "run_dir": run_dir,
-        "dataset_dir": dataset_dir,
-        "run": run,
-        "run_id": run_id,
-        "calls": _read_jsonl(dataset_dir / "calls.jsonl"),
-        "turn_results": _read_jsonl(dataset_dir / "turn_results.jsonl"),
-        "system_prompts": _read_jsonl(dataset_dir / "system_prompts.jsonl"),
-        "toolsets": _read_jsonl(dataset_dir / "toolsets.jsonl"),
-    }
+def _readable_run(run_dir: Path) -> RecordedRun:
+    run = read_recorded_run(run_dir)
+    if run.unreadable_lines:
+        raise ValueError(f"unreadable lines: {', '.join(run.unreadable_lines)}")
+    if run.choice_results is None:
+        raise ValueError(f"{run_dir}: turn_results.jsonl is missing; runs from before #2674 cannot be exported")
+    return run
+
+
+def _turn(run: RecordedRun, call: Mapping[str, Any]) -> dict[str, Any]:
+    row = run.result_row_of(call)
+    if row is None and call["phase"] == CHOOSING_ACTION:
+        raise ValueError(f"turn_results.jsonl missing llm_call_id={call['llm_call_id']!r}")
+    return {**call, "result": None if row is None else row["result"], "turn_result": row}
 
 
 def _load_split_map(path: Path | None) -> dict[str, str]:
     if path is None:
         return {}
-    raw = _read_json(path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError("--split-map must be a JSON object")
     result: dict[str, str] = {}
@@ -223,71 +201,12 @@ def _resolve_split(run_id: str, split_map: Mapping[str, str]) -> str:
         raise ValueError(f"run_id {run_id!r} is missing from --split-map") from exc
 
 
-def _validate_unique_run_ids(loaded_runs: list[dict[str, Any]]) -> None:
+def _validate_unique_run_ids(runs: Iterable[RecordedRun]) -> None:
     seen: set[str] = set()
-    for loaded in loaded_runs:
-        run_id = loaded["run_id"]
-        if run_id in seen:
-            raise ValueError(f"duplicate run_id: {run_id}")
-        seen.add(run_id)
-
-
-def _index_by_key(
-    rows: list[dict[str, Any]],
-    key: str,
-    *,
-    table_name: str,
-) -> dict[str, dict[str, Any]]:
-    result: dict[str, dict[str, Any]] = {}
-    for row in rows:
-        value = _required_str(row, key, table_name=table_name)
-        if value in result:
-            raise ValueError(f"duplicate {table_name}.{key}: {value}")
-        result[value] = row
-    return result
-
-
-def _merge_unique_rows(
-    destination: dict[str, dict[str, Any]],
-    rows: list[dict[str, Any]],
-    *,
-    key: str,
-    table_name: str,
-) -> None:
-    for row in rows:
-        value = _required_str(row, key, table_name=table_name)
-        existing = destination.get(value)
-        if existing is not None:
-            continue
-        destination[value] = row
-
-
-def _extract_system_prompt_id(call: Mapping[str, Any]) -> str | None:
-    prompt = call.get("prompt")
-    if isinstance(prompt, dict) and isinstance(prompt.get("system_prompt_id"), str):
-        return prompt["system_prompt_id"]
-    kwargs = _request_kwargs(call)
-    for message in kwargs.get("messages", []):
-        if isinstance(message, dict) and isinstance(message.get("content_ref"), str):
-            return message["content_ref"]
-    return None
-
-
-def _extract_toolset_id(call: Mapping[str, Any]) -> str | None:
-    prompt = call.get("prompt")
-    if isinstance(prompt, dict) and isinstance(prompt.get("toolset_id"), str):
-        return prompt["toolset_id"]
-    kwargs = _request_kwargs(call)
-    tools_ref = kwargs.get("tools_ref")
-    return tools_ref if isinstance(tools_ref, str) else None
-
-
-def _request_kwargs(call: Mapping[str, Any]) -> dict[str, Any]:
-    request = call.get("request")
-    if not isinstance(request, dict):
-        return {}
-    kwargs = request.get("kwargs")
-    return kwargs if isinstance(kwargs, dict) else {}
+    for run in runs:
+        if run.run_id in seen:
+            raise ValueError(f"duplicate run_id: {run.run_id}")
+        seen.add(run.run_id)
 
 
 def _write_parquet(path: Path, rows: list[dict[str, Any]]) -> None:
@@ -330,12 +249,12 @@ def _json_stringify_nested(row: Mapping[str, Any]) -> dict[str, Any]:
     return converted
 
 
-def _write_raw_archive(raw_dir: Path, loaded_runs: list[dict[str, Any]]) -> None:
+def _write_raw_archive(raw_dir: Path, runs: Iterable[RecordedRun]) -> None:
     raw_dir.mkdir(parents=True, exist_ok=True)
-    for loaded in loaded_runs:
-        run_raw_dir = raw_dir / loaded["run_id"]
+    for run in runs:
+        run_raw_dir = raw_dir / run.run_id
         run_raw_dir.mkdir(parents=True, exist_ok=True)
-        dataset_dir = loaded["dataset_dir"]
+        dataset_dir = run.run_dir / PROMPT_DATASET
         shutil.copyfile(dataset_dir / "run.json", run_raw_dir / "run.json")
         for name in (
             "capture_status.json",
@@ -373,6 +292,8 @@ def _write_readme(out_dir: Path, splits: tuple[str, ...]) -> None:
 
 llm-rpg の実験 run から作った LLM tool-use prompt dataset。
 既定 config は `turns` 相当で、1 行が 1 LLM 呼び出しを表す。
+`phase` が `choose_action` の行は行動を選んだ呼び出しで、`result` にその行動がどうなったかが入る。
+ほかの行は記憶を書き起こした呼び出しで、`result` と `turn_result` は空 (null)。
 
 ## Dataset Structure
 
@@ -406,7 +327,7 @@ def _write_dataset_infos(
     infos: dict[str, dict[str, Any]] = {}
     for config_name in _TABLE_DIRS:
         if config_name == "default":
-            description = "1 row = 1 LLM call joined with its turn result"
+            description = "1 row = 1 LLM call; calls that chose an action are joined with what became of it"
             features = turns_features
         elif config_name == "runs":
             description = "run provenance sidecar"
@@ -467,36 +388,6 @@ def _dataset_info_dtype(value: Any) -> str:
     if isinstance(value, float):
         return "float64"
     return "string"
-
-
-def _read_json(path: Path) -> Any:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise FileNotFoundError(f"required file not found: {path}") from exc
-
-
-def _read_jsonl(path: Path) -> list[dict[str, Any]]:
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError as exc:
-        raise FileNotFoundError(f"required file not found: {path}") from exc
-    rows: list[dict[str, Any]] = []
-    for line_no, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        value = json.loads(line)
-        if not isinstance(value, dict):
-            raise ValueError(f"{path}:{line_no}: JSONL row must be object")
-        rows.append(value)
-    return rows
-
-
-def _required_str(row: Mapping[str, Any], key: str, *, table_name: str) -> str:
-    value = row.get(key)
-    if not isinstance(value, str) or not value:
-        raise ValueError(f"{table_name}.{key} must be a non-empty string")
-    return value
 
 
 if __name__ == "__main__":
