@@ -25,6 +25,7 @@ from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.experiment.infrastructure.game_world_play_settings import GameWorldPlaySettings
 from ai_rpg_world.experiment.infrastructure.game_world_run import aux_call_payload, game_world_writers
 from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCallContext,
     PromptDatasetCaptureSink,
@@ -139,7 +140,7 @@ class _Seen:
                 "raised": type(error).__name__,
                 "text": str(error),
                 "error_code": getattr(error, "error_code", None),
-                "caused_by": type(error.__cause__).__name__,
+                "caused_by": type(error.cause if isinstance(error, LlmApiCallException) else error.__cause__).__name__,
             }
         if dataclasses.is_dataclass(self.result) and not isinstance(self.result, type):
             self.result = dataclasses.asdict(self.result)

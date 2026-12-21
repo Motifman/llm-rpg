@@ -17,6 +17,7 @@ import logging
 import os
 import re
 import time
+import traceback
 from collections.abc import Callable, Mapping
 from typing import Any, TypeVar
 
@@ -50,6 +51,7 @@ from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
     LlmCallMetricsSink,
     ToolChoice,
 )
+from ai_rpg_world.experiment.infrastructure.secret_masking import mask_secrets
 
 _DEFAULT_MODEL = "openai/gpt-5-mini"
 DEFAULT_LLM_MODEL = _DEFAULT_MODEL
@@ -492,7 +494,7 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
                     attempt + 1,
                     self._rate_limit_retry_attempts,
                     sleep_for,
-                    exc,
+                    self._masked(str(exc)),
                 )
                 time.sleep(sleep_for)
         assert last_exc is not None
@@ -527,6 +529,12 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
         if self._api_base:
             return raw if raw else _VLLM_DEFAULT_PLACEHOLDER_KEY
         return raw
+
+    def _masked(self, text: str) -> str:
+        return mask_secrets(text, known_secret=self._lite_api_key())
+
+    def _log_failure(self, what: str) -> None:
+        self._logger.error("%s\n%s", what, self._masked(traceback.format_exc()))
 
     def can_call(self) -> bool:
         return bool(self._lite_api_key())
@@ -671,11 +679,11 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
                 and "does not support this tool_choice" in str(e)
             ):
                 error_code = "LLM_REASONING_REQUIRED_UNSUPPORTED"
-            error_detail = str(e)
+            error_detail = self._masked(str(e))
             if error_code == "LLM_REASONING_REQUIRED_UNSUPPORTED":
                 error_detail = (
                     "thinking を有効にした provider が tool_choice='required' を"
-                    f"拒否しました (reasoning_effort={effective_reasoning_effort}): {e}"
+                    f"拒否しました (reasoning_effort={effective_reasoning_effort}): {error_detail}"
                 )
             self._emit_metrics(
                 metrics_sink,
@@ -713,12 +721,13 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
                     "phase": call_phase,
                 },
             )
-            self._logger.exception("LiteLLM completion failed: %s", e)
+            self._log_failure("LiteLLM completion failed")
+            # 元の例外をつなげると、この例外を表示した所に、伏せていない文が出る
             raise LlmApiCallException(
                 f"LLM API call failed: {error_detail}",
                 error_code=error_code,
                 cause=e,
-            ) from e
+            ) from None
         wall_latency_ms = int((time.monotonic() - start_monotonic) * 1000)
         prompt_tokens, completion_tokens, cached_tokens = self._extract_token_usage(response)
         reasoning_tokens = self._extract_reasoning_tokens(response)
@@ -1095,17 +1104,17 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
             # みアプリ層で短い backoff retry する。
             return self._call_with_selective_retry(lambda: litellm.completion(**request_kwargs))
         except Exception as e:
-            self._logger.exception("LiteLLM aux JSON completion failed: %s", e)
+            self._log_failure("LiteLLM aux JSON completion failed")
             error_code = "LLM_API_CALL_FAILED"
             if isinstance(e, LitellmAuthenticationError):
                 error_code = "LLM_AUTHENTICATION_ERROR"
             elif isinstance(e, LitellmRateLimitError):
                 error_code = "LLM_RATE_LIMIT"
             raise LlmApiCallException(
-                f"LLM aux JSON completion failed: {e}",
+                f"LLM aux JSON completion failed: {self._masked(str(e))}",
                 error_code=error_code,
                 cause=e,
-            ) from e
+            ) from None
 
     @staticmethod
     def _parse_json_object(response: Any) -> dict[str, Any]:
