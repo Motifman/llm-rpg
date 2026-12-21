@@ -58,7 +58,7 @@ class AggregateCodecs:
             raise MementoNotStorableException(f"no codec is registered for {type(memento).__name__}")
         written = codec.to_json(memento)
         try:
-            state = json.dumps(written, ensure_ascii=False, sort_keys=True, allow_nan=False)
+            state = _STATE_WRITER.encode(written)
         except (TypeError, ValueError) as error:
             raise MementoNotStorableException(f"{codec.kind} cannot be written as JSON: {error}") from error
         return StoredMemento(kind=codec.kind, version=codec.version, state=state)
@@ -74,9 +74,7 @@ class AggregateCodecs:
                 f"a {stored.kind} row has version {stored.version}, but this code reads version {codec.version}"
             )
         try:
-            return cast(
-                _Memento, codec.from_json(json.loads(stored.state, object_pairs_hook=_object_without_repeated_keys))
-            )
+            return cast(_Memento, codec.from_json(_STATE_READER.decode(stored.state)))
         except (json.JSONDecodeError, StoredMementoUnreadableException, *self._readable_errors) as error:
             raise StoredMementoUnreadableException(
                 f"a {stored.kind} row cannot be read: {type(error).__name__}: {error}"
@@ -88,3 +86,8 @@ def _object_without_repeated_keys(pairs: list[tuple[str, object]]) -> dict[str, 
     if len(fields) != len(pairs):
         raise StoredMementoUnreadableException(f"a key is written more than once in {sorted(key for key, _ in pairs)}")
     return fields
+
+
+# json.loads と json.dumps は、既定でない引数を渡すと呼ぶたびに読み書きの道具を作り直すので、1 つを使い回す (#2659)
+_STATE_READER = json.JSONDecoder(object_pairs_hook=_object_without_repeated_keys)
+_STATE_WRITER = json.JSONEncoder(ensure_ascii=False, sort_keys=True, allow_nan=False)
