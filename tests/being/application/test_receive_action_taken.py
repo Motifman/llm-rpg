@@ -112,6 +112,39 @@ class TestReceiveActionTaken:
             "- [1 日目 06:00] 相手の荷から何かを抜き取った。"
         )
 
+    def test_words_said_while_acting_are_kept_just_before_the_action(self) -> None:
+        """行動しながら言った一言を渡すと、断られた行動でも、同じターンの行動の行のすぐ前に、環境が書いた文のまま残る (#2694)。"""
+        memories = InMemoryShortTermMemoryRepository()
+        clock = InMemoryMemoryTurnClock()
+        _choosing(memories, clock)
+        taken = ActionTaken(
+            call_id="call_1", action_summary="金庫を開けようとした", accepted=False, time=_TIME, order=_ORDER
+        )
+
+        ReceiveActionTaken(in_memory_being_scope(short_term_memories=memories, memory_turns=clock)).execute(
+            ReceiveActionTakenCommand(
+                GEN,
+                taken,
+                _observation("番号が違った。"),
+                (_observation("使わなかった。"),),
+                (_observation("あなたは言った: 「開くかな」"),),
+            )
+        )
+
+        assert recent_events_text(memories.get(GEN)) == (
+            "- [1 日目 06:00] あなたは言った: 「開くかな」\n"
+            "- [1 日目 06:00] [行動] 金庫を開けようとした\n"
+            "- [1 日目 06:00] 使わなかった。\n"
+            "- [1 日目 06:00] 番号が違った。"
+        )
+
+    def test_words_through_another_route_are_rejected(self) -> None:
+        """自分が言った一言を OwnAction 以外の経路で渡すと、コマンドを作る時点で ValueError を投げる。"""
+        taken = ActionTaken(call_id="call_1", action_summary="待った", accepted=True, time=_TIME)
+
+        with pytest.raises(ValueError, match="OwnAction"):
+            ReceiveActionTakenCommand(GEN, taken, said=(_observation("鐘が鳴った", route=SeenOrHeard()),))
+
     def test_a_warning_through_another_route_is_rejected(self) -> None:
         """警告を OwnAction 以外の経路で渡すと、コマンドを作る時点で ValueError を投げる。"""
         taken = ActionTaken(call_id="call_1", action_summary="待った", accepted=True, time=_TIME)

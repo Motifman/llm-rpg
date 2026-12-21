@@ -381,7 +381,7 @@ class TestTakeChosenAction:
         assert reply.was_waiting() is False
 
     def test_inline_speech_is_still_spoken_when_the_main_action_is_refused(self, mine_village: WorldDesign) -> None:
-        """主の行為が断られても、添えた一言は話す試みとして確定し、返事は主の行為の断りになる。一言は言えたので、言わなかったとは伝えない (#2689)。"""
+        """主の行為が断られても、添えた一言は話す試みとして確定し、返事は主の行為の断りになる。一言は言えたので、言わなかったとは伝えず、言った一言として返事に付く (#2689、#2694)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="0000", say_inline="違ったか")
@@ -389,6 +389,7 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionRefused)
         assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("違ったか"))]
         assert reply.warnings == ()
+        assert [words.template.template for words in reply.said] == ["あなたは言った: 「違ったか」"]
 
     def test_inline_speech_on_speaking_is_warned_and_the_content_is_spoken(self, mine_village: WorldDesign) -> None:
         """ゲンが話すに content「おい」と添える一言「待ってくれ」を書くと、話すは content の「おい」だけで確定し、一言は話さずに「「話す」では「say_inline」を指定できないので、使わなかった。」と警告する (#2459、run の _004 のサヨ)。"""
