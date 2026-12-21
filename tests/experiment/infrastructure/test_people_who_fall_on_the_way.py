@@ -195,6 +195,17 @@ def test_person_who_arrives_and_falls_at_the_same_tick_lies_at_the_destination(t
     assert _FELL not in choosing.prompts["ミオ"][-1]
 
 
+def test_one_who_arrives_as_someone_falls_sees_the_fall(tmp_path: Path) -> None:
+    """雪の峠道から 1 tick で北の竪坑口に着いたゲンは、着いた tick に、そこに立っていたハルが飢えて倒れるのを見る。"""
+    choosing = _ByPerson({"ゲン": [("travel_to", {"destination": "北の竪坑口"})]})
+    mine = _mine(tmp_path, *_STARVES)
+    mine.write_text(mine.read_text("utf-8").replace("travel_ticks: 5", "travel_ticks: 1"), encoding="utf-8")
+
+    _play(mine, tmp_path, choosing, rounds=3, resuming=False, turns_at_once=False)
+
+    assert f"{_HARU}{_FELL}" in choosing.prompts["ゲン"][-1]
+
+
 def test_person_who_falls_past_a_place_lies_at_that_place(tmp_path: Path) -> None:
     """集会所と廃村の広場を抜けて雪の峠道へ向かうハルが、集会所を過ぎた所で倒れると、体は歩き出した北の竪坑口ではなく、集会所のゲンから見える。文は、次に着くはずだった廃村の広場ではなく、向かっていた「雪の峠道」を言う。"""
     choosing = _MioTendsHaru(tends=False)
