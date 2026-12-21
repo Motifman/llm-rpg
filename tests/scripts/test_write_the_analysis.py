@@ -71,7 +71,7 @@ class TestMaterialToRead:
 
 
 class TestWrittenPartsOfThePage:
-    """--written が、AI の書いた文を 4 つの欄に入れ、記録に無い引用と形の違うものを断ることを保証する。"""
+    """--written が、AI の書いた文を 5 つの欄に入れ、記録に無い引用と形の違うものを断ることを保証する。"""
 
     def _write(self, tmp_path: Path, **sections: Any) -> Path:
         path = tmp_path / "written.json"
@@ -131,7 +131,12 @@ class TestWrittenPartsOfThePage:
             ({"quotes": [{"hand": "te2", "words": _THOUGHT}]}, f"te2 の記録に「{_THOUGHT}」は無い"),
             ({"quotes": [{"hand": "te9", "words": _THOUGHT}]}, "te9 の記録に"),
             ({"quotes": []}, "元の手の引用 (quotes) が無い"),
-            ({"quotes": [{"hand": "te1", "words": " "}]}, "引用の欄は hand と words"),
+            ({"quotes": [{"hand": "te1", "words": " "}]}, "は短すぎる"),
+            ({"quotes": [{"hand": "te1", "words": "静"}]}, "引用「静」は短すぎる"),
+            ({"quotes": [{"hand": "te1", "words": "1"}]}, "引用「1」は短すぎる"),
+            ({"quotes": [{"hand": "te1"}]}, "引用の欄は hand と words"),
+            ({"quotes": [{"hand": ["te1"], "words": _THOUGHT}]}, "hand は手の番号 1 つ、words は文 1 つ"),
+            ({"quotes": [{"hand": "te1", "words": [_THOUGHT]}]}, "hand は手の番号 1 つ、words は文 1 つ"),
             ({"confirmed": " "}, "文が空か、文でない"),
             ({"memo": "x"}, "欄は confirmed, quotes, title と、推測があれば guess"),
         ],
@@ -139,7 +144,7 @@ class TestWrittenPartsOfThePage:
     def test_what_the_record_does_not_hold_is_refused(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str], point: dict[str, Any], error: str
     ) -> None:
-        """その手の記録に無い引用、無い手、引用の無いもの、空の文、知らない欄は、場所を挙げて断り、画面は作らない。ほかの人の手にある文でも断る。"""
+        """その手の記録に無い引用、無い手、引用の無いもの、1 文字や数字だけの引用、番号や文でない引用、空の文、知らない欄は、場所を挙げて断り、画面は作らない。ほかの人の手にある文でも断る。"""
         run = _run(tmp_path)
         written = self._write(tmp_path, turning_points=[self._point(), {**self._point(), **point}])
 

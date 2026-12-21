@@ -97,15 +97,23 @@ def _quotes(at: str, rows: Any, calls: Mapping[str, RecordedCall], errors: list[
         return []
     quotes = []
     for row in rows:
-        if not isinstance(row, dict) or row.keys() != {"hand", "words"} or not str(row["words"]).strip():
+        if not isinstance(row, dict) or row.keys() != {"hand", "words"}:
             errors.append(f"{at}: 引用の欄は hand と words")
             continue
-        call = calls.get(row["hand"])
-        said_as = None if call is None else _where_said(call, str(row["words"]))
-        if call is None or said_as is None:
-            errors.append(f"{at}: {row['hand']} の記録に「{row['words']}」は無い")
+        hand, words = row["hand"], row["words"]
+        if not isinstance(hand, str) or not isinstance(words, str):
+            errors.append(f"{at}: hand は手の番号 1 つ、words は文 1 つ")
             continue
-        quotes.append(Quote(call=call, words=str(row["words"]), said_as=said_as))
+        # 1 文字や数字だけの引用は、どの手の記録にも当たり、確かめたことにならない
+        if sum(letter.isalpha() for letter in words) < 2:
+            errors.append(f"{at}: 引用「{words}」は短すぎる。何のことか分かるところまで写す")
+            continue
+        call = calls.get(hand)
+        said_as = None if call is None else _where_said(call, words)
+        if call is None or said_as is None:
+            errors.append(f"{at}: {hand} の記録に「{words}」は無い")
+            continue
+        quotes.append(Quote(call=call, words=words, said_as=said_as))
     return quotes
 
 
