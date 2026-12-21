@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import ast
 import pathlib
+from collections.abc import Iterator
 
 import pytest
 
@@ -72,10 +73,19 @@ _HELPER_NAME = "_unexpected_exception_result"
 #: のが自然な次の一手で、そのとき見張りは静かに範囲外になる。実際に 1 階層上へ
 #: 「location が関数名と不一致」な呼び出しを置く変異を入れたら、13 passed で
 #: 素通りした。
-#:
-#: ``src/`` 全体 (1,397 モジュール) の parse は実測 0.92 秒。collection 時の一度
-#: だけなので、範囲を絞る理由が無い。
 _SRC_DIR = pathlib.Path(__file__).resolve().parents[5] / "src"
+
+
+def _sources_naming_the_helper() -> Iterator[tuple[pathlib.Path, str]]:
+    """``src/`` 全体のうち、ヘルパの名前が文面に出るファイルだけを返す。
+
+    定義も、直接の呼び出しも、``import ... as`` の別名も、元の名前を必ず書く。
+    名前の出ないファイルは、構文解析しても何も見つからない。
+    """
+    for path in sorted(_SRC_DIR.rglob("*.py")):
+        source = path.read_text(encoding="utf-8")
+        if _HELPER_NAME in source:
+            yield path, source
 
 
 class _CallSite:
@@ -178,10 +188,7 @@ def _collect_value_position_references() -> list[str]:
     束ねたくなったら、この試験を消すのではなく **見張り方をまず設計し直す**こと。
     """
     violations: list[str] = []
-    for path in sorted(_SRC_DIR.rglob("*.py")):
-        source = path.read_text(encoding="utf-8")
-        if _HELPER_NAME not in source:
-            continue
+    for path, source in _sources_naming_the_helper():
         tree = ast.parse(source)
         helper_names = _local_names_bound_to_the_helper(tree)
         # 直接呼び出しの func に当たるノードは許す。ノードの同一性で持つ。
@@ -228,8 +235,8 @@ def _collect_call_sites() -> list[_CallSite]:
         for child in ast.iter_child_nodes(node):
             visit(child, enclosing, helper_names)
 
-    for path in sorted(_SRC_DIR.rglob("*.py")):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+    for path, source in _sources_naming_the_helper():
+        tree = ast.parse(source)
         helper_names = _local_names_bound_to_the_helper(tree)
         for child in ast.iter_child_nodes(tree):
             visit(child, (), helper_names)
@@ -255,8 +262,8 @@ class TestTheGuardActuallyLooksAtSomething:
         """ヘルパの定義が走査対象のどこかにある (関数名の綴り違いを止める)。"""
         defined = any(
             isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == _HELPER_NAME
-            for path in _SRC_DIR.rglob("*.py")
-            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            for _, source in _sources_naming_the_helper()
+            for node in ast.walk(ast.parse(source))
         )
 
         assert defined, f"{_HELPER_NAME} の定義が {_SRC_DIR} に見つかりません。"
@@ -326,15 +333,14 @@ class TestTheGuardsDocumentationStaysTrue:
         書いてパスを名指ししている。この試験をリネームすると、その案内が静かに嘘に
         なる (レビュー指摘)。実在確認をここで固定する。
         """
-        helper_source = next(
-            path
-            for path in _SRC_DIR.rglob("*.py")
+        helper_source, text = next(
+            (path, source)
+            for path, source in _sources_naming_the_helper()
             if any(
                 isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == _HELPER_NAME
-                for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+                for node in ast.walk(ast.parse(source))
             )
         )
-        text = helper_source.read_text(encoding="utf-8")
         repo_root = _SRC_DIR.parent
         mentioned = [
             token for token in text.replace("``", " ").split() if token.startswith("tests/") and token.endswith(".py")
