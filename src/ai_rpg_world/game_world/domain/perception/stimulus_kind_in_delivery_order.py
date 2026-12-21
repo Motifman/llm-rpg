@@ -15,6 +15,7 @@ class StimulusKindInDeliveryOrder(IntEnum):
     PERSON_FELL = auto()
     PERSON_DIED_AFTER_FALLING = auto()
     PERSON_DIED_ON_THE_SPOT = auto()
+    OWN_DEATH = auto()
     ITEM_RECEIVED = auto()
     STATUS_EFFECT_ENDED = auto()
     STATUS_EFFECT_BEGAN = auto()
@@ -40,6 +41,7 @@ class StimulusKindInDeliveryOrder(IntEnum):
             StimulusKindInDeliveryOrder.MONSTER_DIED,
             StimulusKindInDeliveryOrder.PERSON_FELL,
             StimulusKindInDeliveryOrder.PERSON_DIED_ON_THE_SPOT,
+            StimulusKindInDeliveryOrder.OWN_DEATH,
             StimulusKindInDeliveryOrder.STATUS_EFFECT_ENDED,
             StimulusKindInDeliveryOrder.STATUS_EFFECT_BEGAN,
         )

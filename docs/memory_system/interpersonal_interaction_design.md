@@ -366,6 +366,8 @@ objects / players / monsters の**セクションごとに別々の名前リス�
 なるうえ、倒れている間にされたことは目覚めたときに `DownedIncidentLog`
 経由でまとめて読める (PR #831)。**「死んだ本人に自分の死の観測を届けるか」
 の答えは「届けない」**で、代わりに蘇生時にまとめて渡す。
+(新しい世界 `game_world` では、死んだことを本人に届ける。
+[D2699-2](../design_decisions/D2699-2.md))
 
 **`EXPLICIT_TARGETS` の予告は消した。** `WitnessPolicy` の docstring に
 「将来 EXPLICIT_TARGETS を足す」と書かれていたが、同じ問題を

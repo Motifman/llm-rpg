@@ -635,8 +635,8 @@ class TestKeepersStrikeTheCrew:
 
         assert station.read_by(_KUZE) == ["モリが倒れ、そのまま息絶えた。"]
 
-    def test_the_one_struck_feels_only_the_blow(self, station_drill: WorldDesign) -> None:
-        """刺されたモリ本人には「強い衝撃を受けた。誰にやられたのか分からない。」だけが届く。死ぬと去った人としてはっきり見るが、殺したクゼの目撃の文 (「クゼがモリに刃物を突き立てた。」) も、自分が死んだ文 (「モリが倒れ、そのまま息絶えた。」) も届かない (#2556)。"""
+    def test_the_one_struck_feels_the_blow_and_their_own_death(self, station_drill: WorldDesign) -> None:
+        """刺されたモリ本人には「強い衝撃を受けた。誰にやられたのか分からない。」「あなたはその場で息絶えた。」がこの順に届く。死ぬと去った人としてはっきり見るが、殺したクゼの目撃の文 (「クゼがモリに刃物を突き立てた。」) も、外から見た死の文 (「モリが倒れ、そのまま息絶えた。」) も届かない (#2556、#2699)。"""
         station = _Station(station_drill)
         for person in (_KUZE, _MORI, _SENA):
             station.put(person, "storage")
@@ -645,7 +645,10 @@ class TestKeepersStrikeTheCrew:
         assert isinstance(station.does_to(_KUZE, _MORI, _STRIKE), ActionDone)
         station.tick()
 
-        assert station.read_by(_MORI) == ["強い衝撃を受けた。誰にやられたのか分からない。"]
+        assert station.read_by(_MORI) == [
+            "強い衝撃を受けた。誰にやられたのか分からない。",
+            "あなたはその場で息絶えた。",
+        ]
 
     def test_the_body_can_be_reported_in_the_round_of_the_strike(self, station_drill: WorldDesign) -> None:
         """物資庫でクゼがモリを襲った直後、時間が進む前に、そばのセナにはモリへ「倒れている者を見つけたと知らせる」が出る (#2556)。"""

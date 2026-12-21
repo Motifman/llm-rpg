@@ -54,7 +54,7 @@ class LivingPerceiver:
     def takes_announcement(self, reaches_who_left_the_world: bool) -> bool:
         return True
 
-    def feels_body_of(self, person: PersonId) -> bool:
+    def feels_body_of(self, person: PersonId, even_after_death: bool) -> bool:
         return self.person == person
 
     def is_at(self, spot: SpotId) -> bool:
@@ -104,8 +104,8 @@ class DepartedPerceiver:
     def takes_announcement(self, reaches_who_left_the_world: bool) -> bool:
         return True
 
-    def feels_body_of(self, person: PersonId) -> bool:
-        return False
+    def feels_body_of(self, person: PersonId, even_after_death: bool) -> bool:
+        return even_after_death and self.person == person
 
     def is_at(self, spot: SpotId) -> bool:
         return self.location.is_at(spot)
@@ -151,8 +151,8 @@ class DeadPerceiver:
     def takes_announcement(self, reaches_who_left_the_world: bool) -> bool:
         return True
 
-    def feels_body_of(self, person: PersonId) -> bool:
-        return False
+    def feels_body_of(self, person: PersonId, even_after_death: bool) -> bool:
+        return even_after_death and self.person == person
 
     def is_at(self, spot: SpotId) -> bool:
         return False
@@ -202,7 +202,7 @@ class PersonWhoLeftTheWorld:
     def takes_announcement(self, reaches_who_left_the_world: bool) -> bool:
         return reaches_who_left_the_world
 
-    def feels_body_of(self, person: PersonId) -> bool:
+    def feels_body_of(self, person: PersonId, even_after_death: bool) -> bool:
         return False
 
     def is_at(self, spot: SpotId) -> bool:
@@ -249,7 +249,7 @@ class PersonGoneFromThePlace:
     def takes_announcement(self, reaches_who_left_the_world: bool) -> bool:
         return False
 
-    def feels_body_of(self, person: PersonId) -> bool:
+    def feels_body_of(self, person: PersonId, even_after_death: bool) -> bool:
         return False
 
     def is_at(self, spot: SpotId) -> bool:

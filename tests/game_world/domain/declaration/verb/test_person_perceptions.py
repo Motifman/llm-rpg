@@ -12,11 +12,13 @@ from ai_rpg_world.game_world.domain.exception.perception_exception import (
     PersonPerceptionNotFittingException,
     SeenByNoOneNotAllowedException,
 )
-from ai_rpg_world.game_world.domain.perception import SightStimulus
+from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.perception import BodilyStimulus, SightStimulus
 from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
 from ai_rpg_world.game_world.domain.perception.stimulus_kind_in_delivery_order import StimulusKindInDeliveryOrder
 from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person import DiedAfterFalling, DiedOnTheSpot
+from ai_rpg_world.game_world.domain.person.life_state import HowPersonDied
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, Ticks, WorldTick
 from ai_rpg_world.game_world.domain.whereabouts.location import AtSpot, NotAtSpot, OpenArea, TravelInProgress
 from ai_rpg_world.game_world.domain.whereabouts.route import Route
@@ -151,6 +153,30 @@ class TestDiedOnTheSpot:
     def test_killed_with_no_body_in_the_world_makes_nothing(self) -> None:
         """体がどの場所にも無ければ (運び出されたあと)、その場で死んでも刺激を作らない。"""
         assert _died_on_the_spot(_ON_THE_SPOT).died_at(_NOWHERE, _SAYO, WorldTick(3), DiedOnTheSpot(), _NOUNS) == ()
+
+
+class TestOwnDeath:
+    """死んだ本人に届く文が、死に方で 2 つに分かれ、誰の名前も書けないことを保証する (#2699)。"""
+
+    @pytest.mark.parametrize(
+        ("how", "text"),
+        [
+            (DiedOnTheSpot(), "あなたはその場で息絶えた。"),
+            (DiedAfterFalling(), "あなたは倒れて動けないまま、息を引き取った。"),
+        ],
+    )
+    def test_text_follows_how_they_died(self, how: HowPersonDied, text: str) -> None:
+        """その場で死んだサヨと、倒れてから死んだサヨに、それぞれの文の、本人の体で知る刺激を作る。"""
+        told = person_perceptions().own_death(_SAYO, WorldTick(3), how)
+
+        assert isinstance(told, BodilyStimulus)
+        assert (told.person, told.text.template.template, told.at) == (_SAYO, text, WorldTick(3))
+
+    @pytest.mark.parametrize("row", ["own_death_on_the_spot", "own_death_after_falling"])
+    def test_naming_anyone_is_refused(self, row: str) -> None:
+        """本人への文に {actor} を書くと、誰にやられたかを言う文や埋まらない文になるので、PersonPerceptionNotFittingException で断る。"""
+        with pytest.raises(PersonPerceptionNotFittingException):
+            replace(person_perceptions(), **{row: TextWithUnassignedPeople("{actor}に殺された。")})
 
 
 class TestFellTextNamesOnlyTheFallen:

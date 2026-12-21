@@ -377,6 +377,22 @@ class TestPersonPerceptions:
 
         assert [flaw.location.field for flaw in raised.value.flaws] == ["person_perceptions.died_on_the_spot"]
 
+    @pytest.mark.parametrize("row", ["own_death_after_falling", "own_death_on_the_spot"])
+    def test_common_part_without_the_text_for_the_dead_is_a_design_flaw(self, tmp_path: Path, row: str) -> None:
+        """共通の部品から、死んだ本人への文のどちらかを消すと、死んだことが本人に黙って届かなくならないよう、その欄の DesignFlaw で読み込めない (#2699)。"""
+        lines = _COMMON.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = [line for line in lines if not line.startswith(f"  {row}: ")]
+        assert len(lines) - len(kept) == 1
+        (tmp_path / "common").mkdir()
+        (tmp_path / "common" / "ja_default.yaml").write_text("".join(kept), encoding="utf-8")
+        scenario = tmp_path / "mine.yaml"
+        scenario.write_text(_SMALLEST_SCENARIO, encoding="utf-8")
+
+        with pytest.raises(WorldDesignFlawsException) as raised:
+            load_scenario(scenario)
+
+        assert [flaw.location.field for flaw in raised.value.flaws] == [f"person_perceptions.{row}"]
+
     def test_died_text_naming_a_target_is_a_design_flaw(self, tmp_path: Path) -> None:
         """シナリオが死んだ文に相手 {target} を書くと、埋める人がいないので person_perceptions の DesignFlaw で読み込めない。"""
         scenario = _SMALLEST_SCENARIO + (
