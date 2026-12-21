@@ -68,7 +68,7 @@ formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル
 |---|---|
 | `OK at_once.cfg twelve-safety-properties holds` | 並べて考えるとき、上の性質のうち `NothingHeldWhenStopped` と、その下の 5 つを除く 12 個が成り立ち、止まらなくなる状態も無い |
 | `OK at_once_three_people.cfg twelve-safety-properties holds` | 3 人で並べて考えるときも同じ。1 人に観測が 2 つ預かられる状態は、この設定で見る |
-| `OK one_by_one.cfg twelve-safety-properties holds` | 1 人ずつ考えるときも同じ。預かりが起きないので、`NoObservationPassedTwice`、`NothingHeldBetweenRounds`、`NothingIsPassedWhileChoosing` はこの設定では破れようがない |
+| `OK one_by_one.cfg twelve-safety-properties holds` | 1 人ずつ考えるときも同じ。並べて考えるときの順のうち、手番の並びのとおりに考え終わるものだけをたどる |
 | `OK one_by_one_longer_rest.cfg twelve-safety-properties holds` | 待つ人を起こす巡り数が 2 のときも同じ。1 のままでは、巡り数の設定を見ずに起こす誤りが見えない |
 | `OK held_when_stopped.cfg NothingHeldWhenStopped holds` | 巡りの途中で止まっても、預かった観測は残らない (F1 の直し) |
 | `OK resuming_at_once.cfg eighteen-safety-properties holds` | 並べて考え、一度だけ続きから回すとき、上の性質がすべて成り立つ。諦めて止めた run と、巡りの上限で止めた run の両方を続ける |
@@ -95,7 +95,6 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2432 。決まりと理由は 
 
 - **選べない失敗が続いて止まったとき。** 巡りを閉じてから止まるので、全員がターンを終えて、預かりを受け取っている (F2)。
 - **時間を進めたあとに世界が終わったとき。** 考えている人がいないので、観測はそのまま渡る。
-- **1 人ずつ考えるとき。** 手を打つ人のほかに、考えている人がいない。
 
 巡りの途中で例外が上がった場合は、渡さないと決めた (D2432)。`PlayRounds` が `let_go` してから例外を上げ直し、`EndPlaySession` も `stop` も呼ばれないので、預かりは渡されない。この経路はモデルに無い。止め方が残らないので、続きから回すのは `ResumeRefusedError` で断られる。
 
@@ -120,10 +119,9 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433 。決まりと理由は 
 | `phase = "between"` → `StopBetweenRounds` / `OpenRound` | `PlayRounds.__call__` の繰り返しの頭。世界が終わったか (`WorldHasEnded`)、`reason_to_stop` (失敗の連続、巡りの上限) を問うてから、`_play_one_round` |
 | `OpenRound` | `TurnRounds.open_round`。`waiting` を `WaitingPeople.woken_after` で起こす。手番 (`due`) は、手が空いていて待っていない人と、行為の途中で呼ばれている人。`held` を空にし、`addressed` を `due` に絞る |
 | `r \in [People -> Readiness]` | `CheckReadinessToAct` の結果。移動の途中 (`TravellingBetweenSpots`) と動けない (`UnableToAct`) は `"unable"` にまとめた |
-| `choosing' = IF AtOnce THEN d ELSE {}`、`promptBuilt` | `_TurnsAtOnce.__iter__` は、巡りの頭で全員の場面を組み、`begin_choosing` で全員を考えている人にする。`_TurnsOneByOne` は 1 人ずつ組む |
-| `BeginChoosingAlone` | `_TurnsOneByOne._take_turn` の `command_for` と `begin_choosing((person,))`。順は `due` の並び |
-| `TakeTurn` の `p \in choosing` | `as_completed` で考え終わった人。並べて考えるときは、考えている人の誰からでも |
-| `TakeTurn` の `emit`、`q`、`wk`、`cl`、`ended` | `carry_out` で世界が出す観測を、1 人に 1 つまで。`wants_wake` と `addressed_to_self` を持つ。手を打った本人に届くこともある (自分の行為で別の場所へ移され、着いた場面を見る、など)。本人はもう考えていないので、すぐに渡る。自分の行為で自分に届いた呼びかけと目立つ出来事は、次の手番を約束しない。観測と世界の終わりは、手を打った (`Acted` / `Waited`) ときだけ。`ChoseNoAction` と `ChoiceFailed` では世界に触れない。`ChoiceFailed` になるのは LLM の呼び出しの失敗 (`ActionChoosingCallFailed`) だけで、ほかの例外は run を止める |
+| `choosing' = d` | `BeingTurnSteps.begin_choosing`。並べて考えるときも 1 人ずつ考えるときも、巡りの頭で全員の場面を組み、全員を考えている人にする |
+| `TakeTurn` の `p \in choosing` | 考え終わった人。並べて考えるときは `as_completed` の順で、考えている人の誰からでも。1 人ずつ考えるとき (`FirstRemaining`) は `due` の並びの先頭 |
+| `TakeTurn` の `emit`、`q`、`wk`、`cl`、`ended` | `_carry_out` で世界が出す観測を、1 人に 1 つまで。`wants_wake` と `addressed_to_self` を持つ。手を打った本人に届くこともある (自分の行為で別の場所へ移され、着いた場面を見る、など)。本人はもう考えていないので、すぐに渡る。自分の行為で自分に届いた呼びかけと目立つ出来事は、次の手番を約束しない。観測と世界の終わりは、手を打った (`Acted` / `Waited`) ときだけ。`ChoseNoAction` と `ChoiceFailed` では世界に触れない。`ChoiceFailed` になるのは LLM の呼び出しの失敗 (`ActionChoosingCallFailed`) だけで、ほかの例外は run を止める |
 | `isHeld` / `passedNow` | `TurnRounds.notice_observation`。考えている人宛てなら預け、そうでなければ `_pass_on` |
 | `TakeTurn` の後半 | `TurnRounds.finish_turn`。`finish_choosing`、`addressed` から本人を外す、結果ごとの待ちと失敗の数え、預かった観測を渡す (`_pass_on`) の順 |
 | `outcome = "waited"` | `Waited`。`WaitingPeople.started(person, current, WAITING)` |

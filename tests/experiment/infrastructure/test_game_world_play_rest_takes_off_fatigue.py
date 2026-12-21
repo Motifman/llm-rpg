@@ -147,8 +147,9 @@ class TestGameWorldPlayRestTakesOffFatigue:
         """限界の疲れで岩を押しているハルは、そばのミオに、疲れ切ってふらついていると見え、動けないとは見えない。"""
         choosing = _HaruFollowsMoves(_PUSHES)
 
-        _play(tmp_path, choosing, rounds=1, per_exertion=100)
+        _play(tmp_path, choosing, rounds=2, per_exertion=100)
 
-        looks = [line for line in choosing.prompts_of_mio[0].splitlines() if line.startswith('  - "ハル"')]
-        assert "ハルが岩を押している。" in choosing.prompts_of_mio[0]
+        _, while_pushing = choosing.prompts_of_mio
+        looks = [line for line in while_pushing.splitlines() if line.startswith('  - "ハル"')]
+        assert "ハルが岩を押している。" in while_pushing
         assert looks == ['  - "ハル" (限界。疲れ切って足元がふらついている)']
