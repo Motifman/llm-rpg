@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.application.being._memory_payload_codecs import being_episode_to_dict
 from ai_rpg_world.being.domain.being_exceptions import (
     EpisodeConflictException,
     EpisodeNotFoundException,
@@ -12,6 +11,7 @@ from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex, EpisodeReca
 from ai_rpg_world.being.infrastructure.in_memory_episode_repository import (
     InMemoryEpisodeRepository,
 )
+from ai_rpg_world.being.infrastructure.persistence.episode_codec import EpisodeCodec
 from tests.event_handoff_helpers import discard_events
 
 ADA = BeingId("being_ada")
@@ -350,9 +350,9 @@ class TestTheRepositoryHandsOutCopies:
         assert found is not None and found.get_events() == []
 
     def test_every_field_comes_back_through_the_store(self) -> None:
-        """呼び出しも目次の直しも済んだエピソードを足して引くと、snapshot に書く欄がすべて同じ値で戻る。
+        """呼び出しも目次の直しも済んだエピソードを足して引くと、保存先の行に書く欄がすべて同じ値で戻る。
 
-        写しを作る処理が欄を落とすと、保存先が静かに中身を失う。試験の _shape と写しの処理が一緒に古くなっても、snapshot の欄で気づける。
+        写しを作る処理が欄を落とすと、保存先が静かに中身を失う。試験の _shape と写しの処理が一緒に古くなっても、行の欄で気づける。
         """
         repo = InMemoryEpisodeRepository(handoff=discard_events)
         episode = _recalled(_first(), 5, 8)
@@ -361,7 +361,8 @@ class TestTheRepositoryHandsOutCopies:
         repo.add(episode)
 
         (stored,) = repo.list_by_being(ADA)
-        assert being_episode_to_dict(stored) == being_episode_to_dict(episode)
+        codec = EpisodeCodec()
+        assert codec.to_json(stored.memento()) == codec.to_json(episode.memento())
 
 
 class TestTheRepositoryFilesEpisodesByTheirOwner:
