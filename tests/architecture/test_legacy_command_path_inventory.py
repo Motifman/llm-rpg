@@ -112,11 +112,7 @@ def _package_import_graph() -> dict[str, set[str]]:
 
 def _production_reachable_application_modules() -> set[str]:
     graph = _package_import_graph()
-    roots = {
-        module
-        for module in graph
-        if module.startswith("ai_rpg_world.application.llm.services.world_llm_turn.")
-    }
+    roots = {module for module in graph if module.startswith("ai_rpg_world.application.llm.services.world_llm_turn.")}
     reachable = set(roots)
     pending = list(roots)
     while pending:

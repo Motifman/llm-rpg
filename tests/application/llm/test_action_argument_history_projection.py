@@ -1,6 +1,5 @@
 """tool 引数名の分類と、行動履歴へ保存する射影を保証する。"""
 
-
 from ai_rpg_world.application.llm.services.action_summary_format import (
     project_action_arguments_for_history,
 )

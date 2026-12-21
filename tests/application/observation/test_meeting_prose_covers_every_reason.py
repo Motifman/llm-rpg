@@ -146,9 +146,7 @@ class TestTheVocabularyIsDeclaredOnce:
         from pathlib import Path
 
         root = Path(__file__).resolve().parents[3] / "src" / "ai_rpg_world"
-        producers = (
-            root / "application" / "world_graph" / "game_phase_store.py",
-        )
+        producers = (root / "application" / "world_graph" / "game_phase_store.py",)
         vocabulary = {t.value for t in MeetingStartTrigger} | {r.value for r in MeetingEndReason}
         offenders = []
         for path in producers:
