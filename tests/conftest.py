@@ -1,12 +1,25 @@
 import contextlib
+import gc
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 
 _LIVE_API_TIMEOUT_SECONDS = 120
+
+
+# 集めた試験と読み込んだモジュールは最後まで残る。GC の対象に残すと、試験の間も worker の終了時も、
+# 捨てる物が無いのに全部をたどって待たせる。
+@pytest.hookimpl(wrapper=True)
+def pytest_collection() -> Generator[None, object, object]:
+    gc.disable()
+    try:
+        return (yield)
+    finally:
+        gc.enable()
+        gc.freeze()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
