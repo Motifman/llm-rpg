@@ -94,43 +94,57 @@ make install       # ランタイム依存だけ。dev と export の extra は 
 
 ```bash
 uv run pytest                                      # 全テスト
-uv run pytest tests/domain/guild -v                # 一部だけ
+uv run pytest tests/game_world/domain/sound -v     # 一部だけ
 uv run pytest --cov=src --cov-report=term-missing  # カバレッジつき
 # マーカー: -m unit | integration | slow | asyncio
-# quality は通常の pytest / CI から除外される手動点検用。実行する場合は -m quality を明示する
-# live_api は実 endpoint を叩くプローブ。通常の pytest / CI / -m quality のどれでも選ばれず、-m live_api を明示したときだけ走る
+# live_api は実 endpoint を叩くプローブ。通常の pytest と CI では選ばれず、-m live_api を明示したときだけ走る
 ```
 
 1 テストあたり 15 秒の上限があり (pytest-timeout、`pytest.ini` の `timeout`)、超えたテストは名前を出して落ちます。上限は止まらないテストを止めるだけでなく、遅いテストを PR の CI で見つけるためのものです。値は CI で測った所要時間に余裕を持たせて決めました (#2185)。
 
 - 新しいテストは上限の中で終わる形にする。run を丸ごと回さず、確かめたい部品を呼ぶ
 - どうしても遅いテストだけ、`@pytest.mark.timeout(秒)` で個別の上限を付ける。値は CI で測った所要時間のおよそ 2 倍にし、なぜ遅くてよいかを PR の該当行のレビューコメントに書く。速くできるなら Issue にする
-- `-m live_api` のテストは実 endpoint の応答を待つので、`tests/conftest.py` が、個別の上限の無いものに 120 秒の上限を付ける。`-m quality` は 15 秒の上限のまま回る
+- `-m live_api` のテストは実 endpoint の応答を待つので、`tests/conftest.py` が、個別の上限の無いものに 120 秒の上限を付ける
 
 `make test` / `make test-cov` も同じ pytest を叩く薄いラッパーです。テスト駆動の
 進め方と「テストは仕様書」の書き方は後述の専用節を参照してください。
 
 ## アーキテクチャ
 
-`src/ai_rpg_world/` 配下にドメイン駆動設計 (DDD) のレイヤードアーキテクチャを採用しています。
+`src/ai_rpg_world/` は、役割ごとのパッケージに分かれています。
+
+| パッケージ | 中身 |
+|---|---|
+| `game_world/` | ゲームの世界。規則、状態、知覚、シナリオの読み込み |
+| `being/` | 経験を持つ主体。記憶と、1 手を選ぶ処理 |
+| `play_session/` | 遊びの進行。巡りを回し、世界と Being をつなぐ |
+| `experiment/` | run の組み立てと記録、LLM の呼び出し |
+| `eventing/` | 集約の基底と、ドメインイベントを配る共通の部品 |
+| `persistence/` | 集約の状態と JSON のあいだの変換の、共通の部品 |
+
+`game_world`、`being`、`play_session` は、ドメイン駆動設計 (DDD) の層に分けています。
 
 ```
-application/    ← ユースケース、DTO、LLM オーケストレーション、観測パイプライン
-domain/         ← 集約、エンティティ、値オブジェクト、リポジトリインタフェース
-infrastructure/ ← リポジトリ実装 (インメモリ + SQLite)、LLM アダプタ
+application/    ← ユースケース、ドメインイベントのハンドラ
+domain/         ← 集約、値オブジェクト、宣言の型、リポジトリインタフェース
+infrastructure/ ← 保存 (SQLite)、シナリオの読み込み、LLM での書き起こし
 ```
 
-現在の実装への入口と、旧タイルマップから残した領域は [世界の現在の構成](docs/game/world_architecture.md) を参照してください。
+世界の設計は [環境のモデル](docs/environment_model/design/README.md) を参照してください。
+
+`src/ai_rpg_world/` 直下の `domain/`、`application/`、`infrastructure/` は、古い世界のコードです。SNS と、SNS が使うものだけが残っています (#2668)。ここには新しいコードを足しません。上の 6 つのパッケージから import しないことは `tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張ります。何が残っているかは [世界の現在の構成](docs/game/world_architecture.md) にあります。
 
 ### Bounded Context
 
-Bounded Context として境界を守れているのは Being だけです。経験を持つ主体の記憶の本体は、`domain/` の外のトップレベルのパッケージ `src/ai_rpg_world/being/` にあります。知り合い・目次つきのエピソード・メモ帳・短期記憶を持ち、環境 (ゲーム) とやりとりするときは `being/contract` の型だけを使います。ゲームのパッケージを import しないことは `tests/architecture/test_being_package_import_boundary.py` が見張ります。Being 集約・人柄 (`Persona`)・`BeingId`・居場所 (`BeingAttachment`。環境の識別子と表示の名前、D1928-2) は `being/domain` にあります。誰がどのプレイヤーを動かしているかは、ゲームの側の対応表 (`PlayerBeings`) が持ちます。
+`being`、`game_world`、`play_session` は、それぞれが Bounded Context です。互いに使ってよいものは `tests/architecture/` の `test_being_package_import_boundary.py`、`test_game_world_package_import_boundary.py`、`test_play_session_package_import_boundary.py` が見張ります。
 
-`BeingId` をキーに持つ保存先を足すときは、同じ PR で Being の snapshot (`BeingMemorySnapshotService`) まで配線します。配線を忘れると、run を止めて再開したときに記憶が静かに途切れます。キーを足すところまでやって読み書きを忘れた場合は起動時に止まりますが、キーごと忘れた場合はどの検査も気づきません (`docs/design_decisions.md` の #27)。足す前に保存した snapshot も読めるようにするなら、`ADDED_PAYLOAD_KEYS` にも足します (D1824-6)。
+- `being` は、環境 (ゲーム) のことを知りません。環境とやりとりするときは `being/contract` の型だけを使います。知り合い・目次つきのエピソード・メモ帳・短期記憶・人柄 (`Persona`)・居場所 (`BeingAttachment`。環境の識別子と表示の名前、D1928-2) を `being/domain` に持ちます
+- `game_world` は、Being の中身を知りません。使ってよいのは `being/contract` だけです
+- `play_session` は、世界と Being の両方を、決まった入口から呼びます。どの Being が世界のどの人を動かしているかは、`Cast` が持ちます
 
-ゲームの側は、`domain/` の下をフォルダ (`world_graph`、`player`、`monster` など) に分けていますが、Bounded Context としての境界はまだ守れていません。境界の引き直しは、シナリオエンジンのモデリング (#1339) で行います。
+`BeingId` をキーに持つ保存先を足すときは、同じ PR で、run を止めて再開しても残るところまで配線します。記憶は `being/domain` の集約として作り、状態を値で返す `memento`、JSON との変換 (`being/infrastructure/persistence/` の `BEING_CODECS` に登録)、`BeingSession` のリポジトリの 3 つを揃えます。どれかを忘れると、`tests/architecture/test_every_being_aggregate_has_a_memento.py`、`test_every_being_aggregate_has_a_codec.py`、`test_every_being_kind_is_wired_to_the_session.py` のどれかが落ちます。集約にせず、サービスの属性などに記憶を持つと、どの検査も気づかず、再開したときに記憶が静かに途切れます。
 
-エージェントの 1 ターンの流れ (新しい世界):
+エージェントの 1 ターンの流れ:
 
 1. `PlayRounds` が巡りを開き、行動できる人の中から、この巡りにターンの回る人を `TurnRounds` が決める
 2. 世界が、その人の場面 (`DescribeScene`) と選べる操作 (`OfferActionChoices`) を渡す
@@ -145,7 +159,7 @@ Bounded Context として境界を守れているのは Being だけです。経
 ## コーディング規約
 
 - Python 3.10 以上
-- テストはパッケージ構造を `tests/` 配下に鏡写しで配置する (例: `tests/domain/shop/value_object/test_shop_id.py`)
+- テストはパッケージ構造を `tests/` 配下に鏡写しで配置する (例: `tests/game_world/domain/value_object/test_gold.py`)
 - 秘密情報は `.env` のみに置く (`.env.example` からコピー)。コミット禁止
 - LLM クライアントは `litellm` 抽象を経由する
 - 宣言の欄を足すときは、それを使う処理と、効くこと (届く・変わる) を見る試験を同じ PR に入れる。読み込むだけで世界の何も変えない欄を作らない。配線済みで、まだ使うシナリオが無いだけの欄はよい
@@ -165,13 +179,13 @@ Bounded Context として境界を守れているのは Being だけです。経
 
 - 規則は、それを持つ集約・値オブジェクトのメソッドに置く。application 層は値を取り出して判断せず、頼むだけにする
 - application 層に次の形が出たら、ドメインに振る舞いが足りない目印として見直す: ドメインの値を取り出して分岐する、`isinstance` で型を見分ける、規則を自由関数で外から当てる
-- ドメインの状態を application のサービスの属性 (dict など) に持たない。持つなら集約に入れ、snapshot まで配線する
+- ドメインの状態を application のサービスの属性 (dict など) に持たない。持つなら集約に入れ、保存 (memento と JSON の変換) まで配線する
 - 新しく足す集約と、この節に沿って作り直す集約は、ID を持ち中身が変わるものとして作る:
   - 集約は自分の ID を持ち、状態を変える操作で自分の中身を書き換える
   - 状態を変える操作は値を返さない。外したもの・起きたことを伝えたいときは、返さずにドメインイベントとしてためる。読むだけの問い合わせとファクトリは値を返してよい
-  - ID を持つ集約を値の変わらない形 (frozen dataclass) で作らない。値オブジェクト・ドメインイベント・snapshot の中身は値の変わらない形でよい
+  - ID を持つ集約を値の変わらない形 (frozen dataclass) で作らない。値オブジェクト・ドメインイベント・memento の中身は値の変わらない形でよい
 - 新しく足す型と、この節に沿って作り直す型は、ドメインの言葉で名前を付ける。このリポジトリで別の意味を持つ語 (Event はドメインイベントと trace が使っている。Entry、Record も同じ) と重ねない。名前は、それだけを見て何の役割の何かが分かるようにする。ほかの場所で単独で出てきても、呼び出されている形で出てきても、意味が通るようにする。処理の段階や番号 (phase_a など) で名前を付けない。既存の名前は、作り直すついででなければ改名しない
-- 新しく足す、またはこの節に沿って作り直す application 層 (`being/application` を含む) のユースケースは、ドメインでしていることを動詞句で名前にする (例: `AddEpisodesToMemory`。`FoodSpoilageStageService` を `SpoilAgedFood` に改める予定)。ユースケースは application 層で 1 つの操作を受け持つクラスで、ドメインサービス・リポジトリは含まない。ハンドラの名前は次の節に従う。ユースケースの名前に Service・Manager・Keeper・StageService のような中身を言わない語を付けない。保存の言葉 (save、load) は、保存先 (リポジトリ、snapshot のファイル) への読み書きにだけ使う
+- 新しく足す、またはこの節に沿って作り直す application 層 (`being/application` を含む) のユースケースは、ドメインでしていることを動詞句で名前にする (例: `AddEpisodesToMemory`、`AcceptWorldTimePassage`)。ユースケースは application 層で 1 つの操作を受け持つクラスで、ドメインサービス・リポジトリは含まない。ハンドラの名前は次の節に従う。ユースケースの名前に Service・Manager・Keeper・StageService のような中身を言わない語を付けない。保存の言葉 (save、load) は、保存先 (リポジトリ、SQLite のファイル) への読み書きにだけ使う
 - 新しい集約・値オブジェクトを足す PR では、自己レビューでこの節を見る
 - `game_world/application` に、ドメインの型の isinstance・match、None の分岐、知覚の値の組み立て、値を取り出しての比較が入ると、`tests/architecture/test_game_world_application_keeps_rules_in_domain.py` が落ちる。ドメインに問うて分岐する手順は見ないので、レビューで見る
 
@@ -191,7 +205,7 @@ Bounded Context として境界を守れているのは Being だけです。経
 - ドメインイベントの名前には、ドメインの言葉で、起きた事実を書く。何をした集約かが分かるように主語を書く。頼みごと (「〜を頼んだ」「〜してほしい」) は名前にしない。頼みごとはコマンドになる
 - 1 つの要求を果たすための手順は、ユースケースが複数の集約を順に呼んでよい。ある集約が変わったことへの反応 (範囲が埋まったので、いきさつを書き起こす、など) は、ドメインイベントを受けたハンドラに任せる。こうすると、反応を足すたびにユースケースを書き換えずに済む
 - 手順に置くかハンドラに置くかは、次で見分ける。その処理が無いと要求そのものが果たせず、順番が結果を変えるものは、ユースケースの手順に置く。処理が無くても要求は果たせるが、世界の別の部分が追いつかないものは、ハンドラに置く。ハンドラの実行順に結果が左右される処理は、ハンドラにしない
-  - 例: 時間を 1 つ進めるときの「時計を進める → 移動を進める → 身体の時間を進める → 出来事と反応を起こす → 終わりを判定する」は、`AdvanceWorldTick` が順に呼ぶ。出来事の条件 (籠が上がったとき乗り場にいる、など) は移動を進めたあとの居場所で確かめる必要があり、順番が結果を決めるため。「人が死んだら結末を死亡にする」は、死んだことへの反応なのでハンドラに置く
+  - 例: 時間を 1 つ進めるときの「時計を進める → 移動を進める → 身体の時間を進める → 死んだ人の結末を決める → 出来事と反応を起こす → 終わりを判定する」は、`AcceptWorldTimePassage` が 1 つの確定の中で順に行う。出来事の条件 (籠が上がったとき乗り場にいる、など) は移動を進めたあとの居場所で確かめる必要があり、順番が結果を決めるため。死んだ人の結末も、同じ確定の中で終わりの判定が読むので、手順に置く (D2512)。「モンスターが死んだら持ち物を落とす」は、死んだことへの反応なのでハンドラに置く (`DropMonsterLootHandler`)
 - ハンドラは薄くする。ドメインイベントから値を取り出してコマンドを作り、ユースケースを呼ぶだけにする。規則は集約に置く
 - ハンドラは、元の変更が確定したあとに、自分の巻き戻しの範囲で動く。原因と同時に確定しなければならない反応は、ハンドラにしない。同じ集約の操作か、同じユースケースの手順に入れる。確定の前にハンドラを動かしたくなったら、1 つの事実が別々の集約に分かれていないかを疑う (#1964)
 - 同じイベントを受けるハンドラは、互いの順番に頼らない。順番が要るなら 1 つにまとめるか、前のハンドラが出すイベントを次が受ける
@@ -202,14 +216,20 @@ Bounded Context として境界を守れているのは Being だけです。経
 
 ### ドメイン層では組み込み例外ではなくドメイン例外を投げる
 
-`domain/` 配下のバリデーション・不変条件違反では `ValueError` などの組み込み例外ではなく、そのバウンデッドコンテキストのドメイン例外を投げてください。
+`domain/` 配下のバリデーション・不変条件違反では `ValueError` などの組み込み例外ではなく、そのパッケージのドメイン例外を投げてください。
 
-- 各コンテキストの `domain/<context>/exception/<context>_exception.py` に集約された例外群を使う
-- 既存パターンは `<Context>DomainException` を基底に `ValidationException` / `BusinessRuleException` / `NotFoundException` などのカテゴリを多重継承し、`error_code` 属性を持たせる (例: `WORLD_GRAPH.AMBIENT_SOUND_DEF_VALIDATION`)
+| パッケージ | 例外の置き場所 | 基底 |
+|---|---|---|
+| `game_world` | `game_world/domain/exception/<話題>_exception.py` | `GameWorldDomainException` |
+| `being` | `being/domain/being_exceptions.py` | `BeingDomainException` |
+| `play_session` | `play_session/domain/play_session_exception.py` | `PlaySessionDomainException` |
+
+- 例外には `error_code` 属性を持たせる (例: `GAME_WORLD.TICK_ORDER`)
+- `game_world` では、エージェントの行為などを世界が断るときの例外だけを、`WorldRefusal` から継承する。印の無いドメイン例外は、コードや設計の誤りとして run を止める (D2081)
 - 新しいエラーケースは、まず既存ファイルに新しい例外クラスを追加してから値オブジェクトや集約で使う
 - `application/` 層・`infrastructure/` 層では組み込み例外 (`ValueError` / `TypeError`) も許容する (引数チェック等)
 
-参考: `src/ai_rpg_world/domain/world_graph/exception/spot_graph_exception.py`
+参考: `src/ai_rpg_world/game_world/domain/exception/game_world_exception.py`
 
 ## テスト駆動開発と「テストは仕様書」
 
@@ -234,15 +254,15 @@ t_wada さんの研修で紹介されている手順を基本にします。「�
 **望ましい書き方**:
 
 - メソッド: 入力条件と期待される結果が分かる形で具体的に書く
-  - 例: `"""ticks_per_day に 0 以下を渡すと ValidationException を投げ、設定値は更新されない。"""`
+  - 例: `"""持っている額より多く引くと InsufficientGoldException を投げる。"""`
   - 例: `"""エピソードが 1 件も無いとき、【思い出せる出来事】は見出しを残したまま「(まだ無い)」と prompt に出る。"""`
 - クラス: 対象クラスのうち、このクラスでテストする観点を 1 文で書く
-  - 例: `"""SpotDarknessQueryService.is_dark が時刻・天候・室内補正を合成して暗さを決める挙動を保証する。"""`
+  - 例: `"""WorldEnding.admit_change が、終わる前の世界への変化は通し、終わったあとの変化は断ることを保証する。"""`
 
 **避けるべき書き方**:
 
 - 何を保証しているのか分からない短い体言止め
-  - NG: `"""SpotDarknessQueryService.is_dark の合成判定挙動。"""` (「合成判定挙動」が何を指すのか不明)
+  - NG: `"""WorldEnding.admit_change の判定挙動。"""` (「判定挙動」が何を指すのか不明)
   - NG: `"""エラーケース。"""`
 - テスト名のオウム返し (`test_returns_none` に対して `"""returns_none。"""`)
 

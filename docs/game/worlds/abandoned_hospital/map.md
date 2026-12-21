@@ -1,5 +1,7 @@
 # 実験 01 — マップ（スポット接続と条件）
 
+> この文書は当時の設計の記録。下に出てくる `data/scenarios/abandoned_hospital.json` は、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。新しい世界の YAML には移していない。
+
 ランタイム正本: `data/scenarios/abandoned_hospital.json` の `spots[]` / `connections[]`。本ファイルは**論理構造のデザイン正本**で、改変時はまずここで議論し JSON に反映する。
 
 > 本ファイルは 2026-04 の全面刷新版。旧スポット（手術室・院長室・地下室・隠し通路・非常口）は破棄、新たに「静原総合病院」の 1F〜3F と第三隔離区を配置する。

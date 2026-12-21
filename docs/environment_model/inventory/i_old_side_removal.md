@@ -246,7 +246,8 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 |---|---|
 | 消した (順 2) | `docs/old_world_runs.md` と、CLAUDE.md の「古い世界の run」。`docs/README.md`、`docs/running_scenarios.md`、`.env.example` からの参照と、`docs/running_scenarios.md` の JSON のシナリオの注意も外す |
 | SNS と一緒に消す | `docs/domain_events_sync_async_rules.md`。表にある登録のうち、残るのは SNS のものだけ |
-| 直す | CLAUDE.md の「アーキテクチャ」の図と 1 ターンの流れ、ドメイン例外の参考先、「セットアップとテスト実行」の `-m quality` の説明 (6-5 で marker を消した)。`docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`.env.example` |
+| 直した (順 7 のあと) | CLAUDE.md の「アーキテクチャ」、ドメイン例外の参考先、`-m quality` の説明、消したクラスを使った例 |
+| 直す | `docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`.env.example` |
 | 直す (古い側を消すのを待たずにできる) | `docs/trace_observability_review.md`。CLAUDE.md と PR のテンプレートから案内され、これからも使う。「発火・配信・表示」の節が、recipient strategy、formatter、`schedules_turn` という古い世界の仕組みで書かれているので、新しい世界の言葉 (ドメインイベント、刺激への翻訳と知覚、本人の観測とプロンプト) に書き直す |
 | 作り直す (#2672) | `trace-analysis` スキル (古い trace の種類を読む) |
 | 記録として残す | `docs/design_decisions/`、`docs/memory_system/`、`docs/experiments/`、`docs/quality_checks/` の過去の検証、`docs/test_audits/`、`docs/refactoring/`、`docs/refactor_plans/`、この `inventory/` |
