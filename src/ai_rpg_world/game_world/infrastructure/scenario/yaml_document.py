@@ -8,6 +8,12 @@ import yaml
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_layout import YamlPath
 
+if not yaml.__with_libyaml__:
+    raise ImportError(
+        "scenarios are read with libyaml, but this PyYAML was built without it. "
+        "Install a PyYAML wheel, or build PyYAML with libyaml's headers available"
+    )
+
 
 @final
 @dataclass(frozen=True)
@@ -18,7 +24,7 @@ class YamlDocument:
 
 def read_yaml_document(text: str) -> YamlDocument:
     try:
-        node = yaml.compose(text, Loader=yaml.SafeLoader)
+        node = _compose(text)
     except yaml.YAMLError as error:
         return YamlDocument(None, (DesignFlaw(YamlPath.root().location(), f"not readable as YAML: {error}"),))
     if node is None:
@@ -33,6 +39,23 @@ def read_yaml_document(text: str) -> YamlDocument:
             None, (DesignFlaw(YamlPath.root().location(), f"expands into more than {_MOST_NODES} nodes"),)
         )
     return YamlDocument(value, tuple(walk.flaws))
+
+
+def _compose(text: str) -> yaml.Node | None:
+    # libyaml は語の間のタブを空白として読むので、タブを含む文は、それを断る Python の読み手に任せる (D2659-3)
+    if "\t" in text:
+        return _compose_with(yaml.SafeLoader, text)
+    try:
+        return _compose_with(yaml.CSafeLoader, text)
+    except yaml.YAMLError as refused_by_libyaml:
+        # libyaml の誤りの文には、書き誤った行の抜き書きが無いので、Python の読み手の誤りの文を先に使う
+        _compose_with(yaml.SafeLoader, text)
+        raise refused_by_libyaml
+
+
+def _compose_with(loader: type[yaml.SafeLoader] | type[yaml.CSafeLoader], text: str) -> yaml.Node | None:
+    node: yaml.Node | None = yaml.compose(text, Loader=loader)
+    return node
 
 
 class _TooLarge(Exception):

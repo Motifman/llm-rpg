@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import subprocess
+import sys
+
+import pytest
+
 from ai_rpg_world.game_world.domain.design_flaw import DesignFlaw, DesignLocation
 from ai_rpg_world.game_world.infrastructure.scenario.yaml_document import read_yaml_document
 
@@ -37,3 +42,56 @@ class TestReadYamlDocument:
         assert len(document.flaws) == 1
         assert isinstance(document.flaws[0], DesignFlaw)
         assert document.flaws[0].location == DesignLocation("world", "world", "")
+
+    @pytest.mark.parametrize(
+        ("text", "place", "written"),
+        [
+            ("spots:\n  mine: name: 坑道\n", "line 2, column 13", "  mine: name: 坑道"),
+            ("spots:\n  mine: *縦穴\n", "line 2, column 9", "  mine: *縦穴"),
+            ("spots:\n  mine: {name: 坑道, tags: [a, b}\n", "line 2, column 31", "  mine: {name: 坑道, tags: [a, b}"),
+        ],
+    )
+    def test_flaw_of_broken_yaml_shows_the_place_and_the_written_line(
+        self, text: str, place: str, written: str
+    ) -> None:
+        """読めない文の DesignFlaw は、書き誤りの行と桁を示し、その行の文をそのまま抜き書きする。"""
+        document = read_yaml_document(text)
+
+        assert len(document.flaws) == 1
+        assert place in document.flaws[0].reason
+        assert written in document.flaws[0].reason
+
+    @pytest.mark.parametrize(
+        "text", ["spots:\n  mine:\t坑道\n", "spots:\n  mine: 坑道\t# 奥\n", "spots:\n\tmine: 坑道\n"]
+    )
+    def test_tab_outside_quotes_becomes_flaw(self, text: str) -> None:
+        """字下げ、鍵の後ろ、値の後ろにタブを書いた文は、読まずに、そのタブの行を示す DesignFlaw 1 つになる。"""
+        document = read_yaml_document(text)
+
+        assert document.value is None
+        assert len(document.flaws) == 1
+        assert "line 2" in document.flaws[0].reason
+
+    def test_missing_space_before_a_bracket_becomes_flaw(self) -> None:
+        """中括弧の中で「鍵:」の後ろの空白を落とすと、1 つの語とは読まずに、その行を示す DesignFlaw 1 つになる。"""
+        document = read_yaml_document("looks:\n  - { when:{ flag: lit }, text: 明るい }\n")
+
+        assert document.value is None
+        assert len(document.flaws) == 1
+        assert "line 2, column 11" in document.flaws[0].reason
+
+
+class TestLibyamlIsRequired:
+    """libyaml の無い PyYAML では、別の決まりで読まずに、読み込みの段階で止まることを保証する。"""
+
+    def test_importing_without_libyaml_stops_and_names_the_cause(self) -> None:
+        """libyaml を読み込めない環境で yaml_document を import すると、libyaml が無いと述べる ImportError で止まる。"""
+        without_libyaml = (
+            "import sys; sys.modules['yaml._yaml'] = None; "
+            "import ai_rpg_world.game_world.infrastructure.scenario.yaml_document"
+        )
+
+        finished = subprocess.run([sys.executable, "-c", without_libyaml], capture_output=True, text=True, check=False)
+
+        assert finished.returncode != 0
+        assert "ImportError: scenarios are read with libyaml" in finished.stderr
