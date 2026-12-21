@@ -276,6 +276,7 @@ _DESCRIPTION_EXTRAS = (
     "duration_minutes",
     "duration_turns",
     "listing_note",
+    "not_yet_note",
 )
 
 
@@ -290,6 +291,7 @@ def choice_descriptions(node: YamlNode) -> ChoiceDescriptions:
             duration_minutes=fields.required("duration_minutes").text(),
             duration_turns=fields.required("duration_turns").text(),
             listing_note=fields.required("listing_note").text(),
+            not_yet_note=fields.required("not_yet_note").text(),
         )
     )
 

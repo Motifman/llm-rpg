@@ -60,6 +60,7 @@ class _ChoiceResult:
     taken: ActionTaken | None = None
     noticed: Observation | None = None
     warnings: tuple[Observation, ...] = ()
+    said: tuple[Observation, ...] = ()
 
     def fields(self) -> Mapping[str, Any]:
         return {
@@ -72,6 +73,7 @@ class _ChoiceResult:
             else self.taken.with_people_named(text_naming_people).summary_text(),
             "noticed": None if self.noticed is None else _shown(self.noticed),
             "warnings": [_shown(warning) for warning in self.warnings],
+            "said": [_shown(words) for words in self.said],
         }
 
 
@@ -96,6 +98,7 @@ class ChoiceResultsWritten(ChoiceResultsReceiver):
                 taken=shown.taken,
                 noticed=shown.noticed,
                 warnings=shown.warnings,
+                said=shown.said,
             ),
         )
 

@@ -103,6 +103,19 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "choice_results_not_recorded": result.choice_results_not_recorded,
         "observations_recorded": result.observations_recorded,
         "observations_not_recorded": result.observations_not_recorded,
+        "aux_llm_calls_recorded": result.aux_llm_calls_recorded,
+        "aux_llm_calls_not_recorded": result.aux_llm_calls_not_recorded,
+        "forgotten_without_backstory": [
+            {
+                "person": person.value,
+                "until_turn": one.until_turn,
+                "experience_count": one.experience_count,
+                "until_world_tick": one.until_world_tick,
+                "at_world_tick": one.at_world_tick,
+                "backstory_came_later": one.backstory_came_later,
+            }
+            for person, one in result.forgotten_without_backstory
+        ],
         "outcomes_decided": _outcomes_decided(result.outcomes_decided),
         "refused_handlers": _refused_handlers(result.refused_handlers),
         "refused_actions": _refused_actions(result.refused_actions),

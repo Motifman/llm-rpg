@@ -37,7 +37,8 @@ class TicksSinceHappeningAtLeastCondition(LeafCondition):
     failure_text: TextWithUnassignedPeople | NoText
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
-        return facts.scenario_progress().last_fired_at(self.happening).has_passed(self.ticks, facts.now())
+        last_fired = facts.scenario_progress().last_fired_at(self.happening)
+        return last_fired.has_passed(facts.ticks_to_wait(self.ticks), facts.now())
 
     def _requirements_besides_text(self) -> Requirements:
         return replace(Requirements.nothing(), reads_happenings=frozenset({self.happening}))

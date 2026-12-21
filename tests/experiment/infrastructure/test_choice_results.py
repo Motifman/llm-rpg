@@ -224,6 +224,25 @@ class TestChoiceResultsInThePromptDataset:
         )
         assert harus["warnings"] == []
 
+    def test_words_said_with_the_action_are_kept_as_the_actor_remembers_them(self, tmp_path: Path) -> None:
+        """油を足すのに添えて言った一言は、次のプロンプトの【直近の出来事】に出た行と同じ文で said に残る。話すで言った手と、一言を言わなかった手の said は空。"""
+        lights = _calls_tool("interact", target="カンテラ", how="油を足して灯す", say_inline="灯りを足しておく")
+        nowhere = _calls_tool("travel_to", destination="月", say_inline="月へ行こう")
+
+        _play(tmp_path, _AnsweringByPerson(ゲン=[lights, nowhere]), round_limit=3)
+
+        gens = _results_of(tmp_path, "ゲン")
+        [said] = gens[0]["said"]
+        prompts = [
+            c["prompt"]["messages"][1]["content"]
+            for c in _rows(tmp_path, "calls.jsonl")
+            if c["character_name"] == "ゲン"
+        ]
+        assert "灯りを足しておく" in said
+        assert [prompt.count(f"] {said}\n") for prompt in prompts[:2]] == [0, 1]
+        assert (gens[1]["outcome"], gens[1]["said"]) == ("MISFIT", [])
+        assert _results_of(tmp_path, "ハル")[0]["said"] == []
+
     def test_failed_call_keeps_the_error_type_but_not_the_providers_answer(self, tmp_path: Path) -> None:
         """時間切れで落ちた呼び出しは CALL_FAILED と元の例外の型の名前で残り、接続先の返事の文は書かない。"""
         _play(tmp_path, _AnsweringByPerson(ゲン=[_times_out]), round_limit=1)

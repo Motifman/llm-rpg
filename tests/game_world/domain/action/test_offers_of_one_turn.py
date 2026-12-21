@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from ai_rpg_world.being.contract import (
     ActionChoice,
     ActionChoices,
@@ -9,7 +11,7 @@ from ai_rpg_world.being.contract import (
     TextWithPeople,
     UnavailableAction,
 )
-from ai_rpg_world.game_world.domain.action.available_actions import Doable, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import Doable, NotNow, NotYet
 from ai_rpg_world.game_world.domain.action.offered_action import (
     BALLOT,
     CONTENT,
@@ -51,7 +53,7 @@ class _SeenByGen:
         return self
 
 
-def _choices(*offers: tuple[OfferedAction, Doable | NotNow]) -> ActionChoices:
+def _choices(*offers: tuple[OfferedAction, Doable | NotYet | NotNow]) -> ActionChoices:
     return OffersOfOneTurn(
         offers, _SeenByGen(), {kind: f"{kind.label}。" for kind in ActionChoiceKind}, "※ 注記。"
     ).as_action_choices()
@@ -67,6 +69,13 @@ def _not_now(text: str, people: dict[str, PersonId] | None = None) -> NotNow:
 
 def _drop(item: str) -> OfferedAction:
     return OfferedAction(ActionChoiceKind.DROP_ITEM, (OfferedStep(ITEM, _OIL, ItemInstanceId(item)),))
+
+
+def _toward_the_stranger(how: str) -> OfferedAction:
+    return OfferedAction(
+        ActionChoiceKind.INTERACT,
+        (OfferedStep(INTERACTION_TARGET, _STRANGER), OfferedStep(HOW, DisplayName(how))),
+    )
 
 
 class TestOffersOfOneTurn:
@@ -158,6 +167,37 @@ class TestOffersOfOneTurn:
         interact = _choice(_choices((loot, _not_now("相手は動いている"))), ActionChoiceKind.INTERACT)
 
         assert [u.asks for u in interact.unavailable] == [(FreeText(name="item", label="item", writes="奪う品の名前"),)]
+
+    def test_operation_waiting_for_time_stays_in_its_place_with_a_note(self) -> None:
+        """まだできない「殴りかかる」は、いまできる「抜き取る」より先に世界が並べたなら、その順のまま注記つきの候補になり、いまできない道筋には入らない (#2702)。"""
+        strike, pick = (_toward_the_stranger(how) for how in ("殴りかかる", "抜き取る"))
+
+        interact = _choice(
+            _choices((strike.with_note("まだできない"), NotYet()), (pick, Doable())), ActionChoiceKind.INTERACT
+        )
+
+        [targets] = interact.values
+        assert isinstance(targets, PickOne)
+        [how] = targets.candidates[0].values
+        assert isinstance(how, PickOne)
+        assert [(c.label, c.note) for c in how.candidates] == [("殴りかかる", "まだできない"), ("抜き取る", None)]
+        assert (targets.candidates[0].note, interact.unavailable) == (None, ())
+
+    @pytest.mark.parametrize("doable_first", [True, False])
+    def test_name_that_is_also_doable_has_no_note(self, doable_first: bool) -> None:
+        """同じ名前の候補が、まだできないものといまできるものの両方から来るときは、並んだ順によらず注記を付けない。"""
+        strike = _toward_the_stranger("殴りかかる")
+        both: list[tuple[OfferedAction, Doable | NotYet]] = [
+            (strike.with_note("まだできない"), NotYet()),
+            (strike, Doable()),
+        ]
+
+        interact = _choice(_choices(*(reversed(both) if doable_first else both)), ActionChoiceKind.INTERACT)
+
+        [targets] = interact.values
+        assert isinstance(targets, PickOne)
+        [how] = targets.candidates[0].values
+        assert isinstance(how, PickOne) and [c.note for c in how.candidates] == [None]
 
     def test_section_move_is_shown_under_the_section_name_whether_doable_or_not(self) -> None:
         """籠に乗り込む (いまできる) と籠から降りる (いまできない) は、どちらも並べるときの頭に区画の名前を持つ。"""

@@ -15,7 +15,13 @@ from ai_rpg_world.being.contract import (
     PickOne,
     UnavailableAction,
 )
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, Doable, NotInThisStage, NotNow
+from ai_rpg_world.game_world.domain.action.available_actions import (
+    AvailableActions,
+    Doable,
+    NotInThisStage,
+    NotNow,
+    NotYet,
+)
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.offered_action import (
     ActionChoiceKind,
@@ -37,7 +43,7 @@ _Label = DisplayName | PersonRef
 class OffersOfOneTurn:
     def __init__(
         self,
-        offers: tuple[tuple[OfferedAction, Doable | NotNow], ...],
+        offers: tuple[tuple[OfferedAction, Doable | NotYet | NotNow], ...],
         people: PeopleAsSeen,
         descriptions: Mapping[ActionChoiceKind, str],
         listing_note: str,
@@ -51,7 +57,7 @@ class OffersOfOneTurn:
     def of(cls, available: AvailableActions, wording: ChoiceWording) -> OffersOfOneTurn:
         return cls(
             tuple(
-                (action.attempt.offered_as(wording), action.standing)
+                (action.offered_as(wording), action.standing)
                 for action in available.actions
                 if not isinstance(action.standing, NotInThisStage)
             ),
@@ -133,6 +139,7 @@ class _Node:
     children: dict[str, dict[object, _Child]] = field(default_factory=dict)
     inputs: dict[str, ChoiceValue] = field(default_factory=dict)
     is_reached: bool = False
+    note: str | None = None
     ends_early_as: DisplayName | None = None
 
     def add(
@@ -153,6 +160,10 @@ class _Node:
             node.is_reached = True
             node = child.node
             path.append(node)
+        # 同じ名前の候補の 1 つでも注記が無ければ、いまできるので付けない
+        note = steps[-1].note if steps else None
+        if note is None or not node.is_reached:
+            node.note = note
         node.is_reached = True
         # 途中で止める道筋と、その先まで進む道筋が同じ値を書くときは、浅い方に 1 つだけ置く。
         # 道筋に沿って同じ値が重なると、引数を平らに並べたときに衝突する
@@ -194,6 +205,7 @@ class _Node:
                     values=child.node.choice_values(),
                     count=max(len(child.items), 1),
                     shown_under=None if child.shown_under is None else child.shown_under.text,
+                    note=child.node.note,
                 )
                 for child in children.values()
             ),

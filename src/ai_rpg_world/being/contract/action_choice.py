@@ -41,15 +41,20 @@ class FreeText:
 
 @dataclass(frozen=True, kw_only=True)
 class Candidate:
-    """``shown_under`` は、道筋の最初の段の候補を並べて見せるときに頭に置く名前。"""
+    """``shown_under`` は、道筋の最初の段の候補を並べて見せるときに頭に置く名前。
+
+    ``note`` は、候補を並べて見せるときに名前のすぐ後に添える注記 (例: まだできない)。
+    """
 
     label: str | PersonInText
     values: Sequence[ChoiceValue] = field(default_factory=tuple)
     count: int = 1
     shown_under: str | None = None
+    note: str | None = None
 
     def __post_init__(self) -> None:
         _require_label(self.label, "label")
+        require_optional_text(self.note, "note")
         require_optional_text(self.shown_under, "shown_under")
         object.__setattr__(self, "values", _values(self.values))
         if isinstance(self.count, bool) or not isinstance(self.count, int) or self.count < 1:

@@ -8,6 +8,8 @@ from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.people import TextAboutPeople
 
 if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
+    from ai_rpg_world.game_world.domain.action.offered_action import OfferedAction
     from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 
 
@@ -23,6 +25,13 @@ class NotNow:
     reason: TextAboutPeople
 
 
+# 足りないのが、何かが起きてからの時間だけ。選べば、世界がそのとき理由を付けて断る (D2702)
+@final
+@dataclass(frozen=True)
+class NotYet:
+    pass
+
+
 # 並べると選んで断られるだけなので【選べる操作】に出さない (#2511)
 @final
 @dataclass(frozen=True)
@@ -34,7 +43,13 @@ class NotInThisStage:
 @dataclass(frozen=True)
 class AvailableAction:
     attempt: ActionAttempt
-    standing: Doable | NotNow | NotInThisStage
+    standing: Doable | NotYet | NotNow | NotInThisStage
+
+    def offered_as(self, wording: ChoiceWording) -> OfferedAction:
+        offered = self.attempt.offered_as(wording)
+        if isinstance(self.standing, NotYet):
+            return offered.with_note(wording.design.choice_descriptions.not_yet_note)
+        return offered
 
 
 @final

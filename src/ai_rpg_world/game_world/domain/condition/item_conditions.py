@@ -24,7 +24,7 @@ class ItemAgeAtLeastCondition(LeafCondition):
     failure_text: TextWithUnassignedPeople | NoText
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
-        return facts.item(self.item.item_in(trigger)).age(facts.now()) >= self.ticks
+        return facts.item(self.item.item_in(trigger)).age(facts.now()) >= facts.ticks_to_wait(self.ticks)
 
     def _requirements_besides_text(self) -> Requirements:
         return Requirements.nothing()
