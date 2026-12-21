@@ -24,6 +24,7 @@ _WORLD_REFUSALS = frozenset(
         "InsufficientGoldException",
         "PersonNotAliveException",
         "PersonNotDownException",
+        "PersonAlreadyDeadException",
         "OutcomeAlreadyDecidedException",
         "AlreadyInGroupException",
         "AlreadyInAnotherGroupOfGroupingException",

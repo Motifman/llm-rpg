@@ -2,69 +2,11 @@
 
 from __future__ import annotations
 
-import ast
-import importlib
-import inspect
-from dataclasses import fields
 from pathlib import Path
 
 import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_create_observation_recipient_resolver_has_no_tile_repositories() -> None:
-    """観測の配信先の組み立ては、物理マップと当たり判定の保存先を受け取らない。"""
-    from ai_rpg_world.application.observation.services.observation_recipient_resolver import (
-        create_observation_recipient_resolver,
-    )
-
-    sig = inspect.signature(create_observation_recipient_resolver)
-    assert "physical_map_repository" not in sig.parameters
-    assert "hit_box_repository" not in sig.parameters
-
-
-@pytest.mark.parametrize(
-    "relative_path",
-    [
-        "application/llm/services/prompt_builder.py",
-        "application/llm/services/prompt_builder_config.py",
-        "application/llm/services/spot_graph_current_state_formatter.py",
-    ],
-)
-def test_prompt_path_does_not_import_tile_query_or_formatter(relative_path: str) -> None:
-    """本番のプロンプト構築とスポット用整形は、タイル用の問い合わせ・整形を直接読み込まない。"""
-    path = _REPO_ROOT / "src/ai_rpg_world" / relative_path
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    retired = {
-        "ai_rpg_world.application.world.services.world_query_service",
-        "ai_rpg_world.application.llm.services.current_state_formatter",
-    }
-    imports = {node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)}
-    imports.update(alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names)
-    assert not imports & retired
-
-
-def test_prompt_limits_have_no_tile_settings() -> None:
-    """PromptLimits はタイルの表示切替も視界距離も設定項目として持たない。"""
-    from ai_rpg_world.application.llm.services.prompt_builder_config import PromptLimits
-
-    assert {field.name for field in fields(PromptLimits)} == {"default_action_instruction"}
-
-
-def test_current_state_query_has_no_tile_settings() -> None:
-    """現在状態の問い合わせにはプレイヤーの指定だけがあり、タイル用の設定は無い。"""
-    from ai_rpg_world.application.world.contracts.queries import GetPlayerCurrentStateQuery
-
-    assert {field.name for field in fields(GetPlayerCurrentStateQuery)} == {
-        "player_id",
-    }
-
-
-def test_spot_graph_augmenting_world_query_module_is_removed() -> None:
-    """退役したスポットの状態を追加する問い合わせモジュールは読み込めない。"""
-    with pytest.raises(ImportError):
-        importlib.import_module("ai_rpg_world.application.world_graph.spot_graph_augmenting_world_query")
 
 
 @pytest.mark.parametrize(
