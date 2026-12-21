@@ -29,7 +29,7 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 
 並べて考える (`BeingsTakingTurnsAtOnce`) と、手は考え終わった順に確定する。その順によって、誰の観測を預かるか、誰が待つか、いつ止まるかが変わる。順の組み合わせをすべてたどるため、TLC (TLA+ のモデル検査器) を使う。
 
-モデルは [formal/turn_rounds/TurnRounds.tla](../../../formal/turn_rounds/TurnRounds.tla) にある。呼びかけの 2 つの性質と、起こすことの性質は、コードの `addressed` と `waiting` の更新を写さずに書いた。「場面を組んだか」(`promptBuilt`)、「呼ばれたか」(`calledPending`)、「目立つ出来事があったか」(`wokenPending`) という、モデルだけの記録から決めている。休みの性質も、`waiting` が覚えている巡りの番号を見ずに、残りの休みの数 (`restLeft`) を数え下ろして決めている。`calledPending` と `wokenPending` は観測が起きたときに付け、預かりや受け渡しの結果は見ない。
+モデルは [formal/turn_rounds/TurnRounds.tla](../../../formal/turn_rounds/TurnRounds.tla) にある。呼びかけの 2 つの性質と、起こすことの性質は、コードの `addressed` と `waiting` の更新を写さずに書いた。「呼ばれたか」(`calledPending`)、「目立つ出来事があったか」(`wokenPending`) という、モデルだけの記録から決めている。場面は巡りの頭で全員ぶん組み終えるので、ほかの人の手で起きた観測は、いつも本人の場面のあとに届いたものとして数える。休みの性質も、`waiting` が覚えている巡りの番号を見ずに、残りの休みの数 (`restLeft`) を数え下ろして決めている。`calledPending` と `wokenPending` は観測が起きたときに付け、預かりや受け渡しの結果は見ない。
 
 ## いつ使うか
 
@@ -51,7 +51,7 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 - `src/ai_rpg_world/game_world/application/accept_world_time_passage.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`_stopped_as` と、止めたあとの流れ)
 
-sync commit: c7b4276df28492cb864c073c98947dc4593b5d05
+sync commit: ba880db4f1d67a7147c2cfcac6453a32bc07efb1
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。PR は squash でマージされ、ブランチのコミットは `main` に残らない。sync commit には、マージしたあとの `main` のコミットを書く。
 
@@ -133,7 +133,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433 。決まりと理由は 
 | `Resume`、`roundLimit` | `_resumable_from` の確かめのあとの `ResumePlaySession` と `TurnRounds.resume`。上限を、閉じた巡りに `MaxRounds` を足した数へ延ばす。諦めて止めた巡りなら、`ChoiceFailureStreak` と `FailuresByPerson` を空にし、失敗で入った待ちを消す (`WaitingPeople.without_waits_for`)。環境に入り直すことは省いた |
 | `waitingAfterFailing` | `WaitingSince.reason` が `WAITING_AFTER_CHOICES_KEPT_FAILING` の人 |
 | `MaxResumes` | 続きから回す回数の上限 |
-| `skippedFree`、`calledPending`、`promptBuilt`、`callMissed`、`wokenPending`、`wakeMissed`、`uncalledTurn`、`restLeft`、`restCutShort`、`unableTurn`、`restReason`、`skippedWithoutReason`、`passedWhileChoosing`、`justResumed`、`everChoseToWait`、`someoneChose`、`gaveUpWithinOneRound`、`stillSkippedAfterResuming` | モデルだけの記録。性質を書くために使う |
+| `skippedFree`、`calledPending`、`callMissed`、`wokenPending`、`wakeMissed`、`uncalledTurn`、`restLeft`、`restCutShort`、`unableTurn`、`restReason`、`skippedWithoutReason`、`passedWhileChoosing`、`justResumed`、`everChoseToWait`、`someoneChose`、`gaveUpWithinOneRound`、`stillSkippedAfterResuming` | モデルだけの記録。性質を書くために使う |
 
 ### 省いたもの
 
