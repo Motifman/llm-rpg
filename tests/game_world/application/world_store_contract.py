@@ -519,6 +519,20 @@ class WorldStoreContract(ABC):
         assert next_session.facts().flags().is_raised(BELL) is False
         assert next_session.commit() == ()
 
+    def test_event_left_by_changes_that_cancel_out_while_reading_stops(self) -> None:
+        """read の中で旗を立ててから下ろし、中身が元に戻っても、起きた事実が残るので WorldChangedWhileReadingException を投げる。"""
+        store = self.store_holding(design_with_bell(), WorldFlags(WORLD, {BELL.flag_id: False}))
+
+        def raise_then_lower(facts: WorldFacts) -> None:
+            flags = cast(WorldFlags, facts.flags())
+            flags.raise_flag(BELL, _NOW)
+            flags.lower_flag(BELL, _NOW)
+
+        with pytest.raises(WorldChangedWhileReadingException, match="world_flags"):
+            store.read(raise_then_lower)
+
+        assert store.session().commit() == ()
+
     def test_change_without_an_event_while_reading_stops_and_is_not_kept(self) -> None:
         """預かった知らせはイベントを出さずに空になる。それでも read の中で空にすると WorldChangedWhileReadingException を投げ、知らせは残る。"""
         notice = MissedNotice(text=TextWithAssignedPeople(template="鐘が鳴った。", people={}), happened_at=WorldTick(1))
