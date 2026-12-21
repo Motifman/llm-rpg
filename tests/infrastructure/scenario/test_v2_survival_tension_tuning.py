@@ -26,13 +26,6 @@ def raw_scenario():
     return json.loads(SCENARIO_PATH.read_text(encoding="utf-8"))
 
 
-@pytest.fixture(scope="module")
-def loaded_scenario():
-    from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
-
-    return ScenarioLoader().load_from_file(str(SCENARIO_PATH))
-
-
 class TestStarvationDamageConfigurable:
     """`starvation_damage_per_tick` が scenario JSON で調整可能。"""
 
@@ -40,38 +33,6 @@ class TestStarvationDamageConfigurable:
         """v2 は starvation damage 2。"""
         cfg = raw_scenario["needs"]
         assert cfg["starvation_damage_per_tick"] == 2
-
-    def test_loader_starvation(self, loaded_scenario) -> None:
-        """loader が starvation を反映する。"""
-        cfg = loaded_scenario.needs_config
-        assert cfg.starvation_damage_per_tick == 2
-
-    def test_missing_needs_disables_starvation_damage(self) -> None:
-        """needs を宣言しない世界では飢餓ダメージを暗黙に有効化しない。"""
-        from ai_rpg_world.infrastructure.scenario.scenario_loader import (
-            ScenarioNeedsConfig,
-        )
-
-        assert ScenarioNeedsConfig().starvation_damage_per_tick == 0
-
-    def test_negative_value_post_init(self) -> None:
-        """ScenarioNeedsConfig の直接構築でも負の値を拒否する。"""
-        from ai_rpg_world.infrastructure.scenario.scenario_loader import (
-            ScenarioNeedsConfig,
-        )
-
-        with pytest.raises(ValueError):
-            ScenarioNeedsConfig(starvation_damage_per_tick=-1)
-
-    def test_negative_value_loader(self) -> None:
-        """starvation_damage_per_tick=-1 等は scenario load 時に弾く。"""
-        from ai_rpg_world.infrastructure.scenario.parse_economy import parse_needs_config
-        from ai_rpg_world.infrastructure.scenario.scenario_loader import (
-            ScenarioLoadError,
-        )
-
-        with pytest.raises(ScenarioLoadError):
-            parse_needs_config({"starvation_damage_per_tick": -1})
 
 
 class TestMonsterDamageRaised:

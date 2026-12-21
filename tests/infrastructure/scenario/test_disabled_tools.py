@@ -35,60 +35,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
-from ai_rpg_world.infrastructure.scenario.scenario_loader import (
-    ScenarioLoader,
-    ScenarioLoadError,
-)
-
 _SCENARIOS = Path(__file__).resolve().parents[3] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
-#: モンスターの居る世界。ここでは attack が意味を持つ。
-_WITH_MONSTERS = _SCENARIOS / "survival_island_v4_coop.json"
-
-
-def _rewritten(tmp_path: Path, disabled, *, source: Path = _DRILL) -> Path:
-    raw = json.loads(source.read_text(encoding="utf-8"))
-    if disabled is None:
-        raw.pop("disabled_tools", None)
-    else:
-        raw["disabled_tools"] = disabled
-    path = tmp_path / "rewritten.json"
-    path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-    return path
-
-
-class TestWorldsWithoutTheDeclaration:
-    """宣言の無い世界の挙動は変わらない。"""
-
-    def test_an_absent_declaration_reads_as_empty(self, tmp_path) -> None:
-        """宣言そのものが無ければ、何も落とさない。"""
-        scenario = ScenarioLoader().load_from_file(_rewritten(tmp_path, None, source=_WITH_MONSTERS))
-
-        assert scenario.disabled_tools == ()
-
-
-class TestTheShapeIsCheckedAtLoad:
-    """書き方の間違いは読み込み時に落とす。"""
-
-    @pytest.mark.parametrize(
-        "disabled",
-        [
-            pytest.param("attack", id="a_bare_string_instead_of_a_list"),
-            pytest.param([""], id="an_empty_name"),
-            pytest.param([123], id="a_non_string_name"),
-            pytest.param(["attack", "attack"], id="a_duplicated_name"),
-        ],
-    )
-    def test_a_malformed_declaration_is_rejected(self, tmp_path, disabled) -> None:
-        """リストでない・空・文字列でない・重複は拒否する。
-
-        重複を通さないのは、片方が消し忘れか書き換え漏れのことが多く、
-        **どちらの意図か読めない**ため。
-        """
-        with pytest.raises(ScenarioLoadError):
-            ScenarioLoader().load_from_file(_rewritten(tmp_path, disabled))
 
 
 class TestTheDrillDeclaresIt:

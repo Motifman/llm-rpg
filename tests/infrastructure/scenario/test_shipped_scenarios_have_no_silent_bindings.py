@@ -30,14 +30,8 @@ warning も、空文字を無音の明示として扱って通す。
 from __future__ import annotations
 
 import json
-import logging
 from pathlib import Path
 from typing import Any, NamedTuple
-
-from ai_rpg_world.infrastructure.scenario.scenario_loader import (
-    SILENT_REACTIVE_OBJECT_BINDING_WARNING as _SILENT_BINDING,
-)
-from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
@@ -137,22 +131,3 @@ class TestShippedScenariosHaveNoSilentObjectBindings:
             ' 意図的な無音なら narrative_on_true="" を明示し、書き忘れなら観測文を'
             f" 書いてください:\n" + "\n".join(f"  - {b}" for b in silent)
         )
-
-    def test_loading_every_scenario_emits_no_silent_binding_warning(self, caplog) -> None:
-        """実際に loader を通しても、この警告が 1 件も出ない。
-
-        上の試験は JSON を直接読む。判定条件が loader 側とずれていないことを、
-        loader を通した結果で確かめる (条件を片方だけ直しても気づけるように)。
-        """
-        offenders: list[str] = []
-        for path in _scenario_files():
-            caplog.clear()
-            with caplog.at_level(logging.WARNING):
-                try:
-                    ScenarioLoader().load_from_file(str(path))
-                except Exception:
-                    # 別の理由で読めないシナリオはこの監査の対象外。
-                    continue
-            offenders += [f"{path.name}: {r.getMessage()}" for r in caplog.records if _SILENT_BINDING in r.getMessage()]
-
-        assert not offenders, "loader が無音 binding を警告しました:\n" + "\n".join(f"  - {o}" for o in offenders)

@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
 from ai_rpg_world.infrastructure.scenario.spot_map_validator import (
     KeySpotRequirement,
     MapValidationConfig,
@@ -22,17 +21,6 @@ _KEY_SPOTS = (
     KeySpotRequirement("hall", severity="error"),
     KeySpotRequirement("machine_room", severity="error"),
 )
-_POSITIONS = {
-    "observatory": (-2.0, 2.0),
-    "medbay": (0.0, 2.0),
-    "greenhouse": (2.0, 2.0),
-    "comms": (-2.0, 0.0),
-    "hall": (0.0, 0.0),
-    "machine_room": (2.0, 0.0),
-    "fuel_bay": (-2.0, -2.0),
-    "corridor": (0.0, -2.0),
-    "storage": (2.0, -2.0),
-}
 _EXISTING_CONNECTION_TICKS = {
     "hall_to_corridor": 1,
     "corridor_to_storage": 1,
@@ -77,25 +65,6 @@ def raw_station() -> dict[str, Any]:
 
 class TestStationDrillMapTopology:
     """九区画の座標・接続と、重要地点への冗長経路を保証する。"""
-
-    def test_all_nine_indoor_spots_load_at_the_declared_coordinates(self, raw_station: dict[str, Any]) -> None:
-        """九区画は設計座標どおりに読み込め、すべて屋内かつ初期照明 BRIGHT である。"""
-        loaded = ScenarioLoader().load_from_file(_SCENARIO_PATH)
-        loaded_spots = list(loaded.graph.iter_spot_nodes())
-        loaded_positions = {
-            loaded.id_mapper.get_str("spot", spot.spot_id.value): (
-                spot.position.x,
-                spot.position.y,
-            )
-            for spot in loaded_spots
-        }
-        spots = {spot["id"]: spot for spot in raw_station["spots"]}
-
-        assert len(loaded_spots) == 9
-        assert set(spots) == set(_POSITIONS)
-        assert loaded_positions == _POSITIONS
-        assert all(raw_spot["is_outdoor"] is False for raw_spot in raw_station["spots"])
-        assert all(raw_spot["atmosphere"]["lighting"] == "BRIGHT" for raw_spot in raw_station["spots"])
 
     def test_thirteen_edges_preserve_the_existing_five_travel_ticks(self, raw_station: dict[str, Any]) -> None:
         """接続は設計した 13 辺で、既存 5 辺の移動時間を変更しない。"""

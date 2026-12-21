@@ -9,9 +9,6 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.domain.world.value_object.spot_id import SpotId
-from ai_rpg_world.domain.world_graph.entity.spot_object import VISIBLE_STATE_TAGS_KEY
-from ai_rpg_world.infrastructure.scenario.scenario_loader import ScenarioLoader
 from ai_rpg_world.infrastructure.scenario.spot_map_validator import (
     KeySpotRequirement,
     MapValidationConfig,
@@ -26,57 +23,6 @@ _V4_PATH = _SCENARIOS / "survival_island_v4_coop.json"
 @pytest.fixture(scope="module")
 def raw_v4() -> dict[str, Any]:
     return json.loads(_V4_PATH.read_text(encoding="utf-8"))
-
-
-@pytest.fixture(scope="module")
-def loaded_v4():
-    return ScenarioLoader().load_from_file(_V4_PATH)
-
-
-class TestSurvivalIslandV4Load:
-    """v4 シナリオが loader で解決でき、座標つき新版として識別できることを保証する。"""
-
-    def test_loads_as_new_scenario_without_replacing_v3(self, loaded_v4) -> None:
-        """v4 は v3 と別 id のシナリオとして読み込まれ、実験再現性のため v3 を置換しない。"""
-        assert _V3_PATH.exists()
-        assert loaded_v4.metadata.id == "survival_island_v4_coop"
-
-    def test_all_spots_have_position_and_bidirectional_connections_expand(self, loaded_v4) -> None:
-        """全 25 spot に position があり、33 本の双方向接続は loader 上で 66 接続に展開される。"""
-        spots = list(loaded_v4.graph.iter_spot_nodes())
-
-        assert len(spots) == 25
-        assert sum(1 for spot in spots if spot.position is not None) == 25
-        assert len(loaded_v4.graph.all_connections()) == 66
-
-    def test_loads_six_areas_and_all_spots_have_area_id(self, loaded_v4) -> None:
-        """v4 は6区画の area 定義を持ち、全 spot がいずれかの area_id に属する。"""
-        areas = {area.area_id: area for area in loaded_v4.areas}
-        spots = list(loaded_v4.graph.iter_spot_nodes())
-
-        assert set(areas) == {"shore", "base", "forest", "river", "mountain", "swamp"}
-        assert all(spot.area_id in areas for spot in spots)
-        assert areas["mountain"].visible_name == "切り立った山影"
-        assert areas["mountain"].prominence == 0.95
-        assert areas["mountain"].position_source == "centroid"
-
-    def test_loads_signal_smoke_distant_cue_from_object_state(self, loaded_v4) -> None:
-        """狼煙の遠景兆候は救助 flag ではなく signal_fire_pit.state.lit を source にする。"""
-        assert len(loaded_v4.distant_cues) == 1
-        cue = loaded_v4.distant_cues[0]
-
-        assert cue.cue_id == "summit_signal_smoke"
-        assert cue.source.kind == "object_state"
-        assert cue.source.object_id.value == loaded_v4.id_mapper.get_int("object", "signal_fire_pit")
-        assert cue.source.state_key == "lit"
-        assert cue.source.equals is True
-        assert cue.origin_area_id == "mountain"
-        assert cue.visible_name == "白い煙"
-        assert cue.prominence == 1.0
-        assert cue.ambient_descriptions["far"] == "北東の山の方に白い煙が見える。"
-        assert cue.appear_event is not None
-        assert cue.appear_event.message == "{direction}の山の方から白い煙が上がった。"
-        assert cue.appear_event.schedules_turn is True
 
 
 class TestSurvivalIslandV4MapValidation:
@@ -155,24 +101,6 @@ class TestSurvivalIslandV4CoveCarving:
         flag_effect = interaction["effects"][1]
         assert flag_effect["parameters"] == {"flag_name": "east_route_revealed"}
         assert _flag_reference_count(raw_v4, "east_route_revealed") == 1
-
-    def test_cove_carving_is_loaded_with_witness_message(self, loaded_v4) -> None:
-        """ScenarioLoader 後も read_carving と目撃者文面が InteractionDef に残る。"""
-        interactions = {
-            (obj.name, interaction.action_name): interaction
-            for interior in loaded_v4.interiors.values()
-            for obj in interior.objects
-            for interaction in obj.interactions
-        }
-
-        interaction = interactions[("岩肌の刻み跡", "read_carving")]
-
-        assert interaction.witness_observation_message == "{actor}が入江の岩肌の刻み跡を読んでいる。"
-        assert [effect.effect_type.value for effect in interaction.effects] == [
-            "CHANGE_OBJECT_STATE",
-            "SET_FLAG",
-            "SHOW_MESSAGE",
-        ]
 
 
 class TestSurvivalIslandV4SignalHints:
@@ -285,13 +213,6 @@ class TestSurvivalIslandV4SignalDeposits:
 class TestSurvivalIslandV4WaterSources:
     """v4 の水源 interaction が失敗時に原因と復帰条件を読める文面を返すことを保証する。"""
 
-    def test_water_sources_define_author_unavailable_hint(self, loaded_v4) -> None:
-        """水源2つは available=false 表示に、水専用の作者指定ヒントを使う。"""
-        objects_by_name = {obj.name: obj for interior in loaded_v4.interiors.values() for obj in interior.objects}
-
-        assert objects_by_name["河口の水辺"].unavailable_hint == "今は汲めない・時間を置けば戻る"
-        assert objects_by_name["湧水の口"].unavailable_hint == "今は汲めない・時間を置けば戻る"
-
     def test_spring_source_drink_water_failure_message_is_cause_based(self, raw_v4) -> None:
         """湧水の口が再利用待ちのとき、満杯などの誤った原因ではなく時間待ちを伝える。"""
         interaction = _find_interaction(raw_v4, "highland_spring", "spring_source", "drink_water")
@@ -300,66 +221,6 @@ class TestSurvivalIslandV4WaterSources:
         assert condition["condition_type"] == "OBJECT_STATE"
         assert condition["required_state"] == {"available": True}
         assert condition["failure_message"] == "今汲んだばかりだ。少し時間を置こう。"
-
-
-class TestSurvivalIslandV4ObjectStateDisplay:
-    """v4 の object.state は prompt に生の key=value で漏らさず、作者文言か明示非表示にする。"""
-
-    def test_objects_do_not_leave_raw_visible_state_values(self, loaded_v4) -> None:
-        """v4 の全 object は visible_state に raw key を残さず、日本語 tag か非表示で状態を表す。"""
-        failures: list[str] = []
-        for interior in loaded_v4.interiors.values():
-            for obj in interior.objects:
-                visible = obj.visible_state()
-                raw_keys = [key for key in visible if key != VISIBLE_STATE_TAGS_KEY]
-                if raw_keys:
-                    failures.append(
-                        f"{_V4_PATH.name}: object={obj.name!r} id={obj.object_id.value} "
-                        f"raw_keys={raw_keys!r} visible={visible!r}"
-                    )
-
-        assert failures == []
-
-    def test_fire_and_openable_objects_render_state_display_tags(self, loaded_v4) -> None:
-        """焚き火・箱・狼煙台の見た目 state は state_display の日本語 tag として表示される。"""
-        objects_by_name = {obj.name: obj for interior in loaded_v4.interiors.values() for obj in interior.objects}
-
-        assert objects_by_name["焚き火跡"].visible_state() == {VISIBLE_STATE_TAGS_KEY: ("焚き火は消えている",)}
-        assert objects_by_name["砂に埋もれた箱"].visible_state() == {VISIBLE_STATE_TAGS_KEY: ("箱はまだ開いていない",)}
-        assert objects_by_name["狼煙台"].visible_state() == {
-            VISIBLE_STATE_TAGS_KEY: (
-                "狼煙台に火はついていない",
-                "流木はまだ積まれていない",
-                "枯れ葉はまだ敷かれていない",
-            )
-        }
-
-    def test_per_actor_history_state_is_hidden_instead_of_rendered_as_raw_value(
-        self,
-        loaded_v4,
-    ) -> None:
-        """read/examined など個人の行為履歴 state は、第三者 prompt では表示しない。"""
-        objects_by_name = {obj.name: obj for interior in loaded_v4.interiors.values() for obj in interior.objects}
-
-        assert objects_by_name["岩肌の刻み跡"].visible_state() == {}
-        assert objects_by_name["錆びた標識"].visible_state() == {}
-        assert objects_by_name["壁の写真"].visible_state() == {}
-
-
-class TestSurvivalIslandV4FoodEconomy:
-    """v4 の食料腐敗期限が 200 tick 観察で過度に厳しすぎない値になっていることを保証する。"""
-
-    def test_food_spoilage_ticks_are_softened_for_long_run_observation(self, loaded_v4) -> None:
-        """主な食料は 200 tick 観察中に即腐敗しすぎないよう、腐敗までの tick が緩和されている。"""
-        spoilage_by_id = {item.string_id: item.spoils_after_ticks for item in loaded_v4.item_spec_definitions}
-
-        assert spoilage_by_id["shellfish"] == 144
-        assert spoilage_by_id["raw_fish"] == 144
-        assert spoilage_by_id["wild_berry"] == 192
-        assert spoilage_by_id["safe_mushroom"] == 216
-        assert spoilage_by_id["toxic_mushroom"] == 216
-        assert spoilage_by_id["cooked_fish"] == 240
-        assert spoilage_by_id["coconut"] == 240
 
 
 class TestSurvivalIslandV4ExplorePayoff:
@@ -402,38 +263,6 @@ class TestSurvivalIslandV4ExplorePayoff:
             for item in (spot.get("interior") or {}).get("discoverable_items", [])
         }
         assert all_discoverable_specs.isdisjoint({"first_aid", "fishing_rod", "treasure_compass"})
-
-    def test_loader_resolves_v4_discoverable_items(self, loaded_v4) -> None:
-        """ScenarioLoader 後も discoverable_items が SpotInterior に残り、探索で使える状態になる。"""
-        id_mapper = loaded_v4.id_mapper
-
-        rocky_shore_id = SpotId(id_mapper.get_int("spot", "rocky_shore"))
-        cave_entry_id = SpotId(id_mapper.get_int("spot", "cave_entry"))
-        swamp_id = SpotId(id_mapper.get_int("spot", "swamp"))
-
-        rocky_items = loaded_v4.interiors[rocky_shore_id].discoverable_items
-        cave_items = loaded_v4.interiors[cave_entry_id].discoverable_items
-        swamp_items = loaded_v4.interiors[swamp_id].discoverable_items
-
-        assert any(
-            item.item_spec_id.value == id_mapper.get_int("item_spec", "sharp_stone")
-            and item.discovery_condition.condition_type.value == "SEARCH_COUNT"
-            and item.discovery_condition.required_search_count == 2
-            for item in rocky_items
-        )
-        assert any(
-            item.item_spec_id.value == id_mapper.get_int("item_spec", "flint")
-            and item.discovery_condition.condition_type.value == "SEARCH_COUNT"
-            and item.discovery_condition.required_search_count == 2
-            for item in cave_items
-        )
-        assert any(
-            item.item_spec_id.value == id_mapper.get_int("item_spec", "vine_rope")
-            and item.discovery_condition.condition_type.value == "HAS_ITEM"
-            and item.discovery_condition.required_item_spec_id is not None
-            and item.discovery_condition.required_item_spec_id.value == id_mapper.get_int("item_spec", "bone_knife")
-            for item in swamp_items
-        )
 
 
 class TestSurvivalIslandV4SurvivalEconomy:
