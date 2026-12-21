@@ -127,7 +127,7 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 |---|---|---|
 | 6-1 (済み) | 保存先と小さな領域。`infrastructure/repository` と `infrastructure/events` のうち SNS が使わないもの、`application` の `inventory`・`quest`・`shop`・`guild` と `world` の一部 | 73 ファイル、7,545 行 |
 | 6-2 (済み) | 取引とモンスター、`application/world_graph` のうち tick ごとに動くもの (会議、同時操作、腐敗、反応、状態など)、`infrastructure/repository` の `in_memory_trade_repository.py` と `in_memory_player_inventory_repository.py` | 65 ファイル、10,277 行 |
-| 6-3 | 行為と場面。`application/world_graph` のうち、操作、場面の組み立て、受け渡し、攻撃 | 19 ファイル、9,167 行 |
+| 6-3 (済み) | 行為と場面。`application/world_graph` のうち、操作、場面の組み立て、受け渡し、攻撃 | 19 ファイル、9,167 行 |
 | 6-4 | 時間の進行と残り。`application` の `world_graph` の残り・`player`・`trace`・`observation`・`common`、`infrastructure/scenario` の一部、下の保存先 3 つ | 63 ファイル、9,735 行 |
 | 6-5 | シナリオの読み込みと、`data/scenarios/*.json` の 19 本 | 21 ファイル、5,462 行 |
 
@@ -184,7 +184,7 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 | 残す | `tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment`、`docs` |
 | 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures` |
 | 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
-| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_fakes.py`、`command_scope_stack.py`、`trace_recorders.py`、`game_time_provider_in_memory.py`。使うのは古い側の試験と `tests/support` の中だけ。ほかは順 3 と 6-1 で消した |
+| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_stack.py`、`trace_recorders.py`、`game_time_provider_in_memory.py`。使うのは古い側の試験と `tests/support` の中だけ。ほかは順 3、6-1、6-3 で消した |
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
 | 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験。`test_jev_typed_judgment_probe.py` は順 4 で消した |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
