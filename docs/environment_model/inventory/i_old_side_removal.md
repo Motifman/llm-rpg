@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 と、順 4 の 1 本目は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 と、順 4 の 3 本目までは消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -97,8 +97,8 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 本 | 消すもの | src |
 |---|---|---|
 | 4-1 (済み) | ターンの進行と配線。`services/world_llm_turn` (`types.py` を除く)、`application/llm/wiring`、`infrastructure/llm`、スタブとでたらめのクライアント | 28 ファイル、6,716 行 |
-| 4-2 | プロンプトの組み立て | 18 ファイル、3,914 行 |
-| 4-3 | ツールの実行 (`services/executors`)、`application/intent` | 19 ファイル、5,524 行 |
+| 4-2 (済み) | プロンプトの組み立て | 18 ファイル、3,914 行 |
+| 4-3 (済み) | ツールの実行 (`services/executors`)、`application/intent` | 19 ファイル、5,524 行 |
 | 4-4 | 引数の解決、失敗と繰り返しの扱い | 26 ファイル、6,914 行 |
 | 4-5 | `tool_catalog` と残り | 22 ファイル、3,350 行 |
 
@@ -119,6 +119,8 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | `being/infrastructure/in_memory_*.py` の 7 ファイル | 使うのは古い側だけ。Being の試験が使っているので、試験を SQLite の保存先に替えてから消す |
 | `being_exceptions.py` の `BeingSnapshotIncompleteException`、`BeingSnapshotVersionException` | 消す |
 | `memo_arguments.py` の `rejection_text`、`feedback_text` | `src` では使われていない (使っていた `memo_turn.py` は順 4 で消した)。Being の試験と一緒に消す |
+| `working_memory.py` の `Closing.warning` と、`working_memory_text.py` の対応する行 | 同じ手を続けたときの警告。入れていたのは順 4 で消した `prompt_builder.py` だけ。新しい世界で警告を出すと決めたら使い、出さないなら Being の試験と一緒に消す |
+| `prompt_dataset_capture.py` の `new_llm_call_id` | `src` では使われていない。消す |
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
 | profile の `snapshot_save` と、真なら断る `run_scenario_experiment.py` の検査 | 新しい世界は snapshot を使わない。4 つの profile から消し、検査も消す |
@@ -145,7 +147,7 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
 | 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験。`test_jev_typed_judgment_probe.py` は順 4 で消した |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
-| 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` |
+| 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` (最後の 2 つは順 4 で消した) |
 | 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |
 
 golden の試験を消すと、CI の `quality-goldens` の job で回る試験が無くなる。job も一緒に消す。

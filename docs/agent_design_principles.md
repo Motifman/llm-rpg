@@ -29,7 +29,6 @@
 - prompt 露出: 「現在地と周囲」section も含めすべて名前 (= 既に基本そうなっている)
 - prompt 文面: エンジンの実装事情 (LLM / サーバー / 関数呼び出し / 内部の実行順序)
   を語らない。世界の中の当人が知りようがなく、知っても行動が変わらない
-  (audit テスト: tests/application/llm/services/test_world_llm_prompt.py の禁止語テスト)
 - 内部 cue (`EpisodicCue.value` の `spot_graph_player_42` など) は **内部 index 専用**。recall_text や prompt には漏らさない
 - 例外: trace / log / debug 用途は ID を出して良い (= LLM が読まない経路)
 

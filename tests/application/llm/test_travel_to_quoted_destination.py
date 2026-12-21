@@ -31,85 +31,12 @@ prompt の表記 (= 動的セクション側) と tool description (= 静的セ�
 
 from __future__ import annotations
 
-import pytest
-
-from ai_rpg_world.application.llm.contracts.dtos import (
-    DestinationToolRuntimeTargetDto,
-    ToolRuntimeContextDto,
-)
 from ai_rpg_world.application.llm.services._argument_resolvers.spot_graph_resolver import (
     _normalize_label_candidates,
-    resolve_destination_target,
-)
-from ai_rpg_world.application.llm.services._resolver_helpers import (
-    ToolArgumentResolutionException,
-)
-from ai_rpg_world.application.llm.services.failure_helpers import (
-    list_destination_labels,
-)
-from ai_rpg_world.application.llm.services.spot_graph_ui_context_builder import (
-    SpotGraphUiContextBuilder,
 )
 from ai_rpg_world.application.llm.services.tool_catalog.spot_graph import (
     TRAVEL_TO_DEFINITION,
 )
-from ai_rpg_world.application.world.contracts.dtos import PlayerCurrentStateDto
-from ai_rpg_world.application.world_graph.spot_graph_current_state_dtos import (
-    SpotGraphConnectionEntry,
-    SpotGraphPlayerSnapshotDto,
-)
-
-
-def _make_dto(snap: SpotGraphPlayerSnapshotDto) -> PlayerCurrentStateDto:
-    return PlayerCurrentStateDto(
-        player_id=1,
-        player_name="P",
-        current_spot_id=snap.current_spot_id,
-        spot_graph_snapshot=snap,
-    )
-
-
-def _snap_two_edges() -> SpotGraphPlayerSnapshotDto:
-    """edge 名と spot 名が紛らわしいケース (実 trace で観測された "森への入口/森の入口" を模す)。"""
-    return SpotGraphPlayerSnapshotDto(
-        current_spot_id=1,
-        current_spot_name="浜辺",
-        current_spot_description="砂浜",
-        travel_status_line=None,
-        connections=(
-            SpotGraphConnectionEntry(
-                destination_spot_id=2,
-                connection_name="浜辺の砂道",
-                destination_spot_name="拠点",
-                is_passable=True,
-            ),
-            SpotGraphConnectionEntry(
-                destination_spot_id=3,
-                connection_name="森への入口",
-                destination_spot_name="森の入口",
-                is_passable=True,
-            ),
-        ),
-    )
-
-
-class TestPromptQuotesDestinationSpotName:
-    """prompt 上で、渡せる spot 名と edge 名が ``""`` で囲まれる。"""
-
-    def test_prompt_quotes_destination_spot_name(self) -> None:
-        """LLM が arrow の右側 (= spot 名) を「渡すべき値」と読み取れるよう、
-        spot 名のみ ``""`` で囲む。edge 名は囲まない (= 視覚的に区別)。"""
-        result = SpotGraphUiContextBuilder().build("現在地: 浜辺", _make_dto(_snap_two_edges()))
-        text = result.current_state_text
-        assert '"拠点"' in text, 'spot 名 (右側) が "" で囲まれていない'
-        assert '"森の入口"' in text, '2 件目の spot 名も "" で囲まれること'
-
-    def test_prompt_quotes_connection_name(self) -> None:
-        """shadow target として渡せる edge 名も引用符で囲む。"""
-        result = SpotGraphUiContextBuilder().build("現在地: 浜辺", _make_dto(_snap_two_edges()))
-        text = result.current_state_text
-        assert '"浜辺の砂道" → "拠点"' in text
-        assert '"森への入口" → "森の入口"' in text
 
 
 class TestTravelToDescriptionExplainsQuoteConvention:
@@ -146,44 +73,3 @@ class TestNormalizeLabelCandidatesStripsQuotes:
         """既存挙動を壊さない: quote なしの入力は素通り。"""
         candidates = _normalize_label_candidates("拠点")
         assert "拠点" in candidates
-
-
-class TestResolverFallsBackToEdgeName:
-    """LLM が edge 名 (connection_name) を渡しても spot に解決される。"""
-
-    def _build_context(self) -> ToolRuntimeContextDto:
-        result = SpotGraphUiContextBuilder().build("現在地: 浜辺", _make_dto(_snap_two_edges()))
-        return result.tool_runtime_context
-
-    def test_edge_destination_spot_resolve(self) -> None:
-        """LLM が ``destination_label='浜辺の砂道'`` (= edge 名) を渡しても、
-        その接続先 spot ``拠点`` (spot_id=2) に解決される。silent rescue。"""
-        ctx = self._build_context()
-        target = resolve_destination_target("浜辺の砂道", ctx)
-        assert target.spot_id == 2, "edge 名 fallback が機能していない。LLM の typical な誤りを救えない"
-
-    def test_spot_resolve(self) -> None:
-        """既存挙動を壊さない。"""
-        ctx = self._build_context()
-        target = resolve_destination_target("拠点", ctx)
-        assert target.spot_id == 2
-
-    def test_quote_per_spot_resolve(self) -> None:
-        """``destination_label='"拠点"'`` のように LLM が quote ごと渡しても OK。"""
-        ctx = self._build_context()
-        target = resolve_destination_target('"拠点"', ctx)
-        assert target.spot_id == 2
-
-
-class TestShadowEntriesAreHiddenFromListing:
-    """``list_destination_labels`` が shadow 候補を表示しない。"""
-
-    def test_candidate_column_edge(self) -> None:
-        """error message での候補一覧には spot 名だけが出る。edge 名は
-        内部の fallback 用なのでユーザに見せない (混乱を避ける)。"""
-        result = SpotGraphUiContextBuilder().build("現在地: 浜辺", _make_dto(_snap_two_edges()))
-        listing = list_destination_labels(result.tool_runtime_context.targets)
-        assert "浜辺の砂道" not in listing, "edge 名は内部 shadow なので候補一覧に出さない"
-        assert "森への入口" not in listing
-        assert "拠点" in listing, "正規の候補 (spot 名) は出ること"
-        assert "森の入口" in listing

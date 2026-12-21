@@ -11,6 +11,7 @@ from ai_rpg_world.game_world.domain.exception.game_world_exception import (
 )
 from ai_rpg_world.game_world.domain.exception.person_exception import (
     HitPointsDoNotMatchLifeStateException,
+    PersonAlreadyDeadException,
     PersonNotAliveException,
     PersonNotDownException,
     PersonStartsFallenException,
@@ -328,9 +329,13 @@ class TestRevive:
         assert vitals.get_events() == []
 
     def test_revive_on_a_dead_person_raises_domain_exception(self) -> None:
-        """死んだ人の revive は PersonNotDownException を投げる。"""
-        with pytest.raises(PersonNotDownException):
-            _dead().revive(Rate(0.6), WorldTick(9))
+        """死んだ人の revive は PersonAlreadyDeadException を投げ、死んだままでイベントをためない。"""
+        vitals = _dead()
+
+        with pytest.raises(PersonAlreadyDeadException):
+            vitals.revive(Rate(0.6), WorldTick(9))
+        assert vitals.is_dead()
+        assert vitals.get_events() == []
 
 
 class TestPassTimeDeath:

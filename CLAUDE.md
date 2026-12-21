@@ -130,7 +130,17 @@ Bounded Context として境界を守れているのは Being だけです。経
 
 ゲームの側は、`domain/` の下をフォルダ (`world_graph`、`player`、`monster` など) に分けていますが、Bounded Context としての境界はまだ守れていません。境界の引き直しは、シナリオエンジンのモデリング (#1339) で行います。
 
-エージェントの 1 ターンの流れ: 担当エージェント選定 → 現在状態と直近イベントの収集 → `prompt_builder.py` が環境の材料 (案内・場面・目的・締め) を集め、Being の作業記憶 (`being/domain/working_memory.py`、D1630-3) からシステム / ユーザプロンプトを組む → LLM がツール呼び出しを返す → 実行 → ドメインイベントが観測に変換され短期記憶へ入る (短期記憶を畳むときと環境を離れるときに、本人がエピソードを書き起こす)。詳細は `application/llm/services/world_llm_turn/` (Phase A / B とツールの実行) と `application/llm/services/prompt_builder.py`。
+エージェントの 1 ターンの流れ (新しい世界):
+
+1. `PlayRounds` が巡りを開き、行動できる人の中から、この巡りにターンの回る人を `TurnRounds` が決める
+2. 世界が、その人の場面 (`DescribeScene`) と選べる操作 (`OfferActionChoices`) を渡す
+3. Being の `ChooseAction` が、作業記憶 (`being/domain/working_memory.py`) からシステム / ユーザプロンプトを組み、LLM がツール呼び出しで 1 手を選ぶ。思い出す・目次を直すツールは Being の中で済み、世界には渡らない
+4. `TakeChosenAction` が、選んだ 1 手を世界で行う。結果は `DescribeActionTaken` が本人向けの文にし、`ReceiveActionTaken` が本人の短期記憶に残す
+5. 人には、世界のドメインイベントが観測に変換されて (`DeliverPerceptionOfCommittedEvents`) 短期記憶へ入る。行動を選んでいる途中の人の分は、ターンの終わりまで `TurnRounds` が預かる
+6. `EndBeingTurn` が Being のターンを終える。短期記憶の範囲が埋まると、裏でいきさつとエピソードを書き起こす。残りの出来事のエピソードは、環境を離れるときに書く (`LeaveEnvironment`)
+7. この巡りにターンの回る人が全員終えると、巡りを閉じて世界の時間を 1 tick 進める (`AcceptWorldTimePassage`)。途中で世界が終わったときは、時間は進まない
+
+本命の run では、全員の場面を先に組んでから LLM を並べて呼び、返ってきた順に 4 以降を行う。詳細は `play_session/application/` の `play_rounds.py` と `beings_taking_turns.py`、`being/application/choose_action.py`。部品を組み立てる所は `experiment/infrastructure/game_world_play.py` の `GameWorldPlay`。
 
 ## コーディング規約
 
