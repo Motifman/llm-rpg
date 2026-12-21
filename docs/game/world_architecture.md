@@ -18,12 +18,9 @@
 | 天候の更新 | [`SpotGraphEnvironmentStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_environment_stage_service.py) |
 | 時刻・昼夜 | [`SpotGraphDayNightStageService`](../../src/ai_rpg_world/application/world_graph/spot_graph_day_night_stage_service.py) |
 | 攻撃の調整 | [`SpotAttackOrchestrator`](../../src/ai_rpg_world/application/world_graph/spot_attack_orchestrator.py) |
-| 観測するイベントの集合 | [`observed_event_registry.py`](../../src/ai_rpg_world/application/observation/services/observed_event_registry.py) |
-| 配信先と観測文 | [`recipient_strategies/`](../../src/ai_rpg_world/application/observation/services/recipient_strategies/)と[`formatters/`](../../src/ai_rpg_world/application/observation/services/formatters/) |
 
 旧 `WorldQueryService` やタイル向けの `DefaultCurrentStateFormatter` は削除済み。
-新しい観測を追加する際は、過去のイベント一覧を現在の登録表として扱わず、
-[trace観測性レビュー](../trace_observability_review.md)に従って発火・配信・表示を確認する。
+観測の配信先と文を決めるコード、発言と出会いの記録は、#2668 で消した。
 
 ## 削除した実装と残る領域
 
