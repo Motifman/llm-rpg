@@ -1,5 +1,7 @@
 # 実験 01 — 背景画像生成プロンプト
 
+> この文書は当時の設計の記録。下に出てくる `data/scenarios/abandoned_hospital.json` は、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。新しい世界の YAML には移していない。
+
 `abandoned_hospital` のスポット背景を生成するためのプロンプト集。ランタイム上のスポットは `data/scenarios/abandoned_hospital.json` を正本とし、ここでは「引いた視点でも明らかにその場にあるもの」だけを入れる。
 
 ## 共通方針

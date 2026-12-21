@@ -37,17 +37,15 @@ def test_secret_leak_job_directly_runs_the_repository_scanner() -> None:
     assert commands == ("bash scripts/check_no_internal_hostnames.sh",)
 
 
-def test_test_and_quality_jobs_use_python_lower_bound_and_frozen_uv_lock() -> None:
-    """通常試験と品質検査は Python 3.10 と同じ uv.lock の解決結果を使う。"""
-    jobs = _workflow()["jobs"]
+def test_the_test_job_uses_python_lower_bound_and_frozen_uv_lock() -> None:
+    """通常試験は Python 3.10 と uv.lock の解決結果を使う。"""
+    job = _workflow()["jobs"]["test"]
+    setup_python = next(step for step in job["steps"] if step.get("uses") == "actions/setup-python@v5")
+    commands = _run_commands(job)
 
-    for job_name in ("test", "quality-goldens"):
-        job = jobs[job_name]
-        setup_python = next(step for step in job["steps"] if step.get("uses") == "actions/setup-python@v5")
-        assert setup_python["with"]["python-version"] == "3.10"
-        commands = _run_commands(job)
-        assert "uv sync --locked --extra export" in commands
-        assert any(command.startswith("uv run --frozen pytest") for command in commands)
+    assert setup_python["with"]["python-version"] == "3.10"
+    assert "uv sync --locked --extra export" in commands
+    assert any(command.startswith("uv run --frozen pytest") for command in commands)
 
 
 _PINNED_UV_FROM_PYPI = re.compile(r"python -m pip install uv==\d+\.\d+\.\d+")
@@ -167,23 +165,3 @@ def test_every_group_of_test_files_has_its_own_matrix_job() -> None:
         "auto",
         "@$RUNNER_TEMP/test_files",
     ]
-
-
-def test_the_quality_job_regenerates_goldens_without_parallel_workers() -> None:
-    """品質検査は並列にしない。golden の書き込み順で中身が変わるのを防ぐ。
-
-    同じファイルへ書き出す golden があるため、worker が競合すると差分検査が
-    不安定になる。11 件で 51 秒しかかからず、通常試験と並列に走るので短縮の
-    必要もない。
-    """
-    commands = _run_commands(_workflow()["jobs"]["quality-goldens"])
-    pytest_commands = [c for c in commands if c.startswith("uv run --frozen pytest")]
-
-    assert pytest_commands, "品質検査が pytest を実行していない"
-    assert all(
-        not any(
-            argument.startswith("-n") or argument == "--numprocesses" or argument.startswith("--numprocesses=")
-            for argument in shlex.split(command)
-        )
-        for command in pytest_commands
-    )

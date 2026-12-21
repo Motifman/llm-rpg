@@ -80,8 +80,8 @@ def test_each_event_calls_its_method_after_commit(event_type, owner, method) -> 
 
 
 @pytest.mark.parametrize("event_type,owner,method", _CASES)
-def test_after_commit_failure_is_traced_and_other_deliveries_continue(event_type, owner, method) -> None:
-    """確定後の 6 件の各受け手が失敗しても後続を試し、traceに残して例外を返し、保存は戻さない。"""
+def test_after_commit_failure_is_reported_and_other_deliveries_continue(event_type, owner, method) -> None:
+    """確定後の 6 件の各受け手が失敗しても後続を試し、失敗を知らせて例外を返し、保存は戻さない。"""
     from ai_rpg_world.application.common.exceptions import CommandPostCommitException
     from ai_rpg_world.domain.common.domain_event import BaseDomainEvent, DomainEvent
     from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee
@@ -102,8 +102,4 @@ def test_after_commit_failure_is_traced_and_other_deliveries_continue(event_type
     assert store.next_monster_id == changed
     assert delivered == events
     assert caught.value.handoff_error is failure
-    failures = scope.trace.of_kind("world_tick_unit_failed")
-    assert len(failures) == 1
-    assert failures[0].payload["target_id"] == event_type.__name__
-    assert failures[0].payload["error_message"] == "受け手の失敗"
-    assert failures[0].payload["continued"] is True
+    assert scope.delivery_failures == [(events[0], failure)]
