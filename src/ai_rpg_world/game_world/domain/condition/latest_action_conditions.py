@@ -48,7 +48,7 @@ class TicksSinceLastActionAtLeastCondition(LeafCondition):
 
     def holds(self, facts: WorldFacts, trigger: Trigger) -> bool:
         last_done = facts.latest_actions().last_done_at(self.who.person_in(trigger), self.action)
-        return self.since.waiting_since(last_done, facts).has_passed(self.ticks, facts.now())
+        return self.since.waiting_since(last_done, facts).has_passed(facts.ticks_to_wait(self.ticks), facts.now())
 
     def _requirements_besides_text(self) -> Requirements:
         return self.who.requirements().combined_with(self.since.requirements())

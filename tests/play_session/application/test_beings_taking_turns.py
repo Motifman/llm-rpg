@@ -700,7 +700,7 @@ class TestMemoOfferedToBeings:
 
         first = completion.calls[0]
         assert (
-            "【メモの書き方】\n- 行動の tool の `memo` に、あとで使いたいことを書ける。" in first.messages[0]["content"]
+            "【メモの書き方】\n- 行動のツールの `memo` に、あとで使いたいことを書ける。" in first.messages[0]["content"]
         )
         actions = [
             tool for tool in first.tools if tool["function"]["name"] not in {"episode_recall", "episode_revise_index"}

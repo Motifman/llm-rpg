@@ -250,7 +250,7 @@ class ActionTools:
                 place[argument] = path[-1]
 
     def candidate_table(self) -> Description | None:
-        """できる・できないとその理由は書かない。できない候補を選べば、世界がそのとき理由を付けて断る。"""
+        """できない理由は書かない。できない候補を選べば、世界がそのとき理由を付けて断る。"""
         lines = [line for choice in self._choices.choices for line in self._listed_lines(choice)]
         note = self._choices.note
         if not lines and note is None:
@@ -390,7 +390,8 @@ def _shown_name(name: str, outlined: frozenset[str]) -> str:
 
 
 def _asks_for(candidate: Candidate, outlined: frozenset[str]) -> str:
-    return _asks_text(candidate.values, outlined)
+    note = "" if candidate.note is None else f" ({candidate.note})"
+    return note + _asks_text(candidate.values, outlined)
 
 
 def _asks_text(values: Sequence[ChoiceValue], outlined: frozenset[str]) -> str:

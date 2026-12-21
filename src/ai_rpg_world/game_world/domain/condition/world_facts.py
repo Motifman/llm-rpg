@@ -40,11 +40,17 @@ from ai_rpg_world.game_world.domain.declaration.time_and_weather import (
 )
 from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import ItemInstanceId
 from ai_rpg_world.game_world.domain.rules.world_rules import WorldRules
-from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, WorldTick
+from ai_rpg_world.game_world.domain.value_object import MonsterId, ObjectId, PersonId, SpotId, Ticks, WorldTick
 
 
 class WorldFacts(Protocol):
     def now(self) -> WorldTick: ...
+
+    def ticks_to_wait(self, declared: Ticks) -> Ticks:
+        """何かが起きてからの時間を待つ条件は、待つ長さをここに尋ねる。直に比べると【選べる操作】の「まだできない」から漏れる (D2702)。"""
+        ...
+
+    def as_if_waits_were_over(self) -> WorldFacts: ...
 
     def rules(self) -> WorldRules: ...
 

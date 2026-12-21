@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from scripts.build_run_analysis import main
 
-from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, record_run, result, told
+from tests.support.recorded_run_files import CHOOSING, WRITING, change_call, forgotten, record_run, result, told
 
 _THOUGHT = "ここは静かにしておこう。"
 
@@ -68,6 +68,25 @@ class TestMaterialToRead:
         assert hands.count("鐘が鳴った。") == 1 and "E1 [1 日目] 鐘が鳴った。" in hands
         assert "ほかの手にも出た出来事: E1" in hands.partition("[te2]")[2]
         assert "E2 [1 日目] 雨が降った。" in hands
+
+    @pytest.mark.parametrize(
+        ("ending", "words"),
+        [
+            (
+                {"forgotten_without_backstory": [forgotten(0, 3)]},
+                "忘れたこと:\n  エイダ: 4 巡り目に、1 巡り目までの出来事 3 件を忘れた\n",
+            ),
+            ({"forgotten_without_backstory": []}, "忘れたこと: 0 回\n"),
+            ({}, "忘れたこと: 記録に無い\n"),
+        ],
+    )
+    def test_forgotten_ranges_are_told_to_the_reader(self, ending: dict[str, Any], words: str, tmp_path: Path) -> None:
+        """いきさつ無しで忘れた範囲は、だれの、どの巡りまでの出来事かが材料に出る。数えて 0 の run と、数えていない前の run は分かれる。"""
+        run = record_run(tmp_path / "r", {"a": CHOOSING}, {}, ending=ending)
+
+        assert main([str(run), "--material", str(tmp_path / "m.txt")]) == 0
+
+        assert f"いきさつ無しで古い出来事を{words}" in (tmp_path / "m.txt").read_text(encoding="utf-8")
 
 
 class TestWrittenPartsOfThePage:

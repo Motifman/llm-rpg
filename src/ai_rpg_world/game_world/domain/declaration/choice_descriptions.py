@@ -32,6 +32,7 @@ class ChoiceDescriptions:
     duration_minutes: str
     duration_turns: str
     listing_note: str
+    not_yet_note: str
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "by_choice", MappingProxyType(dict(self.by_choice)))
@@ -54,6 +55,7 @@ class ChoiceDescriptions:
             if not text.endswith("。") or _names_in(text):
                 raise ValueOutOfRangeException(f"ChoiceDescriptions.{name} must end a sentence, got {text!r}")
         for name, text, names in (
+            ("not_yet_note", self.not_yet_note, frozenset[str]()),
             ("duration_hours", self.duration_hours, frozenset({"hours"})),
             ("duration_minutes", self.duration_minutes, frozenset({"minutes"})),
             ("duration_turns", self.duration_turns, frozenset({"turns"})),

@@ -45,9 +45,11 @@ def _mine(root: Path, everyone_at: str, *replacements: tuple[str, str], at_tick_
     return path
 
 
-def _prompts_of_gen(root: Path, scenario: Path, moves: dict[str, list[Move]], rounds: int) -> list[str]:
+def _prompts_of_gen(
+    root: Path, scenario: Path, moves: dict[str, list[Move]], rounds: int, *, turns_at_once: bool = False
+) -> list[str]:
     choosing = _ByPerson(moves)
-    _play(scenario, root, choosing, rounds, resuming=False, turns_at_once=False)
+    _play(scenario, root, choosing, rounds, resuming=False, turns_at_once=turns_at_once)
     return choosing.prompts["ゲン"]
 
 
@@ -55,6 +57,12 @@ def _offered_toward_sayo(prompt: str) -> set[str]:
     """【選べる操作】のサヨの行に並ぶ操作。行が無ければ空。"""
     row = re.search(r'^"サヨ": (.+)$', prompt, re.MULTILINE)
     return set() if row is None else set(re.findall(r'"([^"]+)"', row.group(1)))
+
+
+def _waiting_toward_sayo(prompt: str) -> set[str]:
+    """【選べる操作】のサヨの行で「(まだできない)」と付く操作。"""
+    row = re.search(r'^"サヨ": (.+)$', prompt, re.MULTILINE)
+    return set() if row is None else set(re.findall(r'"([^"]+)" \(まだできない\)', row.group(1)))
 
 
 class TestPump:
@@ -109,6 +117,7 @@ class TestActsOnPeople:
         assert f"「サヨ」に「{how}」は、いまできなかった。相手はもう息をしていなかった。" in dead[-1]
         assert '"サヨ" (死亡している) 持ち物: カンテラ、カンテラの油、カンテラの油、カンテラの油' in dead[-1]
 
+    @pytest.mark.parametrize("turns_at_once", [True, False], ids=["at_once", "one_by_one"])
     @pytest.mark.parametrize(
         ("how", "refused"),
         [
@@ -117,30 +126,37 @@ class TestActsOnPeople:
         ],
         ids=["strike", "pickpocket"],
     )
-    def test_act_leaves_the_list_until_it_can_be_done_again(self, tmp_path: Path, how: str, refused: str) -> None:
-        """サヨを殴る (抜き取る) と、3 tick 経つまでその操作だけが並ばず、選べば理由つきで断られる。経てばまた並ぶ。"""
+    def test_act_is_marked_until_it_can_be_done_again(
+        self, tmp_path: Path, how: str, refused: str, turns_at_once: bool
+    ) -> None:
+        """サヨを殴る (抜き取る) と、3 tick 経つまでその操作だけに「(まだできない)」と付き、選べば理由だけで断られる。経てば印が取れる (#2702)。"""
         other = _PICK if how == _STRIKE else _STRIKE
         scenario = _mine(tmp_path, "assembly_hall")
 
         before, resting, *later = _prompts_of_gen(
-            tmp_path, scenario, {"ゲン": [_toward_sayo(how), _toward_sayo(how)]}, rounds=8
+            tmp_path,
+            scenario,
+            {"ゲン": [_toward_sayo(how), _toward_sayo(how)]},
+            rounds=8,
+            turns_at_once=turns_at_once,
         )
 
-        assert _offered_toward_sayo(before) == {how, other}
-        assert _offered_toward_sayo(resting) == {other}
-        assert refused in later[-1]
-        assert _offered_toward_sayo(later[-1]) == {how, other}
+        assert {frozenset(_offered_toward_sayo(prompt)) for prompt in (before, resting, later[-1])} == {
+            frozenset({how, other})
+        }
+        assert [_waiting_toward_sayo(prompt) for prompt in (before, resting, later[-1])] == [set(), {how}, set()]
+        assert refused in later[-1] and f"「{how}」は、いまできなかった" not in later[-1]
 
     def test_robbing_the_fallen_waits_three_ticks_before_the_next(self, tmp_path: Path) -> None:
-        """倒れたサヨから奪ったすぐあとは、奪う操作が並ばず、選んでも「まだ手が離せなかった」と断られる。3 tick 経てばまた並ぶ。"""
+        """倒れたサヨから奪ったすぐあとは、奪う操作に「(まだできない)」と付き、選んでも「まだ手が離せなかった」と断られる。3 tick 経てば印が取れる (#2702)。"""
         scenario = _mine(tmp_path, "assembly_hall", at_tick_2=_SAYO_FALLS)
         rob = _toward_sayo(_LOOT, "カンテラの油")
 
         prompts = _prompts_of_gen(tmp_path, scenario, {"ゲン": [("wait", {}), rob, rob]}, rounds=10)
 
         fallen = [prompt for prompt in prompts if '"サヨ" (倒れて動かない)' in prompt]
-        first, resting, *later = [_offered_toward_sayo(prompt) for prompt in fallen]
-        assert (first, resting, later[-1]) == ({_LOOT}, set(), {_LOOT})
+        first, resting, *later = [(_offered_toward_sayo(p), _waiting_toward_sayo(p)) for p in fallen]
+        assert (first, resting, later[-1]) == (({_LOOT}, set()), ({_LOOT}, {_LOOT}), ({_LOOT}, set()))
         assert "まだ手が離せなかった。" in fallen[-1]
         assert "持ち物: カンテラ、カンテラの油、カンテラの油\n" in fallen[-1]
 
