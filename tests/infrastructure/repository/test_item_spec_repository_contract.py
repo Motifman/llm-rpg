@@ -1,14 +1,10 @@
-"""ItemSpecRepository の 2 実装が同じ型を返すことを固定する契約試験。
+"""InMemoryItemSpecRepository の取得系が、ItemSpec をそのままの中身で返すことを固定する。
 
-インメモリ実装だけが ItemSpecReadModel を返していた時期があり、
-`to_item_spec()` を呼ぶ呼び出し側は SQLite 配線で AttributeError になった
-(Issue #1364)。この試験は、同じ ID / 条件を両実装に与えて、返る型が
-ItemSpec で一致することを見張る。
+ItemSpecReadModel を返していた時期があり、`to_item_spec()` を呼ぶ呼び出し側が
+別の実装で AttributeError になった (Issue #1364)。
 """
 
 from __future__ import annotations
-
-import sqlite3
 
 import pytest
 
@@ -19,10 +15,6 @@ from ai_rpg_world.domain.item.value_object.item_spec_id import ItemSpecId
 from ai_rpg_world.domain.item.value_object.max_stack_size import MaxStackSize
 from ai_rpg_world.infrastructure.repository.in_memory_item_spec_repository import (
     InMemoryItemSpecRepository,
-)
-from ai_rpg_world.infrastructure.repository.sqlite_item_spec_repository import (
-    SqliteItemSpecRepository,
-    SqliteItemSpecWriter,
 )
 
 _SPEC_ID = ItemSpecId(4001)
@@ -66,24 +58,13 @@ def _in_memory_repository() -> ItemSpecRepository:
     return repo
 
 
-def _sqlite_repository() -> ItemSpecRepository:
-    connection = sqlite3.connect(":memory:")
-    connection.row_factory = sqlite3.Row
-    writer = SqliteItemSpecWriter.for_standalone_connection(connection)
-    writer.replace_spec(_seeded_spec())
-    writer.replace_spec(_lantern_spec())
-    return SqliteItemSpecRepository.for_connection(connection)
-
-
-@pytest.fixture(params=["in_memory", "sqlite"])
-def repository(request: pytest.FixtureRequest) -> ItemSpecRepository:
-    if request.param == "in_memory":
-        return _in_memory_repository()
-    return _sqlite_repository()
+@pytest.fixture
+def repository() -> ItemSpecRepository:
+    return _in_memory_repository()
 
 
 class TestItemSpecRepositoryReturnType:
-    """ItemSpecRepository の取得系が、実装に依らず ItemSpec を返すことを保証する。"""
+    """ItemSpecRepository の取得系が ItemSpec を返すことを保証する。"""
 
     def test_find_by_id_returns_item_spec(self, repository: ItemSpecRepository) -> None:
         """投入済みの ID を渡すと ItemSpec が返り、名前が投入内容と一致する。"""
@@ -140,7 +121,7 @@ class TestItemSpecRepositoryReturnType:
 
 
 class TestItemSpecRepositoryKeepsScenarioDefinedFields:
-    """作者がシナリオに書く光源・腐敗・疲労回復が、実装に依らず保たれることを保証する。"""
+    """作者がシナリオに書く光源・腐敗・疲労回復が保たれることを保証する。"""
 
     def test_is_light_source_survives(self, repository: ItemSpecRepository) -> None:
         """is_light_source=True で投入した spec は、取得しても True のまま返る。"""

@@ -1,16 +1,12 @@
-"""主体を知らない受け手に届けなかった観測が、ターンも積まず移動も止めないことを保証する (#1531)。"""
+"""主体を知らない受け手に届けなかった観測が、ターンを積まないことを保証する (#1531)。"""
 
 from __future__ import annotations
 
-from datetime import datetime
 from unittest.mock import MagicMock
 
 from ai_rpg_world.application.observation.contracts.dtos import (
     ObservationOutput,
     WithheldFromStrangers,
-)
-from ai_rpg_world.application.observation.handlers.observation_event_handler import (
-    ObservationEventHandler,
 )
 from ai_rpg_world.application.observation.services.observation_appender import (
     ObservationAppender,
@@ -40,32 +36,6 @@ def _remote_revive() -> ObservationOutput:
 
 def _withholding_appender(buffer: DefaultObservationContextBuffer) -> ObservationAppender:
     return ObservationAppender(buffer=buffer, recipient_view=lambda _pid, out: out.as_subject_unknown())
-
-
-class TestObservationEventHandler:
-    """ObservationEventHandler が、届けなかった観測ではターンを積まず移動を止めないことを保証する。"""
-
-    def test_withheld_observation_neither_schedules_nor_interrupts(self) -> None:
-        """受け手に届けなかった観測では、turn_scheduler も movement_interruption も呼ばれない。"""
-        pipeline = MagicMock()
-        pipeline.run.return_value = [(_RECIPIENT, _remote_revive())]
-        scheduler = MagicMock()
-        movement = MagicMock()
-        buffer = DefaultObservationContextBuffer()
-        handler = ObservationEventHandler(
-            pipeline=pipeline,
-            appender=_withholding_appender(buffer),
-            timestamp_resolver=MagicMock(**{"resolve_occurred_at.return_value": datetime.now()}),
-            movement_interruption=movement,
-            turn_scheduler=scheduler,
-            unit_of_work_factory=MagicMock(),
-        )
-
-        handler._handle_impl(object())
-
-        assert buffer.get_observations(_RECIPIENT) == []
-        scheduler.maybe_schedule.assert_not_called()
-        movement.maybe_cancel.assert_not_called()
 
 
 class _Runtime:

@@ -32,15 +32,11 @@ from ai_rpg_world.domain.player.exception import (
     PlayerNotDownedException,
     SpeechValidationException,
 )
-from ai_rpg_world.domain.player.value_object.base_stats import BaseStats
-from ai_rpg_world.domain.player.value_object.exp_table import ExpTable
 from ai_rpg_world.domain.player.value_object.gold import Gold
-from ai_rpg_world.domain.player.value_object.growth import Growth
 from ai_rpg_world.domain.player.value_object.hp import Hp
 from ai_rpg_world.domain.player.value_object.mp import Mp
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.player.value_object.stamina import Stamina
-from ai_rpg_world.domain.player.value_object.stat_growth_factor import StatGrowthFactor
 from ai_rpg_world.domain.world.value_object.coordinate import Coordinate
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 
@@ -814,25 +810,10 @@ class TestPlayerStatusAggregate:
         assert events[0].content == "hello"
 
     class TestStatusEffects:
-        def test_effective_stats_with_multiplicative_buffs_via_domain_service(self):
-            # 実効ステータスはアプリ層で compute_effective_stats を使用する
+        def test_cleanup_keeps_only_unexpired_effects(self):
+            """期限切れと期限内の効果を 1 つずつ持つとき、清掃すると期限内の効果だけが残る。"""
             from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
             from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-            from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
-            from ai_rpg_world.domain.common.value_object import WorldTick
-
-            aggregate = create_test_status_aggregate(base_stats=create_test_base_stats(attack=20))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(100)))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.2, WorldTick(100)))
-
-            effective_stats = compute_effective_stats(aggregate.base_stats, aggregate.active_effects, WorldTick(10))
-            assert effective_stats.attack == 36  # 20 * 1.5 * 1.2
-
-        def test_effective_stats_filters_expired_effects_via_domain_service(self):
-            """期限切れを計算から除外し、清掃後は期限内の効果だけを保持する。"""
-            from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
-            from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-            from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
             from ai_rpg_world.domain.common.value_object import WorldTick
 
             aggregate = create_test_status_aggregate(base_stats=create_test_base_stats(attack=20))
@@ -840,24 +821,9 @@ class TestPlayerStatusAggregate:
             active_effect = StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(20))
             aggregate.add_status_effect(active_effect)
 
-            effective_stats = compute_effective_stats(aggregate.base_stats, aggregate.active_effects, WorldTick(10))
-            assert effective_stats.attack == 30  # 20 * 1.5 のみ（期限切れは除外）
             aggregate.cleanup_expired_effects(WorldTick(10))
             assert len(aggregate.active_effects) == 1
             assert aggregate.active_effects == [active_effect]
-
-        def test_buff_and_debuff_stacking_via_domain_service(self):
-            from ai_rpg_world.domain.combat.enum.combat_enum import StatusEffectType
-            from ai_rpg_world.domain.combat.value_object.status_effect import StatusEffect
-            from ai_rpg_world.domain.common.service.effective_stats_domain_service import compute_effective_stats
-            from ai_rpg_world.domain.common.value_object import WorldTick
-
-            aggregate = create_test_status_aggregate(base_stats=create_test_base_stats(attack=20))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_UP, 1.5, WorldTick(100)))
-            aggregate.add_status_effect(StatusEffect(StatusEffectType.ATTACK_DOWN, 0.5, WorldTick(100)))
-
-            effective_stats = compute_effective_stats(aggregate.base_stats, aggregate.active_effects, WorldTick(10))
-            assert effective_stats.attack == 15  # 20 * 1.5 * 0.5
 
 
 class TestPlayerStatusAttentionLevel:

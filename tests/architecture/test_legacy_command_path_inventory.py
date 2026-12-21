@@ -46,9 +46,6 @@ _MANDATORY_SCOPE_PATHS = {
 }
 
 _LEGACY_UNIT_OF_WORK_PATHS = {
-    "application/guild/services/guild_command_service.py",
-    "application/quest/services/quest_command_service.py",
-    "application/shop/services/shop_command_service.py",
     "application/social/services/notification_command_service.py",
     "application/social/services/notification_event_handler_service.py",
     "application/social/services/post_command_service.py",
@@ -57,9 +54,6 @@ _LEGACY_UNIT_OF_WORK_PATHS = {
 }
 
 _LEGACY_UNIT_OF_WORK_FACTORY_PATHS = {
-    "application/observation/handlers/observation_event_handler.py",
-    "application/quest/handlers/quest_progress_handler.py",
-    "application/shop/handlers/shop_event_handler.py",
     "application/social/services/notification_event_handler_service.py",
     "application/social/services/relationship_event_handler_service.py",
 }
