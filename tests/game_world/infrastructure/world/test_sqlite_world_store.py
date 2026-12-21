@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 
@@ -30,8 +31,11 @@ from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import 
     WorldSessionEndedException,
     WorldSessionStillOpenException,
 )
-from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
-from ai_rpg_world.persistence.stored_memento_exception import MementoNotStorableException
+from ai_rpg_world.persistence.aggregate_codecs import AggregateCodecs, StoredMemento
+from ai_rpg_world.persistence.stored_memento_exception import (
+    MementoNotStorableException,
+    StoredMementoUnreadableException,
+)
 from tests.game_world.application.world_store_contract import (
     BELL,
     ROPE,
@@ -42,6 +46,7 @@ from tests.game_world.application.world_store_contract import (
 from tests.game_world.support.world_design_for_tests import compose_world, nouns, spot
 
 _HASH = "hash-of-the-scenario"
+_NOW = WorldTimePassing(WorldTick(3))
 
 
 def _empty(path: Path | str, design: WorldDesign) -> SqliteWorldStore:
@@ -283,6 +288,84 @@ class TestSqliteWorldStoreStartingWhileSessionOpen:
 
         with pytest.raises(WorldSessionStillOpenException):
             store.start_world([WorldFlags.start(WORLD)])
+
+
+class TestSqliteWorldStoreReadingUnchangedRows:
+    """SqliteWorldStore が、行が変わらないあいだは memento を読み取り直さず、変わった行は必ず読み取り直すことを保証する。"""
+
+    @pytest.fixture
+    def rows_read(self, monkeypatch: pytest.MonkeyPatch) -> list[StoredMemento]:
+        read: list[StoredMemento] = []
+        original = AggregateCodecs.memento
+
+        def recorded(codecs: AggregateCodecs, stored: StoredMemento, memento_type: type[object]) -> object:
+            read.append(stored)
+            return original(codecs, stored, memento_type)
+
+        monkeypatch.setattr(AggregateCodecs, "memento", recorded)
+        return read
+
+    def test_unchanged_row_is_parsed_once(self, tmp_path: Path, rows_read: list[StoredMemento]) -> None:
+        """同じ行を 3 回の範囲で続けて引いても、文から memento を読み取るのは最初の 1 回だけ。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+
+        raised = [store.read(lambda facts: facts.flags().is_raised(BELL)) for _ in range(3)]
+
+        assert raised == [False, False, False]
+        assert len(rows_read) == 1
+
+    def test_change_rolled_back_is_not_seen_by_the_next_scope(self, tmp_path: Path) -> None:
+        """使い回すのは memento だけで集約は毎回作るので、範囲の中で旗を立てて巻き戻すと、次の範囲では下りている。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is False
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, _NOW)
+        session.roll_back()
+
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is False
+
+    def test_row_changed_by_a_commit_is_parsed_again(self, tmp_path: Path, rows_read: list[StoredMemento]) -> None:
+        """確定で行が変わると、次の範囲は新しい行を読み取り直し、変わったあとの中身を見る。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+        session = store.session()
+        session.aggregates().flags().raise_flag(BELL, _NOW)
+        session.commit()
+
+        assert store.read(lambda facts: facts.flags().is_raised(BELL)) is True
+        assert len(rows_read) == 2
+
+    def test_row_whose_version_changed_is_not_taken_for_the_one_read_before(self, tmp_path: Path) -> None:
+        """文が同じでも形の版が違う行は、前に読んだものを使わず、読めない行として StoredMementoUnreadableException を投げる。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+        store.read(lambda facts: facts.flags().is_raised(BELL))
+        store._connection.execute("UPDATE world_state SET version = version + 1 WHERE kind = 'world_flags'")
+
+        with pytest.raises(StoredMementoUnreadableException, match="version"):
+            store.read(lambda facts: facts.flags().is_raised(BELL))
+
+    def test_mementos_kept_do_not_outnumber_the_rows_of_the_world(self, tmp_path: Path) -> None:
+        """品物を持ち込んで読み、世界から取り除くことを 5 回繰り返しても、持っている memento の数は世界の行の数を超えない。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), ItemSerialCounter.start(WORLD))
+        for tick in range(5):
+            session = store.session()
+            item = session.aggregates().bring_item_into_world(ROPE, WorldTick(tick))
+            session.commit()
+            session = store.session()
+            session.aggregates().take_item_out_of_world(item)
+            session.commit()
+
+        rows = store._connection.execute("SELECT COUNT(*) FROM world_state").fetchone()[0]
+        assert (rows, len(store._last_read._by_row)) == (1, 1)
+
+    def test_reading_from_another_thread_is_refused(self, tmp_path: Path) -> None:
+        """接続を開いたスレッドの外から読むと sqlite3.ProgrammingError になるので、使い回す memento を 2 つのスレッドが同時に触ることは無い。"""
+        store = _created(tmp_path / "world.sqlite", design_with_bell(), WorldFlags.start(WORLD))
+
+        with ThreadPoolExecutor(max_workers=1) as threads:
+            reading = threads.submit(store.read, lambda facts: facts.flags().is_raised(BELL))
+
+            with pytest.raises(sqlite3.ProgrammingError, match="thread"):
+                reading.result()
 
 
 class TestSqliteWorldStoreItemIdsAcrossReopening:
