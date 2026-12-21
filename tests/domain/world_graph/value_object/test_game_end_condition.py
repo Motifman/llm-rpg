@@ -50,7 +50,7 @@ class TestUnknownConditionTypeIsRejected:
         """宣言済みの全条件型は「未知」で落ちない (必須値欠落での拒否は許容)。
 
         分岐の有無だけを見る。どのフィールドが必須かは
-        ``test_scenario_loader.py`` の必須フィールド表が持つ。
+        ``test_game_end_condition_required_fields.py`` の必須フィールド表が持つ。
         """
         try:
             GameEndCondition(condition_type=condition_type)

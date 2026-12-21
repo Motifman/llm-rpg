@@ -17,7 +17,7 @@
 | スポット・経路・作用・音の世界 | [`domain/world_graph/`](../../src/ai_rpg_world/domain/world_graph/) |
 
 旧 `WorldQueryService` やタイル向けの `DefaultCurrentStateFormatter` は削除済み。
-観測の配信先と文を決めるコード、発言と出会いの記録、時間を進める処理 (移動・天候・昼夜・出現・死の猶予)、シナリオの JSON を読む `ScenarioLoader` は、#2668 で消した。
+観測の配信先と文を決めるコード、発言と出会いの記録、時間を進める処理 (移動・天候・昼夜・出現・死の猶予)、シナリオの JSON とそれを読む `ScenarioLoader` は、#2668 で消した。
 
 ## 削除した実装と残る領域
 
