@@ -19,9 +19,10 @@ _Enum = TypeVar("_Enum", bound=Enum)
 def exact_fields(raw: object, keys: Collection[str]) -> Mapping[str, object]:
     if not isinstance(raw, dict):
         raise StoredMementoUnreadableException(f"expected an object, got {raw!r}")
-    unknown = sorted(repr(key) for key in raw.keys() - set(keys))
-    missing = sorted(set(keys) - raw.keys())
-    if unknown or missing:
+    expected = set(keys)
+    if raw.keys() != expected:
+        unknown = sorted(repr(key) for key in raw.keys() - expected)
+        missing = sorted(expected - raw.keys())
         raise StoredMementoUnreadableException(f"unknown keys {unknown}, missing keys {missing}")
     return raw
 
