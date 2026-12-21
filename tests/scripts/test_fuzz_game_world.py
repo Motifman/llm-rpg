@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT))
@@ -25,7 +26,8 @@ from scripts.fuzz_scenario_with_random_agents import (  # noqa: E402
 
 from ai_rpg_world.being.application.action_tools import ActionTools  # noqa: E402
 from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply  # noqa: E402
-from ai_rpg_world.being.contract import Description  # noqa: E402
+from ai_rpg_world.being.contract import Description, Orientation  # noqa: E402
+from ai_rpg_world.being.domain.working_memory import Section, WorkingMemory  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.choice_results import ChoiceResultsWritten  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.choice_results_watched import (  # noqa: E402
@@ -34,8 +36,15 @@ from ai_rpg_world.experiment.infrastructure.choice_results_watched import (  # n
 )
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCallContext  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import LlmCallCapture  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.private_briefings_watched import PrivateBriefingsWatched  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.standing_guidance_watched import (  # noqa: E402
+    StandingGuidanceWatched,
+    sections_pointed_but_absent,
+)
+from ai_rpg_world.game_world.domain.declaration.choice_descriptions import ChoiceDescriptions  # noqa: E402
 from ai_rpg_world.game_world.domain.people.people_seen_by import PeopleSeenBy  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId  # noqa: E402
+from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario  # noqa: E402
 
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
@@ -344,6 +353,161 @@ class TestFuzzFindsNamesOfStrangers:
     def test_summary_says_when_no_stranger_was_in_sight(self) -> None:
         """名前を知らない人のいたターンが 0 のとき、まとめに、漏れを見ていないと出る。"""
         assert "名前を知らない人がいたターン: 0 回 (知らない名前の漏れは見ていない)" in fuzz.summarize([_fuzz(ticks=1)])
+
+
+def _found(result: Any) -> set[tuple[str, str]]:
+    return {(f.kind, f.detail) for f in result.findings}
+
+
+_EVERYONE_IN_THE_MINE = ("ハル", "ミオ", "ゲン", "サヨ")
+_WAIT = {"function": {"name": "wait", "description": ""}}
+_SPEAK = {"function": {"name": "speak", "description": ""}}
+
+
+class TestFuzzFindsBrokenPromptRules:
+    """fuzz が、指した節が無いこと、案内が人や時で変わること、一部の人だけに渡す文がほかの人に出ることを見つけるのを保証する (#2688)。"""
+
+    @pytest.mark.parametrize(
+        ("told", "pointing"),
+        [
+            ("操作は【選べる操作】に並んだもの", "操作は【持ち場】に並んだもの"),
+            ("※ 行き先・人・品物・物は、【現在地と周囲】", "※ 行き先・人・品物・物は、【持ち場】"),
+            ("観測（世界から届いた事象）と", "【持ち場】と"),
+            ("次に取るべき 1 つの行動", "【持ち場】で取るべき 1 つの行動"),
+        ],
+    )
+    def test_section_pointed_by_the_guidance_but_absent_is_found(
+        self, tmp_path: Path, told: str, pointing: str
+    ) -> None:
+        """案内の決まりの文か、毎ターン添える決まった文 (候補表の注、直近の出来事の前置き、締めの一文) が、送る文に無い【持ち場】を指すと、読んだ人ごとに見つける。文の途中に【持ち場】と書いてあるだけでは、節があるとみなさない。"""
+        shutil.copytree(_REPO_ROOT / "data" / "scenarios" / "common", tmp_path / "common")
+        common = tmp_path / "common" / "ja_default.yaml"
+        text = common.read_text(encoding="utf-8")
+        assert told in text
+        common.write_text(text.replace(told, pointing), encoding="utf-8")
+        scenario = tmp_path / "mine_village_v2.yaml"
+        shutil.copy(_MINE_VILLAGE_V2, scenario)
+
+        result = run_random_agents_in_game_world(scenario, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        assert _found(result) == {("section_missing", f"{name}: 【持ち場】") for name in _EVERYONE_IN_THE_MINE}
+
+    @pytest.mark.parametrize(
+        ("line", "absent"), [("【持ち場】は、当番の人だけが使う。", ["持ち場"]), ("【持ち場】", [])]
+    )
+    def test_only_a_line_of_its_own_is_a_section(self, line: str, absent: list[str]) -> None:
+        """見出しだけの行があるときに節があるとみなし、行の先頭でも文が続くものは、節を指しているだけとみなす。"""
+        assert sections_pointed_but_absent("【持ち場】を見る。", f"前の行\n{line}\n次の行", []) == absent
+
+    def test_section_pointed_only_by_a_tool_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """ツールの説明だけが、送る文に無い【持ち場】を指しても見つける。"""
+        _describe_every_tool_as(monkeypatch, "【現在地と周囲】と【持ち場】を見る。")
+
+        assert _found(_fuzz(ticks=1)) == {("section_missing", f"{name}: 【持ち場】") for name in _EVERYONE_IN_THE_MINE}
+
+    def test_guidance_that_changes_by_person_and_by_turn_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """案内の作法に呼び出しごとの数が入ると、先頭がほかの人と違うことと、同じ人の中で変わったことを、違う行を添えて、人ごとに 1 回ずつ見つける。"""
+        sections = WorkingMemory.system_sections
+        calls: list[None] = []
+
+        def numbered(orientation: Orientation, conduct: str, imposed_goal: str | None) -> tuple[Section, ...]:
+            calls.append(None)
+            return sections(orientation, f"残り {len(calls)} 回\n{conduct}", imposed_goal)
+
+        monkeypatch.setattr(WorkingMemory, "system_sections", staticmethod(numbered))
+
+        found = _found(_fuzz(ticks=3))
+
+        assert {kind for kind, _ in found} == {"guidance_changed"}
+        for how in ("案内の先頭が、ほかの人と違う", "システムプロンプトが途中で変わった"):
+            told = [detail for _, detail in found if detail.startswith(f"サヨ: {how}")]
+            assert len(told) == 1 and re.search(r": 「残り \d+ 回」と「残り \d+ 回」$", told[0])
+
+    def test_persona_and_goal_may_differ_by_person_but_not_by_turn(self) -> None:
+        """人柄より後ろは人によって違ってよい。同じ人の中で変わったら見つける。人柄の節が無ければ、見られないと言う。"""
+        watched = StandingGuidanceWatched()
+        head = "案内\n\n【ペルソナ】\n"
+
+        assert list(watched.changes_in("ハル", head + "ハル", [])) == []
+        assert list(watched.changes_in("ミオ", head + "ミオ", [])) == []
+        assert list(watched.changes_in("ハル", head + "ハル\n足した行", [])) == [
+            "システムプロンプトが途中で変わった: 「(行が無い)」と「足した行」"
+        ]
+        assert ["見られない" in how for how in watched.changes_in("ゲン", "案内", [])] == [True]
+
+    @pytest.mark.parametrize(
+        ("changed", "named"),
+        [
+            ([{"function": {"name": "wait", "description": "待つ"}}, _SPEAK], "wait"),
+            ([_SPEAK, _WAIT], "speak"),
+            ([_WAIT], "(ツールが減った)"),
+            ([_WAIT, _SPEAK, {"function": {"name": "vote"}}], "vote"),
+            ([{"function": {"description": "", "name": "wait"}}, _SPEAK], "wait"),
+        ],
+    )
+    @pytest.mark.parametrize("reader", ["ハル", "ミオ"])
+    def test_tool_definitions_that_differ_are_found(
+        self, reader: str, changed: list[dict[str, Any]], named: str
+    ) -> None:
+        """ツールの説明、並び、数、欄の順のどれが変わっても、同じ人の次のターンでもほかの人でも、最初に違うツールの名前を添えて 1 回だけ見つける。同じ定義なら見つけない。"""
+        watched = StandingGuidanceWatched()
+        system = "案内\n\n【ペルソナ】\n人"
+
+        for same in ("ハル", "ミオ"):
+            assert list(watched.changes_in(same, system, [_WAIT, _SPEAK])) == []
+        found = [how for _ in range(2) for how in watched.changes_in(reader, system, changed)]
+
+        assert found == [f"ツールの定義が、ほかの人か前のターンと違う: {named}"]
+
+    def test_tool_definitions_of_a_run_are_watched(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """run の中で、ツールの説明に呼び出しごとの数が入ると見つける。"""
+        calls: list[None] = []
+
+        def numbered(self: ChoiceDescriptions, *rest: Any) -> str:
+            calls.append(None)
+            return f"残り {len(calls)} 回"
+
+        monkeypatch.setattr(ChoiceDescriptions, "description_of", numbered)
+
+        assert _found(_fuzz(ticks=1)) == {
+            ("guidance_changed", f"{name}: ツールの定義が、ほかの人か前のターンと違う: travel_to")
+            for name in _EVERYONE_IN_THE_MINE[1:]
+        }
+
+    def test_briefing_of_one_person_shown_to_the_others_is_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """観測所で、クゼだけに渡した文が全員のツールの説明に出ると、クゼのほかの 7 人が読んだものとして見つける。"""
+        secret = "あなたがインポスターである。相方はジンで、相方を除く全員はクルーで、二人の正体を知らない。"
+        _describe_every_tool_as(monkeypatch, secret)
+
+        result = run_random_agents_in_game_world(_STATION_DRILL_V2, seed=0, max_world_ticks=1, profile_path=_PROFILE)
+
+        partner = "相方はジンで、相方を除く全員はクルーで、二人の正体を知らない"
+        assert {detail.split(":")[0] for kind, detail in _found(result) if detail.endswith(partner)} == {
+            *("モリ", "セナ", "アオイ", "ハギ", "ユラ", "ジン", "サキ")
+        }
+        assert {kind for kind, _ in _found(result)} == {"private_briefing"}
+        # 「あなたがインポスターである」はジンにも渡した文なので、ジンには漏れではない
+        assert not any(detail == "ジン: あなたがインポスターである" for _, detail in _found(result))
+
+    def test_summary_says_when_everyone_was_told_the_same(self) -> None:
+        """全員に同じことを渡すシナリオでは、一部の人だけに渡す文が無いと、まとめに出る。廃坑の山村には有るので出ない。"""
+        result = _fuzz(ticks=1)
+        nothing_private = replace(result, no_private_briefings=True)
+
+        assert "一部の人だけに渡す文: シナリオに無い" in fuzz.summarize([nothing_private])
+        assert "一部の人だけに渡す文" not in fuzz.summarize([result])
+
+    def test_scenario_that_tells_everyone_the_same_has_nothing_to_watch(self, tmp_path: Path) -> None:
+        """禁書庫の 2 人に同じ known_facts と目的を渡すと、見る文が無いことになる。元のシナリオには有る。"""
+        shutil.copytree(_REPO_ROOT / "data" / "scenarios" / "common", tmp_path / "common")
+        source = yaml.safe_load(_FORBIDDEN_LIBRARY_V2.read_text(encoding="utf-8"))
+        for character in source["characters"].values():
+            character.update(known_facts="同じ事実。", objective="同じ目的。")
+        same = tmp_path / "same.yaml"
+        same.write_text(yaml.safe_dump(source, allow_unicode=True, sort_keys=False), encoding="utf-8")
+
+        assert PrivateBriefingsWatched(load_scenario(same)).watches_nothing
+        assert not PrivateBriefingsWatched(load_scenario(_FORBIDDEN_LIBRARY_V2)).watches_nothing
 
 
 class TestFuzzFindsChoicesWithoutAResult:
