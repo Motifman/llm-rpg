@@ -48,6 +48,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.value_object.hands_needed import HandsNeeded
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, DepartedPerson, OpenArea, PersonBody
 from tests.game_world.domain.whereabouts._builders import door, path
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import character, spot
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
@@ -248,7 +249,7 @@ class TestPerceiversInWorld:
     def test_person_who_fainted_and_left_the_world_perceives_as_fainted(self) -> None:
         """気を失ったまま結末が決まって外れた人は、倒れたままの PersonWhoLeftTheWorld になる。"""
         fainted = _vitals(_ALICE)
-        fainted.take_damage(Damage(10), WorldTick(0), WorldHappening())
+        fainted.take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
         world = _placed(
             world_in_memory(world=_WORLD, people=(_ALICE,), spots=(_SQUARE,), vitals=(fainted,)), _ALICE, _SQUARE
         )
@@ -271,13 +272,14 @@ def _leave_by_rescue(world: WorldSession, person: PersonId) -> None:
 
 def _with_dead_alice(departed_persons_act: bool) -> WorldSession:
     dead = _vitals(_ALICE)
-    dead.take_damage(Damage(10), WorldTick(0), WorldHappening())
+    dead.take_damage(Damage(10), WorldTick(0), WorldHappening(), happened=UNWATCHED)
     dead.pass_time(
         WorldTick(31),
         world_rules_for_tests().death,
         world_rules_for_tests().hunger,
         world_rules_for_tests().fatigue,
         travelled=False,
+        happened=UNWATCHED,
     )
     world = world_in_memory(
         world=_WORLD,

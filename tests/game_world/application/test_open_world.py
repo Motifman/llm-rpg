@@ -39,6 +39,7 @@ from tests.game_world.infrastructure.scenario.test_monster_declarations import _
 from tests.game_world.infrastructure.scenario.test_scenario_loader import _load
 from tests.game_world.support.mine_with_beasts import mine_without_beasts
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import everyone_votes_on
 from tests.game_world.support.world_design_for_tests import (
     character,
@@ -283,7 +284,7 @@ class TestOpenWorldPlacesMonsters:
         north = MonsterId("north_beast_1")
         store = _opened(path, design)
         session = store.session()
-        session.aggregates().monster(north).take_damage(Damage(15), PersonId("haru"), WorldTick(2))
+        session.aggregates().monster(north).take_damage(Damage(15), PersonId("haru"), WorldTick(2), happened=UNWATCHED)
         session.aggregates().monster_spawn_records().note_kill(
             MonsterId("south_beast_1"), MonsterSpawnId("south_beast"), PersonId("mio"), WorldTick(3)
         )

@@ -12,6 +12,7 @@ from ai_rpg_world.game_world.domain.condition.subject import Actor, EachPerson, 
 from ai_rpg_world.game_world.domain.person import PersonVitals, WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Damage, HitPoints, PersonId, WorldId, WorldTick
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_in_memory import world_in_memory
 
 if TYPE_CHECKING:
@@ -85,7 +86,7 @@ class TestSelect:
     def test_where_reads_the_world(self) -> None:
         """bob が倒れた世界で、時間の経過をきっかけに「動ける人」を選ぶと、alice と carol が選ばれる。"""
         world = _world()
-        world.aggregates().vitals(_BOB).take_damage(Damage(3), WorldTick(0), WorldHappening())
+        world.aggregates().vitals(_BOB).take_damage(Damage(3), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         selected = PeopleSelection(where=_CanAct()).select(world.facts(), WorldTimePassing(WorldTick(0)))
 
@@ -95,7 +96,7 @@ class TestSelect:
         """全員が倒れた世界で「動ける人」を選ぶと、誰も選ばれない。"""
         world = _world()
         for person in (_ALICE, _BOB, _CAROL):
-            world.aggregates().vitals(person).take_damage(Damage(3), WorldTick(0), WorldHappening())
+            world.aggregates().vitals(person).take_damage(Damage(3), WorldTick(0), WorldHappening(), happened=UNWATCHED)
 
         selected = PeopleSelection(where=_CanAct()).select(world.facts(), WorldTimePassing(WorldTick(0)))
 

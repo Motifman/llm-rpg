@@ -15,6 +15,7 @@ from ai_rpg_world.game_world.domain.person.life_state import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Capacity, Damage, HandsNeeded, ItemSpecId, PersonId, WorldId
 from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import SeedableRandomSource
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import character, compose_world, item_spec, nouns, passage, spot
 
 WORLD = WorldId("item_action_world")
@@ -58,7 +59,9 @@ class WorldForItemActions:
     def fell(self, person: PersonId) -> None:
         self.scope.run(
             lambda session: (
-                session.aggregates().vitals(person).take_damage(Damage(999), session.facts().now(), WorldHappening())
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(999), session.facts().now(), WorldHappening(), happened=UNWATCHED)
             )
         )
 

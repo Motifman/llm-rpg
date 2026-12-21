@@ -20,6 +20,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, FatigueAmount, T
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, PersonBody
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent, PersonActedEvent
 from tests.game_world.application.action.world_for_action_tests import ALICE, BOB, CAGE, SHAFT, WorldForActions
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 
 class TestCarryOutActionDone:
@@ -127,7 +128,7 @@ class _EntersCageAndFalls:
 
     def change_world(self, attempt: TravelAttempt, facts: WorldFacts, world: WorldAggregates) -> Ticks:
         world.whereabouts().enter_section(PersonBody(attempt.actor), CAGE, frozenset())
-        world.vitals(attempt.actor).take_damage(Damage(999), facts.now(), WorldHappening())
+        world.vitals(attempt.actor).take_damage(Damage(999), facts.now(), WorldHappening(), happened=UNWATCHED)
         return Ticks(5)
 
 
@@ -153,7 +154,9 @@ class TestCarryOutActionThatFellsTheActor:
         world = WorldForActions()
         world.scope.run(
             lambda session: (
-                session.aggregates().vitals(ALICE).take_damage(Damage(999), session.facts().now(), WorldHappening())
+                session.aggregates()
+                .vitals(ALICE)
+                .take_damage(Damage(999), session.facts().now(), WorldHappening(), happened=UNWATCHED)
             )
         )
 

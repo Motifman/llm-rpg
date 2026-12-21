@@ -32,6 +32,7 @@ from tests.game_world.application.world_for_scope_tests import (
     raised,
     store_holding,
 )
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import character, compose_world, nouns, passage, spot, world_stage
 
 
@@ -354,7 +355,9 @@ class TestCommandScopeRequiresConsistentWorld:
         with pytest.raises(WorldInconsistentException, match="natsu has fallen but is still travelling"):
             world.scope.run(
                 lambda session: (
-                    session.aggregates().vitals(_NATSU).take_damage(Damage(100), WorldTick(0), WorldHappening())
+                    session.aggregates()
+                    .vitals(_NATSU)
+                    .take_damage(Damage(100), WorldTick(0), WorldHappening(), happened=UNWATCHED)
                 )
             )
 

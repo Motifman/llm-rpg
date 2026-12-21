@@ -366,7 +366,7 @@ class TestPersonPerceptions:
         """共通の部品の person_perceptions からその場で死んだ文 (died_on_the_spot) だけを消すと、刺されてその場で死んだことが黙って届かなくならないよう、person_perceptions.died_on_the_spot の DesignFlaw で読み込めない。"""
         common = _COMMON.read_text(encoding="utf-8")
         start = common.index("  died_on_the_spot:\n", common.index("person_perceptions:\n"))
-        end = common.index("briefing_headings:\n", start)
+        end = common.index("  fell_on_the_way:\n", start)
         (tmp_path / "common").mkdir()
         (tmp_path / "common" / "ja_default.yaml").write_text(common[:start] + common[end:], encoding="utf-8")
         scenario = tmp_path / "mine.yaml"

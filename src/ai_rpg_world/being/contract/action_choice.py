@@ -113,6 +113,8 @@ class ArgumentOutline:
     ``hidden_as`` は、自由に書いた値を【直近の出来事】の呼び出しの行で伏せるときの言葉 (例: 発言)。自由に書いた文を
     そのまま引用すると、手本として写されるため。
 
+    ``told_when_unused`` は、この引数に書いたのに行動ごと環境に渡らなかったとき、本人に伝える文。
+
     ``listed`` は、候補をこのターンの場面のほかの所で見せていないので、Being が並べて見せる引数 (例: 対象ごとの操作)。
     ``fixed_values`` は、どのターンでも同じ値から選ぶ引数の値 (例: 話し方)。ツールの定義に書いてよい。
     """
@@ -121,6 +123,7 @@ class ArgumentOutline:
     label: str
     required: bool = False
     hidden_as: str | None = None
+    told_when_unused: str | None = None
     max_length: int | None = None
     listed: bool = False
     fixed_values: Sequence[str] = ()
@@ -131,6 +134,7 @@ class ArgumentOutline:
         require_bool(self.required, "required")
         require_bool(self.listed, "listed")
         require_optional_text(self.hidden_as, "hidden_as")
+        require_optional_text(self.told_when_unused, "told_when_unused")
         fixed_values = tuple(self.fixed_values)
         for value in fixed_values:
             require_text(value, "fixed_values")

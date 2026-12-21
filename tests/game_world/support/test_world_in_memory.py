@@ -86,6 +86,7 @@ from ai_rpg_world.game_world.domain.value_object import (
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody, Route, TravelInProgress
 from ai_rpg_world.game_world.domain.world_progress import Weather, WorldStage
 from tests.game_world.domain.whereabouts._builders import path, spot
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -225,7 +226,7 @@ class TestFactsSeeWhatAggregatesChanged:
         world = _world()
         assert not world.facts().vitals(_ALICE).is_down()
 
-        world.aggregates().vitals(_ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(_BOB))
+        world.aggregates().vitals(_ALICE).take_damage(Damage(5), WorldTick(0), StruckByPerson(_BOB), happened=UNWATCHED)
 
         assert world.facts().vitals(_ALICE).is_down()
 
@@ -233,8 +234,12 @@ class TestFactsSeeWhatAggregatesChanged:
         """alice の空腹を 2 tick 進め、1 回 3 疲れる体の使い方をすると、facts の vitals は空腹 2、疲れ 3 を答える。"""
         world = _world()
 
-        world.aggregates().vitals(_ALICE).pass_time(WorldTick(1), _DEATH, _HUNGER, _FATIGUE, travelled=False)
-        world.aggregates().vitals(_ALICE).pass_time(WorldTick(2), _DEATH, _HUNGER, _FATIGUE, travelled=False)
+        world.aggregates().vitals(_ALICE).pass_time(
+            WorldTick(1), _DEATH, _HUNGER, _FATIGUE, travelled=False, happened=UNWATCHED
+        )
+        world.aggregates().vitals(_ALICE).pass_time(
+            WorldTick(2), _DEATH, _HUNGER, _FATIGUE, travelled=False, happened=UNWATCHED
+        )
         world.aggregates().vitals(_ALICE).exert(_FATIGUE)
 
         assert world.facts().vitals(_ALICE).hunger() == HungerAmount(2)

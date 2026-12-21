@@ -9,6 +9,7 @@ from ai_rpg_world.game_world.domain.value_object import Damage, HungerAmount, Wo
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SceneTexts
+    from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
     from ai_rpg_world.game_world.domain.person import PersonVitals
 
 
@@ -52,8 +53,8 @@ class HungerRule:
     def is_declared(self) -> bool:
         return True
 
-    def grow_in(self, vitals: PersonVitals, now: WorldTick) -> None:
-        vitals.grow_hungry(now, self)
+    def grow_in(self, vitals: PersonVitals, now: WorldTick, happened: WhereItHappened) -> None:
+        vitals.grow_hungry(now, self, happened)
 
     def satisfy_in(self, vitals: PersonVitals, amount: HungerAmount) -> None:
         vitals.satisfy_hunger(amount, self)
@@ -74,7 +75,7 @@ class NoHunger:
     def is_declared(self) -> bool:
         return False
 
-    def grow_in(self, vitals: PersonVitals, now: WorldTick) -> None:
+    def grow_in(self, vitals: PersonVitals, now: WorldTick, happened: WhereItHappened) -> None:
         pass
 
     def satisfy_in(self, vitals: PersonVitals, amount: HungerAmount) -> None:

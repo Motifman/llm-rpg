@@ -18,6 +18,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.monster_declarations_for_tests import monster_spawn, monster_spec
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.world_design_for_tests import (
     character,
     clock_wording,
@@ -91,7 +92,9 @@ class _World:
 
     def falls(self, person: PersonId) -> None:
         self._scope.run(
-            lambda session: session.aggregates().vitals(person).take_damage(Damage(999), _AT, WorldHappening())
+            lambda session: (
+                session.aggregates().vitals(person).take_damage(Damage(999), _AT, WorldHappening(), happened=UNWATCHED)
+            )
         )
 
     def dies(self, person: PersonId) -> None:

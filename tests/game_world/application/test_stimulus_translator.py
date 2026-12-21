@@ -144,6 +144,7 @@ from ai_rpg_world.game_world.domain.world_records import (
 from tests.game_world.domain.effect._builders import vitals
 from tests.game_world.support.facts_not_read import FACTS_NOT_READ
 from tests.game_world.support.status_effects_for_tests import status_effect
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds, ChangesNothing
 from tests.game_world.support.world_design_for_tests import (
@@ -243,7 +244,7 @@ def _hal(life: str) -> PersonVitals:
     hal = vitals(_HAL, hp=1)
     if life == "alive":
         return hal
-    hal.take_damage(Damage(1), WorldTick(0), WorldHappening())
+    hal.take_damage(Damage(1), WorldTick(0), WorldHappening(), happened=UNWATCHED)
     if life == "dead":
         hal.pass_time(
             WorldTick(100),
@@ -251,6 +252,7 @@ def _hal(life: str) -> PersonVitals:
             world_rules_for_tests().hunger,
             world_rules_for_tests().fatigue,
             travelled=False,
+            happened=UNWATCHED,
         )
     return hal
 
@@ -958,5 +960,5 @@ def _hal_awake_and_aki_fainted() -> WorldSession:
     )
     for person in (_HAL, _AKI):
         world.aggregates().whereabouts().place(PersonBody(person), well)
-    world.aggregates().vitals(_AKI).take_damage(Damage(10), _NOW, WorldHappening())
+    world.aggregates().vitals(_AKI).take_damage(Damage(10), _NOW, WorldHappening(), happened=UNWATCHED)
     return world

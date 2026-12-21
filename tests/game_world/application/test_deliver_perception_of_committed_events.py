@@ -68,6 +68,7 @@ from ai_rpg_world.game_world.infrastructure.world.seedable_random_source import 
 from ai_rpg_world.game_world.infrastructure.world.sqlite_world_store import SqliteWorldStore
 from tests.game_world.support.death_for_tests import die_with_the_world_caught_up
 from tests.game_world.support.perception_reports import PerceptionReportsReceived
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 from tests.game_world.support.verb_declarations_for_tests import lever_pulled_quietly, pull_lever, seen_clearly_only
 from tests.game_world.support.verb_parts_for_tests import AlwaysHolds, ChangesNothing
 from tests.game_world.support.world_design_for_tests import (
@@ -222,7 +223,11 @@ class _World:
 
     def faints(self, person: PersonId) -> None:
         self.scope.run(
-            lambda session: session.aggregates().vitals(person).take_damage(Damage(999), WorldTick(0), WorldHappening())
+            lambda session: (
+                session.aggregates()
+                .vitals(person)
+                .take_damage(Damage(999), WorldTick(0), WorldHappening(), happened=UNWATCHED)
+            )
         )
 
     def dies(self, person: PersonId) -> None:

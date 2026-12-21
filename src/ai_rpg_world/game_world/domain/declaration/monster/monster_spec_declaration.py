@@ -10,6 +10,7 @@ from ai_rpg_world.game_world.domain.exception.monster_declaration_exception impo
 )
 from ai_rpg_world.game_world.domain.lighting.lighting import Lighting
 from ai_rpg_world.game_world.domain.lighting.sight_quality import SeesNothing
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person.life_state import StruckByMonster
 from ai_rpg_world.game_world.domain.person.status_effect import StatusEffect
 from ai_rpg_world.game_world.domain.sound.loudness import Loudness
@@ -29,6 +30,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     StatusEffectType,
     Ticks,
 )
+from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
@@ -68,7 +70,8 @@ class MonsterAttack:
 
     def land_on(self, person: PersonId, monster: MonsterId, facts: WorldFacts, world: WorldAggregates) -> None:
         # 痛手を先にするので、この一撃で倒れた人には、状態の始まりの文が届かない
-        world.vitals(person).take_damage(self.damage, facts.now(), StruckByMonster(monster))
+        happened = WhereItHappened.to(PersonBody(person), facts)
+        world.vitals(person).take_damage(self.damage, facts.now(), StruckByMonster(monster), happened)
         self.status_effect.may_take_hold_of(person, facts, world)
 
     def __post_init__(self) -> None:

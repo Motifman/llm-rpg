@@ -32,6 +32,7 @@ from ai_rpg_world.game_world.domain.person import WorldHappening
 from ai_rpg_world.game_world.domain.value_object import Damage, GroupDecisionId, PersonId, SpotId
 from ai_rpg_world.game_world.domain.world_records import ActionAttemptFailedEvent
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 HARU = PersonId("haru")
@@ -80,7 +81,9 @@ def _started_play(root: Path) -> tuple[GameWorldPlay, WorldDesign]:
 
 
 def _haru_falls(session: WorldSession) -> None:
-    session.aggregates().vitals(HARU).take_damage(Damage(10_000), session.facts().now(), WorldHappening())
+    session.aggregates().vitals(HARU).take_damage(
+        Damage(10_000), session.facts().now(), WorldHappening(), happened=UNWATCHED
+    )
 
 
 def _travel(carry_out: CarryOutAction, design: WorldDesign, spot_id: str) -> ActionReply:

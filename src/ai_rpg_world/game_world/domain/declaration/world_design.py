@@ -658,17 +658,14 @@ class WorldDesign:
         )
 
     def monster_died_stimuli(self, died: MonsterDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        where = facts.whereabouts().spot_standing_on(MonsterBody(died.monster))
         called = facts.monster(died.monster).called(self._nouns)
-        return self.monster_perceptions_of(died.spec).died_at(where, died.killed_by, called, died.at)
+        return self.monster_perceptions_of(died.spec).died_at(died.happened, died.killed_by, called, died.at)
 
-    def person_fell_stimuli(self, fell: PersonFellEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        where = facts.whereabouts().spot_of(PersonBody(fell.person))
-        return self._person_perceptions.fell_at(where, fell.person, fell.fell_at)
+    def person_fell_stimuli(self, fell: PersonFellEvent) -> tuple[Stimulus, ...]:
+        return self._person_perceptions.fell_at(fell.happened, fell.person, fell.fell_at, self._nouns)
 
-    def person_died_stimuli(self, died: PersonDiedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        where = facts.whereabouts().spot_of(PersonBody(died.person))
-        return self._person_perceptions.died_at(where, died.person, died.died_at, died.how)
+    def person_died_stimuli(self, died: PersonDiedEvent) -> tuple[Stimulus, ...]:
+        return self._person_perceptions.died_at(died.happened, died.person, died.died_at, died.how, self._nouns)
 
     def status_effect_began_stimuli(self, added: StatusEffectAddedEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
         if isinstance(added.replaced, StatusEffect) or not added.felt:
@@ -681,10 +678,9 @@ class WorldDesign:
         return (ended.effect.declaration.ended_in(ended.person, facts.now()),)
 
     def monster_attacked_stimuli(self, attacked: MonsterAttackedPersonEvent, facts: WorldFacts) -> tuple[Stimulus, ...]:
-        where = facts.whereabouts().spot_standing_on(MonsterBody(attacked.monster))
         called = facts.monster(attacked.monster).called(self._nouns)
         return self.monster_perceptions_of(attacked.spec).attacked_at(
-            where, attacked.person, attacked.monster, called, attacked.at
+            attacked.happened, attacked.person, attacked.monster, called, attacked.at
         )
 
     def monster_state_changed_stimuli(
@@ -693,10 +689,8 @@ class WorldDesign:
         if not changed.began_fleeing():
             return ()
         monster = facts.monster(changed.monster)
-        # 逃げると決めた tick のうちに歩き出すので、確定のあとには通路の上にいることがある。身を翻したのは出発した場所
-        where = facts.whereabouts().location_of(MonsterBody(changed.monster)).spot_last_stood_on()
         return self.monster_perceptions_of(monster.spec_id()).fled_at(
-            where, changed.monster, monster.called(self._nouns), changed.at
+            changed.happened, changed.monster, monster.called(self._nouns), changed.at
         )
 
     def orientation(self) -> Orientation:

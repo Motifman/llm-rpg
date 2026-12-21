@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,8 @@ from ai_rpg_world.experiment.infrastructure.llm_call_capture import (
     captured_backstory_writing,
 )
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing
+from ai_rpg_world.experiment.infrastructure.outcomes_in_order_decided import OutcomeDecidedInOccurrence
+from ai_rpg_world.game_world.domain.person import Died
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
 from ai_rpg_world.play_session.application.play_rounds import WorldEnded
 from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, RoundLimitReached
@@ -99,6 +101,9 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
         "llm_calls_not_recorded": result.llm_calls_not_recorded,
         "choice_results_recorded": result.choice_results_recorded,
         "choice_results_not_recorded": result.choice_results_not_recorded,
+        "observations_recorded": result.observations_recorded,
+        "observations_not_recorded": result.observations_not_recorded,
+        "outcomes_decided": _outcomes_decided(result.outcomes_decided),
         "refused_handlers": _refused_handlers(result.refused_handlers),
         "refused_actions": _refused_actions(result.refused_actions),
         "misfit_choices": _misfit_choices(result.misfit_choices),
@@ -116,6 +121,20 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
             for left in result.left_environment
         ],
     }
+
+
+def _outcomes_decided(outcomes: Sequence[OutcomeDecidedInOccurrence]) -> list[dict[str, Any]]:
+    return [
+        {
+            "person": one.decided.person.value,
+            "outcome_id": None
+            if isinstance(one.decided.outcome, Died)
+            else one.decided.outcome.outcome.outcome_id.value,
+            "world_tick": one.decided.at.value,
+            "occurrence": one.occurrence,
+        }
+        for one in outcomes
+    ]
 
 
 def _refused_handlers(refused: Mapping[tuple[str, str], int]) -> dict[str, Any]:

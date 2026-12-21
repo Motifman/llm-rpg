@@ -66,7 +66,8 @@ from tests.game_world.domain.effect._builders import (
     vitals,
 )
 from tests.game_world.support.action_attempt_for_tests import ActionAttemptForTests
-from tests.game_world.support.world_in_memory import world_in_memory
+from tests.game_world.support.unwatched_for_tests import UNWATCHED
+from tests.game_world.support.world_in_memory import with_everyone_placed, world_in_memory
 
 _APPLE = item_spec("apple")
 _ROPE = item_spec("rope")
@@ -97,17 +98,19 @@ _FURTHER_IDS = ["damage", "heal", "satisfy_hunger", "rest"]
 
 def _already_down(person: PersonId) -> PersonVitals:
     body = vitals(person)
-    body.take_damage(Damage(10), _NOW, StruckByPerson(ALICE))
+    body.take_damage(Damage(10), _NOW, StruckByPerson(ALICE), happened=UNWATCHED)
     body.clear_events()
     return body
 
 
 def _world(*, bob: PersonVitals | None = None) -> WorldSession:
-    return world_in_memory(
-        world=WORLD,
-        people=(ALICE, BOB, CAROL),
-        vitals=(vitals(ALICE), bob if bob is not None else vitals(BOB), vitals(CAROL)),
-        inventories=(inventory(ALICE), inventory(BOB), inventory(CAROL)),
+    return with_everyone_placed(
+        world_in_memory(
+            world=WORLD,
+            people=(ALICE, BOB, CAROL),
+            vitals=(vitals(ALICE), bob if bob is not None else vitals(BOB), vitals(CAROL)),
+            inventories=(inventory(ALICE), inventory(BOB), inventory(CAROL)),
+        )
     )
 
 

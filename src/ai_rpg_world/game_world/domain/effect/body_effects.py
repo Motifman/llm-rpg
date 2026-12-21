@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING, final
 from ai_rpg_world.game_world.domain.condition.requirements import Requirements
 from ai_rpg_world.game_world.domain.condition.subject import Subject
 from ai_rpg_world.game_world.domain.effect.fell_midway import fell_midway
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
 from ai_rpg_world.game_world.domain.value_object import Damage, FatigueAmount, HealAmount, HungerAmount, Rate
+from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 
 if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.trigger import Trigger
@@ -26,7 +28,8 @@ class DamageEffect:
         if fell_midway(victim, world):
             return
         vitals = world.vitals(victim)
-        vitals.take_damage(self.amount, facts.now(), trigger.fall_cause_for(victim))
+        happened = WhereItHappened.to(PersonBody(victim), facts)
+        vitals.take_damage(self.amount, facts.now(), trigger.fall_cause_for(victim), happened)
         world.whereabouts().stop_travel_if_fallen(victim, vitals.life_state())
 
     def requirements(self) -> Requirements:
@@ -41,10 +44,11 @@ class KillEffect:
     def apply(self, facts: WorldFacts, world: WorldAggregates, trigger: Trigger) -> None:
         victim = self.who.person_in(trigger)
         vitals = world.vitals(victim)
+        happened = WhereItHappened.to(PersonBody(victim), facts)
         if not fell_midway(victim, world):
-            vitals.die_on_the_spot(facts.now())
+            vitals.die_on_the_spot(facts.now(), happened)
         elif vitals.is_down():
-            vitals.die_where_fallen(facts.now())
+            vitals.die_where_fallen(facts.now(), happened)
         world.whereabouts().stop_travel_if_fallen(victim, vitals.life_state())
         WorldCatchesUpWithDeaths.catch_up({victim: vitals.life_state()}, facts, world)
 
