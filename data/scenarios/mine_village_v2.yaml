@@ -568,7 +568,7 @@ spots:
               all_of:
                 - flag_is_raised: generator_running
                   failure_text: スイッチを入れても、ポンプはぴくりとも動かなかった。
-                - not: { flag_is_raised: pump_pulse }
+                - ticks_since_last_action_at_least: { who: anyone, action: { interaction: run_pump }, ticks: 1, since: last_done }
                   failure_text: ポンプはもう唸りを上げて動いていた。
                 - object_count_at_least: { key: generator.fuel, count: 1 }
                   failure_text: スイッチを入れると、ポンプは一瞬唸って、すぐに黙った。
@@ -1036,8 +1036,11 @@ outcomes:
 person_interactions:
   strike:
     display_label: 殴りかかる
+    hidden_while_unmet: true
     precondition:
       all_of:
+        - is_alive: target
+          failure_text: 相手はもう息をしていなかった。
         - not: { is_down: target }
           failure_text: 相手はもう倒れていた。
         - ticks_since_last_action_at_least: { who: actor, action: { interaction: strike }, ticks: 3, since: last_done }
@@ -1055,8 +1058,11 @@ person_interactions:
       sound: { loudness: normal, clear: 誰かが誰かを殴りつける鈍い音がした。, muffled: 争うような物音がした。 }
   pickpocket:
     display_label: 荷から何かを抜き取る
+    hidden_while_unmet: true
     precondition:
       all_of:
+        - is_alive: target
+          failure_text: 相手はもう息をしていなかった。
         - not: { is_down: target }
           failure_text: 相手は倒れていた。
         - not: { is_in_section: { who: target, section: cage } }
