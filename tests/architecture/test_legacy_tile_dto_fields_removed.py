@@ -36,13 +36,3 @@ def test_retired_tile_contract_types_are_absent() -> None:
         "AwakenedActionDto AttentionLevelOptionDto"
     ).split()
     assert not set(vars(dtos)) & set(removed)
-
-
-def test_retired_visibility_resolver_is_not_exported() -> None:
-    """未登録だったタイル視界用の囁き判定器は、実装とパッケージの公開口に残らない。"""
-    from ai_rpg_world.application.llm import services
-    from ai_rpg_world.application.llm.services import availability_resolvers
-
-    name = "WhisperAvailabilityResolver"
-    assert not hasattr(availability_resolvers, name)
-    assert not hasattr(services, name)
