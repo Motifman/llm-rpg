@@ -16,6 +16,7 @@
 `OUT` を省くと `var/runs/<シナリオ名>-<時刻>/` に残る。
 
 - プロンプトと選ばれた行動: `uv run python scripts/build_prompt_viewer.py <OUT>` で HTML にする。元は `prompt_dataset/calls.jsonl`
+- 選んだ行動がどうなったか: `prompt_dataset/turn_results.jsonl`。欄の意味は [D2672](design_decisions/D2672.md)
 - 終わりの世界と記憶: `world.sqlite` と `beings.sqlite`。表の形は [persistence.md](environment_model/design/persistence.md)
 
 ## はまりどころ
