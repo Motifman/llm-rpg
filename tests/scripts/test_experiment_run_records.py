@@ -23,16 +23,20 @@ class TestSecretsAreMasked:
     """run の記録に秘密の値が残らないことを保証する。"""
 
     def test_secret_values_are_masked_at_any_depth(self) -> None:
-        """名前に API_KEY や token を含む欄は、辞書やリストの奥にあっても値が *** になり、ほかの値はそのまま残る。"""
+        """名前に API_KEY・token・Authorization を含む欄は、辞書やリストの奥にあっても値が *** になる。文の中に書かれたキーは <masked> になり、ほかの値はそのまま残る。"""
         masked = mask_secret_values(
             {
                 "runtime_config": {"OPENAI_API_KEY": "sk-secret"},
                 "nested": [{"token": "tok-secret"}, {"plain": "visible"}],
+                "headers": {"Authorization": "Bearer hidden-value"},
+                "note": "api_key=FAKEVALUE0123456789",
             }
         )
 
         assert masked == {
             "runtime_config": {"OPENAI_API_KEY": "***"},
             "nested": [{"token": "***"}, {"plain": "visible"}],
+            "headers": {"Authorization": "***"},
+            "note": "api_key=<masked>",
         }
         assert "secret" not in json.dumps(masked, ensure_ascii=False)
