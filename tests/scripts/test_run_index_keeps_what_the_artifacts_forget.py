@@ -15,10 +15,7 @@ from tests.support.recorded_run_files import CHOOSING, WRITING, record_run, resu
 
 def _run_dir(root: Path, name: str, *, config: dict[str, Any] | None = None, **recorded: Any) -> Path:
     recorded = {"calls": {"a": CHOOSING}, "results": {"a": result()}, **recorded}
-    run = record_run(root / name, **recorded)
-    if config is not None:
-        (run / "experiment.config.resolved.json").write_text(json.dumps(config, ensure_ascii=False))
-    return run
+    return record_run(root / name, conditions=config, **recorded)
 
 
 def _config(**overrides: Any) -> dict[str, Any]:
@@ -34,7 +31,7 @@ def _config(**overrides: Any) -> dict[str, Any]:
 
 
 def _rows(runs_dir: Path) -> list[dict[str, Any]]:
-    return build_index(runs_dir)[0]
+    return list(build_index(runs_dir).rows)
 
 
 class TestOneRowPerRun:
@@ -102,7 +99,44 @@ class TestOneRowPerRun:
         [row] = _rows(tmp_path)
 
         assert row["metrics"]["llm_calls"] == 1
+        assert row["metrics"]["choices_without_result"] == 1
         assert "action_results" not in row["metrics"]
+
+    def test_what_the_record_lacks_is_kept_beside_the_counts(self, tmp_path: Path) -> None:
+        """結果の無い選択の数と、run_end が数えた書けなかった行の数が残り、少ない数を全部の数と読み違えない。"""
+        _run_dir(
+            tmp_path,
+            "r1",
+            calls={"a": CHOOSING, "b": CHOOSING, "w": WRITING},
+            ending={"llm_calls_not_recorded": 2, "choice_results_not_recorded": 1},
+        )
+
+        [row] = _rows(tmp_path)
+
+        metrics = row["metrics"]
+        assert (metrics["action_results"], metrics["choices_without_result"]) == (1, 1)
+        assert (metrics["llm_calls_not_recorded"], metrics["choice_results_not_recorded"]) == (2, 1)
+
+    def test_run_without_the_calls_file_has_no_call_counts(self, tmp_path: Path) -> None:
+        """呼び出しの記録がファイルごと無い run も行になるが、呼び出しと費用は 0 と書かず、欄を置かない。"""
+        (_run_dir(tmp_path, "r1") / "prompt_dataset" / "calls.jsonl").unlink()
+
+        [row] = _rows(tmp_path)
+
+        assert row["metrics"]["action_results"] == 1
+        assert not {"llm_calls", "llm_calls_by_phase", "cost_usd", "calls_without_cost"} & set(row["metrics"])
+
+    def test_broken_run_does_not_stop_the_others(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+        """設定の記録の形が違って行を作れない run があっても、ほかの run の行は書き、作れなかった run の名前を出して失敗で終わる。"""
+        runs = tmp_path / "runs"
+        _run_dir(runs, "broken", config={"git": "commit ではない文字"})
+        _run_dir(runs, "fine")
+        index = tmp_path / "run_index.jsonl"
+
+        assert main(["--runs-dir", str(runs), "--index", str(index)]) == 1
+
+        assert [row["id"] for row in read_index(index)] == ["fine"]
+        assert "行を作れなかった: broken" in capsys.readouterr().err
 
     def test_a_run_without_a_config_is_still_listed(self, tmp_path: Path) -> None:
         """条件の記録が無い run も行にし、条件を復元できないと印を付ける。"""
@@ -119,7 +153,9 @@ class TestOneRowPerRun:
         _run_dir(tmp_path, "old", world="world_graph")
         (tmp_path / "not_a_run").mkdir()
 
-        assert build_index(tmp_path) == ([], ["old"])
+        built = build_index(tmp_path)
+
+        assert (built.rows, built.not_game_world) == ([], ["old"])
 
     def test_a_broken_line_does_not_stop_the_scan(self, tmp_path: Path) -> None:
         """壊れた行があっても、その run を落とさず、読めた分と読めなかった行の数を残す。"""
@@ -150,6 +186,19 @@ class TestTheIndexOutlivesTheArtifacts:
         kept = {row["id"]: row for row in read_index(index)}
         assert (kept["gone"], kept["old"], kept["here"]["git_commit"]) == (gone, old, "b" * 40)
         assert "読まなかった: 1 件 (old)" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("line", ['{"kind": "run", ', '["run"]', '{"kind": "run"}'])
+    def test_unreadable_line_in_the_index_stops_the_rebuilding(self, line: str, tmp_path: Path) -> None:
+        """索引に壊れた行や id の無い行があると、場所を挙げて止まり、索引は 1 文字も書き換えない。"""
+        index = tmp_path / "run_index.jsonl"
+        index.write_text(f'{{"id": "gone"}}\n{line}\n', encoding="utf-8")
+        before = index.read_bytes()
+        _run_dir(tmp_path / "runs", "r1")
+
+        with pytest.raises(ValueError, match="run_index.jsonl:2"):
+            main(["--runs-dir", str(tmp_path / "runs"), "--index", str(index)])
+
+        assert index.read_bytes() == before
 
     def test_rows_are_written_one_per_line(self, tmp_path: Path) -> None:
         """1 行 1 件で書く。grep と jq で引けることが索引の目的なので。"""

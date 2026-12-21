@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
@@ -26,6 +27,7 @@ def record_run(
     metrics: Mapping[str, Mapping[str, Any]] | None = None,
     world: str = "game_world",
     system: str = "あなたはエイダです。",
+    conditions: Mapping[str, Any] | None = MappingProxyType({"profile": "some_profile"}),
 ) -> Path:
     """``calls`` は呼び出しの id と phase。``results`` は選んだ行動の id と、その結果。"""
     sink = PromptDatasetCaptureSink(run_dir=out, run_id=out.name, run_metadata={"world": world}, failure_policy="fail")
@@ -66,10 +68,13 @@ def record_run(
                 "last_tick": 1,
                 "llm_calls_recorded": len(calls),
                 "llm_calls_not_recorded": 0,
+                "choice_results_recorded": len(results),
                 "choice_results_not_recorded": 0,
                 **(ending or {}),
             },
         )
+    if conditions is not None:
+        (out / "experiment.config.resolved.json").write_text(json.dumps(dict(conditions), ensure_ascii=False))
     return out
 
 

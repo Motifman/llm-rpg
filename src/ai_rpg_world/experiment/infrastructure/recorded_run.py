@@ -15,6 +15,12 @@ PROMPT_DATASET = "prompt_dataset"
 
 _Row = dict[str, Any]
 
+_CALL_FIELDS = (
+    *("llm_call_id", "run_id", "phase", "world_tick", "player_id", "being_id", "character_name"),
+    *("output", "metrics", "prompt.messages", "prompt.system_prompt_id", "prompt.toolset_id"),
+)
+_RESULT_FIELDS = ("llm_call_id", "run_id", "world_tick", "player_id", "result.outcome", "result.reason_code")
+
 
 @final
 class NotAGameWorldRun(ValueError):
@@ -24,16 +30,19 @@ class NotAGameWorldRun(ValueError):
 @final
 @dataclass(frozen=True, kw_only=True)
 class RecordedRun:
-    """新しい世界の run 1 本が OUT に残した記録。欠けていても読めた分を持ち、欠けをどう扱うかは使う側が決める。"""
+    """新しい世界の run 1 本が OUT に残した記録。欠けていても読めた分を持ち、欠けをどう扱うかは使う側が決める。
+
+    ファイルごと無い記録は None。0 件と読み違えないようにする。
+    """
 
     run_dir: Path
     run: Mapping[str, Any]
     capture_status: Mapping[str, Any]
     conditions: Mapping[str, Any] | None
-    calls: Sequence[_Row]
+    calls: Sequence[_Row] | None
     choice_results: Sequence[_Row] | None
-    system_prompts: Sequence[_Row]
-    toolsets: Sequence[_Row]
+    system_prompts: Sequence[_Row] | None
+    toolsets: Sequence[_Row] | None
     ending: Mapping[str, Any] | None
     unreadable_lines: Sequence[str]
 
@@ -43,7 +52,7 @@ class RecordedRun:
 
     @property
     def choosing_calls(self) -> Sequence[_Row]:
-        return [call for call in self.calls if call["phase"] == CHOOSING_ACTION]
+        return [call for call in self.calls or () if call["phase"] == CHOOSING_ACTION]
 
     def result_row_of(self, call: Mapping[str, Any]) -> _Row | None:
         return self._result_rows.get(call["llm_call_id"])
@@ -65,22 +74,20 @@ def read_recorded_run(run_dir: Path) -> RecordedRun:
         )
     unreadable: list[str] = []
 
-    def rows(name: str) -> list[_Row]:
-        path = run_dir / name
-        return list(_rows(path, unreadable)) if path.is_file() else []
+    def rows(path: Path, fields: Sequence[str]) -> list[_Row] | None:
+        return list(_rows(path, fields, unreadable)) if path.is_file() else None
 
-    trace = rows("trace.jsonl")
-    results = f"{PROMPT_DATASET}/turn_results.jsonl"
+    trace = rows(run_dir / "trace.jsonl", ("kind", "payload")) or []
     return RecordedRun(
         run_dir=run_dir,
         run=run,
         capture_status=_json(dataset / "capture_status.json") or {},
         conditions=_json(run_dir / "experiment.config.resolved.json"),
-        calls=rows(f"{PROMPT_DATASET}/calls.jsonl"),
-        choice_results=rows(results) if (run_dir / results).is_file() else None,
-        system_prompts=rows(f"{PROMPT_DATASET}/system_prompts.jsonl"),
-        toolsets=rows(f"{PROMPT_DATASET}/toolsets.jsonl"),
-        ending=next((event["payload"] for event in trace if event.get("kind") == "run_end"), None),
+        calls=rows(dataset / "calls.jsonl", _CALL_FIELDS),
+        choice_results=rows(dataset / "turn_results.jsonl", _RESULT_FIELDS),
+        system_prompts=rows(dataset / "system_prompts.jsonl", ("system_prompt_id", "content")),
+        toolsets=rows(dataset / "toolsets.jsonl", ("toolset_id", "tools")),
+        ending=next((event["payload"] for event in trace if event["kind"] == "run_end"), None),
         unreadable_lines=tuple(unreadable),
     )
 
@@ -93,7 +100,7 @@ def _json(path: Path) -> Mapping[str, Any] | None:
     return value if isinstance(value, dict) else None
 
 
-def _rows(path: Path, unreadable: list[str]) -> Iterator[_Row]:
+def _rows(path: Path, fields: Sequence[str], unreadable: list[str]) -> Iterator[_Row]:
     # str.splitlines は、本文の中の U+2028 などでも行を切る
     with path.open(encoding="utf-8", errors="replace") as lines:
         for number, line in enumerate(lines, start=1):
@@ -103,7 +110,14 @@ def _rows(path: Path, unreadable: list[str]) -> Iterator[_Row]:
                 row = json.loads(line)
             except ValueError:
                 row = None
-            if isinstance(row, dict):
-                yield row
-            else:
+            if not isinstance(row, dict):
                 unreadable.append(f"{path}:{number}")
+            elif missing := [field for field in fields if not _has(row, field)]:
+                unreadable.append(f"{path}:{number} (no {', '.join(missing)})")
+            else:
+                yield row
+
+
+def _has(row: Any, field: str) -> bool:
+    name, _, inner = field.partition(".")
+    return isinstance(row, dict) and name in row and (not inner or _has(row[name], inner))

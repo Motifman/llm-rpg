@@ -145,3 +145,12 @@ class TestExportPromptDataset:
 
         with pytest.raises(ValueError, match="calls.jsonl:2"):
             export_prompt_dataset(run_dirs=[run_dir], out_dir=tmp_path / "dataset")
+
+    @pytest.mark.parametrize("name", ["calls", "system_prompts", "toolsets"])
+    def test_run_without_one_of_the_files_is_not_exported(self, name: str, tmp_path: Path) -> None:
+        """呼び出し、system prompt、ツールの記録がファイルごと無い run は、空の表を書き出さず、ファイルの名前を挙げて止まる。"""
+        run_dir = record_run(tmp_path / "run-a", {"a": CHOOSING}, {"a": result()})
+        (run_dir / "prompt_dataset" / f"{name}.jsonl").unlink()
+
+        with pytest.raises(ValueError, match=f"{name}.jsonl is missing"):
+            export_prompt_dataset(run_dirs=[run_dir], out_dir=tmp_path / "out")

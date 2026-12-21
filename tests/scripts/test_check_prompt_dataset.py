@@ -66,14 +66,49 @@ class TestCheckPromptDataset:
             ({"outcome": "ERROR"}, "the run stopped on an error"),
             ({"llm_calls_not_recorded": 2}, "llm_calls_not_recorded is 2"),
             ({"choice_results_not_recorded": 3}, "choice_results_not_recorded is 3"),
-            ({"llm_calls_recorded": 5}, "run_end counted 5 calls but calls.jsonl has 1"),
+            ({"llm_calls_recorded": 5}, "run_end says llm_calls_recorded is 5 but calls.jsonl has 1"),
+            ({"llm_calls_recorded": None}, "run_end says llm_calls_recorded is None but calls.jsonl has 1"),
+            ({"choice_results_recorded": 4}, "run_end says choice_results_recorded is 4 but turn_results.jsonl has 1"),
         ],
     )
     def test_run_that_ended_with_a_lack_fails(self, ending: dict[str, Any], error: str, tmp_path: Path) -> None:
-        """例外で止まった run、書けなかった行のある run、run_end の数と呼び出しの行の数が違う run は落ちる。"""
+        """例外で止まった run、書けなかった行のある run、run_end の数と呼び出しや結果の行の数が違う run は落ちる。"""
         out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}, ending=ending)
 
         assert _errors(out) == [f"{out}: {error}"]
+
+    @pytest.mark.parametrize(
+        ("changed", "error"),
+        [
+            ({"player_id": 2}, "has player_id 2, but its call has 1"),
+            ({"world_tick": 7}, "has world_tick 7, but its call has 0"),
+            ({"run_id": "other"}, "has run_id 'other', but its call has 'r'"),
+            ({"result": result("WON")}, "unknown outcome 'WON' for llm_call_id 'a'"),
+        ],
+    )
+    def test_result_that_contradicts_its_call_is_named(
+        self, changed: dict[str, Any], error: str, tmp_path: Path
+    ) -> None:
+        """結果の行の人、tick、run_id が呼び出しと違う run と、知らない outcome のある run は落ちる。"""
+        out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()})
+        results = out / "prompt_dataset" / "turn_results.jsonl"
+        rewrite_rows(results, [{**json.loads(results.read_text(encoding="utf-8")), **changed}])
+
+        assert [error in found for found in _errors(out)] == [True]
+
+    def test_run_without_its_conditions_fails(self, tmp_path: Path) -> None:
+        """設定の記録 (experiment.config.resolved.json) が無い run は落ちる。"""
+        out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()}, conditions=None)
+
+        assert _errors(out) == [f"{out}: experiment.config.resolved.json is missing or unreadable"]
+
+    @pytest.mark.parametrize("name", ["calls", "system_prompts", "toolsets"])
+    def test_missing_file_is_named(self, name: str, tmp_path: Path) -> None:
+        """呼び出し、system prompt、ツールの記録がファイルごと無い run は、ファイルの名前を挙げて落ちる。"""
+        out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()})
+        (out / "prompt_dataset" / f"{name}.jsonl").unlink()
+
+        assert f"{out}: {name}.jsonl is missing" in _errors(out)
 
     def test_run_without_an_ending_fails(self, tmp_path: Path) -> None:
         """run_end の無い、書きかけの run は落ちる。"""
@@ -97,13 +132,15 @@ class TestCheckPromptDataset:
         ("break_it", "error"),
         [
             (lambda rows: [*rows, *rows], "duplicate calls.llm_call_id: 'a'"),
-            (lambda rows: [*rows, []], "unreadable line"),
+            (lambda rows: [*rows, []], "calls.jsonl:2"),
+            (lambda rows: [{k: v for k, v in rows[0].items() if k != "metrics"}], "calls.jsonl:1 (no metrics)"),
+            (lambda rows: [{**rows[0], "prompt": {}}], "calls.jsonl:1 (no prompt.messages, prompt.system_prompt_id"),
         ],
     )
     def test_repeated_and_unreadable_lines_are_named(
         self, break_it: Callable[[list[Any]], list[Any]], error: str, tmp_path: Path
     ) -> None:
-        """同じ呼び出しが 2 行ある run と、読めない行のある run は落ちる。"""
+        """同じ呼び出しが 2 行ある run と、読めない行や欄の欠けた行のある run は、行と欄の名前を挙げて落ちる。"""
         out = record_run(tmp_path / "r", {"a": CHOOSING}, {"a": result()})
         calls = out / "prompt_dataset" / "calls.jsonl"
         rewrite_rows(calls, break_it([json.loads(calls.read_text(encoding="utf-8"))]))

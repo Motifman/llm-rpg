@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ai_rpg_world.experiment.infrastructure.choice_results import CALL_FAILED
+from ai_rpg_world.experiment.infrastructure.choice_results import CALL_FAILED, OUTCOMES
 from ai_rpg_world.experiment.infrastructure.recorded_run import NotAGameWorldRun, RecordedRun, read_recorded_run
 
 
@@ -44,7 +44,7 @@ def check_prompt_dataset(
         errors=errors,
         summary={
             "runs_count": len(runs),
-            "calls_count": sum(len(run.calls) for run in runs),
+            "calls_count": sum(len(run.calls or ()) for run in runs),
             "choice_results_count": sum(len(run.choice_results or ()) for run in runs),
         },
     )
@@ -79,8 +79,13 @@ def _errors_in(run: RecordedRun) -> Iterable[str]:
         yield f"capture_status.run_id does not match run_id {run.run_id!r}"
     if run.capture_status.get("capture_incomplete") is not False:
         yield "capture_incomplete must be false"
+    if run.conditions is None:
+        yield "experiment.config.resolved.json is missing or unreadable"
+    for name in ("calls", "system_prompts", "toolsets"):
+        if getattr(run, name) is None:
+            yield f"{name}.jsonl is missing"
     yield from _errors_in_the_ending(run)
-    yield from _repeated(run.calls, "calls")
+    yield from _repeated(run.calls or (), "calls")
     yield from _errors_in_the_results(run)
     yield from _missing_references(run)
 
@@ -95,8 +100,13 @@ def _errors_in_the_ending(run: RecordedRun) -> Iterable[str]:
     for not_written in ("llm_calls_not_recorded", "choice_results_not_recorded"):
         if run.ending.get(not_written):
             yield f"{not_written} is {run.ending[not_written]}"
-    if run.ending["llm_calls_recorded"] != len(run.calls):
-        yield f"run_end counted {run.ending['llm_calls_recorded']} calls but calls.jsonl has {len(run.calls)}"
+    for field, name, rows in (
+        ("llm_calls_recorded", "calls", run.calls),
+        ("choice_results_recorded", "turn_results", run.choice_results),
+    ):
+        counted = run.ending.get(field)
+        if rows is not None and counted != len(rows):
+            yield f"run_end says {field} is {counted} but {name}.jsonl has {len(rows)}"
 
 
 def _errors_in_the_results(run: RecordedRun) -> Iterable[str]:
@@ -106,19 +116,29 @@ def _errors_in_the_results(run: RecordedRun) -> Iterable[str]:
     results = run.choice_results or ()
     yield from _repeated(results, "turn_results")
     for call in run.choosing_calls:
-        if run.result_row_of(call) is None:
+        row = run.result_row_of(call)
+        if row is None:
             yield f"missing turn_result for llm_call_id {call['llm_call_id']!r}"
+            continue
+        for field in ("run_id", "player_id", "world_tick"):
+            if row[field] != call[field]:
+                yield (
+                    f"turn_result for llm_call_id {call['llm_call_id']!r} has {field} {row[field]!r}, "
+                    f"but its call has {call[field]!r}"
+                )
     choosing = {call["llm_call_id"] for call in run.choosing_calls}
     for row in results:
+        if row["result"]["outcome"] not in OUTCOMES:
+            yield f"unknown outcome {row['result']['outcome']!r} for llm_call_id {row['llm_call_id']!r}"
         # 接続先に送る前に落ちた選択には、呼び出しの行が無い (D2672)
         if row["llm_call_id"] not in choosing and row["result"]["outcome"] != CALL_FAILED:
             yield f"orphan turn_result for llm_call_id {row['llm_call_id']!r}"
 
 
 def _missing_references(run: RecordedRun) -> Iterable[str]:
-    system_prompts = {row["system_prompt_id"] for row in run.system_prompts}
-    toolsets = {row["toolset_id"] for row in run.toolsets}
-    for call in run.calls:
+    system_prompts = {row["system_prompt_id"] for row in run.system_prompts or ()}
+    toolsets = {row["toolset_id"] for row in run.toolsets or ()}
+    for call in run.calls or ():
         prompt = call["prompt"]
         for kind, known in (("system_prompt", system_prompts), ("toolset", toolsets)):
             referred = prompt[f"{kind}_id"]

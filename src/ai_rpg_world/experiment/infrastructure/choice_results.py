@@ -34,6 +34,20 @@ NO_TOOL_CALL = "NO_TOOL_CALL"
 CALL_FAILED = "CALL_FAILED"
 CUT_OFF_AND_RESENT = "CUT_OFF_AND_RESENT"
 NOT_SENT_TO_WORLD = "NOT_SENT_TO_WORLD"
+OUTCOMES = frozenset(
+    {
+        DONE,
+        REFUSED,
+        MISFIT,
+        UNOFFERED_TOOL,
+        OWN_TOOL_DONE,
+        OWN_TOOL_REFUSED,
+        NO_TOOL_CALL,
+        CALL_FAILED,
+        CUT_OFF_AND_RESENT,
+        NOT_SENT_TO_WORLD,
+    }
+)
 
 
 @final

@@ -51,7 +51,7 @@ def export_prompt_dataset(
     split_map = _load_split_map(split_map_path)
     runs = [_readable_run(run_dir) for run_dir in run_dirs]
     _validate_unique_run_ids(runs)
-    turns_by_run = {run.run_id: [_turn(run, call) for call in run.calls] for run in runs}
+    turns_by_run = {run.run_id: [_turn(run, call) for call in run.calls or ()] for run in runs}
 
     out_dir = Path(out_dir)
     if out_dir.exists():
@@ -74,9 +74,9 @@ def export_prompt_dataset(
             if turn["prompt"]["toolset_id"]:
                 toolset_ids_by_split[split].add(turn["prompt"]["toolset_id"])
         runs_by_split[split].append({**run.run, "source_run_dir": str(run.run_dir)})
-        for row in run.system_prompts:
+        for row in run.system_prompts or ():
             system_rows_by_id.setdefault(row["system_prompt_id"], row)
-        for row in run.toolsets:
+        for row in run.toolsets or ():
             toolset_rows_by_id.setdefault(row["toolset_id"], row)
 
     split_names = tuple(sorted(turns_by_split))
@@ -159,6 +159,9 @@ def _readable_run(run_dir: Path) -> RecordedRun:
     run = read_recorded_run(run_dir)
     if run.unreadable_lines:
         raise ValueError(f"unreadable lines: {', '.join(run.unreadable_lines)}")
+    for name in ("calls", "system_prompts", "toolsets"):
+        if getattr(run, name) is None:
+            raise ValueError(f"{run_dir}: {name}.jsonl is missing")
     if run.choice_results is None:
         raise ValueError(f"{run_dir}: turn_results.jsonl is missing; runs from before #2674 cannot be exported")
     return run

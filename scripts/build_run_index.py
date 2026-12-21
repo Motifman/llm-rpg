@@ -17,8 +17,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -31,24 +33,33 @@ DEFAULT_INDEX = Path("docs/experiments/run_index.jsonl")
 
 def _metrics(run: RecordedRun) -> dict[str, Any]:
     ending = run.ending or {}
-    costs = [call["metrics"].get("cost_usd") for call in run.calls]
-    known_costs = [cost for cost in costs if cost is not None]
-    metrics = {
+    return {
         "outcome": ending.get("outcome"),
         "last_tick": ending.get("last_tick"),
         "elapsed_sec": ending.get("elapsed_sec"),
-        "llm_calls": len(run.calls),
-        "llm_calls_by_phase": dict(Counter(call["phase"] for call in run.calls).most_common()),
-        "cost_usd": round(sum(known_costs), 6) if known_costs else None,
-        "calls_without_cost": len(costs) - len(known_costs),
+        "llm_calls_not_recorded": ending.get("llm_calls_not_recorded"),
+        "choice_results_not_recorded": ending.get("choice_results_not_recorded"),
         "unreadable_lines": len(run.unreadable_lines),
+        **({} if run.calls is None else _call_metrics(run, run.calls)),
+        **({} if run.choice_results is None else _choice_metrics(run, run.choice_results)),
     }
-    if run.choice_results is None:
-        return metrics
-    choices = run.choices_by_outcome()
-    refused = Counter(row["result"]["reason_code"] for row in run.choice_results if row["result"]["outcome"] == REFUSED)
+
+
+def _call_metrics(run: RecordedRun, calls: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    known_costs = [cost for call in calls if (cost := call["metrics"].get("cost_usd")) is not None]
     return {
-        **metrics,
+        "llm_calls": len(calls),
+        "llm_calls_by_phase": dict(Counter(call["phase"] for call in calls).most_common()),
+        "cost_usd": round(sum(known_costs), 6) if known_costs else None,
+        "calls_without_cost": len(calls) - len(known_costs),
+        "choices_without_result": sum(run.result_row_of(call) is None for call in run.choosing_calls),
+    }
+
+
+def _choice_metrics(run: RecordedRun, results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    choices = run.choices_by_outcome()
+    refused = Counter(row["result"]["reason_code"] for row in results if row["result"]["outcome"] == REFUSED)
+    return {
         "choices_by_outcome": dict(choices.most_common()),
         "action_results": choices[DONE] + choices[REFUSED],
         "action_failures": choices[REFUSED],
@@ -82,32 +93,43 @@ def _index_row(run: RecordedRun) -> dict[str, Any]:
     }
 
 
-def build_index(runs_dir: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    """読めた run の行と、新しい世界の run ではないので読まなかったディレクトリの名前を返す。"""
+@dataclass(frozen=True, kw_only=True)
+class BuiltIndex:
+    rows: Sequence[dict[str, Any]]
+    not_game_world: Sequence[str]
+    broken: Sequence[str]
+
+
+def build_index(runs_dir: Path) -> BuiltIndex:
     rows: list[dict[str, Any]] = []
-    not_read: list[str] = []
+    not_game_world: list[str] = []
+    broken: list[str] = []
     for trace in sorted(runs_dir.glob("*/trace.jsonl")):
+        name = trace.parent.name
         try:
             rows.append(_index_row(read_recorded_run(trace.parent)))
         except NotAGameWorldRun:
-            not_read.append(trace.parent.name)
-    return rows, not_read
+            not_game_world.append(name)
+        except (LookupError, TypeError, ValueError, AttributeError, OSError) as error:
+            broken.append(f"{name}: {error!r}")
+    return BuiltIndex(rows=rows, not_game_world=not_game_world, broken=broken)
 
 
 def read_index(path: Path) -> list[dict[str, Any]]:
-    """索引を読む。無ければ空。"""
+    """索引を読む。無ければ空。読めない行を飛ばすと、書き直したときにその run の行が消えるので、止める。"""
     if not Path(path).exists():
         return []
     rows: list[dict[str, Any]] = []
-    for line in Path(path).read_text().splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(row, dict):
+    with Path(path).open(encoding="utf-8") as lines:
+        for number, line in enumerate(lines, start=1):
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                row = None
+            if not isinstance(row, dict) or not row.get("id"):
+                raise ValueError(f"{path}:{number}: 索引の行として読めない。直すまで索引を書き換えない")
             rows.append(row)
     return rows
 
@@ -127,8 +149,7 @@ def write_index(path: Path, rows: Sequence[dict[str, Any]], *, merge: bool = Fal
     merged: dict[str, dict[str, Any]] = {}
     if merge:
         for row in read_index(path):
-            if row.get("id"):
-                merged[str(row["id"])] = row
+            merged[str(row["id"])] = row
     for row in rows:
         merged[str(row["id"])] = dict(row)
     # 並びを id で固定する。作り直すたびに差分が出ると、commit の diff が
@@ -150,15 +171,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    rows, not_read = build_index(Path(args.runs_dir))
-    written = write_index(Path(args.index), rows, merge=not args.no_merge)
+    built = build_index(Path(args.runs_dir))
+    written = write_index(Path(args.index), built.rows, merge=not args.no_merge)
     recoverable = sum(1 for r in written if r.get("conditions_recoverable"))
-    print(f"索引に入れた run: {len(rows)} 件")
-    if not_read:
-        print(f"新しい世界の run ではないので読まなかった: {len(not_read)} 件 ({', '.join(not_read)})")
+    print(f"索引に入れた run: {len(built.rows)} 件")
+    if built.not_game_world:
+        names = ", ".join(built.not_game_world)
+        print(f"新しい世界の run ではないので読まなかった: {len(built.not_game_world)} 件 ({names})")
+    for broken in built.broken:
+        print(f"記録が壊れていて行を作れなかった: {broken}", file=sys.stderr)
     print(f"索引の行数: {len(written)} 件 (条件を復元できる: {recoverable} 件)")
     print(f"-> {args.index}")
-    return 0
+    return 1 if built.broken else 0
 
 
 if __name__ == "__main__":
