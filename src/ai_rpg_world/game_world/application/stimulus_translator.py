@@ -200,11 +200,11 @@ def _monster_died(event: MonsterDiedEvent, design: WorldDesign, facts: WorldFact
 
 
 def _person_fell(event: PersonFellEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
-    return design.person_fell_stimuli(event, facts)
+    return design.person_fell_stimuli(event)
 
 
 def _person_died(event: PersonDiedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:
-    return design.person_died_stimuli(event, facts)
+    return design.person_died_stimuli(event)
 
 
 def _status_effect_began(event: StatusEffectAddedEvent, design: WorldDesign, facts: WorldFacts) -> tuple[Stimulus, ...]:

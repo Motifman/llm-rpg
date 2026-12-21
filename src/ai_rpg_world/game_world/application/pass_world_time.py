@@ -5,7 +5,10 @@ from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.monster.monsters_come_and_go import MonstersComeAndGo
 from ai_rpg_world.game_world.domain.monster.what_monsters_sense_in_world import WhatMonstersSenseInWorld
 from ai_rpg_world.game_world.domain.objects_and_items.items_running_out import ItemsRunningOut
+from ai_rpg_world.game_world.domain.perception.people_present import PeopleWhoWereThere
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person.world_catches_up_with_deaths import WorldCatchesUpWithDeaths
+from ai_rpg_world.game_world.domain.whereabouts.occupant import PersonBody
 
 
 def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
@@ -21,10 +24,13 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     world.whereabouts().advance_travels(facts.passages().closed_passages(), now)
     rules = facts.rules()
     people_in_world = facts.outcomes().people_in_world()
+    # 死んだ人が去った人として置かれるのは全員の体を進めたあとなので、途中で読むと、その人の居場所が無い
+    present = PeopleWhoWereThere.before_the_effect(facts)
     life_states = {}
     for person in people_in_world:
         vitals = world.vitals(person)
-        vitals.pass_time(now, rules.death, rules.hunger, rules.fatigue, person in travelled)
+        happened = WhereItHappened.seen_by(present, PersonBody(person), facts)
+        vitals.pass_time(now, rules.death, rules.hunger, rules.fatigue, person in travelled, happened)
         life_states[person] = vitals.life_state()
         world.whereabouts().stop_travel_if_fallen(person, life_states[person])
     WorldCatchesUpWithDeaths.catch_up(life_states, facts, world)
@@ -40,6 +46,6 @@ def pass_one_tick(session: WorldSession, design: WorldDesign) -> None:
     for monster_id in world.monster_spawn_records().in_world():
         monster = world.monster(monster_id)
         here = world.whereabouts().spot_of(monster.body())
-        monster.sense(here, sensed, now)
+        monster.sense(here, sensed, now, WhereItHappened.to(monster.body(), facts))
         monster.next_move(here, sensed, now).carry_out(monster, facts, world)
     sounds.clear()

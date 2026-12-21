@@ -76,6 +76,7 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.action.action_attempt import Exertion
     from ai_rpg_world.game_world.domain.declaration.declared_nouns import DeclaredNouns
     from ai_rpg_world.game_world.domain.perception.perceiver import Perceiver
+    from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
     from ai_rpg_world.game_world.domain.whereabouts.location import Location
 
 
@@ -188,14 +189,14 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     def person(self) -> PersonId:
         return self._person
 
-    def take_damage(self, amount: Damage, now: WorldTick, cause: FallCause) -> None:
+    def take_damage(self, amount: Damage, now: WorldTick, cause: FallCause, happened: WhereItHappened) -> None:
         self._require_alive("take damage")
         before = self._hp
         self._hp = before.damaged_by(amount)
         self._add(PersonDamagedEvent, amount=amount, hp_before=before, hp_after=self._hp, cause=cause)
         if self._hp.current == 0:
             self._life_state = Down(fell_at=now, cause=cause)
-            self._add(PersonFellEvent, fell_at=now, cause=cause)
+            self._add(PersonFellEvent, fell_at=now, cause=cause, happened=happened)
 
     def heal(self, amount: HealAmount) -> None:
         self._require_alive("be healed")
@@ -221,29 +222,30 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         hunger: HungerRule | NoHunger,
         fatigue: FatigueRule,
         travelled: bool,
+        happened: WhereItHappened,
     ) -> None:
         if isinstance(self._life_state, Alive):
-            hunger.grow_in(self, now)
+            hunger.grow_in(self, now, happened)
         # 痛手を先にするので、期限の tick にも 1 回受け、書いた tick の数だけ痛む
-        self._suffer_status_effects(now)
+        self._suffer_status_effects(now, happened)
         self._end_expired_status_effects(now)
         if self._rested_through(now, travelled):
             self.rest(fatigue.recovery_per_tick, fatigue)
         if isinstance(self._life_state, Down) and now >= self._life_state.fell_at + death.grace:
             self._life_state = Dead(died_at=now)
-            self._add(PersonDiedEvent, died_at=now, how=DiedAfterFalling())
+            self._add(PersonDiedEvent, died_at=now, how=DiedAfterFalling(), happened=happened)
 
-    def die_on_the_spot(self, now: WorldTick) -> None:
+    def die_on_the_spot(self, now: WorldTick, happened: WhereItHappened) -> None:
         self._require_alive("die on the spot")
         self._hp = HitPoints(current=0, maximum=self._hp.maximum)
         self._life_state = Dead(died_at=now)
-        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
+        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot(), happened=happened)
 
-    def die_where_fallen(self, now: WorldTick) -> None:
+    def die_where_fallen(self, now: WorldTick, happened: WhereItHappened) -> None:
         if not isinstance(self._life_state, Down):
             raise PersonNotDownException(f"{self._person.value} is not down: {self._life_state}")
         self._life_state = Dead(died_at=now)
-        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot())
+        self._add(PersonDiedEvent, died_at=now, how=DiedOnTheSpot(), happened=happened)
 
     def add_status_effect(self, effect: StatusEffect) -> None:
         # 倒れた人にも付ける。断ると、相手を倒した痛手に続けて付ける行為が丸ごと巻き戻る (#2601)
@@ -262,11 +264,11 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
         if cured is not None:
             self._end_status_effect(cured)
 
-    def grow_hungry(self, now: WorldTick, rule: HungerRule) -> None:
+    def grow_hungry(self, now: WorldTick, rule: HungerRule, happened: WhereItHappened) -> None:
         self._require_alive("grow hungry")
         self._change_hunger(min(self._hunger + rule.per_tick, rule.limit), rule)
         if self._hunger >= rule.limit and isinstance(rule.starvation_damage, Damage):
-            self.take_damage(rule.starvation_damage, now, Starvation())
+            self.take_damage(rule.starvation_damage, now, Starvation(), happened)
 
     def satisfy_hunger(self, amount: HungerAmount, rule: HungerRule) -> None:
         self._require_alive("eat")
@@ -385,11 +387,11 @@ class PersonVitals(AggregateRoot[PersonVitalsEvent]):
     def fatigue_reached_limit(self, rule: FatigueRule) -> bool:
         return self._fatigue >= rule.limit
 
-    def _suffer_status_effects(self, now: WorldTick) -> None:
+    def _suffer_status_effects(self, now: WorldTick, happened: WhereItHappened) -> None:
         for effect in self._status_effects_in_order():
             if not self.can_act():
                 return
-            self.take_damage(effect.declaration.damage_per_tick, now, SufferedStatusEffect(effect.kind))
+            self.take_damage(effect.declaration.damage_per_tick, now, SufferedStatusEffect(effect.kind), happened)
 
     def _end_expired_status_effects(self, now: WorldTick) -> None:
         for effect in self._status_effects_in_order():

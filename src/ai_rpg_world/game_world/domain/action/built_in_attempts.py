@@ -80,6 +80,7 @@ from ai_rpg_world.game_world.domain.objects_and_items.item_instance_id import It
 from ai_rpg_world.game_world.domain.objects_and_items.spot_search import SearchFindings, SearchNotSettled, SpotSearch
 from ai_rpg_world.game_world.domain.perception import Noise, NoTarget, NotWhispered, Voice
 from ai_rpg_world.game_world.domain.perception.sound_stimulus import Introduction
+from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 from ai_rpg_world.game_world.domain.person import FallCause
 from ai_rpg_world.game_world.domain.rules.action_kind import ActionKind
 from ai_rpg_world.game_world.domain.value_object import (
@@ -93,7 +94,7 @@ from ai_rpg_world.game_world.domain.value_object import (
     SpotId,
     Ticks,
 )
-from ai_rpg_world.game_world.domain.whereabouts import AtSpot, NoRoute, PersonBody, PersonOccupant, Route
+from ai_rpg_world.game_world.domain.whereabouts import AtSpot, MonsterBody, NoRoute, PersonBody, PersonOccupant, Route
 from ai_rpg_world.game_world.domain.world_progress.group_decision import Abstain, VoteFor
 
 if TYPE_CHECKING:
@@ -539,7 +540,8 @@ class AttackMonsterAttempt(_BuiltInAttempt):
         return UsesBody()
 
     def attack(self, facts: WorldFacts, world: WorldAggregates) -> Ticks:
-        world.monster(self.monster).take_damage(facts.rules().person_attack_damage, self.actor, facts.now())
+        happened = WhereItHappened.to(MonsterBody(self.monster), facts)
+        world.monster(self.monster).take_damage(facts.rules().person_attack_damage, self.actor, facts.now(), happened)
         # 人が人を殴るときと違い、間を空けずに毎 tick 打てる (#1971 の 2026-12-05)
         return Ticks(0)
 

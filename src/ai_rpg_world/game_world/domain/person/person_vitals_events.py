@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import final
+from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.eventing.domain_event import DomainEvent
 from ai_rpg_world.game_world.domain.person.life_state import FallCause, HowPersonDied
@@ -10,6 +10,9 @@ from ai_rpg_world.game_world.domain.person.status_effect import NoPreviousStatus
 from ai_rpg_world.game_world.domain.rules.fatigue_rule import FatigueLevel
 from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerLevel
 from ai_rpg_world.game_world.domain.value_object import Damage, HitPoints, PersonId, WorldTick
+
+if TYPE_CHECKING:
+    from ai_rpg_world.game_world.domain.perception.where_it_happened import WhereItHappened
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,12 +32,14 @@ class PersonDamagedEvent(PersonVitalsEvent):
 class PersonFellEvent(PersonVitalsEvent):
     fell_at: WorldTick
     cause: FallCause
+    happened: WhereItHappened
 
 
 @dataclass(frozen=True, kw_only=True)
 class PersonDiedEvent(PersonVitalsEvent):
     died_at: WorldTick
     how: HowPersonDied
+    happened: WhereItHappened
 
 
 @dataclass(frozen=True, kw_only=True)
