@@ -29,15 +29,6 @@ from ai_rpg_world.application.llm.tool_exposure import (
 )
 
 
-def _spot_tool_names() -> list:
-    """spot graph ツールの実名。カタログから取るので足し忘れが起きない。"""
-    from ai_rpg_world.application.llm.services.tool_catalog.spot_graph import (
-        get_spot_graph_specs,
-    )
-
-    return [defn.name for defn, _ in get_spot_graph_specs()]
-
-
 class _Scenario:
     def __init__(self, *, disabled=(), synchronized=()) -> None:
         self.disabled_tools = disabled
@@ -71,13 +62,6 @@ class TestWhatTheWorldHas:
 
         assert without.is_exposed(tool_name) is False
         assert with_meeting.is_exposed(tool_name) is True
-
-    def test_synchronized_groups_add_no_tool_of_their_own(self) -> None:
-        """同時行動を宣言しても専用ツールは出ない。入口は interact に統合した。"""
-        with_groups = ToolExposure.from_scenario(_Scenario(synchronized=("dig",)), meeting_declared=False)
-
-        assert "prepare_action" not in _spot_tool_names()
-        assert with_groups.is_exposed("interact") is True
 
     def test_the_scenario_declaration_beats_everything(self) -> None:
         """無効化の宣言は、他の条件を満たしていても勝つ。
@@ -135,46 +119,6 @@ class TestWhichBlockATooolGoesIn:
         """
         assert ToolExposure.is_available_in_phase("travel_to", in_meeting=False) is True
         assert ToolExposure.is_available_in_phase("travel_to", in_meeting=True) is False
-
-    def test_no_tool_is_ever_in_two_blocks(self) -> None:
-        """どのツールも、2 つのブロックに同時に入らない。
-
-        入ると **同じツールが 2 回並ぶ**。
-
-        「ちょうど 1 つ」では縛れない。**どちらのフェーズにも意図的に
-        落とすツールがある**。自由時間は vote を落とし、会議中は物理的な
-        行為を落とす。0 個は正しい状態になりうる。
-        """
-        for name in _spot_tool_names():
-            for in_meeting in (True, False):
-                blocks = [
-                    ToolExposure.is_phase_common(name),
-                    ToolExposure.is_available_in_phase(name, in_meeting=in_meeting),
-                ]
-                assert sum(blocks) <= 1, (name, in_meeting, blocks)
-
-    @pytest.mark.parametrize(
-        ("in_meeting", "expected"),
-        [
-            pytest.param(False, ("travel_to", "interact", "speak"), id="free_roam"),
-            pytest.param(True, ("speak", "vote"), id="meeting"),
-        ],
-    )
-    def test_each_phase_keeps_what_it_needs(self, in_meeting, expected) -> None:
-        """各フェーズに、そのフェーズが成立するツールが残る。
-
-        重複だけを見ていると、**全部消えても通ってしまう**。会議中に話す
-        手段が無ければ会議は成立せず、自由時間に動く手段が無ければ世界が
-        止まる。
-        """
-        surviving = {
-            name
-            for name in _spot_tool_names()
-            if ToolExposure.is_phase_common(name) or ToolExposure.is_available_in_phase(name, in_meeting=in_meeting)
-        }
-
-        for name in expected:
-            assert name in surviving, name
 
 
 class TestTheOrderOfTheBlocks:

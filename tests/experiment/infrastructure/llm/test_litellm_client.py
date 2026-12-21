@@ -25,7 +25,6 @@ def isolate_litellm_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-from ai_rpg_world.application.llm.ports.llm_client_port import ILLMClient
 from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 

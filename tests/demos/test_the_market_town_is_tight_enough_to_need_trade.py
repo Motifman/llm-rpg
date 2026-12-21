@@ -27,9 +27,6 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.application.llm.services.tool_catalog.spot_graph import (
-    get_spot_graph_specs,
-)
 from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_SPOT_GRAPH_MARKET_LIST_ITEM,
     TOOL_NAME_SPOT_GRAPH_MARKET_SELL,
@@ -322,19 +319,6 @@ class TestTheTownOnlyOffersToolsItCanUse:
             f"{sorted(_ESCAPES_FROM_A_FULL_BAG)} がすべて disabled_tools に"
             "入っています"
         )
-
-    def test_every_escape_route_is_a_tool_that_exists(self) -> None:
-        """脱出路の表に、**実在するツールしか載っていない** (**正の対照**)。
-
-        定数から組んでも、定数の中身が古くなれば同じ穴が開く。実在しない
-        名前は `disabled_tools` に入りようがないので、**表に 1 つ混ざるだけ
-        で上の検査は何を落としても緑になる**。表が空でないことも併せて見る。
-        """
-        known = {defn.name for defn, _ in get_spot_graph_specs()}
-
-        assert _ESCAPES_FROM_A_FULL_BAG
-        assert _ESCAPES_FROM_A_FULL_BAG <= known
-        assert TOOL_NAME_SPOT_GRAPH_PICKUP_ITEM in known
 
     def test_what_the_board_hands_over_can_still_be_picked_up(self, scenario) -> None:
         """`pickup_item` は落とさない。

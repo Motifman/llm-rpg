@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 と、順 4 の 3 本目までは消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜4 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -99,8 +99,8 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | 4-1 (済み) | ターンの進行と配線。`services/world_llm_turn` (`types.py` を除く)、`application/llm/wiring`、`infrastructure/llm`、スタブとでたらめのクライアント | 28 ファイル、6,716 行 |
 | 4-2 (済み) | プロンプトの組み立て | 18 ファイル、3,914 行 |
 | 4-3 (済み) | ツールの実行 (`services/executors`)、`application/intent` | 19 ファイル、5,524 行 |
-| 4-4 | 引数の解決、失敗と繰り返しの扱い | 26 ファイル、6,914 行 |
-| 4-5 | `tool_catalog` と残り | 22 ファイル、3,350 行 |
+| 4-4 (済み) | 引数の解決、失敗と繰り返しの扱い | 25 ファイル、6,878 行 |
+| 4-5 (済み) | `tool_catalog` と残り | 23 ファイル、3,368 行 |
 
 `contracts`、`services/world_llm_turn/types.py`、`tool_constants.py`、`tool_exposure.py`、`services/market_board_text.py`、`services/unified_recent_event_store.py`、`services/world_vocabulary.py` は、順 5 と順 6 の対象が使うので残る。一緒に消す。
 
@@ -120,6 +120,8 @@ LLM のターンとプロンプトは 113 ファイル、26,418 行あるので�
 | `being_exceptions.py` の `BeingSnapshotIncompleteException`、`BeingSnapshotVersionException` | 消す |
 | `memo_arguments.py` の `rejection_text`、`feedback_text` | `src` では使われていない (使っていた `memo_turn.py` は順 4 で消した)。Being の試験と一緒に消す |
 | `working_memory.py` の `Closing.warning` と、`working_memory_text.py` の対応する行 | 同じ手を続けたときの警告。入れていたのは順 4 で消した `prompt_builder.py` だけ。新しい世界で警告を出すと決めたら使い、出さないなら Being の試験と一緒に消す |
+| `working_memory.py` の `with_scene` | `src` では使われていない (使っていた `prompt_builder.py` は順 4 で消した)。Being の試験と一緒に消す |
+| `aux_llm_call.py` の `TYPED_JUDGMENT` と `question_names` | Jev に問うた記録のためのもの。どちらも使われていない (読んでいた `aux_llm_call_trace_sink.py` は順 4 で消した)。新しい世界で Jev を使わないと決めたら消す |
 | `prompt_dataset_capture.py` の `new_llm_call_id` | `src` では使われていない。消す |
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
@@ -156,7 +158,6 @@ golden の試験を消すと、CI の `quality-goldens` の job で回る試験�
 
 | 試験 | 借りているもの | 直す時期 |
 |---|---|---|
-| `tests/experiment/infrastructure/llm/test_litellm_client.py` | 古い port の型 (`ILLMClient`) | 順 4 の 4-5 まで |
 | `tests/being/infrastructure/test_in_memory_episode_repository.py` | `application/being` の変換 | 順 5 |
 | `tests/being/domain/test_being.py` | `PlayerId`、`WorldId` (取り違えないことを見るため) | 順 7 |
 | `tests/being/application/test_episode_index_revision_tool.py`、`tests/eventing/test_aggregate_root.py` | `action_argument_classification`、`domain/common` の集約の基底 | 順 8 |
