@@ -418,6 +418,7 @@ def choice_descriptions() -> ChoiceDescriptions:
         duration_minutes="{minutes} 分ほど",
         duration_turns="{turns} ターンぶんほど",
         listing_note="※ 行き先などは場面の文字をそのまま書く。",
+        not_yet_note="まだできない",
     )
 
 

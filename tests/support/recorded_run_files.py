@@ -118,6 +118,18 @@ def told(
     return {"world_tick": world_tick, "action_kind": action_kind, "observations": observations}
 
 
+def forgotten(until_world_tick: int | None, at_world_tick: int, *, came_later: bool = False) -> dict[str, Any]:
+    """エイダが、いきさつの届かないまま、3 つの出来事を忘れたことの 1 行。"""
+    return {
+        "person": "ada",
+        "until_turn": 10,
+        "experience_count": 3,
+        "until_world_tick": until_world_tick,
+        "at_world_tick": at_world_tick,
+        "backstory_came_later": came_later,
+    }
+
+
 def result(outcome: str = "DONE", reason_code: str | None = None) -> dict[str, Any]:
     return {"outcome": outcome, "reason_code": reason_code, "tool": "speak"}
 

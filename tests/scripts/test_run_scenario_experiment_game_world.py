@@ -23,7 +23,10 @@ from ai_rpg_world.being.application.choose_action import ActionChoosingReply  # 
 from ai_rpg_world.being.application.handlers.write_episodes_handler import WriteEpisodesHandler  # noqa: E402
 from ai_rpg_world.being.application.memory_writing_in_background import MemoryWritingDefect  # noqa: E402
 from ai_rpg_world.being.domain import short_term_memory  # noqa: E402
-from ai_rpg_world.being.domain.backstory_writer import WrittenBackstory  # noqa: E402
+from ai_rpg_world.being.domain.backstory_writer import (  # noqa: E402
+    BackstoryWritingGotNoUsableReply,
+    WrittenBackstory,
+)
 from ai_rpg_world.being.domain.being_id import BeingId  # noqa: E402
 from ai_rpg_world.being.domain.episode_writer import EpisodeContents, EpisodeWritingGotNoUsableReply  # noqa: E402
 from ai_rpg_world.being.domain.persona import Persona  # noqa: E402
@@ -31,7 +34,12 @@ from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import Sql
 from ai_rpg_world.being.infrastructure.scripted_backstory_writer import ScriptedBackstoryWriter  # noqa: E402
 from ai_rpg_world.being.infrastructure.scripted_episode_writer import ScriptedEpisodeWriter  # noqa: E402
 from ai_rpg_world.experiment.infrastructure import game_world_run  # noqa: E402
-from ai_rpg_world.experiment.infrastructure.game_world_play import GameWorldPlayResult, GameWorldWriters  # noqa: E402
+from ai_rpg_world.experiment.infrastructure.game_world_play import (  # noqa: E402
+    AuxCallsForwarded,
+    GameWorldPlayResult,
+    GameWorldWriters,
+)
+from ai_rpg_world.experiment.infrastructure.llm.aux_llm_call import AuxLlmCall, AuxLlmComponent  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import current_label  # noqa: E402
 from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import MurmuringActionChoosing  # noqa: E402
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId, WorldTick  # noqa: E402
@@ -965,3 +973,142 @@ class TestMemoryWritingInTheRunOutput:
         assert "WriteEpisodesHandler application_failed" in str(end["error"])
         assert "KeyError: 'a bug in our code'" in str(end["error"])
         assert not (out / "report.md").exists()
+
+
+class _BackstoryNeverWritten(ScriptedBackstoryWriter):
+    def write(self, **_: Any) -> WrittenBackstory:
+        raise BackstoryWritingGotNoUsableReply("no usable reply")
+
+
+class TestOldExperiencesForgottenWithoutABackstory:
+    """いきさつが書けないまま上限で忘れた範囲が、だれの、いつまでの出来事かと一緒に run の記録に残ることを保証する (#2715)。"""
+
+    @pytest.fixture(autouse=True)
+    def _range_forgotten_in_the_fourth_turn(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(short_term_memory, "RECENT_TURNS", 2)
+        monkeypatch.setattr(short_term_memory, "FOLD_TURNS", 1)
+        monkeypatch.setattr(short_term_memory, "FORCED_FOLD_TURNS", 4)
+        monkeypatch.setattr(short_term_memory, "BACKSTORY_OVERDUE_TURNS", 100)
+
+    def _run(self, out: Path, monkeypatch: pytest.MonkeyPatch, writer: ScriptedBackstoryWriter, ticks: int) -> None:
+        monkeypatch.setattr(
+            game_world_run,
+            "game_world_writers",
+            lambda settings, capture: GameWorldWriters(
+                action_choosing=MurmuringActionChoosing(),
+                episode_writer=ScriptedEpisodeWriter(),
+                backstory_writer=writer,
+            ),
+        )
+        assert main(["--profile", "smoke_stub_game_world", "--out", str(out), "--max-world-ticks", str(ticks)]) == 0
+
+    def test_every_range_names_the_person_and_how_far_it_was_forgotten(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """いきさつが毎回書けず、4 ターンで上限に届く run を 5 巡り回すと、4 人がそれぞれ 4 巡り目に 1 巡り目までを、5 巡り目に 2 巡り目までを忘れたことが run_end に残り、report.md には人ごとの回数が出る。"""
+        out = tmp_path / "run"
+
+        self._run(out, monkeypatch, _BackstoryNeverWritten(), 5)
+
+        forgotten: Any = _run_end(out)["forgotten_without_backstory"]
+        assert {(one["person"], one["at_world_tick"], one["until_world_tick"]) for one in forgotten} == {
+            (person, at, until) for person in ("gen", "haru", "mio", "sayo") for at, until in ((3, 0), (4, 1))
+        }
+        assert len(forgotten) == 8
+        assert not any(one["backstory_came_later"] for one in forgotten)
+        assert all(one["experience_count"] > 0 for one in forgotten)
+        assert (
+            "ranges of old experiences forgotten without a backstory: 8 (gen: 2, haru: 2, mio: 2, sayo: 2)\n"
+            in (out / "report.md").read_text()
+        )
+
+    def test_written_backstories_leave_nothing_forgotten(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """いきさつが書ける run では、同じ長さを回しても、忘れた範囲は 0 と残る。"""
+        out = tmp_path / "run"
+
+        self._run(out, monkeypatch, ScriptedBackstoryWriter(), 5)
+
+        assert _run_end(out)["forgotten_without_backstory"] == []
+        assert "forgotten without a backstory: 0\n" in (out / "report.md").read_text()
+
+    def test_backstory_that_arrives_after_the_forgetting_is_told_apart(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """4 人が同じターンまでを忘れたあとで、ハルのいきさつだけが届くと、ハルの範囲だけにあとから書けたと印が付き、report.md の忘れた数にはほかの 3 人だけが入る。"""
+        release = threading.Event()
+
+        class _OnlyHaruIsWrittenAfterForgetting(ScriptedBackstoryWriter):
+            def write(self, **kwargs: Any) -> WrittenBackstory:
+                assert release.wait(10)
+                if kwargs["persona"].name != "ハル":
+                    raise BackstoryWritingGotNoUsableReply("no usable reply")
+                return super().write(**kwargs)
+
+        original = short_term_memory.ShortTermMemory._forget_until
+        forgetting: list[int] = []
+
+        def forget(memory: Any, until_turn: int) -> Any:
+            dropped = original(memory, until_turn)
+            forgetting.append(until_turn)
+            if len(forgetting) == 4:
+                release.set()
+            return dropped
+
+        monkeypatch.setattr(short_term_memory.ShortTermMemory, "_forget_until", forget)
+        out = tmp_path / "run"
+
+        self._run(out, monkeypatch, _OnlyHaruIsWrittenAfterForgetting(), 4)
+
+        forgotten: Any = _run_end(out)["forgotten_without_backstory"]
+        assert [one["person"] for one in forgotten if one["backstory_came_later"]] == ["haru"]
+        assert len(forgotten) == 4
+        assert (
+            "forgotten without a backstory: 3 (gen: 1, mio: 1, sayo: 1, backstory came later: 1)\n"
+            in (out / "report.md").read_text()
+        )
+
+
+class TestCostsOfBackgroundCallsNotWritten:
+    """裏の書き起こしの費用を trace に書けなかったことが、run を止めずに数として残ることを保証する (#2709)。"""
+
+    def test_costs_written_and_not_written_are_counted_apart(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """エピソードを書くたびに費用を 2 件渡し、うち 1 件が書けない run は、最後まで進み、run_end と report.md に書けた 4 件と書けなかった 4 件が残り、trace の費用の行は 4 つになる。"""
+        aux_calls = AuxCallsForwarded()
+        original = run_scenario_experiment.aux_call_payload
+
+        def payload(call: AuxLlmCall) -> dict[str, Any]:
+            if not call.success:
+                raise OSError("disk is full")
+            return original(call)
+
+        class _Costing(ScriptedEpisodeWriter):
+            def write(self, **kwargs: Any) -> EpisodeContents:
+                for success in (True, False):
+                    aux_calls.record(
+                        AuxLlmCall(
+                            component=AuxLlmComponent.EPISODE_WRITING, model="m", wall_latency_ms=1, success=success
+                        )
+                    )
+                return super().write(**kwargs)
+
+        monkeypatch.setattr(run_scenario_experiment, "aux_call_payload", payload)
+        monkeypatch.setattr(
+            game_world_run,
+            "game_world_writers",
+            lambda settings, capture: GameWorldWriters(
+                action_choosing=MurmuringActionChoosing(),
+                episode_writer=_Costing(),
+                backstory_writer=ScriptedBackstoryWriter(),
+                aux_calls=aux_calls,
+            ),
+        )
+        out = tmp_path / "run"
+
+        assert main(["--profile", "smoke_stub_game_world", "--out", str(out)]) == 0
+
+        end = _run_end(out)
+        assert (end["aux_llm_calls_recorded"], end["aux_llm_calls_not_recorded"]) == (4, 4)
+        assert "background LLM calls written to trace: 4 (not written: 4)" in (out / "report.md").read_text()
+        assert (out / "trace.jsonl").read_text().count('"kind": "game_world.aux_llm_call"') == 4

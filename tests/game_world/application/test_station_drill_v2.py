@@ -50,6 +50,7 @@ from ai_rpg_world.game_world.application.take_chosen_action import (
     TurnGuidance,
 )
 from ai_rpg_world.game_world.application.world_store import WorldSession
+from ai_rpg_world.game_world.domain.action.available_actions import NotYet
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.interaction_attempts import (
     ObjectInteractionAttempt,
@@ -274,6 +275,16 @@ class _Station:
             interaction.display_label.text
             for action in actions.actions
             if (interaction := getattr(action.attempt, "interaction", None)) is not None
+        }
+
+    def waiting_labels(self, person: PersonId) -> set[str]:
+        """「(まだできない)」と付く操作の名前。"""
+        actions = ListAvailableActions(self.scope, self.design)(ListAvailableActionsCommand(person))
+        return {
+            interaction.display_label.text
+            for action in actions.actions
+            if isinstance(action.standing, NotYet)
+            and (interaction := getattr(action.attempt, "interaction", None)) is not None
         }
 
     def uses_terminal(self, person: PersonId, how: str) -> ActionDone | ActionRefused | TurnGuidance:
@@ -691,16 +702,33 @@ class TestKeepersStrikeTheCrew:
         assert any("クゼがモリに刃物を突き立てた。" in text for text in station.read_by(_SENA))
 
     def test_next_strike_waits_fifteen_ticks(self, station_drill: WorldDesign) -> None:
-        """クゼがモリを襲ってから 14 巡りではセナを襲う操作が出ず、15 巡りで出る。"""
+        """クゼがモリを襲ってから 14 巡りまでは、セナを襲う操作に「(まだできない)」と付き、15 巡りで印が取れる (#2702)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _MORI)
         station.put(_SENA, "storage")
 
         station.tick(13)
-        offered_after_fourteen = ("sena", _STRIKE) in station.offered_on_people(_KUZE)
+        waiting_after_fourteen = station.waiting_labels(_KUZE)
+        listed_after_fourteen = ("sena", _STRIKE) in station.offered_on_people(_KUZE)
         station.tick()
 
-        assert (offered_after_fourteen, ("sena", _STRIKE) in station.offered_on_people(_KUZE)) == (False, True)
+        assert (listed_after_fourteen, waiting_after_fourteen) == (True, {_STRIKE})
+        assert (("sena", _STRIKE) in station.offered_on_people(_KUZE), station.waiting_labels(_KUZE)) == (True, set())
+
+    def test_waiting_strike_is_marked_only_for_the_one_who_struck(self, station_drill: WorldDesign) -> None:
+        """クゼが襲った直後の物資庫で、クゼの一覧ではセナへの「人を襲う」に「(まだできない)」と付き、相方のジンと死んだモリには出ない。ジンの一覧では印なしで並ぶ。クルーのセナの一覧には、操作の名前も印も出ない (#2702)。"""
+        station = _Station(station_drill)
+        _struck_down(station, _KUZE, _MORI)
+        for person in (_SENA, _JIN):
+            station.put(person, "storage")
+
+        strikes = {person for person, how in station.offered_on_people(_KUZE) if how == _STRIKE}
+        listed = {person: station.listed_choices(person) for person in (_KUZE, _JIN, _SENA)}
+
+        assert strikes == {"sena"}
+        assert f'"{_STRIKE}" (まだできない)' in listed[_KUZE]
+        assert f'"{_STRIKE}"' in listed[_JIN] and "まだできない" not in listed[_JIN]
+        assert _STRIKE not in listed[_SENA] and "まだできない" not in listed[_SENA]
 
 
 class TestReportingABodyCallsAMeeting:
@@ -803,15 +831,18 @@ class TestEmergencyButton:
         assert "緊急招集はもう使ってしまっていた" in str(reply.outcome.noticed)
 
     def test_button_waits_six_ticks_after_a_meeting(self, station_drill: WorldDesign) -> None:
-        """話し合いが黙ったまま流れてから 5 巡りではセナが押しても断られ、6 巡りで押せる。"""
+        """話し合いが黙ったまま流れてから 5 巡りでは、セナの一覧のボタンに「(まだできない)」と付いて、押しても断られ、6 巡りで印が取れて押せる (#2702)。"""
         station = _Station(station_drill)
         station.chooses(_MORI, "interact", **_PRESS)
         station.lets_the_meeting_lapse()
         assert station.stage() == "free_time"
 
         station.tick(5)
+        assert '"緊急招集ボタン": "緊急招集ボタンを押す" (まだできない)' in station.listed_choices(_SENA)
         too_soon = station.chooses(_SENA, "interact", **_PRESS)
         station.tick()
+        assert '"緊急招集ボタン": "緊急招集ボタンを押す"\n' in station.listed_choices(_SENA)
+        assert "まだできない" not in station.listed_choices(_MORI)
         in_time = station.chooses(_SENA, "interact", **_PRESS)
 
         assert isinstance(too_soon, ActionRefused)
@@ -1375,7 +1406,7 @@ class TestTerminalSabotage:
 
     @pytest.mark.parametrize("first", [_CUT_POWER, _FREEZE])
     def test_power_and_fuel_share_one_wait_between_the_two(self, station_drill: WorldDesign, first: str) -> None:
-        """始まってから 30 巡り後にクゼが照明を落とすか燃料を凍結させると、相方のジンにも照明と燃料の操作が 24 巡りのあいだ出ず、25 巡り経つと出る。隔壁の操作はその間も出る。
+        """始まってから 30 巡り後にクゼが照明を落とすか燃料を凍結させると、相方のジンにも照明と燃料の操作に 24 巡りのあいだ「(まだできない)」と付き、25 巡り経つと印が取れる。隔壁の操作はその間も印なしで出る。
 
         始まってすぐに使うと、まだ使っていない方の操作も「世界の始まりから」の数え方で隠れるので、30 巡り待ってから使う。
         """
@@ -1394,29 +1425,33 @@ class TestTerminalSabotage:
             station.chooses(_SAKI, "interact", **_OIL_FEED)
 
         station.tick(24)
-        offered_at_24 = station.offered_labels(_JIN)
-        station.tick()
-        offered_at_25 = station.offered_labels(_JIN)
+        assert {_CUT_POWER, _FREEZE, _SEAL} <= station.offered_labels(_JIN)
+        assert station.waiting_labels(_JIN) == {_CUT_POWER, _FREEZE}
 
-        assert (_CUT_POWER in offered_at_24, _FREEZE in offered_at_24, _SEAL in offered_at_24) == (False, False, True)
-        assert {_CUT_POWER, _FREEZE} <= offered_at_25
+        station.tick()
+
+        assert {_CUT_POWER, _FREEZE, _SEAL} <= station.offered_labels(_JIN)
+        assert station.waiting_labels(_JIN) == set()
 
     def test_bulkhead_waits_ten_ticks_on_its_own(self, station_drill: WorldDesign) -> None:
-        """クゼが隔壁を降ろすと、ジンにも隔壁の操作が 9 巡りのあいだ出ず、10 巡り経つと出る。照明の操作はその間も出る。"""
+        """クゼが隔壁を降ろすと、ジンにも隔壁の操作に 9 巡りのあいだ「(まだできない)」と付き、10 巡り経つと印が取れる。照明の操作はその間も印なしで出る。"""
         station = _Station(station_drill)
         station.uses_terminal(_KUZE, _SEAL)
 
         station.tick(9)
-        offered_at_9 = station.offered_labels(_JIN)
+        assert {_SEAL, _CUT_POWER} <= station.offered_labels(_JIN)
+        assert station.waiting_labels(_JIN) == {_SEAL}
+
         station.tick()
 
-        assert (_SEAL in offered_at_9, _CUT_POWER in offered_at_9) == (False, True)
         assert _SEAL in station.offered_labels(_JIN)
+        assert station.waiting_labels(_JIN) == set()
 
     def test_power_cannot_be_cut_again_while_it_is_out(self, station_drill: WorldDesign) -> None:
-        """停電のまま 25 巡り経っても、ジンの選べる一覧に「照明を落とす」は出ない (すでに暗いのに、全員へ停電の知らせを出し直さない)。"""
+        """停電のあいだは、直後も 25 巡り経っても、ジンの選べる一覧に「照明を落とす」は印つきでも出ない (すでに暗いのに、全員へ停電の知らせを出し直さない。待ってもできないものに「まだ」とは付けない)。"""
         station = _Station(station_drill)
         station.uses_terminal(_KUZE, _CUT_POWER)
+        assert _CUT_POWER not in station.offered_labels(_JIN)
 
         station.tick(25)
 
@@ -1944,17 +1979,17 @@ class TestChoosingAnOperationThatIsHidden:
         assert "風向風速計の点検はもう終わっていた。" in _as_read(reply.text)
         assert "担当ではなかった" not in _as_read(reply.text)
 
-    def test_strike_before_the_wait_is_over_names_the_person_and_why(self, station_drill: WorldDesign) -> None:
-        """クゼがユラを襲ったあと、間を置かずにモリを「人を襲う」で選ぶと、モリをモリと呼んでいまできないと言い、まだ間を置かなければならないと言う。"""
+    def test_strike_before_the_wait_is_over_is_told_only_why(self, station_drill: WorldDesign) -> None:
+        """クゼがユラを襲ったあと、間を置かずにモリを「人を襲う」で選ぶと、一覧に並ぶ操作なので、選び直しの案内は付かず、まだ間を置かなければならないとだけ言う (#2702)。"""
         station = _Station(station_drill)
         _struck_down(station, _KUZE, _YURA)
         station.put(_MORI, "storage")
 
         reply = station.does_to(_KUZE, _MORI, _STRIKE)
 
-        assert isinstance(reply, TurnGuidance)
-        assert _as_read(reply.text).startswith(
-            "「モリ」に「人を襲う」は、いまできなかった。まだ間を置かなければ、次は襲えなかった。「相手」(物も人も)に選べるのは"
+        assert isinstance(reply, ActionRefused)
+        assert reply.outcome.noticed == TextAboutPeople(
+            TextWithUnassignedPeople("まだ間を置かなければ、次は襲えなかった。"), {}
         )
 
     def test_crew_choosing_to_strike_learns_nothing_about_the_target(self, station_drill: WorldDesign) -> None:
@@ -1972,22 +2007,22 @@ class TestChoosingAnOperationThatIsHidden:
     def test_person_with_hidden_operations_of_different_reasons_is_named_without_a_reason(
         self, station_drill: WorldDesign
     ) -> None:
-        """襲うのも知らせるのも伏せられたモリを、どちらでもない操作の名前で選ぶと、理由が 2 つに分かれるので、モリの名前といまできる操作が無いことだけを言う。"""
+        """襲うのも知らせるのも伏せられたモリを、クルーのセナがどちらでもない操作の名前で選ぶと、理由が 2 つに分かれるので、モリの名前といまできる操作が無いことだけを言う。"""
         station = _Station(station_drill)
-        _struck_down(station, _KUZE, _YURA)
         station.put(_MORI, "storage")
+        station.put(_SENA, "storage")
 
-        reply = station.does_to(_KUZE, _MORI, "刺す")
+        reply = station.does_to(_SENA, _MORI, "刺す")
 
         assert isinstance(reply, TurnGuidance)
         read = _as_read(reply.text)
         assert read.startswith("「モリ」には、いまできる操作が無かった。「相手」(物も人も)に選べるのは")
-        assert ("間を置かなければ" in read, "報告することは何もなかった" in read) == (False, False)
+        assert ("そんな真似" in read, "報告することは何もなかった" in read) == (False, False)
 
     def test_terminal_operation_hidden_beside_an_offered_one_says_why_and_lists_the_offered(
         self, station_drill: WorldDesign
     ) -> None:
-        """クゼが照明を落としたあと、もう一度「照明を落とす」を選ぶと、端末がまだ受け付けないと言ってから、いま選べる「隔壁を降ろす」だけを並べる。"""
+        """クゼが照明を落としたあと、もう一度「照明を落とす」を選ぶと、端末がまだ受け付けないと言ってから、一覧に並ぶ操作を印ごと並べる。"""
         station = _Station(station_drill)
         station.uses_terminal(_KUZE, _CUT_POWER)
 
@@ -1996,20 +2031,23 @@ class TestChoosingAnOperationThatIsHidden:
         assert isinstance(reply, TurnGuidance)
         assert reply.text == (
             "「制御端末」に「照明を落とす」は、いまできなかった。端末はまだ操作を受け付けなかった。"
-            "「操作」に選べるのは「隔壁を降ろす」。"
+            "「操作」に選べるのは「隔壁を降ろす」「燃料を凍結させる」 (まだできない)。"
         )
 
     def test_unknown_operation_on_an_object_with_an_offered_one_is_told_as_before(
         self, station_drill: WorldDesign
     ) -> None:
-        """照明を落としたあとのクゼが、端末に無い「配電を落とす」を選ぶと、端末には選べる操作があるので伏せた操作の理由は言わず、書き違えとして選べる操作を並べる。"""
+        """照明を落としたあとのクゼが、端末に無い「配電を落とす」を選ぶと、端末には選べる操作があるので伏せた操作の理由は言わず、書き違えとして、一覧に並ぶ操作を印ごと並べる。"""
         station = _Station(station_drill)
         station.uses_terminal(_KUZE, _CUT_POWER)
 
         reply = station.uses_terminal(_KUZE, "配電を落とす")
 
         assert isinstance(reply, TurnGuidance)
-        assert reply.text == "「配電を落とす」は選べなかった。「操作」に選べるのは「隔壁を降ろす」。"
+        assert (
+            reply.text
+            == "「配電を落とす」は選べなかった。「操作」に選べるのは「隔壁を降ろす」「燃料を凍結させる」 (まだできない)。"
+        )
 
     def test_hidden_check_is_not_listed(self, station_drill: WorldDesign) -> None:
         """気象担当のモリの燃料庫の【選べる操作】には、伏せた加温系燃料計の操作が並ばない。"""

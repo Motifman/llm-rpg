@@ -97,7 +97,12 @@ def _errors_in_the_ending(run: RecordedRun) -> Iterable[str]:
     if run.ending.get("outcome") == "ERROR":
         yield "the run stopped on an error"
         return
-    for not_written in ("llm_calls_not_recorded", "choice_results_not_recorded", "observations_not_recorded"):
+    for not_written in (
+        "llm_calls_not_recorded",
+        "choice_results_not_recorded",
+        "observations_not_recorded",
+        "aux_llm_calls_not_recorded",
+    ):
         if run.ending.get(not_written):
             yield f"{not_written} is {run.ending[not_written]}"
     for field, name, rows in (

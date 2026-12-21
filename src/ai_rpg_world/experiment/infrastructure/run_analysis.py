@@ -88,6 +88,11 @@ class RecordedCall:
         return [str(value) for name, value in self.arguments.items() if name not in _NOT_THE_ACTION_ITSELF]
 
     @property
+    def said(self) -> Sequence[str]:
+        """行動に添えて言えた一言が、本人の【直近の出来事】に入った文。前の run には記録が無い。"""
+        return [] if self.result is None else self.result.get("said") or []
+
+    @property
     def told(self) -> str | None:
         return None if self.result is None else self.result.get("noticed") or self.result.get("action_summary")
 
@@ -118,6 +123,37 @@ class NotableEvent:
     world_round: int
     stands_out: bool
     tellings: Mapping[str, Sequence[str]] = field(default_factory=dict)
+
+
+@final
+@dataclass(frozen=True, kw_only=True)
+class ForgottenRange:
+    """``until_round`` は忘れた最後の出来事の巡り、``in_round`` は忘れた巡り。どちらも 1 から数える。"""
+
+    person_id: str
+    experience_count: int
+    until_round: int | None
+    in_round: int | None
+    backstory_came_later: bool
+
+    @classmethod
+    def from_row(cls, row: Mapping[str, Any]) -> ForgottenRange:
+        until, at = row["until_world_tick"], row["at_world_tick"]
+        return cls(
+            person_id=row["person"],
+            experience_count=row["experience_count"],
+            until_round=None if until is None else until + 1,
+            in_round=None if at is None else at + 1,
+            backstory_came_later=row["backstory_came_later"],
+        )
+
+    @property
+    def text(self) -> str:
+        until = "" if self.until_round is None else f"{self.until_round} 巡り目までの"
+        unknown = " (どの巡りまでかは記録なし)" if self.until_round is None else ""
+        at = "" if self.in_round is None else f"{self.in_round} 巡り目に、"
+        later = "。いきさつは、忘れたあとに書けた" if self.backstory_came_later else ""
+        return f"{at}{until}出来事 {self.experience_count} 件を忘れた{unknown}{later}"
 
 
 @final
@@ -186,6 +222,15 @@ class RunAnalysis:
     def share_of(self, outcomes: frozenset[str]) -> Share:
         known = self.hands_with_result
         return Share(count=sum(hand.outcome in outcomes for hand in known), total=len(known))
+
+    @property
+    def forgotten_without_backstory(self) -> Sequence[ForgottenRange] | None:
+        """いきさつが無いまま忘れた範囲。止めて再開したどれかの run に記録が無ければ None。"""
+        rows = [(run.ending or {}).get("forgotten_without_backstory") for run in self.runs]
+        known = [run_rows for run_rows in rows if run_rows is not None]
+        if len(known) < len(rows):
+            return None
+        return [ForgottenRange.from_row(row) for run_rows in known for row in run_rows]
 
     def learned_after_last_hand(self, person_id: str) -> Sequence[str]:
         return [event.text for event in self.remembered.get(person_id, ()) if event.after_last_hand]
@@ -362,6 +407,7 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
     cut_off: list[RecordedCall] = []
     writings: list[RecordedCall] = []
     seen_events: dict[str, list[str]] = {}
+    said_since: dict[str, Sequence[str]] = {}
     for run in runs:
         system_texts = {row["system_prompt_id"]: row["content"] for row in run.system_prompts or ()}
         resent = _cut_off_and_resent(run)
@@ -376,7 +422,8 @@ def analyze_run(run_dir: Path) -> RunAnalysis:
             events = _recent_events_in(call.user_text)
             before = seen_events.get(call.person_id, [])
             seen_events[call.person_id] = events
-            hands.append(_with_learned(call, before, events))
+            hands.append(_with_learned(call, before, events, said_since.get(call.person_id, ())))
+            said_since[call.person_id] = call.said
     memories = [remembered_events(run.run_dir / "beings.sqlite") for run in runs]
     remembered = _remembered_in(memories)
     ends = ends_of_people(runs[-1].run_dir / "world.sqlite")
@@ -507,16 +554,25 @@ def _tokens_returned(row: Mapping[str, Any]) -> Mapping[str, int]:
     return {name: count for name, count in returned.items() if count is not None}
 
 
-def _with_learned(call: RecordedCall, before: Sequence[str], events: Sequence[str]) -> RecordedCall:
+def _with_learned(
+    call: RecordedCall, before: Sequence[str], events: Sequence[str], said: Sequence[str]
+) -> RecordedCall:
     new = Counter(events) - Counter(before)
     learned = []
     for event in events:
         if new[event]:
             new[event] -= 1
             learned.append(event)
+    own_words = Counter(said)
+    known = []
+    for event in learned:
+        if own_words[_without_time(event)]:
+            own_words[_without_time(event)] -= 1
+        elif _ACTION_PREFIX not in event.split("\n")[0]:
+            known.append(event)
     return replace(
         call,
-        learned=[event for event in learned if _ACTION_PREFIX not in event.split("\n")[0]],
+        learned=known,
         events_missing_before=bool(before) and len(learned) == len(events),
     )
 
