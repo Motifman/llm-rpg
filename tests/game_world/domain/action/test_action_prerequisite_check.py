@@ -298,6 +298,23 @@ class TestStage:
             attempt=ballot, standing=NotInThisStage()
         )
 
+    def test_ballot_already_cast_is_still_set_aside_by_the_stage(self) -> None:
+        """票を入れ終えていても、段階が CAST_BALLOT を許さないあいだは、票は NotInThisStage のままで、段階の理由が先に立つ (#2699)。"""
+        stage = _stage(frozenset({ActionKind.SPEAK}))
+        world = _world(
+            world_stage=WorldStage.from_initial_stage(WORLD, stage, WorldTick(0)),
+            stage_declarations=(stage,),
+            group_decisions=(EXILE,),
+        )
+        decision = world.aggregates().group_decision(EXILE)
+        decision.start(frozenset({ALICE, BOB}), frozenset({ALICE, BOB}))
+        decision.cast(ALICE, VoteFor(BOB))
+        ballot = GroupDecisionBallotAttempt(ALICE, EXILE, VoteFor(BOB))
+
+        assert _CHECK.available_ballot(ballot, world.facts(), TEXTS) == AvailableAction(
+            attempt=ballot, standing=NotInThisStage()
+        )
+
 
 class TestActorCannotAct:
     """倒れた人、結末が決まった人、去った人に許されない行為を ActorCannotAct で断ることを保証する。"""

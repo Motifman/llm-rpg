@@ -543,6 +543,7 @@ class VisibleSurroundings:
         lines += self._people_lines(wording, names, holes)
         lines += [_letters(line) for line in oneself.lines(wording)]
         lines += oneself.doing_lines(wording, clock, holes)
+        lines += oneself.ballot_lines(wording, holes)
         return TextWithAssignedPeople("\n".join(lines), holes)
 
     def _people_lines(

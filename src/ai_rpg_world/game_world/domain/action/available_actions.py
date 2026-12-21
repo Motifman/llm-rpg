@@ -40,8 +40,11 @@ class AvailableAction:
 @final
 @dataclass(frozen=True)
 class HiddenAction:
+    """``known_to_actor`` は、できない理由を本人がもう知っていて、名前を書かれなくても理由を言ってよいとき。"""
+
     attempt: ActionAttempt
     reason: TextAboutPeople
+    known_to_actor: bool = False
 
 
 @final

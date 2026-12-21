@@ -120,5 +120,5 @@ class _Judge:
             for offered in self._check.offered(attempt, precondition, self._facts, self._texts)
         )
 
-    def ballots(self, attempts: tuple[GroupDecisionBallotAttempt, ...]) -> tuple[AvailableAction, ...]:
+    def ballots(self, attempts: tuple[GroupDecisionBallotAttempt, ...]) -> tuple[AvailableAction | HiddenAction, ...]:
         return tuple(self._check.available_ballot(attempt, self._facts, self._texts) for attempt in attempts)

@@ -323,6 +323,9 @@ class GroupDecision(AggregateRoot[GroupDecisionEvent]):
         abstain = (Abstain(),) if self._abstain_allowed else ()
         return (*(VoteFor(person) for person in people if person in self._choices), *abstain)
 
+    def ballot_of(self, voter: PersonId) -> VoteFor | Abstain | None:
+        return self._ballots.get(voter) if self._open else None
+
     def ballot_refusal(self, voter: PersonId, choice: VoteFor | Abstain) -> WorldRefusal | None:
         if not self._open:
             return GroupDecisionNotOpenException(f"{self._decision_id} is not open")

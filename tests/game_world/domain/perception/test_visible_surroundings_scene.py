@@ -78,6 +78,7 @@ _ONESELF = Oneself(
     change=BodyChange(hp=0, hunger=0, fatigue=0),
     status_effects=(),
     doing=NotDoingAnything(),
+    ballots=(),
 )
 
 

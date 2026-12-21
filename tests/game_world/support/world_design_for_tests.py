@@ -520,6 +520,9 @@ def scene_texts() -> SceneTexts:
         status_effect="  {name}: {feels}",
         doing="  いましていること: {doing}{until}",
         doing_until=" ({time} ごろまで)",
+        own_ballots="あなたの票:",
+        own_vote='  {decision}: "{choice}" に入れた。入れ直しはできない。',
+        own_abstention="  {decision}: 棄権した。入れ直しはできない。",
         need_tiers=NeedTiers(
             tuple(
                 NeedTier(percent, DisplayName(name))

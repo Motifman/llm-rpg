@@ -10,7 +10,7 @@ from ai_rpg_world.being.contract import AgentMove, JsonValue, TextWithPeople
 from ai_rpg_world.game_world.domain.action.action_arguments import TextArgumentValue
 from ai_rpg_world.game_world.domain.action.action_attempt import ActionAttempt
 from ai_rpg_world.game_world.domain.action.action_entrances import ActionEntrances
-from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, NotInThisStage
+from ai_rpg_world.game_world.domain.action.available_actions import AvailableActions, HiddenAction, NotInThisStage
 from ai_rpg_world.game_world.domain.action.built_in_attempts import SpeechAttempt
 from ai_rpg_world.game_world.domain.action.choice_wording import ChoiceWording
 from ai_rpg_world.game_world.domain.action.choices_at_one_step import ChoicesAtOneStep
@@ -109,22 +109,21 @@ class ChosenActionReading:
         offers: tuple[tuple[ActionAttempt, OfferedAction], ...],
         wording: ChoiceWording,
         set_aside: tuple[ActionAttempt, ...] = (),
-        hidden: tuple[tuple[ActionAttempt, OfferedAction, TextAboutPeople], ...] = (),
+        hidden: tuple[tuple[HiddenAction, OfferedAction], ...] = (),
     ) -> None:
         self._actor = actor
         self._offers = offers
         self._wording = wording
         self._set_aside = set_aside
-        self._hidden = tuple((offered, reason) for _, offered, reason in hidden)
-        self._hidden_offers = tuple((attempt, offered) for attempt, offered, _ in hidden)
+        self._hidden = tuple((offered, action.reason) for action, offered in hidden if not action.known_to_actor)
+        self._known = tuple((offered, action.reason) for action, offered in hidden if action.known_to_actor)
+        self._hidden_offers = tuple((action.attempt, offered) for action, offered in hidden)
 
     @classmethod
     def of(cls, actor: PersonId, available: AvailableActions, wording: ChoiceWording) -> ChosenActionReading:
         offers = tuple((action.attempt, action.attempt.offered_as(wording)) for action in available.actions)
         set_aside = tuple(action.attempt for action in available.actions if isinstance(action.standing, NotInThisStage))
-        hidden = tuple(
-            (action.attempt, action.attempt.offered_as(wording), action.reason) for action in available.hidden
-        )
+        hidden = tuple((action, action.attempt.offered_as(wording)) for action in available.hidden)
         return cls(actor, offers, wording, set_aside, hidden)
 
     def attempts_for(self, move: AgentMove) -> ChosenActionAttempts | MisfitChosenAction:
@@ -212,6 +211,41 @@ class ChosenActionReading:
         listed: list[tuple[ActionAttempt, OfferedAction]],
         arguments: Mapping[str, JsonValue],
     ) -> _Misfit | None:
+        opening = self._known_reason(kind, listed, arguments) or self._told_by_name(kind, listed, arguments)
+        if opening is None:
+            return None
+        if not listed:
+            return _Misfit(opening.for_being())
+        depth = max(_picked_steps(offered.steps, arguments) for _, offered in listed)
+        reachable = [offered for _, offered in listed if _picked_steps(offered.steps, arguments) == depth]
+        if any(depth >= len(offered.steps) for offered in reachable):
+            return _Misfit(opening.for_being())
+        step = reachable[0].steps[depth].value
+        return _Misfit(
+            ChoicesAtOneStep.among(step, (offered.steps[depth] for offered in reachable)).told_after(opening)
+        )
+
+    def _known_reason(
+        self,
+        kind: ActionChoiceKind,
+        listed: list[tuple[ActionAttempt, OfferedAction]],
+        arguments: Mapping[str, JsonValue],
+    ) -> TextWithAssignedPeople | None:
+        reasons = [
+            reason
+            for offered, reason in self._known
+            if offered.kind is kind and (not listed or _picks_first_step(offered, arguments))
+        ]
+        if not reasons or any(reason != reasons[0] for reason in reasons):
+            return None
+        return reasons[0].seen_by(self._wording.people)
+
+    def _told_by_name(
+        self,
+        kind: ActionChoiceKind,
+        listed: list[tuple[ActionAttempt, OfferedAction]],
+        arguments: Mapping[str, JsonValue],
+    ) -> TextWithAssignedPeople | None:
         # 伏せた操作の名前は、本人が書いたときにだけ文に戻す。並べていない操作を教えると、伏せた意味が無くなる
         hidden = [(offered, reason) for offered, reason in self._hidden if offered.kind is kind]
         exact = next(
@@ -230,16 +264,7 @@ class ChosenActionReading:
         # 理由が分かれると、どれがどの伏せた操作の理由かを言えないので、名前だけを返す (古い run と同じ)
         if all(reason == reasons[0] for reason in reasons):
             opening = opening.followed_by(reasons[0].seen_by(self._wording.people))
-        if not listed:
-            return _Misfit(opening.for_being())
-        depth = max(_picked_steps(offered.steps, arguments) for _, offered in listed)
-        reachable = [offered for _, offered in listed if _picked_steps(offered.steps, arguments) == depth]
-        if any(depth >= len(offered.steps) for offered in reachable):
-            return _Misfit(opening.for_being())
-        step = reachable[0].steps[depth].value
-        return _Misfit(
-            ChoicesAtOneStep.among(step, (offered.steps[depth] for offered in reachable)).told_after(opening)
-        )
+        return opening
 
     def _told(self, refusal: NotAllowedInThisStage) -> _Misfit:
         text = self._wording.design.refusal_texts.common_rule_text(refusal, self._actor)

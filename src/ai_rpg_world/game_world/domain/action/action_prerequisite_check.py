@@ -101,16 +101,17 @@ class ActionPrerequisiteCheck:
 
     def available_ballot(
         self, attempt: GroupDecisionBallotAttempt, facts: WorldFacts, refusal_texts: RefusalTexts
-    ) -> AvailableAction:
+    ) -> AvailableAction | HiddenAction:
         refusal = self.refusal(attempt, facts, refusal_texts)
-        if refusal is not None:
-            return AvailableAction(attempt=attempt, standing=_standing_of(refusal))
-        # 前提だけで分けると投票済みの票が「できる」に出て、試すと集約に断られる。
+        standing = Doable() if refusal is None else _standing_of(refusal)
+        if isinstance(standing, NotInThisStage):
+            return AvailableAction(attempt=attempt, standing=standing)
         turned_down = attempt.refusal_by_decision(facts)
-        if turned_down is not None:
-            text = refusal_texts.world_state_text(RefusalCode.of(turned_down), attempt.actor)
-            return AvailableAction(attempt=attempt, standing=NotNow(text))
-        return AvailableAction(attempt=attempt, standing=Doable())
+        if turned_down is None:
+            return AvailableAction(attempt=attempt, standing=standing)
+        # 手が空いても入れられない票なので、ほかに断る理由があっても並べない
+        text = refusal_texts.world_state_text(RefusalCode.of(turned_down), attempt.actor)
+        return HiddenAction(attempt, text, known_to_actor=True)
 
     def refusal(self, attempt: ActionAttempt, facts: WorldFacts, refusal_texts: RefusalTexts) -> ActionRefusal | None:
         reason = self._broken_rule(attempt, facts)
