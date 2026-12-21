@@ -20,16 +20,9 @@ def test_unused_type_is_absent(module: str, name: str) -> None:
     assert not hasattr(import_module(module), name)
 
 
-@pytest.mark.parametrize(
-    "module",
-    [
-        "ai_rpg_world.domain.world.event.map_events",
-        "ai_rpg_world.application.observation.services.formatters.world_formatter",
-    ],
-)
-def test_retired_weather_module_is_absent(module: str) -> None:
-    """発火元のない旧天候イベントと専用formatterのモジュールは存在しない。"""
-    assert find_spec(module) is None
+def test_retired_weather_module_is_absent() -> None:
+    """発火元のない旧天候イベントのモジュールは存在しない。"""
+    assert find_spec("ai_rpg_world.domain.world.event.map_events") is None
 
 
 def test_production_sources_do_not_reference_retired_names() -> None:

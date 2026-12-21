@@ -1,5 +1,7 @@
 # station_drill のマップ設計 (9 区画版)
 
+> 下に出てくる `station_drill.json` と、マップの検査は、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。今のシナリオは `data/scenarios/station_drill_v2.yaml`。
+
 ## 目的
 
 `data/scenarios/station_drill.json` の観測所を 4 区画から 9 区画へ広げるときの、地理・寸法・接続の正本を残す。

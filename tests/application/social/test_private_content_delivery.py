@@ -6,9 +6,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ai_rpg_world.application.observation.services.recipient_strategies.sns_recipient_strategy import (
-    SnsRecipientStrategy,
-)
 from ai_rpg_world.application.social.services.notification_event_handler_service import (
     NotificationEventHandlerService,
 )
@@ -44,13 +41,6 @@ def _event(kind: str, visibility: PostVisibility, *, self_reply: bool = False):
 
 
 @pytest.mark.parametrize("kind", ["post", "reply"])
-def test_private_event_with_existing_targets_has_no_observation_recipients(kind: str) -> None:
-    """宛先付きの作者限定投稿・返信を受け取っても、観測を配信する相手はゼロになる。"""
-    event = _event(kind, PostVisibility.PRIVATE)
-    assert SnsRecipientStrategy(MagicMock()).resolve(event) == []
-
-
-@pytest.mark.parametrize("kind", ["post", "reply"])
 def test_private_event_with_existing_targets_creates_no_persistent_notifications(kind: str) -> None:
     """過去と同じ宛先付きの作者限定イベントを再配送しても、通知行と本文を保存しない。"""
     repository = MagicMock()
@@ -66,12 +56,6 @@ def test_private_event_with_existing_targets_creates_no_persistent_notifications
     repository.generate_notification_id.assert_not_called()
 
 
-def test_private_self_reply_does_not_wake_author_or_mentioned_user() -> None:
-    """自分への作者限定返信は、本人にもメンション先にも観測を送らない。"""
-    event = _event("reply", PostVisibility.PRIVATE, self_reply=True)
-    assert SnsRecipientStrategy(MagicMock()).resolve(event) == []
-
-
 def test_private_self_reply_does_not_save_mention_notification() -> None:
     """作者限定の自己返信からも、メンション先への永続通知は作られない。"""
     repository = MagicMock()
@@ -80,14 +64,6 @@ def test_private_self_reply_does_not_save_mention_notification() -> None:
     handler = NotificationEventHandlerService(MagicMock(), repository, factory)
     handler.handle_reply_created(_event("reply", PostVisibility.PRIVATE, self_reply=True))
     repository.save.assert_not_called()
-
-
-@pytest.mark.parametrize("kind", ["post", "reply"])
-@pytest.mark.parametrize("visibility", [PostVisibility.PUBLIC, PostVisibility.FOLLOWERS_ONLY])
-def test_non_private_events_keep_existing_observation_targets(kind: str, visibility: PostVisibility) -> None:
-    """公開・フォロワー限定の配信先は、この限定修正では従来どおりに保つ。"""
-    event = _event(kind, visibility)
-    assert {user.value for user in SnsRecipientStrategy(MagicMock()).resolve(event)} == {2, 3}
 
 
 @pytest.mark.parametrize("kind", ["post", "reply"])

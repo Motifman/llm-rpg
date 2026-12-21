@@ -1,5 +1,7 @@
 # 実験 01 — フラグ・アイテム・証拠・状態遷移
 
+> この文書は当時の設計の記録。下に出てくる `data/scenarios/abandoned_hospital.json` は、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。新しい世界の YAML には移していない。
+
 「どのアクションが何を変えるか」の**意味的な正本**。ID・実装は `data/scenarios/abandoned_hospital.json` を見れば分かるが、**何のためにあるのか**はここを見る。
 
 > 2026-04 全面刷新版。旧フラグ（`read_diary` / `hidden_passage_opened` / `emergency_door_unlocked` 等）と旧アイテム（`rusty_scalpel` / `chemical_reagent` 等）は破棄。

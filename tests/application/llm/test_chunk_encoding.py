@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from ai_rpg_world.application.llm.contracts.chunk_encoding import (
     format_action_result_line_for_recent_events,
-    format_unified_timeline_as_recent_events_bullets,
     merge_observations_and_action_results_to_unified_timeline,
 )
 from ai_rpg_world.application.llm.contracts.dtos import ActionResultEntry
-from ai_rpg_world.application.llm.services.recent_events_formatter import (
-    DefaultRecentEventsFormatter,
-)
 from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_SPEECH
 from ai_rpg_world.application.observation.contracts.dtos import (
     ObservationEntry,
@@ -22,42 +18,6 @@ from ai_rpg_world.application.observation.contracts.dtos import (
 
 class TestMergeObservationsAndActionResultsToUnifiedTimeline:
     """統一タイムラインのマージ・整形（RecentEventsFormatter と同一規則）"""
-
-    def test_chronological_oldest_first_matches_formatter_order(self) -> None:
-        """occurred_at 昇順となり DefaultRecentEventsFormatter の行順と一致する"""
-        base = datetime(2025, 1, 1, 12, 0, 0)
-        obs_oldest = ObservationEntry(
-            occurred_at=base,
-            output=ObservationOutput(
-                prose="最も古い観測です。",
-                structured={},
-                observation_category="environment",
-            ),
-        )
-        action_middle = ActionResultEntry(
-            occurred_at=base + timedelta(minutes=5),
-            action_summary="move を実行",
-            result_summary="移動した。",
-        )
-        obs_newest = ObservationEntry(
-            occurred_at=base + timedelta(minutes=10),
-            output=ObservationOutput(
-                prose="最も新しい観測です。",
-                structured={},
-                observation_category="environment",
-            ),
-        )
-        observations = [obs_newest, obs_oldest]
-        action_results = [action_middle]
-        timeline = merge_observations_and_action_results_to_unified_timeline(observations, action_results)
-        formatter = DefaultRecentEventsFormatter()
-        text_from_formatter = formatter.format(observations, action_results)
-        text_from_timeline = format_unified_timeline_as_recent_events_bullets(timeline)
-        assert text_from_formatter == text_from_timeline
-        assert len(timeline) == 3
-        assert "最も古い観測です。" in timeline[0].text
-        assert timeline[1].kind == "action_result"
-        assert "最も新しい観測です。" in timeline[2].text
 
     def test_game_time_label_on_observation(self) -> None:
         """観測の game_time_label が行頭に付く"""
@@ -74,23 +34,6 @@ class TestMergeObservationsAndActionResultsToUnifiedTimeline:
         lines = merge_observations_and_action_results_to_unified_timeline([obs], [])
         assert len(lines) == 1
         assert lines[0].text == "[1年1月1日 朝] 朝"
-
-    def test_action_failure_line_matches_formatter(self) -> None:
-        """失敗行動の行がフォーマッタと一致する"""
-        failed = ActionResultEntry(
-            occurred_at=datetime.now(),
-            action_summary='x({"a":1}) を実行しました。',
-            result_summary="失敗。理由 対処: 直せ",
-            success=False,
-            error_code="BAD_ARG",
-            tool_name="foo_tool",
-            should_reschedule=True,
-        )
-        timeline = merge_observations_and_action_results_to_unified_timeline([], [failed])
-        fmt = DefaultRecentEventsFormatter()
-        assert fmt.format([], [failed]) == format_unified_timeline_as_recent_events_bullets(timeline)
-        assert "[失敗]" in timeline[0].text
-        assert "error_code=BAD_ARG" in timeline[0].text
 
     def test_action_line_with_game_time_label(self) -> None:
         """Issue #188: action_result に game_time_label があれば観測と
@@ -320,35 +263,6 @@ class TestMergeObservationsAndActionResultsToUnifiedTimeline:
         assert "error_code=INVALID_TARGET_LABEL" in text
         assert "呼び出し:" not in text
         assert 'action_name="進む"' not in text
-
-    def test_appending_a_later_action_keeps_the_first_rendered_bytes(self) -> None:
-        """後続行を足しても既存の呼び出し行は書き換わらず、接頭辞に残る。"""
-        first = ActionResultEntry(
-            occurred_at=datetime(2026, 8, 8, 6, 0),
-            action_summary="当番表を読んだ",
-            result_summary="確認した",
-            success=True,
-            tool_name="interact",
-            identifier_arguments={"action_name": "read_board"},
-        )
-        later = ActionResultEntry(
-            occurred_at=datetime(2026, 8, 8, 6, 1),
-            action_summary="話した",
-            result_summary="届いた",
-            success=True,
-            tool_name="speak",
-            free_text_argument_names=("content",),
-        )
-        formatter = DefaultRecentEventsFormatter()
-
-        before = formatter.format([], [first])
-        after = formatter.format([], [first, later])
-
-        assert after.startswith(before + "\n")
-        # 見たいのは**接頭辞が書き換わらないこと**。呼び出し行そのものは
-        # 発話では出さなくなったので、追記された行の中身で確かめる。
-        assert "話した" in after
-        assert "呼び出し: interact(" in before
 
     def test_speech_line_keeps_degraded_audience_counts(self) -> None:
         """speak の到達内訳は、ぼんやり / かすかが混ざる場合だけ短く残る。"""

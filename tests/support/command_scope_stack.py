@@ -7,11 +7,8 @@ from types import TracebackType
 from typing import Any
 
 from ai_rpg_world.application.common.command_scope import CommandScope
-from ai_rpg_world.application.world_graph.world_tick_failure_isolation import (
-    WorldTickFailureIsolator,
-    WorldTickFailurePolicy,
-)
 from ai_rpg_world.domain.common.domain_event import DomainEvent
+from ai_rpg_world.eventing import DeliveryChannel, DeliveryGuarantee
 from ai_rpg_world.infrastructure.events.command_event_dispatcher import CommandEventDispatcher
 from ai_rpg_world.infrastructure.repository.in_memory_data_store import InMemoryDataStore
 from ai_rpg_world.infrastructure.unit_of_work.command_context_unit_of_work_facade import CommandContextUnitOfWorkFacade
@@ -19,7 +16,6 @@ from ai_rpg_world.infrastructure.unit_of_work.command_scope_transaction_adapter 
     InMemoryUnitOfWorkTransactionAdapter,
 )
 from ai_rpg_world.infrastructure.unit_of_work.in_memory_unit_of_work import InMemoryUnitOfWork
-from tests.support.trace_recorders import CollectingTraceRecorder
 
 
 class CommandScopeTestStack:
@@ -28,14 +24,19 @@ class CommandScopeTestStack:
     def __init__(self, store: InMemoryDataStore) -> None:
         self.store = store
         self._transaction = InMemoryUnitOfWork(data_store=store)
-        self.trace = CollectingTraceRecorder()
-        isolator = WorldTickFailureIsolator(
-            policy=WorldTickFailurePolicy.ISOLATE, trace_recorder_provider=lambda: self.trace
-        )
-        self.dispatcher = CommandEventDispatcher(
-            failure_observer=isolator.after_commit_failure_observer(tick_provider=lambda: None)
-        )
+        self.delivery_failures: list[tuple[DomainEvent, Exception]] = []
+        self.dispatcher = CommandEventDispatcher(failure_observer=self._remember_delivery_failure)
         self._published: list[DomainEvent] = []
+
+    def _remember_delivery_failure(
+        self,
+        channel: DeliveryChannel,
+        guarantee: DeliveryGuarantee,
+        event: DomainEvent,
+        handler: object,
+        error: Exception,
+    ) -> None:
+        self.delivery_failures.append((event, error))
 
     def __enter__(self) -> CommandScopeTestStack:
         self._scope = CommandScope(

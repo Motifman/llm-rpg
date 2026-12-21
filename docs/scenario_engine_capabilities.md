@@ -1,5 +1,7 @@
 # シナリオ JSON で表現できる世界の仕組み (2026-10-05 時点、HEAD 23c6daa2)
 
+> ここに書いた JSON のシナリオと、それを読むコードは、古い世界のコードと一緒に消した ([#2668](https://github.com/Motifman/llm-rpg/issues/2668))。中身はタグ `before-old-world-removal` から読める。新しい世界の書き方は [scenario_format.md](environment_model/design/scenario_format.md)。
+
 #1508 (記憶を測るための、推論と敵対が要るシナリオ) の準備として、いまのエンジンでシナリオの JSON に何が書けるかを洗い出した一覧。書けないものはエンジン改善の Issue (#1513〜#1518、#1522) にした。
 
 調べ方: ローダ (`src/ai_rpg_world/infrastructure/scenario/`)、ドメインの enum と評価器、実行時の stage service、ツール定義、既存シナリオ 19 本を読んだ。実 LLM・API は呼んでいない。
