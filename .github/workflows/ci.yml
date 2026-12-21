@@ -51,8 +51,11 @@ jobs:
         # かかる順に並んでいるので、件数の順に並べ直させない。軽いファイルが
         # 最後に残り、worker が同じころに手を空ける (D2660)。
         #
+        # worker の Python ごと落ちると、loadfile は落ちた試験を代わりの worker
+        # に配り直し、終わらないことがある。代わりを立てず、赤く終わらせる。
+        #
         # 終わりに出る所要時間の一覧は、組の分け方を測り直す元になる (D2660)。
-        run: uv run --frozen pytest -n auto --dist=loadfile --no-loadscope-reorder --durations=0 --durations-min=0.1 "@$RUNNER_TEMP/test_files"
+        run: uv run --frozen pytest -n auto --dist=loadfile --no-loadscope-reorder --max-worker-restart=0 --durations=0 --durations-min=0.1 "@$RUNNER_TEMP/test_files"
 
   lint:
     # ruff の静的検査。テストとは別 job にして、落ちたときに「テストが壊れた」

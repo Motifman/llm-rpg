@@ -142,6 +142,14 @@ def test_each_test_file_goes_whole_to_one_worker_in_the_order_given() -> None:
     assert "--no-loadscope-reorder" in arguments
 
 
+def test_a_crashed_worker_ends_the_test_job() -> None:
+    """worker の Python が途中で落ちたら、代わりの worker を立てずに、job を失敗で終わらせる。
+
+    loadfile は落ちた試験を代わりの worker へ配り直し、試験が終わらないことがある。
+    """
+    assert "--max-worker-restart=0" in _test_job_pytest_arguments()
+
+
 def test_every_group_of_test_files_has_its_own_matrix_job() -> None:
     """matrix の組は 1 から N まで続き、各 job は、N 組に分けた自分の組のファイルだけを pytest に渡す。
 
