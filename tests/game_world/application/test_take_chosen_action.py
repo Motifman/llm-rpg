@@ -320,7 +320,7 @@ class TestTakeChosenAction:
     def test_inline_speech_is_spoken_in_an_ordinary_voice_before_the_main_action(
         self, mine_village: WorldDesign
     ) -> None:
-        """待つ行動に一言を添えると、その一言がふつうの声の話す試みとして確定してから、待つことが確定する (#2690)。"""
+        """待つ行動に一言を添えると、その一言がふつうの声の話す試みとして確定してから、待つことが確定する (#2690)。言わなかったとは伝えない (#2689)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("wait", say_inline="少し休もう")
@@ -328,6 +328,7 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert [type(attempt).__name__ for attempt in office.acted()] == ["SpeechAttempt", "WaitAttempt"]
         assert office.acted()[0] == SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("少し休もう"))
+        assert reply.warnings == ()
 
     def test_holding_an_item_with_inline_speech_takes_effect_and_speaks(self, mine_village: WorldDesign) -> None:
         """カンテラを手に持つ行動に一言を添えると、一言がふつうの声の話す試みとして確定してから、手に持つことが確定する (#2377、#2690)。"""
@@ -379,13 +380,14 @@ class TestTakeChosenAction:
         assert reply.was_waiting() is False
 
     def test_inline_speech_is_still_spoken_when_the_main_action_is_refused(self, mine_village: WorldDesign) -> None:
-        """主の行為が断られても、添えた一言は話す試みとして確定し、返事は主の行為の断りになる。"""
+        """主の行為が断られても、添えた一言は話す試みとして確定し、返事は主の行為の断りになる。一言は言えたので、言わなかったとは伝えない (#2689)。"""
         office = _Office(mine_village)
 
         reply = office.gen_chooses("interact", target="金庫", how=_OPEN_SAFE, code="0000", say_inline="違ったか")
 
         assert isinstance(reply, ActionRefused)
         assert office.acted() == [SpeechAttempt(_GEN, OrdinaryVoice(), SpeechContent("違ったか"))]
+        assert reply.warnings == ()
 
     def test_inline_speech_on_speaking_is_warned_and_the_content_is_spoken(self, mine_village: WorldDesign) -> None:
         """ゲンが話すに content「おい」と添える一言「待ってくれ」を書くと、話すは content の「おい」だけで確定し、一言は話さずに「「話す」では「say_inline」を指定できないので、使わなかった。」と警告する (#2459、run の _004 のサヨ)。"""
@@ -424,6 +426,7 @@ class TestTakeChosenAction:
         assert isinstance(reply, ActionDone)
         assert office.acted() == [IntroductionAttempt(_GEN, IntroductionWords(SpeechContent("よろしく頼む")))]
         assert office.voices() == ["{actor}が「よろしく頼む」と名乗った。"]
+        assert reply.warnings == ()
         summary = reply.outcome.summary
         assert not isinstance(summary, UnsummarizedAction)
         assert summary.template.template == "名乗った: 「よろしく頼む」"

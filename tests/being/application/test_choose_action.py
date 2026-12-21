@@ -600,16 +600,22 @@ class TestWritingMemoWithTheMove:
         assert memo_books.get(GEN).memos == ()
 
     def test_memo_is_written_for_a_tool_that_was_not_offered(self) -> None:
-        """出していないツールの呼び出しに添えたメモも、ほかの選び損ねと同じく書く (#2689)。"""
+        """出していないツールの呼び出しに添えたメモも、ほかの選び損ねと同じく書く。書けなかった操作は、理由と一緒に試みに残る (#2689)。"""
+        memories = InMemoryShortTermMemoryRepository()
         memo_books = InMemoryMemoBookRepository(handoff=discard_events)
 
         _choose(
-            _reply("pickup", {"memo": [{"do": "add", "kind": "todo", "text": "拾う"}]}),
+            _reply(
+                "pickup", {"memo": [{"do": "add", "kind": "todo", "text": "拾う"}, {"do": "remove", "id": "m_3f2a7b"}]}
+            ),
             being_tools=WITH_MEMORY,
+            memories=memories,
             memo_books=memo_books,
         )
 
+        attempt, _ = _attempt_and_noticed(memories)
         assert [memo.text for memo in memo_books.get(GEN).memos] == ["拾う"]
+        assert len(attempt.memo_rejections) == 1 and "m_3f2a7b" in attempt.memo_rejections[0]
 
     def test_memo_over_the_limit_names_the_kind_and_its_limit(self) -> None:
         """やることが上限の 5 件あるときに足そうとすると、分類と上限の件数を理由にして試みに残る。"""

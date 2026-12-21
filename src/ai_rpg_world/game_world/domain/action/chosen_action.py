@@ -61,12 +61,14 @@ class ChosenActionAttempts:
     main: ActionAttempt
     inline_speech: tuple[SpeechAttempt, ...] = ()
     warnings: tuple[str, ...] = ()
+    told_if_refused: tuple[str, ...] = ()
 
     def entered_through(self, entrances: ActionEntrances[_Reply]) -> _Reply:
         # 主の行為で居場所や姿が変わる前に、選んだ場所で言う (D2690)
         left_unsaid = [s for s in self.inline_speech if not s.entered_through(entrances).succeeded()]
         warnings = (*self.warnings, INLINE_SPEECH_LEFT_UNSAID) if left_unsaid else self.warnings
-        return self.main.entered_through(entrances).warned(warnings)
+        reply = self.main.entered_through(entrances)
+        return reply.warned(warnings if reply.succeeded() else (*warnings, *self.told_if_refused))
 
 
 @final
@@ -90,6 +92,7 @@ class _Misfit:
 class _Chosen:
     attempt: ActionAttempt
     warnings: tuple[str, ...]
+    told_if_refused: tuple[str, ...]
 
 
 @final
@@ -165,7 +168,7 @@ class ChosenActionReading:
             chosen = _chosen(kind, listed, arguments, self._elsewhere(kind))
         if isinstance(chosen, _Misfit):
             return self._told_hidden(kind, listed, arguments) or chosen
-        return ChosenActionAttempts(chosen.attempt, inline_speech, chosen.warnings)
+        return ChosenActionAttempts(chosen.attempt, inline_speech, chosen.warnings, chosen.told_if_refused)
 
     def _unfound_listener(
         self, kind: ActionChoiceKind, offers: list[tuple[ActionAttempt, OfferedAction]], given: JsonValue
@@ -191,7 +194,7 @@ class ChosenActionReading:
         without_listener = {name: value for name, value in arguments.items() if name != LISTENER.name}
         chosen = _chosen(kind, offers, without_listener, self._elsewhere(kind))
         if not isinstance(chosen, _Misfit):
-            return _Chosen(chosen.attempt.toward_unfound_listener(unfound), chosen.warnings)
+            return replace(chosen, attempt=chosen.attempt.toward_unfound_listener(unfound))
         refusal = whisper_refused_toward(arguments.get(REACH.name), unfound)
         if refusal is None:
             return chosen
@@ -297,7 +300,12 @@ def _chosen(
         if isinstance(value, _Misfit):
             return value
         values[offered_input.value.name] = value
-    return _Chosen(attempt.chosen_with(values), _unused_warnings(kind, offered, unread))
+    told_if_refused = tuple(
+        i.value.told_when_unused
+        for i in offered.inputs
+        if i.value.name in values and i.value.told_when_unused is not None
+    )
+    return _Chosen(attempt.chosen_with(values), _unused_warnings(kind, offered, unread), told_if_refused)
 
 
 def _listener_written_as(given: JsonValue) -> PersonHandle | str | None:
