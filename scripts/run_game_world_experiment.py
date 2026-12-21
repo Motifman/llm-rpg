@@ -22,6 +22,7 @@ from ai_rpg_world.experiment.infrastructure.game_world_run import (
 )
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCaptureSink
 from ai_rpg_world.experiment.infrastructure.llm_call_capture import CountedPromptSink
+from ai_rpg_world.experiment.infrastructure.secret_masking import mask_secrets
 from ai_rpg_world.experiment.infrastructure.trace_recorder import JsonlTraceRecorder
 from ai_rpg_world.game_world.domain.exception.world_design_exception import WorldDesignFlawsException
 from ai_rpg_world.game_world.infrastructure.world.stored_world_exception import StoredWorldMismatchException
@@ -143,7 +144,7 @@ def run_game_world(
             summary = run_summary(play.play(prompts=prompts, run_id=out_dir.name))
         except BaseException as error:
             # 途中で落ちた run も、run_end が無いと終わったのか書きかけなのか見分けられない
-            rec.record(_RUN_END, world=GAME_WORLD, outcome="ERROR", error=repr(error))
+            rec.record(_RUN_END, world=GAME_WORLD, outcome="ERROR", error=mask_secrets(repr(error)))
             raise
         summary["elapsed_sec"] = time.monotonic() - started
         summary["resumed_from"] = None if resume_from is None else str(resume_from)

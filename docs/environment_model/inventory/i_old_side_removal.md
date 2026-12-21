@@ -70,7 +70,7 @@
 
 `presentation` の 19 ファイル、古い世界だけの scripts 22 本と `jev_rescue_control_labels.json`、profile など 19 本、`demos/escape_game`、`demos/survival_island`、`docs/old_world_runs.md`、`docs/trace_viewer_spec.md`、`docs/demos/two_agent_world_issue.md`、依存の `fastapi` と `uvicorn`。
 
-- 分析の道具 (`check_prompt_dataset`、`export_prompt_dataset`、`build_run_index`、`trace-analysis` スキルと `tests/skills/trace_analysis`) は残した。#2672 で作り直してから、古い分を消す
+- 分析の道具は残した。`check_prompt_dataset`、`export_prompt_dataset`、`build_run_index` は、新しい世界の run だけを読む形に作り直した (#2684)。`trace-analysis` スキルと `tests/skills/trace_analysis` は、#2672 で作り直してから、古い分を消す
 - マップの検査 (`validate_spot_map`、`render_spot_map`、`check_mine_village_map`) は消した。YAML のシナリオの検査は #2673
 - `tests/support/old_world_session.py` を足した。残る古い側のコードの試験が、消した `GameRuntimeManager` の代わりに、古い世界の 1 回分を組み立てるために使う。順 3 と順 4 で、使う試験と一緒に消す
 
@@ -102,9 +102,8 @@
 
 | 扱い | もの |
 |---|---|
-| 残す | `run_game_world_experiment`、`experiment_run_records`、`build_prompt_viewer`、`openrouter_ping`、`check_no_internal_hostnames.sh` |
+| 残す | `run_game_world_experiment`、`experiment_run_records`、`build_prompt_viewer`、`check_prompt_dataset`、`export_prompt_dataset`、`build_run_index`、`openrouter_ping`、`check_no_internal_hostnames.sh` |
 | 直して残す | `run_scenario_experiment`、`fuzz_scenario_with_random_agents` (順 2) |
-| #2672 で作り直す | `check_prompt_dataset` は、`calls.jsonl` の行の数を trace の `llm_call` の数と比べるので、新しい世界の run だと、呼び出しがあれば必ず食い違いで落ちる。`export_prompt_dataset` は、run が `turn_results.jsonl` を書くようになった (#2674) ので、最後まで動く。`build_run_index` は、新しい世界の run だと LLM の呼び出しと行動の数が 0 になる |
 | 消した (順 2) | `replay_prompt_intervention`、`validate_spot_map`、`render_spot_map`、`check_mine_village_map`、`being_contract_unknown_report`、`being_snapshot_cli`、`build_trace_viewer`、`build_timeline_viewer`、`trace_to_html`、`_viewer_vendor`、`publish_experiment_gist`、`analyze_conversation_mixing`、`compare_slot_ablation`、`situation_recall_review`、`jev_*_demo` の 5 本と `jev_rescue_control_labels.json`、`compare_jev_candidate_table`、`run_candidate_table_pilot`、`run_jev_candidate_pilot` |
 
 行動の流れを見るビューアと gist の公開は、新しい世界での代わりが無いまま消した (オーナーの決定)。

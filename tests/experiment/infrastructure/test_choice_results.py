@@ -210,6 +210,20 @@ class TestChoiceResultsInThePromptDataset:
             ("DONE", "speak"),
         ]
 
+    def test_warning_about_an_unused_argument_is_kept(self, tmp_path: Path) -> None:
+        """話すのに使えない引数を書いた手は DONE で残り、本人に出た警告の文も残る。何も余らない手の警告は空。"""
+        with_an_extra = _calls_tool("speak", reach="ふつうの声で話す", content="おい", reason="呼びたい")
+
+        _play(tmp_path, _AnsweringByPerson(ゲン=[with_an_extra]), round_limit=1)
+
+        [gens] = _results_of(tmp_path, "ゲン")
+        [harus] = _results_of(tmp_path, "ハル")
+        assert (gens["outcome"], gens["warnings"]) == (
+            "DONE",
+            ["「話す」では「reason」を指定できないので、使わなかった。"],
+        )
+        assert harus["warnings"] == []
+
     def test_failed_call_keeps_the_error_type_but_not_the_providers_answer(self, tmp_path: Path) -> None:
         """時間切れで落ちた呼び出しは CALL_FAILED と元の例外の型の名前で残り、接続先の返事の文は書かない。"""
         _play(tmp_path, _AnsweringByPerson(ゲン=[_times_out]), round_limit=1)
@@ -245,7 +259,8 @@ class TestChoiceResultsInThePromptDataset:
 
 @final
 class _OthersAnswerAfterTheEnd(ActionChoosingCompletion):
-    def __init__(self) -> None:
+    def __init__(self, answer: _Answer) -> None:
+        self._answer = answer
         self._world_ended = threading.Event()
 
     def receive(self, events: Sequence[DomainEvent]) -> None:
@@ -258,7 +273,7 @@ class _OthersAnswerAfterTheEnd(ActionChoosingCompletion):
         if is_mori(messages):
             return finish_the_last_task()
         assert self._world_ended.wait(10), "the world did not end while the others were choosing"
-        return speak("間に合わなかったひとこと")
+        return self._answer(reasoning_off)
 
 
 class TestChoicesTheWorldNeverReceived:
@@ -266,15 +281,25 @@ class TestChoicesTheWorldNeverReceived:
 
     def test_choices_returned_after_the_world_ended_are_marked_as_not_sent(self, tmp_path: Path) -> None:
         """モリの手で世界が終わると、モリの行は DONE、考えている途中だったほかの 7 人の行は NOT_SENT_TO_WORLD で、本人に出た文は無い。"""
-        choosing = _OthersAnswerAfterTheEnd()
-        play = station_drill_one_step_before_the_end(tmp_path, choosing, ScriptedEpisodeWriter(), at_once=True)
-        play.watch_committed_events(choosing)
+        rows = self._results_when_the_others_answer(tmp_path, lambda _: speak("間に合わなかったひとこと"))
 
-        play.play(prompts=CountedPromptSink(_sink(tmp_path)), run_id="t")
-
-        rows = [r["result"] for r in _rows(tmp_path, "turn_results.jsonl")]
         assert [r["outcome"] for r in rows] == ["DONE"] + ["NOT_SENT_TO_WORLD"] * (PEOPLE - 1)
         assert {(r["tool"], r["noticed"]) for r in rows[1:]} == {("speak", None)}
+
+    def test_calls_that_failed_after_the_world_ended_are_marked_as_failed(self, tmp_path: Path) -> None:
+        """世界が終わったあとに、ほかの 7 人の呼び出しが時間切れで落ちても、7 行とも CALL_FAILED と元の例外の型の名前で残る。"""
+        rows = self._results_when_the_others_answer(tmp_path, _times_out)
+
+        assert [(r["outcome"], r["reason_code"]) for r in rows] == [("DONE", None)] + [
+            ("CALL_FAILED", "TimeoutError")
+        ] * (PEOPLE - 1)
+
+    def _results_when_the_others_answer(self, tmp_path: Path, answer: _Answer) -> list[dict[str, Any]]:
+        choosing = _OthersAnswerAfterTheEnd(answer)
+        play = station_drill_one_step_before_the_end(tmp_path, choosing, ScriptedEpisodeWriter(), at_once=True)
+        play.watch_committed_events(choosing)
+        play.play(prompts=CountedPromptSink(_sink(tmp_path)), run_id="t")
+        return [row["result"] for row in _rows(tmp_path, "turn_results.jsonl")]
 
 
 class TestCallsBehindOneChoice:

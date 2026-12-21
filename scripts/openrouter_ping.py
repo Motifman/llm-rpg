@@ -49,6 +49,7 @@ import litellm
 
 from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
+from ai_rpg_world.experiment.infrastructure.secret_masking import mask_secrets
 
 # OpenRouter で gemma 系を使う場合の既定値。実際の id は OpenRouter dashboard の
 # Models ページで確認すること。litellm は "openrouter/<provider>/<model>" 形式
@@ -286,7 +287,7 @@ def _list_providers(model_id: str) -> int:
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        sys.stderr.write(f"[error] /endpoints fetch failed: {type(e).__name__}: {e}\n")
+        sys.stderr.write(f"[error] /endpoints fetch failed: {type(e).__name__}: {mask_secrets(str(e))}\n")
         return 3
     data = payload.get("data") or {}
     endpoints = data.get("endpoints") or []
@@ -314,7 +315,7 @@ def _list_models(filter_substr: str | None = None) -> int:
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except Exception as e:
-        sys.stderr.write(f"[error] /models fetch failed: {type(e).__name__}: {e}\n")
+        sys.stderr.write(f"[error] /models fetch failed: {type(e).__name__}: {mask_secrets(str(e))}\n")
         return 3
     rows = payload.get("data", []) or []
     if filter_substr:
@@ -369,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         client = LiteLLMClient(model=args.model)
     except Exception as e:
-        sys.stderr.write(f"[error] failed to build LiteLLMClient: {type(e).__name__}: {e}\n")
+        sys.stderr.write(f"[error] failed to build LiteLLMClient: {type(e).__name__}: {mask_secrets(str(e))}\n")
         return 2
 
     base = os.environ.get("OPENAI_API_BASE", "").strip()
@@ -403,7 +404,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.stderr.write(f"[error] LlmApiCallException error_code={e.error_code} message={e}\n")
             summary = {"ok": False, "reason": e.error_code}
         except Exception as e:
-            sys.stderr.write(f"[error] {type(e).__name__}: {e}\n")
+            sys.stderr.write(f"[error] {type(e).__name__}: {mask_secrets(str(e))}\n")
             summary = {"ok": False, "reason": type(e).__name__}
         if args.tools_required and summary.get("ok") and not summary.get("tool_called"):
             summary = {**summary, "ok": False, "reason": "no_tool_call"}
