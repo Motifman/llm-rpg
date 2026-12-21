@@ -12,10 +12,10 @@ from typing import Any
 import pytest
 
 from ai_rpg_world.application.common.exceptions import ApplicationException
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_ASSESS_SITUATION, TOOL_NAME_SPOT_GRAPH_INTERACT
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 from tests.application.llm.services.world_llm_turn.test_truncated_output_retry import _Client, _Cut, _one_step_wiring
 from tests.integration.test_being_event_handoff_runtime import _runtime, _seen
 from tests.integration.test_world_runtime_current_runtime_contract import _GatedReasonFirstRuntime
@@ -45,7 +45,7 @@ def _one_step_turn(failures: list[Any]) -> tuple[Any, Any]:
 
 def _two_step_turn(responses: list[Any]) -> tuple[Any, Any]:
     runtime = _GatedReasonFirstRuntime()
-    wiring = _WorldLlmWiring(runtime=runtime, observation_buffer=runtime._obs_buffer, llm_client=_Client(responses))
+    wiring = WorldLlmWiring(runtime=runtime, observation_buffer=runtime._obs_buffer, llm_client=_Client(responses))
     for _ in range(4):
         wiring.tool_call_loop_guard.record_and_check(
             PlayerId(1), TOOL_NAME_SPOT_GRAPH_INTERACT, {"target_label": "湧水の口"}

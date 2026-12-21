@@ -143,10 +143,10 @@ class _NoCallClient:
 
 def _speak(runtime, player_id: PlayerId, content: str) -> str:
     """runtime の配線と本物の聞き手の解決を通して、叫んだ本人に返る文を得る。"""
+    from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
     from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_SPEECH
-    from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_NoCallClient(),

@@ -16,6 +16,7 @@ from tests.integration.test_world_runtime_current_runtime_contract import (
 )
 
 from ai_rpg_world.application.llm.contracts.dtos import LlmCommandResultDto
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_ASSESS_SITUATION,
     TOOL_NAME_SPOT_GRAPH_EXPLORE,
@@ -27,7 +28,6 @@ from ai_rpg_world.domain.world.value_object.world_id import WorldId
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import LlmCallMetrics
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import PromptDatasetCaptureSink
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _EXPLORE = {"name": TOOL_NAME_SPOT_GRAPH_EXPLORE, "arguments": {}}
 _ASSESS = {"name": TOOL_NAME_ASSESS_SITUATION, "arguments": {"inner_thought": "別の手を選ぶ。"}}
@@ -103,11 +103,11 @@ class _Client:
         return tool_call
 
 
-def _one_step_wiring(client: _Client, *, traced: bool = True) -> tuple[_WorldLlmWiring, _ContractRuntime]:
+def _one_step_wiring(client: _Client, *, traced: bool = True) -> tuple[WorldLlmWiring, _ContractRuntime]:
     runtime = _ContractRuntime()
     if traced:
         runtime.trace_recorder = _TraceRecorderSpy()
-    wiring = _WorldLlmWiring(runtime=runtime, observation_buffer=runtime._obs_buffer, llm_client=client)
+    wiring = WorldLlmWiring(runtime=runtime, observation_buffer=runtime._obs_buffer, llm_client=client)
     wiring._tool_handlers[TOOL_NAME_SPOT_GRAPH_EXPLORE] = lambda player_id, arguments, runtime_context: (
         LlmCommandResultDto(success=True, message="探索した。")
     )
@@ -206,7 +206,7 @@ def test_retried_call_is_kept_in_the_prompt_dataset_as_the_next_attempt(tmp_path
     runtime.aux_being_resolver = _AuxBeingResolverStub()
     runtime.aux_being_default_world_id = WorldId(1)
     sink = PromptDatasetCaptureSink(run_dir=tmp_path, run_id="run-1924", run_metadata={"profile": "test"})
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_Client([_Cut(), _EXPLORE]),
@@ -236,9 +236,9 @@ class TestReasonFirstTurn:
     """reason-first の 2 段の呼び出しでも、打ち切られた段を考えを止めて呼び直すことを保証する。"""
 
     @staticmethod
-    def _wiring(client: _Client) -> tuple[_WorldLlmWiring, _GatedReasonFirstRuntime]:
+    def _wiring(client: _Client) -> tuple[WorldLlmWiring, _GatedReasonFirstRuntime]:
         runtime = _GatedReasonFirstRuntime()
-        wiring = _WorldLlmWiring(runtime=runtime, observation_buffer=runtime._obs_buffer, llm_client=client)
+        wiring = WorldLlmWiring(runtime=runtime, observation_buffer=runtime._obs_buffer, llm_client=client)
         wiring._tool_handlers[TOOL_NAME_SPOT_GRAPH_EXPLORE] = lambda player_id, arguments, runtime_context: (
             LlmCommandResultDto(success=True, message="探索した。")
         )
@@ -274,11 +274,11 @@ class TestReasonFirstAssessRetries:
     """評価の段は評価の再試行 (2 周目) を持つので、打ち切りの呼び直しと組み合わさっても回数と番号が崩れないことを保証する。"""
 
     @staticmethod
-    def _wiring(client: _Client, tmp_path: Path) -> tuple[_WorldLlmWiring, _GatedReasonFirstRuntime]:
+    def _wiring(client: _Client, tmp_path: Path) -> tuple[WorldLlmWiring, _GatedReasonFirstRuntime]:
         runtime = _GatedReasonFirstRuntime()
         runtime.aux_being_resolver = _AuxBeingResolverStub()
         runtime.aux_being_default_world_id = WorldId(1)
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=client,

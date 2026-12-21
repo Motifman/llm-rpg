@@ -19,6 +19,7 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.tool_catalog.spot_graph import (
     get_spot_graph_specs,
@@ -39,11 +40,6 @@ from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import GameRuntimeManager
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "mine_village_v1.json"
 _HAL, _MIO, _GEN = PlayerId(1), PlayerId(2), PlayerId(3)
@@ -59,14 +55,9 @@ def _without_developer_keys(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _session(tmp: str):
     """ハルとミオは事務所、ゲンは隣の井戸にいる session を組む。"""
-    manager = GameRuntimeManager(
-        scenarios_dir=_SCENARIO.parent,
-        characters_path=Path(tmp) / "characters.json",
-        runtime_config=ResolvedLlmRuntimeConfig.for_tests(),
-    )
-    character = manager.create_character(CharacterCreateRequest(name="probe"))
-    summary = manager.create_session(SessionCreateRequest(world_id=_SCENARIO.stem, character_ids=[character.id]))
-    wiring = manager._sessions[summary.session_id].llm_wiring
+    wiring = open_old_world_session(
+        _SCENARIO, character_name="probe", runtime_config=ResolvedLlmRuntimeConfig.for_tests()
+    ).llm_wiring
     _place(wiring.runtime, _HAL, "company_office")
     _place(wiring.runtime, _MIO, "company_office")
     _place(wiring.runtime, _GEN, "well")

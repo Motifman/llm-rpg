@@ -36,6 +36,7 @@ from tests.demos.station_drill_lighting_helpers import darken_spot
 from ai_rpg_world.application.llm.services.tool_catalog.spot_graph import (
     get_spot_graph_specs,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
@@ -43,7 +44,6 @@ from ai_rpg_world.application.world_runtime.world_runtime import create_world_ru
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 
@@ -104,7 +104,7 @@ class _PromptCaptureClient:
 def _payload_tools(runtime, player_id: PlayerId) -> list:
     """1 ターン目に LLM へ渡るツールの定義 (説明文と引数の説明を含む)。"""
     client = _PromptCaptureClient()
-    _WorldLlmWiring(
+    WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -114,7 +114,7 @@ def _payload_tools(runtime, player_id: PlayerId) -> list:
 
 def _auto_prompt(runtime, player_id: PlayerId) -> tuple[str, list[str]]:
     client = _PromptCaptureClient()
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -382,7 +382,7 @@ class TestTheExhaustedRefusalNamesNoTool:
         from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_SPOT_GRAPH_TRAVEL_TO
 
         runtime = create_world_runtime(_DRILL)
-        executor = _WorldLlmWiring(
+        executor = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=StubLlmClient(None),

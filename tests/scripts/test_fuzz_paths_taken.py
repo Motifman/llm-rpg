@@ -162,8 +162,8 @@ class TestPathsTakenInTheReport:
         assert "  投票が締まった: シナリオに無い" in summary
         assert "  段階が変わった: 0 回 (この道筋は見ていない)" in summary
 
-    def test_old_world_results_show_no_paths(self) -> None:
-        """道筋を数えない古い世界の結果だけなら、まとめに通った道筋の節を出さない。"""
+    def test_runs_without_counts_show_no_paths(self) -> None:
+        """道筋を数えずに落ちた run の結果だけなら、まとめに通った道筋の節を出さない。"""
         summary = summarize([_result(0, None)])
 
         assert "通った道筋" not in summary

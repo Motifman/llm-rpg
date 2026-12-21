@@ -122,7 +122,6 @@ def _production_reachable_application_modules() -> set[str]:
         for module in graph
         if module.startswith("ai_rpg_world.application.world_runtime.")
         or module.startswith("ai_rpg_world.application.llm.services.world_llm_turn.")
-        or module.startswith("ai_rpg_world.presentation.")
     }
     reachable = set(roots)
     pending = list(roots)
@@ -179,7 +178,7 @@ def test_legacy_unit_of_work_factory_imports_match_the_disconnected_allowlist() 
 
 
 def test_production_import_graph_has_only_known_load_only_legacy_modules() -> None:
-    """現行runtime・LLM・presentationがロードする旧clientを既知5 moduleから増やさない。"""
+    """現行runtime・LLMがロードする旧clientを既知5 moduleから増やさない。"""
     legacy_client_modules = {
         "ai_rpg_world." + path.removesuffix(".py").replace("/", ".") for path in _LEGACY_UNIT_OF_WORK_CLIENT_PATHS
     }

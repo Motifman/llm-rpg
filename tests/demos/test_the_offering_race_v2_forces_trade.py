@@ -620,9 +620,7 @@ class TestTheToolsOfTradeAreOffered:
         宣言 (player_trade / market) を書いても、露出判断の別の理由で
         落ちていれば気付けない。実払い出しまで見る。
         """
-        from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-            _WorldLlmWiring,
-        )
+        from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 
         class _CaptureClient:
             def __init__(self) -> None:
@@ -633,7 +631,7 @@ class TestTheToolsOfTradeAreOffered:
                 return {"name": "wait", "arguments": {}}
 
         client = _CaptureClient()
-        wiring = _WorldLlmWiring(
+        wiring = WorldLlmWiring(
             runtime=race.runtime,
             observation_buffer=race.runtime._obs_buffer,
             llm_client=client,

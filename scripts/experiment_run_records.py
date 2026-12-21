@@ -1,4 +1,4 @@
-"""run の OUT に残す記録を書く、どちらの世界の run でも使う部品。"""
+"""run の OUT に残す記録を書く部品。"""
 
 from __future__ import annotations
 
@@ -80,17 +80,12 @@ def write_experiment_manifest(
     scenario_path: Path,
     trace_path: Path,
     report_path: Path,
-    html_path: Path,
     config_source: Mapping[str, Any],
     config_source_path: Path | None,
     runtime_config_source: Mapping[str, str],
     resolved_config: Any,
     max_world_ticks: int,
-    snapshot_save_dir: Path | None,
-    snapshot_load_dir: Path | None,
-    no_html: bool,
-    no_progress_jsonl: bool,
-    world: str = "world_graph",
+    world: str,
 ) -> tuple[Path, str]:
     source_payload = mask_secret_values(dict(config_source))
     source_path = out_dir / "experiment.config.source.json"
@@ -110,11 +105,7 @@ def write_experiment_manifest(
         "scenario_sha256": sha256_file(scenario_path),
         "trace_path": str(trace_path),
         "report_path": str(report_path),
-        "html_path": None if no_html else str(html_path),
-        "progress_jsonl_path": None if no_progress_jsonl else str(out_dir / "progress.jsonl"),
         "max_world_ticks": int(max_world_ticks),
-        "snapshot_save_dir": str(snapshot_save_dir) if snapshot_save_dir else None,
-        "snapshot_load_dir": str(snapshot_load_dir) if snapshot_load_dir else None,
         "runtime_config_source": mask_secret_values(dict(sorted(runtime_config_source.items()))),
         "runtime_config": resolved_config.to_trace_dict(),
         "git": _git_metadata(),

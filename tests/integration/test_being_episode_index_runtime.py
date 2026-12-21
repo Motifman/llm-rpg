@@ -10,6 +10,7 @@ from typing import Any
 from ai_rpg_world.application.llm.services.action_result_store import (  # noqa: F401
     DefaultActionResultStore,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_EPISODE_RECALL,
     TOOL_NAME_EPISODE_REVISE_INDEX,
@@ -22,7 +23,6 @@ from ai_rpg_world.application.trace.recorder import NullTraceRecorder
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 from tests.judgment_helpers import ScriptedJudgmentPort
 
 _ISLAND = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "survival_island_v4_coop.json"
@@ -89,7 +89,7 @@ def _write(
 def _first_turn(runtime, pid: PlayerId) -> tuple[str, str, list[dict]]:
     """(システムプロンプト, user 文面, ツール定義) を返す。"""
     client = _PromptCaptureClient()
-    _WorldLlmWiring(
+    WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=client,
@@ -234,7 +234,7 @@ class TestRecallingInATurn:
         pid = runtime.get_player_ids()[0]
         episode = _write(runtime, pid, 1, summary="火を起こした")
 
-        result = _WorldLlmWiring(
+        result = WorldLlmWiring(
             runtime=runtime,
             observation_buffer=runtime._obs_buffer,
             llm_client=_RecallClient([episode.handle]),
@@ -259,7 +259,7 @@ class _ScriptedClient(_PromptCaptureClient):
 
 
 def _turn(runtime, pid: PlayerId, name: str, arguments: dict[str, Any]):
-    return _WorldLlmWiring(
+    return WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=_ScriptedClient(name, arguments),

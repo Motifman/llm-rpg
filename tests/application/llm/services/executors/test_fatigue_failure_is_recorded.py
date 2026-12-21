@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_SPOT_GRAPH_WAIT
 from ai_rpg_world.application.trace import TraceEventKind
 from ai_rpg_world.application.trace.recorder import NullTraceRecorder
@@ -22,7 +23,6 @@ from ai_rpg_world.application.world_graph.world_tick_failure_isolation import (
     WorldTickFailurePolicy,
 )
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[5] / "data" / "scenarios" / "station_drill.json"
 
@@ -42,7 +42,7 @@ def _executor_whose_status_save_fails(monkeypatch):
     runtime = create_world_runtime(_DRILL)
     recorder = _ListRecorder()
     runtime.set_trace_recorder(recorder)
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(None),

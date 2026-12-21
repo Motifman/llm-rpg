@@ -10,6 +10,7 @@ from ai_rpg_world.application.llm.services.action_result_store import (  # noqa:
 )
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.being.domain.acquaintance import HowKnown
+from tests.support.old_world_session import snapshot_wiring_of
 
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 
@@ -44,7 +45,6 @@ class TestRestoreOverSpawnRecords:
 
     def test_restored_records_replace_spawn_records(self, tmp_path: Path) -> None:
         """2 回会ったノアだけを知っていた Being を、4 人同席で起動した島に戻すと、知り合いはノアの 1 件で、回数は保存した 2 のままになる。"""
-        from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
 
         from ai_rpg_world.application.being.experiment_snapshot_session import (
             ExperimentSnapshotSession,
@@ -59,13 +59,13 @@ class TestRestoreOverSpawnRecords:
         source._player_acquaintances.record_meeting(ada, "ノア")
         source._player_acquaintances.record_meeting(ada, "ノア")
         ExperimentSnapshotSession(
-            wiring_result=_wiring_stub_from_world_runtime(source),
+            wiring_result=snapshot_wiring_of(source),
             snapshot_dir=tmp_path,
         ).capture_all([ada])
 
         restored = create_world_runtime(island)
         ExperimentSnapshotSession(
-            wiring_result=_wiring_stub_from_world_runtime(restored),
+            wiring_result=snapshot_wiring_of(restored),
             snapshot_dir=tmp_path,
         ).restore_all_from_dir(tmp_path)
 

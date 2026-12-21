@@ -19,6 +19,7 @@ import pathlib
 from typing import Any
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 from tests.support.overflow_sinks import IGNORE_OVERFLOW
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
@@ -27,11 +28,6 @@ from ai_rpg_world.application.world_graph.spot_inventory_helpers import (
 )
 from ai_rpg_world.domain.item.value_object.item_spec_id import ItemSpecId
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import GameRuntimeManager
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _TOWN = pathlib.Path(__file__).resolve().parents[2] / "data" / "scenarios" / "market_town_v1.json"
 _LENA = PlayerId(1)
@@ -63,13 +59,7 @@ class _Town:
             json.dumps(raw, ensure_ascii=False),
             encoding="utf-8",
         )
-        manager = GameRuntimeManager(
-            scenarios_dir=directory,
-            characters_path=directory / "characters.json",
-        )
-        character = manager.create_character(CharacterCreateRequest(name="レナ"))
-        summary = manager.create_session(SessionCreateRequest(world_id="market_town_v1", character_ids=[character.id]))
-        self._state = manager._sessions[summary.session_id]
+        self._state = open_old_world_session(directory / "market_town_v1.json", character_name="レナ")
 
     @property
     def runtime(self) -> Any:

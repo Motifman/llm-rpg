@@ -19,29 +19,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from tests.support.old_world_session import open_old_world_session
+
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-)
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _create_forbidden_library_session(monkeypatch, tmp_path: Path, stub: StubLlmClient):
     """forbidden_library_demo シナリオでセッションを立ち上げる。"""
-    monkeypatch.setenv("SPOT_GRAPH_TICK_LOOP_ENABLED", "false")
     chars = tmp_path / "characters.json"
-    mgr = GameRuntimeManager(
-        scenarios_dir=_REPO_ROOT / "data" / "scenarios",
-        characters_path=chars,
+    state = open_old_world_session(
+        _REPO_ROOT / "data" / "scenarios" / "forbidden_library_demo.json", character_name="カイト"
     )
-    char = mgr.create_character(CharacterCreateRequest(name="カイト"))
-    summary = mgr.create_session(SessionCreateRequest(world_id="forbidden_library_demo", character_ids=[char.id]))
-    state = mgr._sessions[summary.session_id]
     state.llm_wiring.llm_client = stub
     return state
 

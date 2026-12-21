@@ -20,6 +20,7 @@ from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
 from tests.demos._world_runtime_helpers import create_world_runtime_session
+from tests.support.old_world_session import snapshot_wiring_of
 
 _SENA = PlayerId(2)
 _KUZE = PlayerId(3)
@@ -36,10 +37,8 @@ def _build_runtime_and_snapshot_session(root: Path, monkeypatch: pytest.MonkeyPa
     for player_id in runtime.get_player_ids():
         runtime._aux_being_provisioning.ensure_attached(player_id)
 
-    from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
-
     session = ExperimentSnapshotSession(
-        wiring_result=_wiring_stub_from_world_runtime(runtime),
+        wiring_result=snapshot_wiring_of(runtime),
         snapshot_dir=root / "snapshots",
     )
     return state, session

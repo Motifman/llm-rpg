@@ -11,12 +11,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.domain.item.value_object.item_spec_id import ItemSpecId
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 
 _DRILL = Path(__file__).resolve().parents[5] / "data" / "scenarios" / "station_drill.json"
 _MORI, _KUZE = PlayerId(1), PlayerId(3)
@@ -36,7 +36,7 @@ def _frozen_runtime_with_mori_at_the_valve():
 
 
 def _wiring(runtime, tool_call):
-    return _WorldLlmWiring(
+    return WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(tool_call_to_return=tool_call),

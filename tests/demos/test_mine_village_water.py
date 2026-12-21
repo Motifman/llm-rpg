@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.support.old_world_session import snapshot_wiring_of
 from tests.support.ticks_without_rollback_copies import advance_ticks_without_rollback_copies
 
 from ai_rpg_world.application.trace import NullTraceRecorder, TraceEventKind
@@ -443,7 +444,6 @@ class TestWaterSurvivesASnapshot:
 
     def test_receding_water_keeps_counting_after_restore(self, runtime, tmp_path: Path) -> None:
         """水門 A を閉じて 5 tick 後に保存し、戻した世界で残りの tick を進めると、閉じてからちょうど `_DRAIN_TICKS` tick で引く。"""
-        from scripts.run_scenario_experiment import _wiring_stub_from_world_runtime
 
         from ai_rpg_world.application.being.experiment_snapshot_session import (
             ExperimentSnapshotSession,
@@ -453,12 +453,12 @@ class TestWaterSurvivesASnapshot:
         _ticks(runtime, 1)
         _close_gate(runtime, "gate_a")
         _ticks(runtime, 5)
-        ExperimentSnapshotSession(
-            wiring_result=_wiring_stub_from_world_runtime(runtime), snapshot_dir=tmp_path
-        ).capture_world(runtime, source_scenario="mine_village_v1", world_tick=int(runtime.current_tick()))
+        ExperimentSnapshotSession(wiring_result=snapshot_wiring_of(runtime), snapshot_dir=tmp_path).capture_world(
+            runtime, source_scenario="mine_village_v1", world_tick=int(runtime.current_tick())
+        )
         restored = create_world_runtime(_SCENARIO)
         ExperimentSnapshotSession(
-            wiring_result=_wiring_stub_from_world_runtime(restored), snapshot_dir=tmp_path
+            wiring_result=snapshot_wiring_of(restored), snapshot_dir=tmp_path
         ).restore_world_from_dir(restored, tmp_path, current_scenario="mine_village_v1")
 
         _ticks(restored, _DRAIN_TICKS - 5 - 1)

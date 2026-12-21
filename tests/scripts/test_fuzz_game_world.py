@@ -26,7 +26,6 @@ from ai_rpg_world.experiment.infrastructure import random_action_choosing  # noq
 _MINE_VILLAGE_V2 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v2.yaml"
 _PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub_game_world.json"
 _MINE_VILLAGE_V1 = _REPO_ROOT / "data" / "scenarios" / "mine_village_v1.json"
-_OLD_PROFILE = _REPO_ROOT / "data" / "experiment_profiles" / "smoke_stub.json"
 
 
 def _fuzz(seed: int = 0, ticks: int = 3) -> Any:
@@ -193,23 +192,19 @@ class TestFuzzInTheGameWorld:
         assert all(" P0 " not in a.describe() for a in result.actions)
 
 
-def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, Path]]:
-    calls: list[tuple[str, Path]] = []
+def _fake_runs(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    calls: list[Path] = []
 
-    def fake_run(world: str) -> Any:
-        def run(scenario: Path, *, seed: int, max_world_ticks: int, profile_path: Path, **_: Any) -> Any:
-            calls.append((world, profile_path))
-            return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
+    def run(scenario: Path, *, seed: int, max_world_ticks: int, **_: Any) -> Any:
+        calls.append(scenario)
+        return fuzz.FuzzResult(scenario=scenario.stem, seed=seed, max_world_ticks=max_world_ticks)
 
-        return run
-
-    monkeypatch.setattr(fuzz, "run_random_agents", fake_run("old"))
-    monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", fake_run("game_world"))
+    monkeypatch.setattr(fuzz, "run_random_agents_in_game_world", run)
     return calls
 
 
-class TestFuzzPicksTheWorldFromTheScenario:
-    """fuzz が、どちらの世界で回すかをシナリオの形式 (YAML か JSON か) で決め、profile と食い違えば回さずに止まることを保証する。"""
+class TestFuzzRefusesWhatTheGameWorldCannotPlay:
+    """fuzz が、YAML のシナリオを既定の profile で回し、古い世界のシナリオや profile を渡されたら回さずに止まることを保証する。"""
 
     def test_make_without_scenario_runs_mine_village_v2_without_a_profile(self) -> None:
         """make fuzz-scenario を SCENARIO も FUZZ_PROFILE も付けずに呼ぶと、廃坑の山村 v2 の YAML を --profile 無しで渡す。"""
@@ -223,50 +218,31 @@ class TestFuzzPicksTheWorldFromTheScenario:
         assert "--profile" not in command
 
     def test_yaml_scenario_without_profile_runs_in_the_game_world(self, capsys: pytest.CaptureFixture[str]) -> None:
-        """YAML のシナリオを --profile 無しで渡すと、新しい世界で回し、0 で終わる。"""
+        """YAML のシナリオを --profile 無しで渡すと、回して 0 で終わる。"""
         code = main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1"])
 
         assert code == 0
         assert "OK   mine_village_v2 seed=0 ticks=1 reached=1" in capsys.readouterr().out
 
-    def test_json_scenario_without_profile_runs_in_the_old_world(
-        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """JSON のシナリオを --profile 無しで渡すと、古い世界の smoke_stub で回し、新しい世界では回さない。"""
-        calls = _fake_runs(monkeypatch)
-
-        code = main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1"])
-
-        assert (code, calls) == (0, [("old", fuzz.SMOKE_STUB_PROFILE)])
-
     def test_yaml_scenario_with_an_old_world_profile_stops_and_says_how_to_fix(
-        self, capsys: pytest.CaptureFixture[str]
+        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """YAML のシナリオに古い世界の profile (smoke_stub.json) を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
+        """ "world" の無い profile (古い世界のもの) を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
+        old_profile = tmp_path / "old.json"
+        old_profile.write_text(json.dumps({"runtime_config": {"LLM_CLIENT": "stub"}}), encoding="utf-8")
+
         with pytest.raises(SystemExit) as stopped:
-            main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1", "--profile", str(_OLD_PROFILE)])
+            main(["--scenario", str(_MINE_VILLAGE_V2), "--seeds", "0", "--ticks", "1", "--profile", str(old_profile)])
 
         captured = capsys.readouterr()
         assert stopped.value.code == 2
         assert "FUZZ_PROFILE (--profile) を外す" in captured.err
         assert captured.out == ""
 
-    def test_json_scenario_with_a_game_world_profile_stops_and_says_how_to_fix(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        """JSON のシナリオに新しい世界の profile を渡すと、回さずに終了コード 2 で止まり、FUZZ_PROFILE を外すよう言う。"""
-        with pytest.raises(SystemExit) as stopped:
-            main(["--scenario", str(_MINE_VILLAGE_V1), "--seeds", "0", "--ticks", "1", "--profile", str(_PROFILE)])
-
-        captured = capsys.readouterr()
-        assert stopped.value.code == 2
-        assert "FUZZ_PROFILE (--profile) を外す" in captured.err
-        assert captured.out == ""
-
-    def test_mismatch_in_a_later_scenario_stops_before_running_the_earlier_one(
+    def test_json_scenario_stops_before_any_scenario_runs(
         self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """新しい世界の profile で YAML、JSON の順にシナリオを渡すと、後ろの JSON が食い違うので、前の YAML も 1 シードも回さずに終了コード 2 で止まる。"""
+        """YAML、JSON の順にシナリオを渡すと、JSON は回せないと言い、前の YAML も 1 シードも回さずに終了コード 2 で止まる。"""
         calls = _fake_runs(monkeypatch)
 
         with pytest.raises(SystemExit) as stopped:
@@ -280,9 +256,9 @@ class TestFuzzPicksTheWorldFromTheScenario:
                     "0",
                     "--ticks",
                     "1",
-                    "--profile",
-                    str(_PROFILE),
                 ]
             )
 
-        assert (stopped.value.code, calls, capsys.readouterr().out) == (2, [], "")
+        captured = capsys.readouterr()
+        assert (stopped.value.code, calls, captured.out) == (2, [], "")
+        assert "mine_village_v1.json は YAML ではありません" in captured.err

@@ -30,13 +30,7 @@ from ai_rpg_world.domain.player.enum.player_outcome_enum import PlayerOutcomeEnu
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-)
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
+from tests.support.old_world_session import open_old_world_session
 from tests.support.overflow_sinks import IGNORE_OVERFLOW
 
 SCENARIOS_DIR = Path(__file__).resolve().parents[2] / "data" / "scenarios"
@@ -46,14 +40,7 @@ _MATERIALS = ("driftwood",) * 3 + ("dry_leaves",) * 2 + ("flint",)
 
 
 def _create_coop_session(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
-    monkeypatch.setenv("SPOT_GRAPH_TICK_LOOP_ENABLED", "false")
-    mgr = GameRuntimeManager(
-        scenarios_dir=SCENARIOS_DIR,
-        characters_path=tmp_path / "characters.json",
-    )
-    char = mgr.create_character(CharacterCreateRequest(name="テスト探索者"))
-    summary = mgr.create_session(SessionCreateRequest(world_id="survival_island_v3_coop", character_ids=[char.id]))
-    return mgr._sessions[summary.session_id]
+    return open_old_world_session(SCENARIOS_DIR / "survival_island_v3_coop.json", character_name="テスト探索者")
 
 
 def _id_int(runtime, kind: str, str_id: str) -> int:

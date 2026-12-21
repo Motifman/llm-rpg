@@ -12,6 +12,7 @@ from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.application.llm.services.world_llm_turn.memo_turn import (
     WRITING_FAILED_TEXT,
 )
+from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_SPOT_GRAPH_WAIT
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
@@ -20,7 +21,6 @@ from ai_rpg_world.application.trace import TraceEventKind
 from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.being.domain.memo_book import KIND_LIMITS, MemoBook, MemoKind
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import _WorldLlmWiring
 from tests.judgment_helpers import ScriptedJudgmentPort
 from tests.trace_helpers import RecordingTraceRecorder
 
@@ -28,12 +28,12 @@ _DRILL = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_d
 _ME = PlayerId(1)
 
 
-def _game(memo: Any) -> tuple[Any, _WorldLlmWiring, RecordingTraceRecorder]:
+def _game(memo: Any) -> tuple[Any, WorldLlmWiring, RecordingTraceRecorder]:
     config = ResolvedLlmRuntimeConfig.for_tests()
     runtime = create_world_runtime(_DRILL, config=config)
     recorder = RecordingTraceRecorder()
     runtime.set_trace_recorder(recorder)
-    wiring = _WorldLlmWiring(
+    wiring = WorldLlmWiring(
         runtime=runtime,
         observation_buffer=runtime._obs_buffer,
         llm_client=StubLlmClient(
@@ -63,7 +63,7 @@ def _book(runtime: Any) -> MemoBook:
     return runtime._being_memo_store.get(acting.being_id)
 
 
-def _turn(wiring: _WorldLlmWiring) -> Any:
+def _turn(wiring: WorldLlmWiring) -> Any:
     return wiring.run_phase_b(wiring.run_phase_a(_ME))
 
 

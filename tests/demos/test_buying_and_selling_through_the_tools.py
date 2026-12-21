@@ -14,18 +14,12 @@ import tempfile
 from typing import Any
 
 import pytest
+from tests.support.old_world_session import open_old_world_session
 
 from ai_rpg_world.application.llm.services.llm_client_stub import StubLlmClient
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.spot_id import SpotId
 from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-from ai_rpg_world.presentation.spot_graph_game.runtime_manager import (
-    GameRuntimeManager,
-)
-from ai_rpg_world.presentation.spot_graph_game.schemas import (
-    CharacterCreateRequest,
-    SessionCreateRequest,
-)
 
 _DRILL = pathlib.Path(__file__).resolve().parents[2] / "data" / "scenarios" / "station_drill.json"
 _MORI = PlayerId(1)
@@ -81,13 +75,7 @@ class _Session:
     """
 
     def __init__(self, directory: pathlib.Path) -> None:
-        self._manager = GameRuntimeManager(
-            scenarios_dir=directory,
-            characters_path=directory / "characters.json",
-        )
-        character = self._manager.create_character(CharacterCreateRequest(name="モリ"))
-        summary = self._manager.create_session(SessionCreateRequest(world_id="econ", character_ids=[character.id]))
-        self._state = self._manager._sessions[summary.session_id]
+        self._state = open_old_world_session(directory / "econ.json", character_name="モリ")
 
     @property
     def runtime(self) -> Any:
