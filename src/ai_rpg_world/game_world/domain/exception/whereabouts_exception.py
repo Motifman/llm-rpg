@@ -37,10 +37,6 @@ class OccupantNotStandingOnSpotException(GameWorldDomainException):
     error_code = "GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_STANDING_ON_SPOT"
 
 
-class OccupantNotTravellingException(GameWorldDomainException):
-    error_code = "GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_TRAVELLING"
-
-
 class OccupantNotAtSectionSpotException(WorldRefusal):
     error_code = "GAME_WORLD.WHEREABOUTS.OCCUPANT_NOT_AT_SECTION_SPOT"
 
