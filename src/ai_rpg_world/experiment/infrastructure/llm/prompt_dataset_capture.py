@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ai_rpg_world.experiment.infrastructure.secret_masking import mask_secrets
+
 SCHEMA_VERSION = 1
 _SAMPLING_PARAMETER_KEYS = ("temperature", "top_p", "max_tokens", "seed")
 _SECRET_REQUEST_KEYS = frozenset({"api_key", "headers", "authorization"})
@@ -216,7 +218,7 @@ class PromptDatasetCaptureSink:
             response_payload = {
                 "raw": None,
                 "raw_sha256": None,
-                "error": _error_payload(error),
+                "error": _error_payload(error, sent_key=request_kwargs.get("api_key")),
             }
         else:
             response_raw = _to_jsonable(response)
@@ -422,12 +424,12 @@ def _to_jsonable(value: Any) -> Any:
     return str(value)
 
 
-def _error_payload(error: BaseException) -> dict[str, Any]:
+def _error_payload(error: BaseException, *, sent_key: str | None) -> dict[str, Any]:
     error_code = getattr(error, "error_code", None)
     return {
         "type": type(error).__name__,
         "error_code": str(error_code) if error_code is not None else None,
-        "message": _mask_secretish_text(str(error))[:1000],
+        "message": mask_secrets(str(error), known_secret=sent_key)[:1000],
     }
 
 
@@ -440,14 +442,6 @@ def _mask_api_base(value: Any) -> str | None:
     if "localhost" in text or "127.0.0.1" in text:
         return "masked:local"
     return "masked:custom"
-
-
-def _mask_secretish_text(text: str) -> str:
-    # 最小限の保険。Phase 1 は request key から secret を落とすのが主防御。
-    for marker in ("api_key=", "Authorization:", "Bearer "):
-        if marker in text:
-            text = text.replace(marker, f"{marker}<masked>")
-    return text
 
 
 def _sha256_json(value: Any) -> str:

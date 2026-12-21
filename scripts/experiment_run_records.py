@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from ai_rpg_world.experiment.infrastructure.secret_masking import mask_secrets
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -20,7 +22,7 @@ def format_duration(seconds: float) -> str:
     return f"{seconds // 3600}:{(seconds % 3600) // 60:02d}:{seconds % 60:02d}"
 
 
-_SECRET_KEY_FRAGMENTS = ("API_KEY", "TOKEN", "SECRET", "PASSWORD")
+_SECRET_KEY_FRAGMENTS = ("API_KEY", "AUTHORIZATION", "TOKEN", "SECRET", "PASSWORD")
 
 
 def mask_secret_values(value: Any, *, key_name: str = "") -> Any:
@@ -32,6 +34,8 @@ def mask_secret_values(value: Any, *, key_name: str = "") -> Any:
         return {k: mask_secret_values(v, key_name=str(k)) for k, v in value.items()}
     if isinstance(value, list):
         return [mask_secret_values(v) for v in value]
+    if isinstance(value, str):
+        return mask_secrets(value)
     return value
 
 
@@ -103,7 +107,7 @@ def write_experiment_manifest(
         "world": world,
         "profile": config_source.get("profile"),
         "config_source_path": str(config_source_path) if config_source_path else None,
-        "argv": list(argv),
+        "argv": mask_secret_values(list(argv)),
         "cwd": str(Path.cwd()),
         "out_dir": str(out_dir),
         "scenario_path": str(scenario_path),

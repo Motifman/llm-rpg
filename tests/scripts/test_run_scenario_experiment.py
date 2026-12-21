@@ -924,12 +924,16 @@ class TestExperimentProfileManifest:
             {
                 "runtime_config": {"OPENAI_API_KEY": "sk-secret"},
                 "nested": [{"token": "tok-secret"}, {"plain": "visible"}],
+                "headers": {"Authorization": "Bearer hidden-value"},
+                "note": "api_key=FAKEVALUE0123456789",
             }
         )
 
         rendered = json.dumps(masked, ensure_ascii=False)
         assert "sk-secret" not in rendered
         assert "tok-secret" not in rendered
+        assert "hidden-value" not in rendered
+        assert "FAKEVALUE0123456789" not in rendered
         assert masked["runtime_config"]["OPENAI_API_KEY"] == "***"
         assert masked["nested"][0]["token"] == "***"
         assert masked["nested"][1]["plain"] == "visible"
