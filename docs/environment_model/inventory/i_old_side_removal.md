@@ -52,7 +52,7 @@
 
 - 消すファイルを import している試験を、消すか直す
 - `pyproject.toml` の mypy の `files` から、空になったフォルダを外す。外さないと mypy が止まる
-- `.test_durations` は、消した試験の行が残っても動く。順 7 のあとに測り直す
+- `.ci_test_file_seconds.json` は、消した試験のファイルの行が残っても動く。順 7 のあとに測り直す (D2660)
 - 試験どうしの借りも切る。`tests/domain/player/aggregate/test_player_status_aggregate.py` の補助の関数は、`application/world_graph` などの試験 9 ファイルが借りているのに、自分は順 1 で消えるものを import している。先に補助の関数を `tests/support/` へ出す
 
 ### 順 2 の中身
