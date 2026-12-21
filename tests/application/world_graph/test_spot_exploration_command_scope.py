@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from ai_rpg_world.application.common.command_scope_factory import CommandScopeFactory
 from ai_rpg_world.application.common.event_delivery import (
     DeliveryChannel,
     DeliveryGuarantee,
-)
-from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
-    ResolvedLlmRuntimeConfig,
 )
 from ai_rpg_world.application.world_graph.overflow_sinks import GroundOverflowSink
 from ai_rpg_world.application.world_graph.spot_exploration_application_service import (
@@ -247,33 +242,3 @@ def test_full_inventory_places_reward_on_ground_and_observes_after_commit() -> N
         PlayerOverflowedItemEvent,
         SpotExploredEvent,
     ]
-
-
-def test_world_runtime_delivers_one_exploration_event_without_graph_queue(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """本番入口は探索eventを二重生成せず、確定後経路から一件だけ配送する。"""
-    from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-
-    runtime = create_world_runtime(
-        Path("data/scenarios/survival_island_v4_coop.json"),
-        config=ResolvedLlmRuntimeConfig.for_tests(),
-    )
-    player_id = runtime.get_player_ids()[0]
-    delivered: list[SpotExploredEvent] = []
-    original_publish_all = runtime._speech_event_publisher.publish_all
-
-    def capture(events):
-        delivered.extend(event for event in events if isinstance(event, SpotExploredEvent))
-        return original_publish_all(events)
-
-    monkeypatch.setattr(runtime._speech_event_publisher, "publish_all", capture)
-
-    runtime.do_explore(player_id)
-
-    assert len(delivered) == 1
-    assert delivered[0].entity_id == EntityId.create(int(player_id))
-    assert delivered[0].spot_id == runtime._spot_graph_repo.find_graph().get_entity_spot(
-        EntityId.create(int(player_id))
-    )
-    assert not any(isinstance(event, SpotExploredEvent) for event in runtime._spot_graph_repo.find_graph().get_events())

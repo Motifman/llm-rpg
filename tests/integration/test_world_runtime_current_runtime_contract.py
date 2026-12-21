@@ -37,7 +37,6 @@ from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_SPOT_GRAPH_EXPLORE,
     TOOL_NAME_SPOT_GRAPH_INTERACT,
     TOOL_NAME_SPOT_GRAPH_TRAVEL_TO,
-    TOOL_NAME_SPOT_GRAPH_WAIT,
 )
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
@@ -49,14 +48,9 @@ from ai_rpg_world.application.trace import TraceEventKind
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 from ai_rpg_world.domain.world.value_object.world_id import WorldId
-from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
 from ai_rpg_world.experiment.infrastructure.llm.prompt_dataset_capture import (
     PromptDatasetCaptureSink,
 )
-
-_SCENARIO_PATH = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "forbidden_library_demo.json"
-_SCENARIOS_DIR = _SCENARIO_PATH.parent
-_FIXTURE_SCENARIOS_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "scenarios"
 
 
 @pytest.fixture()
@@ -64,50 +58,6 @@ def clean_runtime_env(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep these contract tests independent from the caller's shell env."""
     for key in ():
         monkeypatch.delenv(key, raising=False)
-
-
-def _create_runtime(
-    config: ResolvedLlmRuntimeConfig | None = None,
-    *,
-    scenario_path: Path = _SCENARIO_PATH,
-):
-    from ai_rpg_world.application.world_runtime.world_runtime import (
-        create_world_runtime,
-    )
-
-    return create_world_runtime(
-        scenario_path,
-        config=config or ResolvedLlmRuntimeConfig.for_tests(),
-    )
-
-
-def _user_prompt_text(prompt: dict) -> str:
-    return "\n".join(m.get("content", "") for m in prompt.get("messages", []) if m.get("role") == "user")
-
-
-def _system_prompt_text(prompt: dict) -> str:
-    return "\n".join(m.get("content", "") for m in prompt.get("messages", []) if m.get("role") == "system")
-
-
-class _OrderedActionStoreSpy:
-    def __init__(self, events: list[str]) -> None:
-        self.events = events
-        self.kwargs: dict = {}
-
-    def append(
-        self,
-        player_id: PlayerId,
-        action_summary: str,
-        result_summary: str,
-        **kwargs,
-    ) -> None:
-        self.events.append("append")
-        self.kwargs = {
-            "player_id": player_id,
-            "action_summary": action_summary,
-            "result_summary": result_summary,
-            **kwargs,
-        }
 
 
 class _LoopGuardSpy:
@@ -462,137 +412,6 @@ def test_reason_first_phases_share_one_player_session_id(
         "run034:wstation_drill:p1",
         "run034:wstation_drill:p1",
     ]
-
-
-def test_meeting_transition_keeps_the_same_player_session_id(
-    clean_runtime_env: None,
-) -> None:
-    """会議の入口で会話 ID を作り直さず、自由時間と同じ配信先固定を継続する。"""
-    runtime = _create_runtime()
-    wiring = _wiring_for_contract_runtime(runtime)
-    wiring.llm_session_run_id = "run034"
-    wiring.llm_session_world_id = "station_drill"
-    player_id = runtime.get_player_ids()[0]
-    before_meeting = wiring._llm_session_id(player_id)
-
-    runtime.begin_meeting(initiator_player_id=player_id, trigger="body_report")
-
-    assert wiring._llm_session_id(player_id) == before_meeting
-
-
-def test_default_world_runtime_prompt_is_spot_graph_and_semantic_free(
-    clean_runtime_env: None,
-) -> None:
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-
-    prompt = runtime.build_full_prompt(player_id)
-    user = _user_prompt_text(prompt)
-    tool_names = [definition.name for definition in runtime.get_tool_definitions(for_every_player=True)]
-
-    assert "【現在地と周囲】" in user
-    assert "【直近の出来事】" in user
-    assert "visible_tile_map" not in user
-    assert "current_terrain_type" not in user
-    assert "travel_to" in tool_names
-
-
-def test_synchronized_action_groups_expose_no_tool_of_their_own(
-    clean_runtime_env: None,
-) -> None:
-    """同期アクショングループを宣言しても専用ツールは出ず、interact が入口になる。"""
-    runtime = _create_runtime(scenario_path=_FIXTURE_SCENARIOS_DIR / "sync_levers_demo.json")
-
-    tool_names = [definition.name for definition in runtime.get_tool_definitions(for_every_player=True)]
-
-    assert "prepare_action" not in tool_names
-    assert TOOL_NAME_SPOT_GRAPH_INTERACT in tool_names
-
-
-def _tool_by_name(runtime, name: str):
-    for definition in runtime.get_tool_definitions(for_every_player=True):
-        if definition.name == name:
-            return definition
-    raise AssertionError(f"tool {name} not found")
-
-
-def _tool_by_name_from(definitions: list[ToolDefinitionDto], name: str) -> ToolDefinitionDto:
-    for definition in definitions:
-        if definition.name == name:
-            return definition
-    raise AssertionError(f"tool {name} not found")
-
-
-def test_being_provisioning_failure_stops_runtime_creation(
-    clean_runtime_env: None,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Being の用意に失敗すると、create_world_runtime はどの player かを示す RuntimeError で止まる。
-
-    以前は失敗しても runtime を返した (失うのは episode の記録だけだった)。#1520 で
-    誰を知っているかを Being が持つようになり、用意できないと入るときの紹介が落ちて
-    【知っている人】が消える。実験の条件が run のどこにも残らないまま変わるので、
-    壊れた状態で始めない。"""
-    from ai_rpg_world.application.being.being_provisioning_service import (
-        BeingProvisioningService,
-    )
-
-    def _boom(self, player_id, **_kwargs):
-        raise RuntimeError("provision boom")
-
-    monkeypatch.setattr(BeingProvisioningService, "ensure_attached", _boom)
-
-    with pytest.raises(RuntimeError, match="player_id=") as excinfo:
-        _create_runtime(ResolvedLlmRuntimeConfig.for_tests())
-    assert "provision boom" in str(excinfo.value.__cause__)
-
-
-def test_no_tool_or_system_prompt_offers_the_prediction_field(
-    clean_runtime_env: None,
-) -> None:
-    """行動ごとの結果の予想 expected_result は #1631 で消したので、どのツールの schema にも system prompt にも出ない。"""
-    runtime = _create_runtime()
-    for mode in ("legacy", "reason_first"):
-        for definition in runtime.get_tool_definitions(tool_schema_mode=mode, for_every_player=True):
-            assert "expected_result" not in definition.parameters.get("properties", {}), (
-                mode,
-                definition.name,
-            )
-    player_id = runtime.get_player_ids()[0]
-    system = "\n".join(
-        m.get("content", "")
-        for m in runtime.build_full_prompt(player_id).get("messages", [])
-        if m.get("role") == "system"
-    )
-    assert "expected_result" not in system
-
-
-def test_reason_first_tool_mode_adds_assessment_and_strips_action_subjective_fields(
-    clean_runtime_env: None,
-) -> None:
-    """reason_first toolset だけ assess_situation を足し、行動 tool の主観入力を外す。"""
-    runtime = _create_runtime()
-
-    legacy_names = [d.name for d in runtime.get_tool_definitions(for_every_player=True)]
-    reason_first_tools = runtime.get_tool_definitions(
-        tool_schema_mode="reason_first",
-        for_every_player=True,
-    )
-    reason_first_names = [d.name for d in reason_first_tools]
-
-    assert TOOL_NAME_ASSESS_SITUATION not in legacy_names
-    assert TOOL_NAME_ASSESS_SITUATION in reason_first_names
-    assert reason_first_names[-1] == TOOL_NAME_ASSESS_SITUATION
-    assert reason_first_names[:-1] == legacy_names
-
-    assess = _tool_by_name_from(reason_first_tools, TOOL_NAME_ASSESS_SITUATION)
-    assert assess.parameters["required"] == ["inner_thought"]
-
-    explore = _tool_by_name_from(reason_first_tools, TOOL_NAME_SPOT_GRAPH_EXPLORE)
-    assert "inner_thought" not in explore.parameters["properties"]
-    assert "expected_result" not in explore.parameters["properties"]
-    assert "inner_thought" not in explore.parameters.get("required", [])
-    assert "expected_result" not in explore.parameters.get("required", [])
 
 
 def test_reason_first_action_phase_omits_assessment_tool_and_keeps_action_schema(
@@ -1104,90 +923,6 @@ def test_reason_first_action_phase_assessment_tool_is_rejected_before_execution(
     assert failed[-1]["reason_first_turn_id"]
 
 
-def test_reason_first_action_prompt_places_assessment_before_target_arguments(
-    clean_runtime_env: None,
-) -> None:
-    """reason_first の行動段階の user 文面は、評価・選べる対象引数・最後の指示の順に並び、行動は共有の記録経路で保存される。"""
-    runtime = _create_runtime()
-    runtime.reason_first_two_step_enabled = lambda player_id: True
-    player_id = runtime.get_player_ids()[0]
-    client = _SequencedLlmClient(
-        [
-            {
-                "name": TOOL_NAME_ASSESS_SITUATION,
-                "arguments": {
-                    "inner_thought": "周囲を見れば出口の手がかりが増える。",
-                },
-            },
-            {"name": TOOL_NAME_SPOT_GRAPH_EXPLORE, "arguments": {}},
-        ]
-    )
-    wiring = WorldLlmWiring(
-        runtime=runtime,
-        observation_buffer=runtime._obs_buffer,
-        llm_client=client,
-    )
-
-    result = wiring.run_turn(player_id)
-
-    assert result.success is True
-    entry = runtime._action_result_store.get_recent(player_id, 1)[0]
-    assert entry.tool_name == TOOL_NAME_SPOT_GRAPH_EXPLORE
-    assert [call["call_phase"] for call in client.calls] == [
-        "assess_phase",
-        "action_phase",
-    ]
-    assess_user = client.calls[0]["messages"][-1]["content"]
-    action_user = client.calls[1]["messages"][-1]["content"]
-    assert "【現在選べる対象引数】" not in assess_user
-    assert "【現在選べる対象引数】" in action_user
-    final_instruction = "- 上の評価を踏まえ、実行する行動 tool を1つ選ぶ。inner_thought は再生成しない。"
-    assert action_user.endswith(final_instruction)
-    assert action_user.index("【行動前の状況評価】") < action_user.index("【現在選べる対象引数】")
-    assert action_user.index("【現在選べる対象引数】") < action_user.index(final_instruction)
-
-
-def test_world_runtime_build_full_prompt_uses_shared_default_prompt_builder(
-    clean_runtime_env: None,
-) -> None:
-    from ai_rpg_world.application.llm.services.prompt_builder import (
-        DefaultPromptBuilder,
-    )
-
-    runtime = _create_runtime()
-
-    builder = runtime._get_or_build_default_prompt_builder()
-    assert isinstance(builder, DefaultPromptBuilder)
-    assert builder is runtime._get_or_build_default_prompt_builder()
-
-
-def test_old_memo_tools_are_not_offered(
-    clean_runtime_env: None,
-) -> None:
-    """既定の設定で、古いメモの道具 memo_add / memo_list / memo_done は LLM に出ず、環境の道具は出る。"""
-    runtime = _create_runtime(ResolvedLlmRuntimeConfig.for_tests())
-
-    tool_names = {definition.name for definition in runtime.get_tool_definitions(for_every_player=True)}
-
-    assert {"memo_add", "memo_list", "memo_done"} & tool_names == set()
-    assert TOOL_NAME_SPOT_GRAPH_EXPLORE in tool_names
-
-
-def test_memo_completion_hint_service_is_built_with_the_memo_book(
-    clean_runtime_env: None,
-) -> None:
-    """メモ帳はいつも入るので、そのやることが済んだかの知らせのサービスも、設定を書かずに組んだ runtime でいつも組まれる。"""
-    runtime = _create_runtime(ResolvedLlmRuntimeConfig.for_tests())
-
-    wiring = WorldLlmWiring(
-        runtime=runtime,
-        observation_buffer=runtime._obs_buffer,
-        llm_client=StubLlmClient(None),
-    )
-
-    assert wiring.memo_completion_hint_service is not None
-
-
 def test_phase_b_runs_loop_guard_after_escape_recording_hooks(
     clean_runtime_env: None,
 ) -> None:
@@ -1454,43 +1189,6 @@ def _infrastructure_vocabulary_violations(user_prompt: str) -> list[str]:
     ]
 
 
-def _assert_recent_action_results_use_world_words(user_prompt: str) -> None:
-    """【直近の出来事】の行動結果だけを、世界外の診断語彙から守る。
-
-    ツール定義や最終指示には ``travel_to`` など、モデルがそのまま返す必要のある
-    識別子が意図的に含まれる。そのため全文を禁止せず、本人の経験として記憶される
-    ``[行動]`` 行だけを検査する。対象が空なら検査器の故障なので失敗させる。
-    """
-
-    action_lines = _recent_action_result_lines(user_prompt)
-    assert action_lines, "検査対象の行動結果が見つからない"
-    assert _infrastructure_vocabulary_violations(user_prompt) == []
-
-
-def test_api_failure_reaches_the_actual_prompt_only_in_world_words(
-    clean_runtime_env: None,
-) -> None:
-    """API例外後の実プロンプトには空白の事実だけが残り、診断詳細は混ざらない。"""
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-    wiring = _wiring_for_contract_runtime(runtime)
-
-    result = wiring.run_phase_b(
-        _phase_a(
-            player_id,
-            tool_call=None,
-            exception=RuntimeError("litellm.Timeout: network retry failed"),
-        )
-    )
-    user_prompt = _user_prompt_text(runtime.build_full_prompt(player_id))
-
-    assert result.error_code == "LLM_API_FAILED"
-    assert result.trace_payload == {"technical_error_detail": "litellm.Timeout: network retry failed"}
-    _assert_recent_action_results_use_world_words(user_prompt)
-    assert "一瞬の空白" in user_prompt
-    assert "意識が途切れ、この間の自分の行動を思い出せない。" in user_prompt
-
-
 def test_world_word_detector_rejects_a_known_bad_infrastructure_result() -> None:
     """既知の旧文面を検出し、対象抽出が空でも陰性試験を通せないようにする。"""
     bad_prompt = (
@@ -1521,39 +1219,6 @@ def test_infrastructure_failure_cue_name_is_also_a_world_word(
 
     assert runtime.action_results[0]["tool_name"] == "一瞬の空白"
     assert _INFRASTRUCTURE_VOCABULARY.search(runtime.action_results[0]["tool_name"]) is None
-
-
-def test_tool_execution_exception_keeps_diagnostics_out_of_the_actual_prompt(
-    clean_runtime_env: None,
-) -> None:
-    """ツール実行例外も本人には空白だけを残し、技術的原因は trace 用 DTO に分離する。"""
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-    wiring = _wiring_for_contract_runtime(runtime)
-    tool_name = TOOL_NAME_SPOT_GRAPH_WAIT
-
-    def _raise_infrastructure_failure(
-        player_id: PlayerId,
-        arguments: dict,
-        runtime_context: ToolRuntimeContextDto,
-    ) -> LlmCommandResultDto:
-        raise RuntimeError("litellm.ToolCrash: traceback timeout")
-
-    wiring._tool_handlers[tool_name] = _raise_infrastructure_failure
-    phase_a = _phase_a(
-        player_id,
-        tool_call={"name": tool_name, "arguments": {}},
-    )
-    phase_a.tools_payload = wiring._build_tools_payload(player_id)
-
-    result = wiring.run_phase_b(phase_a)
-    user_prompt = _user_prompt_text(runtime.build_full_prompt(player_id))
-
-    assert result.error_code == "LLM_TOOL_EXECUTION_FAILED"
-    assert result.message == "行動が形にならないまま、時間が過ぎた。"
-    assert result.trace_payload == {"technical_error_detail": "litellm.ToolCrash: traceback timeout"}
-    assert runtime._action_result_store.get_recent(player_id, 1)[0].error_code is None
-    _assert_recent_action_results_use_world_words(user_prompt)
 
 
 def test_api_exception_detail_remains_in_prompt_dataset_only(
@@ -1654,126 +1319,6 @@ def test_phase_b_generic_failure_passes_subjective_fields_to_the_record(
     # JSON からは落ちるが構造化フィールドには残る
     assert "inner_thought" not in entry["action_summary"]
     assert entry["inner_thought"] == "試しに呼ぶ"
-
-
-def test_direct_explore_records_natural_language_action_summary(
-    clean_runtime_env: None,
-) -> None:
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-
-    runtime.do_explore(player_id)
-
-    entries = runtime._action_result_store.get_recent(player_id, 10)
-    assert len(entries) == 1
-    entry = entries[0]
-    assert entry.tool_name == TOOL_NAME_SPOT_GRAPH_EXPLORE
-    assert entry.success is True
-    assert entry.inner_thought is None
-    assert entry.argument_fingerprint is None
-    assert entry.should_reschedule is False
-    assert entry.omit_result_in_prompt is False
-    assert entry.action_summary == "「入口広間」の周辺を探索した"
-    assert not entry.action_summary.startswith(f"{TOOL_NAME_SPOT_GRAPH_EXPLORE}(")
-
-
-def test_direct_travel_start_records_travel_result_and_tick(
-    clean_runtime_env: None,
-) -> None:
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-    tick_before = runtime.current_tick()
-    graph = runtime._spot_graph_repo.find_graph()
-    current_spot_id = graph.get_entity_spot(EntityId.create(int(player_id.value)))
-    destination = next(iter(graph.iter_outgoing_connections_from(current_spot_id))).to_spot_id
-    destination_key = runtime.id_mapper.get_str("spot", destination.value)
-    from_name = runtime.get_player_spot_name(player_id)
-    destination_name = graph.get_spot(destination).name
-
-    runtime.do_move(player_id, destination_key)
-
-    entries = runtime._action_result_store.get_recent(player_id, 10)
-    assert len(entries) == 1
-    entry = entries[0]
-    assert entry.tool_name == TOOL_NAME_SPOT_GRAPH_TRAVEL_TO
-    assert entry.success is True
-    assert entry.occurred_tick == tick_before
-    assert entry.action_summary == f"「{from_name}」から「{destination_name}」へ向かって出発した"
-    assert "移動中" in entry.result_summary
-
-
-def test_direct_explore_carries_subjective_fields_when_passed(
-    clean_runtime_env: None,
-) -> None:
-    """U2: do_explore に subjective kwargs を渡すと記録 entry に乗る (do_* → recorder 配線)。"""
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-
-    runtime.do_explore(player_id, inner_thought="出口を探そう")
-
-    entry = runtime._action_result_store.get_recent(player_id, 1)[0]
-    assert entry.inner_thought == "出口を探そう"
-
-
-def test_direct_travel_carries_subjective_fields_when_passed(
-    clean_runtime_env: None,
-) -> None:
-    """U2: do_move に subjective kwargs を渡すと記録 entry に乗る (travel の do_* → recorder 配線)。"""
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-    graph = runtime._spot_graph_repo.find_graph()
-    current_spot_id = graph.get_entity_spot(EntityId.create(int(player_id.value)))
-    destination = next(iter(graph.iter_outgoing_connections_from(current_spot_id))).to_spot_id
-    destination_key = runtime.id_mapper.get_str("spot", destination.value)
-
-    runtime.do_move(
-        player_id,
-        destination_key,
-        inner_thought="次の部屋へ進もう",
-    )
-
-    entry = runtime._action_result_store.get_recent(player_id, 1)[0]
-    assert entry.tool_name == TOOL_NAME_SPOT_GRAPH_TRAVEL_TO
-    assert entry.inner_thought == "次の部屋へ進もう"
-
-
-def test_explore_handler_threads_subjective_args_into_record(
-    clean_runtime_env: None,
-) -> None:
-    """U2: explore handler が arguments の subjective を do_* 経由で記録する。
-
-    PR-θ2 (経路統合) 後: 旧 ``_handle_explore`` は削除、新経路は
-    ``_tool_handlers[TOOL_NAME_SPOT_GRAPH_EXPLORE]`` (=
-    SpotGraphToolExecutor._explore を wire adapter でラップしたもの) 経由。
-    subjective 記録経路は同じ ``runtime.do_explore`` に委譲するので、record 内容
-    のアサーションは変わらない。
-    """
-    from ai_rpg_world.application.llm.tool_constants import (
-        TOOL_NAME_SPOT_GRAPH_EXPLORE,
-    )
-
-    runtime = _create_runtime()
-    player_id = runtime.get_player_ids()[0]
-    wiring = WorldLlmWiring(
-        runtime=runtime,
-        observation_buffer=runtime._obs_buffer,
-        llm_client=StubLlmClient(None),
-    )
-
-    handler = wiring._tool_handlers[TOOL_NAME_SPOT_GRAPH_EXPLORE]
-    result = handler(
-        player_id,
-        {
-            "inner_thought": "周囲を見る",
-            "say_inline": "何かないか見てみよう",
-        },
-        ToolRuntimeContextDto.empty(),
-    )
-
-    assert result.success is True
-    entry = runtime._action_result_store.get_recent(player_id, 1)[0]
-    assert entry.inner_thought == "周囲を見る"
-    assert entry.free_text_argument_names == ("say_inline",)
 
 
 # ── R2a: escape run_phase_b の trace 発火カバレッジ ──

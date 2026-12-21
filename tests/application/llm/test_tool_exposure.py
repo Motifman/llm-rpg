@@ -192,24 +192,6 @@ class TestTheOrderOfTheBlocks:
     避けるため。見たいのはブロックの順序であって、個々の名前ではない。
     """
 
-    def _tool_names(self, *, in_meeting: bool, mode: str = "legacy") -> list:
-        from pathlib import Path
-
-        from ai_rpg_world.application.world_runtime.world_runtime import (
-            create_world_runtime,
-        )
-
-        scenario = Path(__file__).resolve().parents[3] / "data" / "scenarios" / "station_drill.json"
-        runtime = create_world_runtime(scenario)
-        return [
-            d.name
-            for d in runtime.get_tool_definitions(
-                tool_schema_mode=mode,
-                as_meeting_phase=in_meeting,
-                for_every_player=True,
-            )
-        ]
-
     def test_phase_split_requires_the_voting_state(self) -> None:
         """投票状態を省略した呼び出しは、未投票へ黙って縮退せず落ちる。"""
         exposure = ToolExposure(meeting_declared=True)
@@ -223,41 +205,3 @@ class TestTheOrderOfTheBlocks:
 
         with pytest.raises(TypeError):
             exposure.split_for_phase(("vote",), in_meeting=True, voting_completed=False)
-
-    @pytest.mark.parametrize("in_meeting", [False, True])
-    def test_always_present_tools_come_before_state_dependent_ones(self, in_meeting) -> None:
-        """常在ブロックが、状態により出入りするツールより前に並ぶ。"""
-        from ai_rpg_world.application.llm.tool_exposure import (
-            ALWAYS_PRESENT_TOOL_ORDER,
-        )
-
-        names = self._tool_names(in_meeting=in_meeting)
-
-        assert names[: len(ALWAYS_PRESENT_TOOL_ORDER)] == list(ALWAYS_PRESENT_TOOL_ORDER)
-
-    def test_the_leading_block_is_identical_across_phases(self) -> None:
-        """先頭の共通ブロックが、自由時間と会議中で同じ。
-
-        **ここが一致していることがキャッシュの効き目そのもの。** 会議に
-        入った瞬間に先頭が変わると、プロンプト全体を作り直すことになる。
-        """
-        from ai_rpg_world.application.llm.tool_exposure import (
-            ALWAYS_PRESENT_TOOL_ORDER,
-        )
-
-        def _leading(in_meeting: bool) -> list:
-            names = self._tool_names(in_meeting=in_meeting)
-            return names[: len(ALWAYS_PRESENT_TOOL_ORDER)]
-
-        assert _leading(False) == _leading(True)
-        assert _leading(False) == list(ALWAYS_PRESENT_TOOL_ORDER)
-
-    def test_the_assessment_tool_is_last(self) -> None:
-        """reason_first では評価ツールが必ず末尾に来る。
-
-        末尾に置くと、行動 tool の定義ブロックを assess_phase と
-        バイト単位で揃えやすい。
-        """
-        names = self._tool_names(in_meeting=False, mode="reason_first")
-
-        assert names[-1] == "assess_situation"

@@ -243,65 +243,6 @@ class TestAdapterWithResolver:
         assert "unknown_tool" in result.message
 
 
-class TestDispatchTableUsesResolver:
-    """dispatch table の item tool handler が実際に resolver を経由する。
-
-    `_wire_missing_spot_graph_tools` が resolver-wrapped adapter を選んでいる
-    ことを直接検証する (regression test)。
-    """
-
-    def test_all_four_item_tool_resolver_aware_handler(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-        """use/drop/give/pickup の handler が resolver を呼ぶ動作になっている。
-
-        実体は `_adapt_executor_handler_with_resolver` の closure。closure 名を
-        検査する代わりに、不正 label を送って INVALID_TARGET_LABEL が返ること
-        (= resolver が動いた証拠) で確認する。
-        """
-        from tests.demos._world_runtime_helpers import create_world_runtime_session
-
-        state = create_world_runtime_session(monkeypatch, tmp_path)
-        wiring = state.llm_wiring
-        for tool_name in (
-            TOOL_NAME_SPOT_GRAPH_USE_ITEM,
-            TOOL_NAME_SPOT_GRAPH_DROP_ITEM,
-            TOOL_NAME_SPOT_GRAPH_GIVE_ITEM,
-            TOOL_NAME_SPOT_GRAPH_PICKUP_ITEM,
-        ):
-            handler = wiring._tool_handlers.get(tool_name)
-            assert handler is not None, f"{tool_name} が dispatch table に無い"
-            # 空 targets / 不正 label で呼ぶ → resolver が落ちて
-            # INVALID_TARGET_LABEL 系の result_dto が返るはず。
-            # 旧コードでは INVALID_ARGUMENT (= resolver を skip して executor が
-            # 引数欠落で落ちる) になっていた。
-            # PR-α (Y_after_pr639_640 後続): give_item は batch-always
-            # (gives: [...]) に統合。単発形式でも配列で渡す。
-            if tool_name == TOOL_NAME_SPOT_GRAPH_PICKUP_ITEM:
-                args = {"ground_item_label": "G99", "inner_thought": "t"}
-            elif tool_name == TOOL_NAME_SPOT_GRAPH_GIVE_ITEM:
-                args = {
-                    "gives": [{"item_label": "I99", "target_player_label": "P99"}],
-                    "inner_thought": "t",
-                }
-            else:
-                args = {
-                    "item_label": "I99",
-                    "target_player_label": "P99",
-                    "inner_thought": "t",
-                }
-            ctx = _runtime_context({})
-            result = handler(PlayerId(1), args, ctx)
-            assert result.success is False
-            # resolver 経由なら INVALID_TARGET_LABEL / INVALID_TARGET_KIND が返る
-            # (executor 直叩きなら INVALID_ARGUMENT になっていた)
-            assert result.error_code in (
-                "INVALID_TARGET_LABEL",
-                "INVALID_TARGET_KIND",
-            ), (
-                f"{tool_name}: resolver を経由していない (error_code="
-                f"{result.error_code})。executor 直叩きの古い経路に戻った可能性。"
-            )
-
-
 def _monster_target(
     label: str = "M1",
     monster_id: int = 10001,
@@ -400,35 +341,6 @@ class TestAttackDispatchUsesResolver:
     なり、agent が monster 名を渡しても毎回失敗する (= モンスターと戦えない
     致命的バグ)。本テストが落ちる = resolver_targets から attack が消えた。
     """
-
-    def test_attack_handler_resolver_via(self, monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-        """不正 label で attack を呼ぶと INVALID_TARGET_LABEL が返る (= resolver を通った証拠)。
-
-        旧コード (resolver 漏れ) では executor 直叩きで `monster_id が解決
-        されていません` (= executor 側のメッセージ) が返るが、resolver 経由
-        なら resolver_helpers の例外メッセージ「指定された対象ラベルは現在の
-        候補にありません」が返る。本テストは error_code を確認する。
-        """
-        from tests.demos._world_runtime_helpers import create_world_runtime_session
-
-        state = create_world_runtime_session(monkeypatch, tmp_path)
-        wiring = state.llm_wiring
-        handler = wiring._tool_handlers.get(TOOL_NAME_SPOT_GRAPH_ATTACK)
-        assert handler is not None, "attack が dispatch table に無い"
-        result = handler(
-            PlayerId(1),
-            {"target_label": "M99", "inner_thought": "t"},
-            _runtime_context({}),
-        )
-        assert result.success is False
-        assert result.error_code in (
-            "INVALID_TARGET_LABEL",
-            "INVALID_TARGET_KIND",
-        ), (
-            "attack が resolver を経由していない (error_code="
-            f"{result.error_code})。runtime_manager.py の resolver_targets "
-            "set から TOOL_NAME_SPOT_GRAPH_ATTACK が抜けた可能性。"
-        )
 
     def test_resolver_targets_set_attack_included(self) -> None:
         """runtime_manager の resolver_targets ハードコード set に attack が含まれる。

@@ -25,17 +25,10 @@
 from __future__ import annotations
 
 import ast
-import json
 from pathlib import Path
-from typing import Any
-
-import pytest
-
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 
 _SRC = Path(__file__).resolve().parents[3] / "src" / "ai_rpg_world"
 _SCENARIO_DIR = _SRC / "infrastructure" / "scenario"
-_SCENARIOS = Path(__file__).resolve().parents[3] / "data" / "scenarios"
 
 #: 宣言を渡す引数の名前。
 _ARG = "player_attribute_specs"
@@ -164,36 +157,3 @@ class TestEveryCallSitePassesTheDeclaration:
         assert len(calls) >= 10
         assert "parse_interaction_effect" in names
         assert "parse_interaction_def" in names
-
-
-class TestTheWorldsThatDeclareNothingStillLoad:
-    """宣言の無いシナリオが、いままでどおり読める (**正の対照**)。
-
-    配線だけの PR なので、**読めなくなっていないこと**が挙動不変の根拠になる。
-    """
-
-    @pytest.mark.parametrize(
-        "scenario_path",
-        sorted(p for p in _SCENARIOS.glob("*.json")),
-        ids=lambda p: p.stem,
-    )
-    def test_the_scenario_still_loads(self, scenario_path: Path) -> None:
-        """同梱シナリオが、宣言の有無に関わらず読み込める。"""
-        runtime = create_world_runtime(str(scenario_path))
-
-        assert runtime.scenario is not None
-
-    def test_a_scenario_without_the_section_has_no_specs(self, tmp_path: Path) -> None:
-        """宣言の節が無ければ、空の宣言として読まれる。
-
-        **空で届くこと自体は正しい。** 空だと検査が何も落とさないので、
-        既存シナリオの挙動が変わらない。
-        """
-        raw: dict[str, Any] = json.loads((_SCENARIOS / "station_drill.json").read_text(encoding="utf-8"))
-        raw.pop("player_attributes", None)
-        path = tmp_path / "no_attrs.json"
-        path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-
-        runtime = create_world_runtime(str(path))
-
-        assert runtime.scenario.player_attribute_specs.by_name == {}

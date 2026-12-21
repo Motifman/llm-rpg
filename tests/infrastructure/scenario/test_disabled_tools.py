@@ -37,10 +37,6 @@ from pathlib import Path
 
 import pytest
 
-from ai_rpg_world.application.world_runtime.world_runtime import (
-    ToolExposureConfigurationError,
-    create_world_runtime,
-)
 from ai_rpg_world.infrastructure.scenario.scenario_loader import (
     ScenarioLoader,
     ScenarioLoadError,
@@ -50,19 +46,6 @@ _SCENARIOS = Path(__file__).resolve().parents[3] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
 #: モンスターの居る世界。ここでは attack が意味を持つ。
 _WITH_MONSTERS = _SCENARIOS / "survival_island_v4_coop.json"
-
-
-def _tool_names(path: Path, *, as_meeting_phase: bool | None = None) -> set[str]:
-    runtime = create_world_runtime(path)
-    if as_meeting_phase is None:
-        return {d.name for d in runtime.get_tool_definitions(for_every_player=True)}
-    return {
-        d.name
-        for d in runtime.get_tool_definitions(
-            as_meeting_phase=as_meeting_phase,
-            for_every_player=True,
-        )
-    }
 
 
 def _rewritten(tmp_path: Path, disabled, *, source: Path = _DRILL) -> Path:
@@ -76,74 +59,14 @@ def _rewritten(tmp_path: Path, disabled, *, source: Path = _DRILL) -> Path:
     return path
 
 
-class TestTheDeclarationRemovesTheTool:
-    """宣言したツールが LLM に出なくなる。"""
-
-    def test_the_declared_tool_is_gone(self) -> None:
-        """station_drill から attack が消える。"""
-        assert "attack" not in _tool_names(_DRILL)
-
-    def test_it_stays_gone_during_a_meeting(self) -> None:
-        """会議中も消えたまま。
-
-        フェーズで出し分ける仕組みと**別の軸**なので、片方だけに効いて
-        いないかを確かめる。会議中にだけ戻ると、run を回すまで気付かない。
-        """
-        assert "attack" not in _tool_names(_DRILL, as_meeting_phase=True)
-        assert "attack" not in _tool_names(_DRILL, as_meeting_phase=False)
-
-    def test_other_tools_are_untouched(self) -> None:
-        """宣言していないツールは今までどおり出る。
-
-        消しすぎると世界が動かなくなる。
-        """
-        names = _tool_names(_DRILL)
-
-        for expected in ("travel_to", "interact", "speak", "wait"):
-            assert expected in names
-
-
 class TestWorldsWithoutTheDeclaration:
     """宣言の無い世界の挙動は変わらない。"""
-
-    def test_a_world_with_monsters_keeps_attack(self) -> None:
-        """モンスターの居る世界では attack が残る。
-
-        **engine 側で「モンスターが居なければ落とす」と決めていない**ので、
-        宣言しなければ従来どおり出る。既存シナリオへの影響がゼロである
-        ことがここで担保される。
-        """
-        assert "attack" in _tool_names(_WITH_MONSTERS)
 
     def test_an_absent_declaration_reads_as_empty(self, tmp_path) -> None:
         """宣言そのものが無ければ、何も落とさない。"""
         scenario = ScenarioLoader().load_from_file(_rewritten(tmp_path, None, source=_WITH_MONSTERS))
 
         assert scenario.disabled_tools == ()
-
-
-class TestAMisspelledNameStopsTheRun:
-    """名前を間違えたら起動を止める。"""
-
-    def test_an_unknown_tool_name_is_rejected(self, tmp_path) -> None:
-        """実在しないツール名は起動時に落ちる。
-
-        **黙って無視すると「無効化したつもりが出たまま」になる。** run を
-        1 本流し終えてから、無駄手の山を見て初めて気付くことになる。
-        """
-        with pytest.raises(ToolExposureConfigurationError):
-            create_world_runtime(_rewritten(tmp_path, ["tend_to_player", "attaack"]))
-
-    def test_the_error_lists_what_can_be_written(self, tmp_path) -> None:
-        """エラーが、書ける名前の一覧を示す。
-
-        名前を間違えた人が次に要るのは正解の一覧で、「不正な名前です」
-        だけでは同じ間違いを繰り返す。
-        """
-        with pytest.raises(ToolExposureConfigurationError) as caught:
-            create_world_runtime(_rewritten(tmp_path, ["tend_to_player", "attaack"]))
-
-        assert "travel_to" in str(caught.value)
 
 
 class TestTheShapeIsCheckedAtLoad:

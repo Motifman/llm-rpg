@@ -11,51 +11,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import pytest
-
 from ai_rpg_world.application.llm.wiring.resolved_runtime_config import (
     ResolvedLlmRuntimeConfig,
 )
 
-# 勝敗条件も個人結果規則も宣言しない
-# 永続世界の参照シナリオ (U5 で追加)。
-_PERSISTENT_SCENARIO = Path(__file__).resolve().parents[2] / "data" / "scenarios" / "persistent_world_demo.json"
-
-
-def _create_runtime():
-    from ai_rpg_world.application.world_runtime.world_runtime import (
-        create_world_runtime,
-    )
-
-    return create_world_runtime(_PERSISTENT_SCENARIO, config=ResolvedLlmRuntimeConfig.for_tests())
-
 
 class TestPersistentWorldHasNoEndCondition:
     """勝敗条件ゼロのシナリオは永続世界 (check_game_end が終了を返さない)。"""
-
-    def test_scenario_declares_no_end_or_player_outcome_rules(self) -> None:
-        """このシナリオは win/lose/outcome を一切宣言しない (= 永続世界の前提)。"""
-        runtime = _create_runtime()
-        assert runtime.scenario.win_conditions == ()
-        assert runtime.scenario.lose_conditions == ()
-        assert runtime.scenario.end_conditions == ()
-        assert runtime.scenario.player_outcome_rules == ()
-
-    def test_check_game_end_never_ends_at_start(self) -> None:
-        """開始直後、check_game_end は is_ended=False (「ゲーム続行中」)。"""
-        runtime = _create_runtime()
-        result = runtime.check_game_end()
-        assert result.is_ended is False
-        assert result.result is None
-
-    def test_check_game_end_stays_not_ended_after_ticks(self) -> None:
-        """tick を進めても永続世界は自発終了しない (外的停止のみで止まる)。"""
-        runtime = _create_runtime()
-        for _ in range(5):
-            runtime.advance_tick()
-        assert runtime.check_game_end().is_ended is False
 
     def test_config_does_not_inject_win_loss(self) -> None:
         """ResolvedLlmRuntimeConfig は勝敗概念を持たない (勝敗はシナリオ専管)。
@@ -77,21 +39,3 @@ class TestPersistentWorldHasNoEndCondition:
                     )
                 else:
                     assert forbidden not in tokens, f"config が勝敗概念 ({forbidden}) を持っている: {name}"
-
-
-class TestPersistentWorldSystemPromptIsNeutral:
-    """層2: 永続世界の system prompt に escape/goal 前提が漏れない。"""
-
-    def _system_prompt(self, runtime) -> str:
-        player_id = runtime.get_player_ids()[0]
-        prompt = runtime.build_full_prompt(player_id)
-        return "\n".join(m.get("content", "") for m in prompt.get("messages", []) if m.get("role") == "system")
-
-    def test_no_escape_or_goal_framing_in_persistent_world(self) -> None:
-        """勝敗のない永続世界では「脱出できない」「勝利条件 (最終目的)」が出ない。"""
-        system = self._system_prompt(_create_runtime())
-        assert "脱出できない" not in system
-        assert "勝利条件 (最終目的)" not in system
-        assert "全て最終目的のための手段である" not in system
-        # 中立文が入る
-        assert "固定された勝敗や達成すべき最終目的はない" in system

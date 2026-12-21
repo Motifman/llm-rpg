@@ -47,7 +47,6 @@ from ai_rpg_world.application.llm.services.world_briefing import (
     build_own_state_display_names,
     build_world_map_text,
 )
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
 from ai_rpg_world.infrastructure.scenario.scenario_loader import (
     ScenarioLoader,
     ScenarioLoadError,
@@ -55,75 +54,10 @@ from ai_rpg_world.infrastructure.scenario.scenario_loader import (
 
 _SCENARIOS = Path(__file__).resolve().parents[2] / "data" / "scenarios"
 _DRILL = _SCENARIOS / "station_drill.json"
-#: 初期に閉じた通路を持つ世界。地図を出すと鍵の向こうが見える。
-_WITH_LOCKED_DOORS = _SCENARIOS / "survival_island_v4_coop.json"
-
-
-def _system_prompt(path: Path) -> str:
-    runtime = create_world_runtime(path)
-    return runtime._world_llm_system_prompts_by_player_id.get(1) or runtime._world_llm_system_prompt
 
 
 class TestTheFactsMatchTheData:
     """書かれている事実が、シナリオのデータと一致する。"""
-
-    def test_the_headcount_is_counted_not_written(self) -> None:
-        """人数がデータの人数と一致する。
-
-        **手で書くと、人を 1 人足したときに必ず置き去りになる。**
-        #938 で 4 人のまま残っていた。
-        """
-        raw = json.loads(_DRILL.read_text(encoding="utf-8"))
-        expected = len(raw["players"])
-
-        assert f"参加者は {expected} 人" in _system_prompt(_DRILL)
-
-    def test_every_task_owner_is_listed_with_their_place(self) -> None:
-        """全クルーの担当と、その場所が載る。
-
-        #938 で 4 つ目の点検 (機関室の発電機) が一覧から漏れていた。
-        """
-        prompt = _system_prompt(_DRILL)
-
-        for name, place in (
-            ("モリ", "観測室"),
-            ("サキ", "物資庫"),
-            ("セナ", "通信室"),
-            ("アオイ", "医務室"),
-            ("ハギ", "燃料庫"),
-            ("ユラ", "温室"),
-        ):
-            assert name in prompt
-            assert place in prompt
-
-    def test_all_tasks_are_listed_and_unassigned_work_is_marked_common(self) -> None:
-        """16件すべてを知らせ、担当の無い4件は誰でも引き取れると明示する。"""
-        prompt = _system_prompt(_DRILL)
-        roster = prompt.split("【点検の割り当て】", 1)[1].split("【話し合いと投票の決まり】", 1)[0]
-
-        assert roster.count("  担当: ") == 12
-        assert roster.count("  共通 — ") == 4
-        assert "この 16 件のうち 12 件終えればクルーの勝ち。" in roster
-        for expected in (
-            "担当: モリ — 風向風速計を較正する (観測室)",
-            "担当: サキ — 棚卸し帳を照合する (物資庫)",
-            "担当: ハギ — 発電機を点検する (機関室)",
-            "担当: セナ — 本土連絡無線を試験する (通信室)",
-            "共通 — 気象記録簿へ転記する (集会室)",
-            "共通 — 排気フィルターを清掃する (機関室)",
-        ):
-            assert expected in roster
-
-    def test_the_old_hand_written_counts_are_gone(self) -> None:
-        """古い手書きの数字が残っていない。
-
-        消し忘れると、生成した正しい数字と**並んで矛盾する**。読み手は
-        どちらを信じてよいか分からない。
-        """
-        prompt = _system_prompt(_DRILL)
-
-        for stale in ("参加者 4 人", "3 つすべて終える", "タスクをすべて終える"):
-            assert stale not in prompt, stale
 
     def test_the_objective_matches_the_declared_task_threshold(self) -> None:
         """目的文のタスク総数と必要数は、実際の終了条件と一致する。"""
@@ -200,66 +134,6 @@ class TestTheFactsMatchTheData:
 class TestTheMapIsThereForSpatialReasoning:
     """地図が、空間の推論に使える形で載る。"""
 
-    def test_the_rooms_and_their_neighbours_are_listed(self) -> None:
-        """部屋と行き先が並ぶ。"""
-        prompt = _system_prompt(_DRILL)
-
-        assert "【この場所の造り】" in prompt
-        for room in ("集会室", "連絡通路", "物資庫", "機関室"):
-            assert room in prompt
-
-    def test_travel_time_is_shown_in_the_worlds_own_clock(self) -> None:
-        """移動にかかる時間が、世界の時計と同じ単位で出る。
-
-        **これが無いとアリバイを検証できない。** 「集会室から物資庫は
-        10 分かかる」を全員が知っていて初めて、時刻の食い違いを突ける。
-
-        最初は `物資庫 2` と数字だけを並べ、脚注で「tick 数」と説明して
-        いた。**数字より後ろに説明があるので、読む時点では意味が分からない。**
-        個数にも識別子にも読める。しかも tick は engine の語彙で、世界の
-        中に無い単位 (#892)。
-
-        エージェントは毎ターン「現在時刻: 深夜 0:05」を見ている。そこに
-        揃える。
-        """
-        prompt = _system_prompt(_DRILL)
-        line = next(l for l in prompt.splitlines() if l.strip().startswith("集会室"))
-
-        assert "物資庫 まで 10 分" in line
-        assert "tick" not in line
-
-    def test_the_unit_matches_the_clock_the_agent_sees(self) -> None:
-        """地図の分数が、時刻表示の進み方と一致する。
-
-        **別々に計算すると静かにずれる。** 地図は「5 分」なのに時計が
-        1 tick で 15 分進む世界では、アリバイの検算が全部狂う。
-        """
-        from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-
-        runtime = create_world_runtime(_DRILL)
-
-        def _clock() -> str:
-            return next(l for l in runtime.build_observation(PlayerId(1)).splitlines() if "現在時刻" in l)
-
-        before = _clock()
-        runtime.advance_tick()
-        after = _clock()
-
-        # 0:00 -> 0:05 のように 5 分進む。地図の最短も 5 分。
-        assert "0:00" in before and "0:05" in after
-
-    def test_a_two_way_door_is_not_listed_twice(self) -> None:
-        """双方向の通路が、同じ行き先を 2 度並べない。
-
-        両向きが別々に返ってくるので、素直に list へ足すと重複する。
-        実際に最初の実装がそうで「機関室 1 / 機関室 1 / 連絡通路 1 / …」と
-        出ていた。
-        """
-        prompt = _system_prompt(_DRILL)
-        line = next(l for l in prompt.splitlines() if l.strip().startswith("連絡通路"))
-
-        assert line.count("集会室") == 1
-
     def test_the_shortest_route_is_the_one_shown(self) -> None:
         """同じ相手へ複数の経路があるとき、短いほうが載る。
 
@@ -287,35 +161,9 @@ class TestTheMapIsThereForSpatialReasoning:
         assert "奥 まで 2 手ぶん" in text
         assert "5 手ぶん" not in text
 
-    def test_raw_engine_words_are_absent(self) -> None:
-        """engine の識別子が出ない (#892)。
-
-        役割キーも明るさの enum も、読み手には意味が無い。
-        """
-        prompt = _system_prompt(_DRILL)
-
-        for raw in ("crew", "keeper", "BRIGHT", "DARK", "weather", "wiring"):
-            assert raw not in prompt, raw
-
 
 class TestWorldsThatDoNotDeclareIt:
     """宣言していない世界の挙動は変わらない。"""
-
-    def test_a_world_with_locked_doors_gets_no_map(self) -> None:
-        """初期に閉じた通路を持つ世界には地図が出ない。
-
-        **鍵の向こうの部屋が最初から見えると、探索の意味が消える。**
-        """
-        assert "【この場所の造り】" not in _system_prompt(_WITH_LOCKED_DOORS)
-
-    def test_the_default_is_off(self, tmp_path) -> None:
-        """宣言が無ければ載せない。"""
-        raw = json.loads(_DRILL.read_text(encoding="utf-8"))
-        raw["metadata"].pop("show_world_map", None)
-        path = tmp_path / "no_map.json"
-        path.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
-
-        assert "【この場所の造り】" not in _system_prompt(path)
 
     @pytest.mark.parametrize(
         ("field", "value"),

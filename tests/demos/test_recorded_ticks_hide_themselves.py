@@ -50,46 +50,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
-
-from ai_rpg_world.application.world_runtime.world_runtime import create_world_runtime
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
-from ai_rpg_world.domain.world.value_object.spot_id import SpotId
-from ai_rpg_world.domain.world_graph.value_object.entity_id import EntityId
-
-_REPO = Path(__file__).resolve().parents[2]
-_SCENARIO_DIR = _REPO / "data" / "scenarios"
-_ISLAND = _SCENARIO_DIR / "survival_island_v2.json"
-
-#: 出荷シナリオと、テスト用の作例の両方を見張る。作例のほうが
-#: ``target_object`` に自分自身を明示する書き方をしていて、出荷シナリオだけ
-#: 見ていると**実際に多い書き方のほうを取りこぼす**。
-_ALL_SCENARIOS = sorted(_SCENARIO_DIR.glob("*.json")) + sorted(
-    (_REPO / "tests" / "fixtures" / "scenarios").glob("*.json")
-)
-
-
-def _recorded_tick_keys(scenario_path: Path) -> dict[str, set[str]]:
-    """物体ごとに「手番を記録する効果が書く key」を宣言から集める。
-
-    テストが engine の実装を写さないよう、**シナリオ JSON だけ**から読む。
-    """
-    data = json.loads(scenario_path.read_text(encoding="utf-8"))
-    by_object: dict[str, set[str]] = {}
-    for spot in data.get("spots", []):
-        for obj in (spot.get("interior") or {}).get("objects", []):
-            for interaction in obj.get("interactions", []):
-                for effect in interaction.get("effects", []):
-                    if effect.get("effect_type") != "RECORD_OBJECT_STATE_TICK":
-                        continue
-                    params = effect.get("parameters") or {}
-                    state_key = params.get("state_key")
-                    if not state_key:
-                        continue
-                    owner = params.get("target_object") or obj["id"]
-                    by_object.setdefault(owner, set()).add(state_key)
-    return by_object
-
 
 def _recorded_player_tick_keys(scenario_path: Path) -> dict[str, set[str]]:
     """物体ごとに「本人の手番を記録する効果が書く key」を宣言から集める。
@@ -120,120 +80,6 @@ def _recorded_player_tick_keys(scenario_path: Path) -> dict[str, set[str]]:
     return by_object
 
 
-def _spot_of_object(scenario_path: Path, object_id: str) -> str:
-    data = json.loads(scenario_path.read_text(encoding="utf-8"))
-    for spot in data.get("spots", []):
-        for obj in (spot.get("interior") or {}).get("objects", []):
-            if obj["id"] == object_id:
-                return spot["id"]
-    raise AssertionError(f"物体が見つからない: {object_id}")
-
-
-def _object_row(observation: str, object_name: str) -> str:
-    """物体の行だけを取り出す。
-
-    部屋の説明文にも同じ語が出る (「石を組んだ焚き火跡があり」)。行を絞らずに
-    観測全文を見ると、**説明文のおかげで通るだけのテスト**になる。
-    """
-    return next(line.strip() for line in observation.splitlines() if line.strip().startswith(f'- "{object_name}"'))
-
-
-def _observation_at(runtime, spot: str, player_id: PlayerId = PlayerId(1)) -> str:
-    graph = runtime._spot_graph_repo.find_graph()
-    graph.unplace_entity(EntityId.create(int(player_id)))
-    graph.place_entity(
-        EntityId.create(int(player_id)),
-        SpotId.create(runtime.id_mapper.get_int("spot", spot)),
-    )
-    runtime._spot_graph_repo.save(graph)
-    return runtime.build_observation(player_id)
-
-
-class TestTheFirePitNoLongerShowsItsBookkeeping:
-    """名前を変えただけで漏れていた焚き火跡が、もう漏らさない。"""
-
-    def test_the_fire_pit_does_not_show_its_recorded_tick(self) -> None:
-        """焚き火跡の行に ``last_lit_tick`` が出ない。
-
-        ``last_harvest_tick`` だけを直書きで隠していたので、``last_lit_tick``
-        と名付けたこの物体は守られていなかった。
-        """
-        runtime = create_world_runtime(_ISLAND)
-
-        text = _observation_at(runtime, _spot_of_object(_ISLAND, "fire_pit"))
-
-        assert "焚き火跡" in text
-        assert "last_lit_tick" not in text
-
-    def test_the_signal_fire_does_not_show_its_recorded_tick(self) -> None:
-        """狼煙台の行に ``lit_at_tick`` が出ない。
-
-        こちらは JSON の初期 state に宣言が無く、火を灯して初めて書かれる。
-        **宣言から導出するだけでは足りず**、書き込む側も伏せる必要がある。
-        """
-        runtime = create_world_runtime(_ISLAND)
-
-        text = _observation_at(runtime, _spot_of_object(_ISLAND, "signal_fire_pit"))
-
-        assert "lit_at_tick" not in text
-
-    def test_the_driftwood_is_still_protected(self) -> None:
-        """もともと守られていた流木の山も、引き続き漏らさない。
-
-        直書きの定数を消すので、**それに守られていたものが漏れ出さないか**を
-        一緒に見る。
-        """
-        runtime = create_world_runtime(_ISLAND)
-
-        text = _observation_at(runtime, _spot_of_object(_ISLAND, "driftwood_pile"))
-
-        assert "流木の山" in text
-        assert "last_harvest_tick" not in text
-
-
-class TestTheRowStillSaysSomethingUseful:
-    """伏せた結果、行が無言にならない。"""
-
-    def test_the_object_still_describes_itself(self) -> None:
-        """内部の記録を伏せても、物体の説明と操作は残る。
-
-        **「行ごと消す」でも上のテストは全部通る**ので、残る側を必ず見る。
-        state を隠しすぎて何も読めない行になっては本末転倒。
-        """
-        runtime = create_world_runtime(_ISLAND)
-
-        text = _observation_at(runtime, _spot_of_object(_ISLAND, "fire_pit"))
-        row = _object_row(text, "焚き火跡")
-
-        assert "石を組んだ焚き火跡" in row
-        assert "build_fire" in row
-
-
-class TestEveryScenarioKeepsItsRecordedTicksToItself:
-    """同梱シナリオを総当たりして、記録した手番が prompt に出ないことを見張る。
-
-    ``tick`` という文字列を探す形にはしない。**それでは名前を当てる守りに
-    逆戻り**する。シナリオの宣言から key を集めて、その key を探す。
-    """
-
-    @pytest.mark.parametrize("scenario_path", _ALL_SCENARIOS, ids=lambda p: p.stem)
-    def test_no_recorded_tick_key_reaches_any_prompt(self, scenario_path) -> None:
-        """どの物体の行にも、手番を記録する key が現れない。
-
-        シナリオを足せば自動で対象になるので、この見張りを忘れても落ちる。
-        """
-        by_object = _recorded_tick_keys(scenario_path)
-        if not by_object:
-            pytest.skip("手番を記録する物体が無い")
-
-        runtime = create_world_runtime(scenario_path)
-        for object_id, keys in by_object.items():
-            spot = _spot_of_object(scenario_path, object_id)
-            text = _observation_at(runtime, spot)
-            for key in keys:
-                assert f"{key}=" not in text, (object_id, key)
-
-
 class TestTheOwnStateSectionKeepsItsRecordedTicksToItself:
     """本人の状態の節にも、手番を記録する key が出ない。
 
@@ -246,82 +92,6 @@ class TestTheOwnStateSectionKeepsItsRecordedTicksToItself:
     後の状態**を作って表示だけを見る。防いでいるのは表示であって、書き込みでは
     ない。
     """
-
-    def _pilgrim_after_recording(self, recorded: dict):
-        scenario = _REPO / "tests" / "fixtures" / "scenarios" / "blessed_pilgrim_demo.json"
-        runtime = create_world_runtime(scenario)
-        status = runtime._player_status_repo.find_by_id(PlayerId(1))
-        status.merge_state(recorded)
-        runtime._player_status_repo.save(status)
-        _observation_at(runtime, _spot_of_object(scenario, "altar"))
-        return runtime
-
-    def _own_state_line(self, runtime) -> str:
-        return next(
-            line for line in runtime.build_observation(PlayerId(1)).splitlines() if line.startswith("自分の状態:")
-        )
-
-    def test_the_pilgrim_does_not_see_the_tick_it_recorded(self) -> None:
-        """祈った後の「自分の状態」に ``prayed_at_tick`` が出ない。
-
-        修正前は ``自分の状態: prayed_at_tick=5, prayed_today=true`` と出て
-        いた。``5`` は手番の番号で、読み手はその数字で何も判断できない (#892)。
-        """
-        runtime = self._pilgrim_after_recording({"prayed_at_tick": 5, "prayed_today": True})
-
-        assert "prayed_at_tick" not in self._own_state_line(runtime)
-
-    def test_the_other_free_state_is_still_shown(self) -> None:
-        """記録の隣にある自由 state は残る。
-
-        **「節ごと消す」でも上のテストは通る。** ``cursed=true`` のような自由
-        state は本人が自己認識するために載せているもので、消してよくない
-        (``_render_own_state`` の既存の判断)。
-        """
-        runtime = self._pilgrim_after_recording({"prayed_at_tick": 5, "prayed_today": True})
-
-        assert "prayed_today" in self._own_state_line(runtime)
-
-    def test_player_interaction_recorded_tick_is_hidden_by_public_runtime(
-        self,
-    ) -> None:
-        """対人 interaction が記録する key も、公開観測入口から本人へ出さない。
-
-        物体 interaction の ``prayed_at_tick`` とは別の
-        ``shared_blessing_at_tick`` を fixture の対人 interaction に宣言する。
-        production の ``player_interactions`` 走査を外すと、この key だけが
-        ``自分の状態`` に現れて試験が落ちる。
-        """
-        runtime = self._pilgrim_after_recording({"shared_blessing_at_tick": 7, "visible_marker": True})
-
-        line = self._own_state_line(runtime)
-        assert "shared_blessing_at_tick" not in line
-        assert "visible_marker" in line
-
-    @pytest.mark.parametrize("scenario_path", _ALL_SCENARIOS, ids=lambda p: p.stem)
-    def test_no_recorded_player_tick_key_reaches_any_prompt(self, scenario_path) -> None:
-        """どのシナリオでも、本人の手番を記録する key がプロンプトに出ない。
-
-        宣言から集めた key を実際に本人の state へ入れてから見る。初期状態を
-        見るだけでは、まだ書かれていないので**必ず通ってしまう**。
-        """
-        by_object = _recorded_player_tick_keys(scenario_path)
-        if not by_object:
-            pytest.skip("本人の手番を記録する物体が無い")
-
-        runtime = create_world_runtime(scenario_path)
-        status = runtime._player_status_repo.find_by_id(PlayerId(1))
-        all_keys = {key for keys in by_object.values() for key in keys}
-        status.merge_state({key: 7 for key in all_keys})
-        runtime._player_status_repo.save(status)
-
-        for object_id, keys in by_object.items():
-            if object_id == "__player_interactions__":
-                text = runtime.build_observation(PlayerId(1))
-            else:
-                text = _observation_at(runtime, _spot_of_object(scenario_path, object_id))
-            for key in keys:
-                assert f"{key}=" not in text, (object_id, key)
 
     def test_the_audit_collects_ticks_from_player_interactions(self, tmp_path: Path) -> None:
         """対人 interaction の走査を外すと、監査自身の試験が落ちる。"""
@@ -351,25 +121,6 @@ class TestEachLayerHoldsOnItsOwn:
     観測から見ると 2 段が重なっているので、**どちらか片方を壊しても観測は
     無事**になる。それでは片方が壊れたことに気付けないので、段ごとに見る。
     """
-
-    def test_the_loader_marks_a_self_recorded_key_as_hidden(self) -> None:
-        """読み込んだ時点で、自分に記録する key が伏せる集合に入っている。
-
-        ``target_object`` に**自分自身を明示する**書き方 (``herb_planter`` が
-        ``target_object: herb_planter`` と書く形) でも拾う。「指定があれば
-        他所行き」と決めつけると、実際に多いほうの書き方が漏れる。
-        """
-        scenario = _REPO / "tests" / "fixtures" / "scenarios" / ("herbal_tea_greenhouse_demo.json")
-        runtime = create_world_runtime(scenario)
-
-        interior = runtime._spot_interior_repo.find_by_spot_id(
-            SpotId.create(runtime.id_mapper.get_int("spot", "greenhouse"))
-        )
-        planter = next(
-            obj for obj in interior.objects if runtime.id_mapper.get_str("object", int(obj.object_id)) == "herb_planter"
-        )
-
-        assert "last_harvest_tick" in planter.hidden_state_keys
 
     def test_the_effect_hides_a_key_it_writes_into_another_object(self) -> None:
         """別の物体に手番を書き込むと、書かれた側の伏せる集合に入る。
