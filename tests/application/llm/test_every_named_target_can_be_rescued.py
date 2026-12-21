@@ -15,7 +15,6 @@ import pytest
 from ai_rpg_world.application.llm.contracts.dtos import (
     DestinationToolRuntimeTargetDto,
     InventoryToolRuntimeTargetDto,
-    LlmCommandResultDto,
     PlayerToolRuntimeTargetDto,
     ToolRuntimeContextDto,
     ToolRuntimeTargetDto,
@@ -37,12 +36,6 @@ from ai_rpg_world.application.llm.services._argument_resolvers.target_label_resc
 from ai_rpg_world.application.llm.services._resolver_helpers import (
     ToolArgumentResolutionException,
 )
-from ai_rpg_world.application.llm.services.world_llm_turn.tool_dispatch import (
-    adapt_executor_handler_with_resolver,
-)
-from ai_rpg_world.application.llm.tool_constants import TOOL_NAME_SPOT_GRAPH_GIVE_ITEM
-from ai_rpg_world.application.trace.events import TraceEventKind
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 
 
 class _ScriptedPort(ITypedJudgmentPort):
@@ -66,14 +59,6 @@ class _ScriptedPort(ITypedJudgmentPort):
             )
             for name in questions
         }
-
-
-class _RecordingTrace:
-    def __init__(self) -> None:
-        self.events: list[dict[str, Any]] = []
-
-    def record(self, kind: str, *, tick: int | None = None, player_id: int | None = None, **payload: Any) -> None:
-        self.events.append({"kind": kind, "tick": tick, "player_id": player_id, **payload})
 
 
 def _context(*, ground: bool = True) -> ToolRuntimeContextDto:
@@ -236,40 +221,3 @@ class TestGiveItemCarriesEveryJudgment:
         judgments = out[TARGET_LABEL_JUDGMENTS_KEY]
         assert [j["accepted"] for j in judgments] == [True, False]
         assert judgments[1]["original"] == "ユノ" and judgments[1]["argument"] == "相手の名前"
-
-
-class TestTheDispatchShowsAndTracesEveryJudgment:
-    def test_every_judgment_is_traced_and_each_accepted_one_is_explained(self) -> None:
-        """判断は 1 件ずつ trace に残り (tool と argument つき)、採った分だけ結果文の先頭に注釈が付く。"""
-        port = _ScriptedPort({"乾し肉": "干し肉", "ガレンさん": "ガレン"})
-        trace = _RecordingTrace()
-
-        def raw(_pid: int, _resolved: dict[str, Any], _ctx: Any) -> LlmCommandResultDto:
-            return LlmCommandResultDto(success=True, message="渡した")
-
-        handler = adapt_executor_handler_with_resolver(
-            raw,
-            TOOL_NAME_SPOT_GRAPH_GIVE_ITEM,
-            _resolver(port),
-            trace_recorder_provider=lambda: trace,
-            current_tick_provider=lambda: 4,
-        )
-        result = handler(
-            PlayerId(1),
-            {
-                "gives": [
-                    {"item_label": "乾し肉", "target_player_label": "ガレンさん"},
-                    {"item_label": "真水", "target_player_label": "ユノ"},
-                ],
-                "inner_thought": "",
-            },
-            _context(),
-        )
-
-        events = [e for e in trace.events if e["kind"] == TraceEventKind.TYPED_JUDGMENT]
-        assert [(e["tool"], e["argument"], e["accepted"]) for e in events] == [
-            ("give_item", "渡すアイテム名", True),
-            ("give_item", "相手の名前", True),
-            ("give_item", "相手の名前", False),
-        ]
-        assert result.message.startswith("「乾し肉」は「干し肉」と解釈した。 「ガレンさん」は「ガレン」と解釈した。")

@@ -22,13 +22,11 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import MagicMock
 
 import pytest
 
 from ai_rpg_world.application.llm.contracts.dtos import (
     InventoryToolRuntimeTargetDto,
-    LlmCommandResultDto,
     MonsterToolRuntimeTargetDto,
     ToolRuntimeContextDto,
 )
@@ -38,16 +36,10 @@ from ai_rpg_world.application.llm.services._argument_resolvers.spot_graph_resolv
 from ai_rpg_world.application.llm.services._resolver_helpers import (
     ToolArgumentResolutionException,
 )
-from ai_rpg_world.application.llm.services.world_llm_turn.wiring import WorldLlmWiring
 from ai_rpg_world.application.llm.tool_constants import (
     TOOL_NAME_SPOT_GRAPH_ATTACK,
-    TOOL_NAME_SPOT_GRAPH_DROP_ITEM,
-    TOOL_NAME_SPOT_GRAPH_GIVE_ITEM,
-    TOOL_NAME_SPOT_GRAPH_PICKUP_ITEM,
-    TOOL_NAME_SPOT_GRAPH_TEND_TO_PLAYER,
     TOOL_NAME_SPOT_GRAPH_USE_ITEM,
 )
-from ai_rpg_world.domain.player.value_object.player_id import PlayerId
 
 
 def _inventory_target(
@@ -118,129 +110,6 @@ class TestResolveUseItem:
         )
 
         assert TOOL_NAME_SPOT_GRAPH_USE_ITEM in _SPOT_GRAPH_TOOLS
-
-
-class TestAdapterWithResolver:
-    """`_adapt_executor_handler_with_resolver` が resolver と executor を繋ぐ。"""
-
-    def test_resolver_executor(self) -> None:
-        """resolver の出力が executor に渡る。"""
-        seen_args: dict[str, Any] = {}
-
-        def fake_executor(pid_int: int, args: dict[str, Any], runtime_context: Any = None) -> LlmCommandResultDto:
-            seen_args.update(args)
-            return LlmCommandResultDto(success=True, message="ok")
-
-        resolver = MagicMock()
-        resolver.resolve_args.return_value = {
-            "item_spec_id": 42,
-            "inner_thought": "ok",
-        }
-        handler = WorldLlmWiring._adapt_executor_handler_with_resolver(
-            fake_executor,
-            TOOL_NAME_SPOT_GRAPH_USE_ITEM,
-            resolver,
-        )
-        result = handler(PlayerId(1), {"item_label": "I1"}, _runtime_context({}))
-        assert result.success is True
-        # resolver が canonical 引数に置き換えたものが exec に届く
-        assert seen_args["item_spec_id"] == 42
-        assert "item_label" not in seen_args
-
-    def test_resolver_llm_command_result_dto_raises_exception(self) -> None:
-        """resolver 例外は名前指定の remediation を持つ LlmCommandResultDto に変換。"""
-
-        def fake_executor(pid_int: int, args: dict[str, Any], runtime_context: Any = None) -> LlmCommandResultDto:
-            pytest.fail("resolver 失敗時に executor が呼ばれてはいけない")
-
-        resolver = MagicMock()
-        resolver.resolve_args.side_effect = ToolArgumentResolutionException(
-            "ラベルが見つかりません: I99",
-            "INVALID_TARGET_LABEL",
-        )
-        handler = WorldLlmWiring._adapt_executor_handler_with_resolver(
-            fake_executor,
-            TOOL_NAME_SPOT_GRAPH_USE_ITEM,
-            resolver,
-        )
-        result = handler(PlayerId(1), {"item_label": "I99"}, _runtime_context({}))
-        assert result.success is False
-        assert result.error_code == "INVALID_TARGET_LABEL"
-        assert "I99" in result.message
-        # remediation は現在プロンプトに出る「名前」を使うよう示唆する
-        assert result.remediation
-        assert "所持アイテム" in result.remediation
-        assert "アイテム名" in result.remediation
-        assert "I1" not in result.remediation
-        assert "ラベル" not in result.remediation
-
-    @pytest.mark.parametrize(
-        ("tool_name", "expected_phrase", "forbidden_phrase"),
-        [
-            (TOOL_NAME_SPOT_GRAPH_USE_ITEM, "所持アイテム", "I1"),
-            (TOOL_NAME_SPOT_GRAPH_DROP_ITEM, "所持アイテム", "I1"),
-            (TOOL_NAME_SPOT_GRAPH_PICKUP_ITEM, "地面に落ちているもの", "I1"),
-            (TOOL_NAME_SPOT_GRAPH_GIVE_ITEM, "相手の名前", "P1"),
-            (TOOL_NAME_SPOT_GRAPH_ATTACK, "モンスター名", "I1"),
-            (TOOL_NAME_SPOT_GRAPH_TEND_TO_PLAYER, "倒れているプレイヤー", "P1"),
-        ],
-    )
-    def test_resolver_failure_remediation_matches_each_tool(
-        self,
-        tool_name: str,
-        expected_phrase: str,
-        forbidden_phrase: str,
-    ) -> None:
-        """resolver 汎用失敗でも、各 tool の対象種別に合う復帰ヒントを返す。"""
-
-        def fake_executor(pid_int: int, args: dict[str, Any], runtime_context: Any = None) -> LlmCommandResultDto:
-            pytest.fail("resolver 失敗時に executor が呼ばれてはいけない")
-
-        resolver = MagicMock()
-        resolver.resolve_args.side_effect = ToolArgumentResolutionException(
-            "指定された名前は現在の候補にありません: ghost",
-            "INVALID_TARGET_LABEL",
-        )
-        handler = WorldLlmWiring._adapt_executor_handler_with_resolver(
-            fake_executor,
-            tool_name,
-            resolver,
-        )
-        result = handler(PlayerId(1), {"inner_thought": "t"}, _runtime_context({}))
-        assert result.success is False
-        assert result.error_code == "INVALID_TARGET_LABEL"
-        assert result.remediation is not None
-        assert expected_phrase in result.remediation
-        assert forbidden_phrase not in result.remediation
-        assert "I1/I2" not in result.remediation
-        assert "ラベル" not in result.remediation
-
-    def test_returns_resolver_dispatch_missing_returns_resolver_none_when(
-        self,
-    ) -> None:
-        """resolver dispatch から外れている (設計違反) ケースは、raw args で
-        executor に押し付けるのではなく、明示的な error_code で即 surface する
-        (code-review HIGH 対応)。raw 渡しだと executor 内で KeyError 等に
-        化けて発生源が分かりにくくなる。"""
-        called = {"n": 0}
-
-        def fake_executor(pid_int: int, args: dict[str, Any], runtime_context: Any = None) -> LlmCommandResultDto:
-            called["n"] += 1
-            return LlmCommandResultDto(success=False, message="raw")
-
-        resolver = MagicMock()
-        resolver.resolve_args.return_value = None
-        handler = WorldLlmWiring._adapt_executor_handler_with_resolver(
-            fake_executor,
-            "unknown_tool",
-            resolver,
-        )
-        result = handler(PlayerId(1), {"item_label": "I1"}, _runtime_context({}))
-        # executor は呼ばれない
-        assert called["n"] == 0
-        assert result.success is False
-        assert result.error_code == "RESOLVER_DISPATCH_MISSING"
-        assert "unknown_tool" in result.message
 
 
 def _monster_target(
@@ -331,31 +200,3 @@ class TestResolveAttack:
                 ctx,
             )
         assert ei.value.error_code == "INVALID_TARGET_KIND"
-
-
-class TestAttackDispatchUsesResolver:
-    """dispatch table 上 attack tool が resolver-aware handler で登録されている。
-
-    Issue #618 真因の regression test。resolver_targets set から
-    TOOL_NAME_SPOT_GRAPH_ATTACK が漏れていると attack は executor 直叩きに
-    なり、agent が monster 名を渡しても毎回失敗する (= モンスターと戦えない
-    致命的バグ)。本テストが落ちる = resolver_targets から attack が消えた。
-    """
-
-    def test_resolver_targets_set_attack_included(self) -> None:
-        """runtime_manager の resolver_targets ハードコード set に attack が含まれる。
-
-        実装ファイルを文字列検索する形式。`resolver_targets = frozenset({...
-        TOOL_NAME_SPOT_GRAPH_ATTACK, ...})` のブロックを担保する。
-        """
-        path = "src/ai_rpg_world/application/llm/services/world_llm_turn/tool_dispatch.py"
-        content = open(path).read()
-        # resolver_targets ブロック内に TOOL_NAME_SPOT_GRAPH_ATTACK が必須
-        start = content.find("resolver_targets = frozenset")
-        assert start != -1, "resolver_targets 定義が見つからない"
-        end = content.find("})", start)
-        block = content[start:end]
-        assert "TOOL_NAME_SPOT_GRAPH_ATTACK" in block, (
-            "resolver_targets に TOOL_NAME_SPOT_GRAPH_ATTACK が無い。"
-            "attack は target_label → monster_id 解決が必須なので resolver を hook する必要がある。"
-        )

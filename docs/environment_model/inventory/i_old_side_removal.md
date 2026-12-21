@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜3 と、順 4 の 1 本目は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -90,6 +90,22 @@
 - `tests/support` の `old_world_session.py`、`prompt_baseline.py`、`ticks_without_rollback_copies.py`、`tests/` の直下の `judgment_helpers.py`、`runtime_config_helpers.py`、`trace_helpers.py`、`memory_turn_helpers.py`、比べる資料の `tests/fixtures/prompts` は、使う試験が無くなったので消した
 - `tests/fixtures/scenarios` は残した。シナリオの読み込みの試験 (順 6) が、フォルダごと読む
 
+### 順 4 の分け方
+
+LLM のターンとプロンプトは 113 ファイル、26,418 行あるので、使う側から 5 本に分けて消す。
+
+| 本 | 消すもの | src |
+|---|---|---|
+| 4-1 (済み) | ターンの進行と配線。`services/world_llm_turn` (`types.py` を除く)、`application/llm/wiring`、`infrastructure/llm`、スタブとでたらめのクライアント | 28 ファイル、6,716 行 |
+| 4-2 | プロンプトの組み立て | 18 ファイル、3,914 行 |
+| 4-3 | ツールの実行 (`services/executors`)、`application/intent` | 19 ファイル、5,524 行 |
+| 4-4 | 引数の解決、失敗と繰り返しの扱い | 26 ファイル、6,914 行 |
+| 4-5 | `tool_catalog` と残り | 22 ファイル、3,350 行 |
+
+`contracts`、`services/world_llm_turn/types.py`、`tool_constants.py`、`tool_exposure.py`、`services/market_board_text.py`、`services/unified_recent_event_store.py`、`services/world_vocabulary.py` は、順 5 と順 6 の対象が使うので残る。一緒に消す。
+
+4-1 では、残す試験が古いクライアントの組み立てを借りていた所を、新しい側の `LiteLLMClient.from_settings` に替えた。`test_llm_requests_and_records_stay_the_same.py` の、古い世界だけが渡していた引数を付ける場合は、`invoke` の引数を減らすとき (順 10) に一緒に消す。
+
 ## 4. 種類ごとの一覧
 
 ### 4-1. 新しい側に残る、古い世界のためのもの
@@ -102,7 +118,7 @@
 | `being/domain/old_world_preformatted_line.py` と、`short_term_memory.py`、`recent_events_text.py`、`short_term_memory_codec.py` の対応する分岐 | 消す |
 | `being/infrastructure/in_memory_*.py` の 7 ファイル | 使うのは古い側だけ。Being の試験が使っているので、試験を SQLite の保存先に替えてから消す |
 | `being_exceptions.py` の `BeingSnapshotIncompleteException`、`BeingSnapshotVersionException` | 消す |
-| `memo_arguments.py` の `rejection_text`、`feedback_text` | `src` で使うのは古い側の `memo_turn.py` だけ。Being の試験と一緒に消す |
+| `memo_arguments.py` の `rejection_text`、`feedback_text` | `src` では使われていない (使っていた `memo_turn.py` は順 4 で消した)。Being の試験と一緒に消す |
 | Being のユースケースの余分な `save` | 減らす (#2236 のコメント) |
 | `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | 新しい世界では固定か未使用。引数を減らす |
 | profile の `snapshot_save` と、真なら断る `run_scenario_experiment.py` の検査 | 新しい世界は snapshot を使わない。4 つの profile から消し、検査も消す |
@@ -127,7 +143,7 @@
 | 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
 | 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_fakes.py`、`command_scope_stack.py`、`overflow_sinks.py`、`trace_recorders.py`、`game_time_provider_in_memory.py`。使うのは古い側の試験と `tests/support` の中だけ。ほかは順 3 で消した |
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
-| 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験、`test_jev_typed_judgment_probe.py` (古い側の Jev の部品を確かめる) |
+| 消す (`tests/quality`) | golden を作る `test_scenario_state_display_inventory.py` と `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験。`test_jev_typed_judgment_probe.py` は順 4 で消した |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
 | 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` |
 | 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |
@@ -138,7 +154,7 @@ golden の試験を消すと、CI の `quality-goldens` の job で回る試験�
 
 | 試験 | 借りているもの | 直す時期 |
 |---|---|---|
-| `tests/experiment/infrastructure/llm/test_litellm_client.py`、`test_litellm_client_max_output_tokens.py`、`tests/experiment/infrastructure/test_llm_requests_and_records_stay_the_same.py` | 古い port の型 (`ILLMClient`)、古い client の組み立て、`ResolvedLlmRuntimeConfig` | 順 4 |
+| `tests/experiment/infrastructure/llm/test_litellm_client.py` | 古い port の型 (`ILLMClient`) | 順 4 の 4-5 まで |
 | `tests/being/infrastructure/test_in_memory_episode_repository.py` | `application/being` の変換 | 順 5 |
 | `tests/being/domain/test_being.py` | `PlayerId`、`WorldId` (取り違えないことを見るため) | 順 7 |
 | `tests/being/application/test_episode_index_revision_tool.py`、`tests/eventing/test_aggregate_root.py` | `action_argument_classification`、`domain/common` の集約の基底 | 順 8 |

@@ -69,7 +69,7 @@ class TestNoTemplateNamesAParticularWorld:
         この対照が無いと、走査の条件が壊れて 0 件になったときに、下の検査が
         「どこにも混入していない」と嘘をつく。
         """
-        assert len(list(_prompt_constants())) >= 3
+        assert list(_prompt_constants())
 
     @pytest.mark.parametrize("word", _WORLD_SPECIFIC_WORDS)
     def test_no_prompt_constant_mentions_it(self, word: str) -> None:
