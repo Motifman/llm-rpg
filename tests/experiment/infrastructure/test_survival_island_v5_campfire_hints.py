@@ -40,8 +40,14 @@ class TestCampfireIsNotASignal:
 
     def test_lighting_and_feeding_the_campfire_say_the_smoke_does_not_reach_the_sea(self, run: IslandRun) -> None:
         """焚き火を起こした人にも、流木をくべた人にも、煙が沖まで届きそうにないことが届く。"""
-        assert len(run.told("カイ", "焚き火が燃えはじめた。煙は岩の陰で低く散って木立を越えず、沖までは届きそうにない。")) == 1
-        assert len(run.told("エイダ", "焚き火がまた大きくなった。それでも煙は木立の梢で散って、沖までは届きそうにない。")) == 1
+        assert (
+            len(run.told("カイ", "焚き火が燃えはじめた。煙は岩の陰で低く散って木立を越えず、沖までは届きそうにない。"))
+            == 1
+        )
+        assert (
+            len(run.told("エイダ", "焚き火がまた大きくなった。それでも煙は木立の梢で散って、沖までは届きそうにない。"))
+            == 1
+        )
 
     def test_refusals_say_the_driftwood_must_be_in_ones_own_hands(self, run: IslandRun) -> None:
         """流木 1 本で屋根を葺こうとすると自分の手に二本要ると断られ、流木の無い人がくべようとすると一本も無いと断られる。"""
