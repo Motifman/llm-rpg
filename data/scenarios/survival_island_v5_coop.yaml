@@ -229,7 +229,7 @@ spots:
 
   campsite:
     name: 拠点
-    description: 浜辺と森の境にある平らな砂地。四人で身を寄せて眠れるくらいの広さがある。脇の川をさかのぼれば、島の奥へ入れそうだ。
+    description: 浜辺と森の境にある平らな砂地。四人で身を寄せて眠れるくらいの広さがある。浜とのあいだの木立にさえぎられて、ここから海は見えない。脇の川をさかのぼれば、島の奥へ入れそうだ。
     atmosphere: { lighting: bright, outdoor: true, temperature: warm, ambient_sound: 遠い波音と森のざわめき }
     distant_views:
       - { when: *clear_view, text: 北東に、切り立った山がそびえている。頂に、石を積んだ台のようなものが小さく見える。 }
@@ -258,7 +258,7 @@ spots:
                 - not: { object_value_is: { key: fire_pit.lit, value: true } }
                   failure_text: 焚き火はもう燃えていた。
                 - has_item: { who: actor, item_spec: driftwood, count: 1 }
-                  failure_text: くべる流木を持っていなかった。
+                  failure_text: くべる流木を、一本も持っていなかった。
                 - has_item: { who: actor, item_spec: dry_leaves, count: 1 }
                   failure_text: 火種にする枯れ葉を持っていなかった。
                 - has_item: { who: actor, item_spec: flint, count: 1 }
@@ -271,7 +271,7 @@ spots:
                   - take_item: { who: actor, item_spec: dry_leaves, count: 1 }
                   - set_object_value: { key: fire_pit.lit, value: true }
                   - set_object_value: { key: fire_pit.fuel, value: 12 }
-            success_text: 枯れ葉に火打ち石で火種を移し、流木に火が回った。焚き火が燃えはじめた。
+            success_text: 枯れ葉に火打ち石で火種を移し、流木に火が回った。焚き火が燃えはじめた。煙は岩の陰で低く散って木立を越えず、沖までは届きそうにない。
             perceived_as:
               witness: { clear: "{actor}が焚き火を起こした。" }
               sound: null
@@ -282,7 +282,7 @@ spots:
                 - object_value_is: { key: fire_pit.lit, value: true }
                   failure_text: 焚き火は燃えていなかった。
                 - has_item: { who: actor, item_spec: driftwood, count: 1 }
-                  failure_text: くべる流木を持っていなかった。
+                  failure_text: くべる流木を、一本も持っていなかった。
                 - not: { object_count_at_least: { key: fire_pit.fuel, count: 25 } }
                   failure_text: 焚き火には、もう流木を足す隙間が無かった。
               failure_text: 流木はくべられなかった。
@@ -291,7 +291,7 @@ spots:
                 steps:
                   - take_item: { who: actor, item_spec: driftwood, count: 1 }
                   - add_to_object_count: { key: fire_pit.fuel, amount: 12 }
-            success_text: 流木をくべると、焚き火がまた大きくなった。
+            success_text: 流木をくべると、焚き火がまた大きくなった。それでも煙は木立の梢で散って、沖までは届きそうにない。
             perceived_as:
               witness: { clear: "{actor}が焚き火に流木をくべた。" }
               sound: null
@@ -329,7 +329,7 @@ spots:
                 - not: { object_value_is: { key: shelter_frame.roofed, value: true } }
                   failure_text: 屋根はもう葺かれていた。
                 - has_item: { who: actor, item_spec: driftwood, count: 2 }
-                  failure_text: 屋根に渡す流木が足りなかった。
+                  failure_text: 屋根に渡す流木を、自分の手に二本持っていなかった。
                 - has_item: { who: actor, item_spec: vine_rope, count: 1 }
                   failure_text: 縛るための蔓のロープを持っていなかった。
               failure_text: 屋根は葺けなかった。
@@ -1249,7 +1249,7 @@ spots:
                 - object_value_is: { key: signal_platform.lit, value: true }
                   failure_text: 台の火は燃えていなかった。
                 - has_item: { who: actor, item_spec: driftwood, count: 1 }
-                  failure_text: くべる流木を持っていなかった。
+                  failure_text: くべる流木を、一本も持っていなかった。
                 - not: { object_count_at_least: { key: signal_platform.fuel, count: 41 } }
                   failure_text: 火の上には、もう流木を足す隙間が無かった。
               failure_text: 流木はくべられなかった。
@@ -1535,7 +1535,7 @@ passages:
   stream_to_upper: { name: 小川沿いの岩道, ends: [forest_stream, river_upper], travel_ticks: 1 }
   river_mouth_to_upper: { name: 河岸の道, ends: [river_mouth, river_upper], travel_ticks: 2 }
   upper_to_spring: { name: 滝の脇の坂道, description: 川の上流と高地の泉をつなぐ、湿った岩の坂道。, ends: [river_upper, highland_spring], travel_ticks: 1 }
-  spring_to_foothills: { name: 高地の岩道, ends: [highland_spring, foothills], travel_ticks: 1 }
+  spring_to_foothills: { name: 高地の岩道, description: 泉の脇から、山の上のほうへ登っていく岩がちな道。, ends: [highland_spring, foothills], travel_ticks: 1 }
   foothills_to_path: { name: 崩れかけた石段, ends: [foothills, mountain_path], travel_ticks: 2 }
   foothills_to_cave_entry:
     name: 洞窟への岩道
