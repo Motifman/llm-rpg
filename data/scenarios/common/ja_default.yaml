@@ -297,7 +297,7 @@ group_decision_texts:
   name_separator: "・"
 
 search_texts:
-  nothing_found: 辺りを探したが、何も見つからなかった。
+  nothing_found: 探しても、隠れた物は見つからなかった。
 
 name_learning_texts:
   learned: "{person}は、{name}というらしい。"

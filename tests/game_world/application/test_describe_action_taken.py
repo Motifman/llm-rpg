@@ -184,13 +184,13 @@ class TestDescribeActionTaken:
         assert result.noticed is None
 
     def test_search_that_finds_nothing_tells_so_as_own_action(self, mine_village: WorldDesign) -> None:
-        """見つかる物の無い事務所をゲンが探すと、要約は「この場所を探索した」で、本人が知った観測 (経路 OwnAction) は ja_default の「辺りを探したが、何も見つからなかった。」になる。"""
+        """見つかる物の無い事務所をゲンが探すと、要約は「この場所を探索した」で、本人が知った観測 (経路 OwnAction) は ja_default の「探しても、隠れた物は見つからなかった。」になる。"""
         gen = _GenAndSayoAt(mine_village)
 
         result = gen.result_of("explore")
 
         assert _succeeded_and_summary(result) == (True, "この場所を探索した")
-        assert _noticed(result) == "辺りを探したが、何も見つからなかった。"
+        assert _noticed(result) == "探しても、隠れた物は見つからなかった。"
 
     def test_two_found_in_the_office_are_told_as_one_observation(self, tmp_path: Path) -> None:
         """事務所に紙片と鍵束を置いた廃坑の山村 v2 でゲンが探すと、本人が知った観測 (経路 OwnAction) は、2 つの found_text を宣言の順につないだ 1 行になる (#2387)。"""
@@ -306,14 +306,14 @@ class TestCableClues:
         assert _noticed(result) == text
 
     def test_cable_is_found_once_per_person(self, mine_village: WorldDesign) -> None:
-        """乗り場のケーブルを見つけたゲンが、探し終えてからもう一度探すと、ケーブルの文は出ず「何も見つからなかった」と知る。"""
+        """乗り場のケーブルを見つけたゲンが、探し終えてからもう一度探すと、ケーブルの文は出ず「隠れた物は見つからなかった」と知る。"""
         gen = _GenAndSayoAt(mine_village, SpotId("lift_landing"))
         gen.result_of("explore")
         gen.pass_ticks(3)
 
         result = gen.result_of("explore")
 
-        assert _noticed(result) == "辺りを探したが、何も見つからなかった。"
+        assert _noticed(result) == "探しても、隠れた物は見つからなかった。"
 
     def test_cable_found_by_gen_is_still_found_by_sayo(self, mine_village: WorldDesign) -> None:
         """ゲンが乗り場のケーブルを見つけたあとでも、サヨが初めて探せば、サヨもケーブルの文を知る (1 人に 1 回)。"""
