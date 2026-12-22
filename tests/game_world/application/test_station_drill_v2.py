@@ -2239,7 +2239,7 @@ class TestBodySeenBeyondAPassageIsToldWithItsPlace:
         station.put(_MORI, "storage")
 
         assert (
-            '  - "機関室の渡り" → "機関室"（通行可） — 機関室から物資庫へ抜ける短い渡り。'
+            '  - 機関室の渡り → "機関室"（通行可） — 機関室から物資庫へ抜ける短い渡り。'
             "  機関室に、セナの姿と、倒れているハギが見える"
         ) in station.surroundings_read_by(_MORI).splitlines()
 

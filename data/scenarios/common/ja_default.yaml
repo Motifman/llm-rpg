@@ -371,7 +371,7 @@ surroundings_texts:
     day_phase: "時刻帯: {phase}"
     dark_day_phase: "時刻帯: {phase} (暗い)"
     destinations: "接続先:"
-    destination: '  - "{passage}" → "{spot}"（{status}）'
+    destination: '  - {passage} → "{spot}"（{status}）'
     destination_description: " — {description}"
     passable: 通行可
     impassable: "通行不可 — {state}"

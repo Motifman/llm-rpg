@@ -12,7 +12,7 @@ from ai_rpg_world.experiment.infrastructure.random_action_choosing import (
 _PROMPT = """【現在地と周囲】
 現在地: 鉱山会社の事務所
 接続先:
-  - "事務所と坑口の道" → "南の横坑口"（通行可）
+  - 事務所と坑口の道 → "南の横坑口"（通行可）
 オブジェクト:
   - "金庫" — 重い鉄の金庫。
 同じ場所にいるプレイヤー:
@@ -21,7 +21,7 @@ _PROMPT = """【現在地と周囲】
 【選べる操作】
 "金庫": "番号を合わせて金庫を開ける" (details.code に金庫の番号を書く), "こじ開ける"
 "サヨ": "倒れている相手の持ち物を奪う" (details.item に奪う品の名前を書く)
-"昇降機の籠": "籠に乗り込む" (set_sub_location)
+昇降機の籠: "籠に乗り込む" (set_sub_location)
 vote "誰を残すか": "サヨ", "ゲン" (choice を省くと棄権)
 ※ 行き先・人・品物・物は、【現在地と周囲】の "" の中の文字をそのまま引数に書く。
 """
@@ -60,7 +60,7 @@ class TestCandidateTable:
         ]
 
     def test_line_with_the_tool_name_last_gives_the_first_value_of_that_tool(self) -> None:
-        """「"昇降機の籠": "籠に乗り込む" (set_sub_location)」は、set_sub_location の最初の値の候補として読み、籠を対象の行にしない。"""
+        """「昇降機の籠: "籠に乗り込む" (set_sub_location)」は、set_sub_location の最初の値の候補として読み、籠を対象の行にしない。"""
         table = CandidateTable.read(_PROMPT)
 
         assert table.tool_values("set_sub_location") == ["籠に乗り込む"]
@@ -75,7 +75,7 @@ class TestCandidateTable:
         assert row is not None and [listed.value for listed in row.listed] == ["サヨ", "ゲン"]
 
     def test_quoted_names_before_the_table_are_read_as_scene_names(self) -> None:
-        """【選べる操作】より前の "" の中の名前 (接続先・行き先・物・人) を、場面の名前として読む。"""
+        """【選べる操作】より前の "" の中の名前 (行き先・物・人) と、"" の付かない接続先の道の名前を、出てくる順に場面の名前として読む。"""
         assert CandidateTable.read(_PROMPT).scene_names == ("事務所と坑口の道", "南の横坑口", "金庫", "サヨ")
 
     def test_line_of_an_unknown_shape_is_kept_as_unreadable(self) -> None:
@@ -142,9 +142,9 @@ class TestChooseRandomCall:
 _CROSSROADS = """【現在地と周囲】
 現在地: 中層の分岐 (初めて訪れた)
 接続先:
-  - "分岐と機械室の道" → "機械室"（通行可）
-  - "分岐と大水門の道" → "大水門"（通行可）
-  - "下層の近道" → "乗り場"（通行不可 — 水に浸かっている）
+  - 分岐と機械室の道 → "機械室"（通行可）
+  - 分岐と大水門の道 → "大水門"（通行可）
+  - 下層の近道 → "乗り場"（通行不可 — 水に浸かっている）
 同じ場所にいるプレイヤー:
   - "サヨ"
 
@@ -208,7 +208,7 @@ class TestTravelLeansToTheGivenPlaces:
 _MACHINE_ROOM = """【現在地と周囲】
 現在地: 機械室 (初めて訪れた)
 接続先:
-  - "分岐と機械室の道" → "中層の分岐"（通行可）
+  - 分岐と機械室の道 → "中層の分岐"（通行可）
 
 【選べる操作】
 なし
