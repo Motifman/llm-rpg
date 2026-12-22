@@ -285,7 +285,7 @@ class ActionTools:
             for label in top
             if label in rows
         ]
-        lines += [f"{_quoted(name)}: {_quoted_row(labels)} ({choice.name})" for name, labels in shown_under.items()]
+        lines += [f"{name}: {_quoted_row(labels)} ({choice.name})" for name, labels in shown_under.items()]
         lines += [
             f"{_quoted(parent)}: {_quoted_row(labels)}{omission_notes.get(parent, '')}"
             for parent, labels in rows.items()

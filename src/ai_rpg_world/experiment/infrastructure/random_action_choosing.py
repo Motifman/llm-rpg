@@ -22,13 +22,14 @@ _TABLE_HEADING = f"【{CANDIDATE_TABLE_HEADING}】"
 _LEFT_UNWRITTEN = frozenset({"memo", "say_inline"})
 _QUOTED_STRING = r'"(?:[^"\\]|\\.)*"'
 _UNDER_A_NAME = re.compile(rf"^(?P<parent>{_QUOTED_STRING}): (?P<rest>.+)$")
+_UNDER_A_PLACE = re.compile(r'^[^"\s][^"]*: (?P<rest>".+) \((?P<tool>[a-z_]+)\)$')
 _UNDER_A_TOOL = re.compile(rf"^(?P<tool>[a-z_]+)(?: (?P<parent>{_QUOTED_STRING}))?: (?P<rest>.+)$")
-_TOOL_AT_THE_END = re.compile(r"^(?P<rest>.+) \((?P<tool>[a-z_]+)\)$")
 _LISTED = re.compile(rf"(?P<value>{_QUOTED_STRING})(?: \((?P<asked>[^()]*)\))?(?:, |$)")
 _ASKED_KEY = re.compile(rf"{DETAILS}\.(?P<key>[a-z_][a-z0-9_]*) に")
-_QUOTED_ANYWHERE = re.compile(_QUOTED_STRING)
+# 道の名前は引数に書けないので "" が付かないが、書き違える道も試せるよう場面の名前に入れる (#2742)
+_SCENE_NAME = re.compile(rf"(?P<quoted>{_QUOTED_STRING})|^\s+- (?P<way>[^\"\n]+?) → ", re.MULTILINE)
 _HERE = re.compile(rf"^{CURRENT_PLACE_LABEL}: (?P<place>.+?)(?: {re.escape(FIRST_VISIT_MARK)})?$", re.MULTILINE)
-_OPEN_WAY = re.compile(rf"^\s+- {_QUOTED_STRING} → (?P<destination>{_QUOTED_STRING})（通行可）", re.MULTILINE)
+_OPEN_WAY = re.compile(rf"^\s+- .+? → (?P<destination>{_QUOTED_STRING})（通行可）", re.MULTILINE)
 _TRAVEL = ActionChoiceKind.TRAVEL_TO.choice_name
 _PARENT_PROBABILITY = 0.7
 _OPTIONAL_PROBABILITY = 0.5
@@ -76,7 +77,7 @@ def _listed(rest: str) -> list[_Listed]:
 
 @dataclass(frozen=True)
 class CandidateTable:
-    """``under_names`` は「"<物の名前>": …」の行、``under_tools`` は「vote "決めごと": …」「"<場所の名前>": … (set_sub_location)」の行。
+    """``under_names`` は「"<物の名前>": …」の行、``under_tools`` は「vote "決めごと": …」「<区画の名前>: … (set_sub_location)」の行。
 
     ``here`` は「現在地:」の場所、``open_destinations`` は接続先のうち（通行可）の行き先。
     """
@@ -93,7 +94,11 @@ class CandidateTable:
         start = text.find(_TABLE_HEADING)
         scene = text if start < 0 else text[:start]
         scene_names = tuple(
-            dict.fromkeys(name for quoted in _QUOTED_ANYWHERE.findall(scene) for name in _names_in(quoted))
+            dict.fromkeys(
+                name
+                for found in _SCENE_NAME.finditer(scene)
+                for name in ((found.group("way"),) if found.group("way") else _names_in(found.group("quoted")))
+            )
         )
         here = _HERE.search(scene)
         open_destinations = tuple(
@@ -123,11 +128,10 @@ class CandidateTable:
 
     @staticmethod
     def _read_line(line: str, under_names: dict[str, _Row], under_tools: dict[tuple[str, str | None], _Row]) -> None:
+        if place := _UNDER_A_PLACE.match(line):
+            under_tools.setdefault((place.group("tool"), None), _Row()).listed += _listed(place.group("rest"))
+            return
         if named := _UNDER_A_NAME.match(line):
-            # 区画の行は、頭の名前が引数ではなく、後ろのツールの名前の最初の引数の候補を並べる
-            if tagged := _TOOL_AT_THE_END.match(named.group("rest")):
-                under_tools.setdefault((tagged.group("tool"), None), _Row()).listed += _listed(tagged.group("rest"))
-                return
             under_names.setdefault(_unquoted(named.group("parent")), _Row()).listed += _listed(named.group("rest"))
             return
         if tool := _UNDER_A_TOOL.match(line):

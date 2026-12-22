@@ -2123,9 +2123,17 @@ class TestVotingAgainByName:
         station.chooses(_MORI, "interact", **_PRESS)
         station.votes_for(_SENA, _SENA)
 
-        assert '\nあなたの票:\n  追放の投票: "あなた" に入れた。入れ直しはできない。' in station.surroundings_read_by(
+        assert "\nあなたの票:\n  追放の投票: あなた に入れた。入れ直しはできない。" in station.surroundings_read_by(
             _SENA
         )
+
+    def test_own_vote_is_not_quoted_because_it_cannot_be_written_again(self, station_drill: WorldDesign) -> None:
+        """セナがジンに入れたあとの「あなたの票」の行は、入れ直せず引数に書けないので、選び先に "" を付けない (#2742)。"""
+        station = _Station(station_drill)
+        station.chooses(_MORI, "interact", **_PRESS)
+        station.votes_for(_SENA, PersonId("jin"))
+
+        assert "\nあなたの票:\n  追放の投票: ジン に入れた。入れ直しはできない。" in station.surroundings_read_by(_SENA)
 
 
 def _tools_of(station: _Station, person: PersonId) -> ActionTools:
@@ -2239,7 +2247,7 @@ class TestBodySeenBeyondAPassageIsToldWithItsPlace:
         station.put(_MORI, "storage")
 
         assert (
-            '  - "機関室の渡り" → "機関室"（通行可） — 機関室から物資庫へ抜ける短い渡り。'
+            '  - 機関室の渡り → "機関室"（通行可） — 機関室から物資庫へ抜ける短い渡り。'
             "  機関室に、セナの姿と、倒れているハギが見える"
         ) in station.surroundings_read_by(_MORI).splitlines()
 

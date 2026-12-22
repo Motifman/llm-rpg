@@ -402,7 +402,7 @@ class TestCandidateTable:
         assert _table(interact)[:2] == ['"金庫": "番号を合わせて開ける"', '"物置": "開ける"']
 
     def test_first_step_shown_under_a_name_puts_the_name_first_and_the_tool_last(self) -> None:
-        """区画の出入りは、頭に区画の名前を置き、後ろにツールの名前を添えた「"昇降機の籠": "籠に乗り込む", "籠から降りる" (set_sub_location)」の 1 行になる。"""
+        """区画の出入りは、頭に区画の名前を置き、後ろにツールの名前を添えた「昇降機の籠: "籠に乗り込む", "籠から降りる" (set_sub_location)」の 1 行になる。区画の名前は引数に書けないので "" を付けない。"""
         move = ActionChoice(
             description="説明。",
             name="set_sub_location",
@@ -420,7 +420,7 @@ class TestCandidateTable:
             ),
         )
 
-        assert _table(move)[0] == '"昇降機の籠": "籠に乗り込む", "籠から降りる" (set_sub_location)'
+        assert _table(move)[0] == '昇降機の籠: "籠に乗り込む", "籠から降りる" (set_sub_location)'
 
     def test_listed_first_step_without_a_name_is_written_after_the_tool_name(self) -> None:
         """頭に置く名前の無い、道筋の最初の段の候補は、「set_sub_location: "外へ出る"」のようにツールの名前のあとに並ぶ。"""

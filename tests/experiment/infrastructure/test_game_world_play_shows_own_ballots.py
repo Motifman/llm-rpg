@@ -10,7 +10,7 @@ from tests.experiment.infrastructure.test_game_world_play_status_effects import 
 
 _SCENARIOS = Path(__file__).parents[3] / "data" / "scenarios"
 _HEADING = "あなたの票:"
-_FOR_HARU = '  籠に乗る人: "ハル" に入れた。入れ直しはできない。'
+_FOR_HARU = "  籠に乗る人: ハル に入れた。入れ直しはできない。"
 _ABSTAINED = "  今夜の見張り: 棄権した。入れ直しはできない。"
 _VOTES = """
 group_decisions:

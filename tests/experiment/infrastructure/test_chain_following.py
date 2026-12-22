@@ -32,7 +32,7 @@ _OTHER_SYSTEM = _SYSTEM.replace("あなたはハル、", "あなたはミオ、"
 
 def _scene(here: str, *ways: tuple[str, str], items: tuple[str, ...] = ()) -> str:
     lines = ["【現在地と周囲】", f"現在地: {here}", "接続先:"]
-    lines += [f'  - "{here}と{to}の道" → "{to}"（{state}）' for to, state in ways]
+    lines += [f'  - {here}と{to}の道 → "{to}"（{state}）' for to, state in ways]
     lines.append("所持アイテム:")
     lines += [f'  - "{item}" — 説明。' for item in items]
     lines += [
