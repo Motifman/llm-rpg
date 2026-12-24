@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import pytest
 
-from ai_rpg_world.application.llm.contracts.action_argument_classification import format_action_call_for_history
 from ai_rpg_world.being.application.episode_index_revision_tool import (
     index_revision_call_text,
     read_index_revision,
@@ -51,6 +50,7 @@ class TestIndexRevisionCallText:
         """呼び名だけを引用し、about と recall_when は古い run の置き換えの文にする。古い run の組み立てと 1 文字も違わない。"""
         arguments = {"handle": "ep_3f2a7b", "about": "井戸でサヨと話した", "recall_when": "井戸の話が出たとき"}
 
-        assert index_revision_call_text("episode_revise_index", arguments) == format_action_call_for_history(
-            "episode_revise_index", {"handle": "ep_3f2a7b"}, ("about", "recall_when")
+        assert (
+            index_revision_call_text("episode_revise_index", arguments)
+            == 'episode_revise_index(handle="ep_3f2a7b", about=話題, recall_when=本文)'
         )

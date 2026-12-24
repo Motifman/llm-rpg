@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜7 は消し終えた (#2668)。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜9 は消し終えた (#2668、#2747)。消したものの戻し方は「順 8 と 9 で消したもの」にある。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -38,8 +38,8 @@
 | 5 | `application/being`、`observation`、`encounter`、`speech`、`domain/memory`、`domain/intent`、`domain/being` の半分 | 135 ファイル、16,530 行 | 96 ファイル | 待たない |
 | 6 | `application/world_graph`、`trade`、`monster`、`player` ほか、`infrastructure/scenario`、`events`、SNS が使わない保存先、`application/trace` | 243 ファイル、42,433 行 | 218 ファイル | 待たない |
 | 7 | `domain` のうち SNS が引き連れていないもの (`world_graph` の 82 ファイルほか) | 118 ファイル、11,375 行 | 87 ファイル | 待たない |
-| 8 | SNS が引き連れて残ったもの。ここで古い側が空になる | 317 ファイル、25,251 行 | 7 のあとに残る試験のうち、SNS 以外 | **待つ** |
-| 9 | SNS の本体 | 109 ファイル、13,474 行 | 77 ファイル (うち 16 は順 1〜7 で一緒に消えるものも使う) | **待つ** |
+| 8 | SNS が引き連れて残ったもの。ここで古い側が空になる | 317 ファイル、25,251 行 | 7 のあとに残る試験のうち、SNS 以外 | 消すと決まった (2026-12-24)。済み |
+| 9 | SNS の本体 | 109 ファイル、13,474 行 | 77 ファイル (うち 16 は順 1〜7 で一緒に消えるものも使う) | 消すと決まった (2026-12-24)。済み |
 | 10 | 新しい側に残る、古い世界のためのもの (4-1)、依存ライブラリ、文書 | | | 待たない。ただし順 7 のあと |
 
 「関係する試験」は、消すものを import しているファイルの数。前の順で数えたものは含めない。まるごと消すものと、直して残すものの両方が入る。
@@ -148,6 +148,39 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 
 `domain/player`、`domain/monster`、`domain/world_graph` (33 ファイル) などの残りは、SNS が使う `in_memory_data_store.py` が読み込むので残る。
 
+### 順 8 と 9 で消したもの
+
+オーナーが 2026-12-24 に、SNS も一旦消すと決めた (#2747)。順 8 と 9 を 1 本にまとめたので、4-4 の切り分け (`in_memory_data_store.py`、`game_write_sqlite_schema.py` など) はしていない。
+
+- `src/ai_rpg_world/` の `domain`、`application`、`infrastructure` の 373 ファイル、34,104 行。古い側は空になった
+- 試験 233 ファイル (`tests/application`、`domain`、`infrastructure`、`demos`、`tests/support` の `command_scope_stack.py` と `player_status_examples.py`、`tests/architecture` の古い側を見張る 15 本)。`test_legacy_*`、`test_*_removed`、`test_*_removal`、`test_*_elimination` は、どれも古い側のパスや型があるかだけを見ていた
+- `demos/sns` の 3 ファイル
+
+新しい世界にも要る決まりを見ていた試験は 1 本だけで、残して移した。`src` に「【心の声】」の見出しが無いことを見る試験で、新しい世界の `recent_events_text.py` の「心の声:」の行にも効く (`tests/being/application/test_inner_thought_is_not_written_as_a_heading.py`)。
+
+残す試験の借りは切った。`test_episode_index_revision_tool.py` は、古い関数が作っていた文を、そのまま書いた期待値と比べる形にした。`test_aggregate_root.py` は、古い集約の基底が新しい基底を継ぐことを見る 1 件を消した。
+
+消す前 (origin/main `47825ff93`) と後で、廃坑の山村・観測所・無人島のスタブの run を同時に呼ぶ数 1 で回し、プロンプト、行動の結果、届いた観測が同じことを確かめた。違ったのは、乱数で決まるエピソードの呼び名と、それを含む文のハッシュだけ。
+
+#### 戻し方
+
+消したものは、タグ `before-old-world-removal` (`7541d3339`、GitHub にある) から読める。タグのあと、SNS の場所に足したり書き換えたりしたのは、使われない部品を外した削除だけなので、タグの版が最後の形になる。
+
+| もの | タグの中の場所 |
+|---|---|
+| SNS のドメイン (投稿、返信、利用者、通知) | `src/ai_rpg_world/domain/sns/` (43 ファイル) |
+| SNS のユースケース | `src/ai_rpg_world/application/social/` (51 ファイル) |
+| SNS の保存先 | `src/ai_rpg_world/infrastructure/repository/` の `*sns*`、`*post*`、`*reply*`、`public_sns_*` と `infrastructure/social/` |
+| 集約の基底、トランザクションの範囲 | `src/ai_rpg_world/domain/common/`、`application/common/`、`infrastructure/unit_of_work/` |
+| SNS の試験とデモ | `tests/domain/sns/`、`tests/application/social/`、`tests/infrastructure/repository/`、`demos/sns/` |
+
+```bash
+git show before-old-world-removal:src/ai_rpg_world/domain/sns/aggregate/post_aggregate.py   # 1 ファイルを読む
+git restore --source=before-old-world-removal -- src/ai_rpg_world/domain/sns                # フォルダごと作業ツリーへ戻す
+```
+
+戻したコードは古い側の基底 (`domain/common` など) を使うので、そのままでは import できない。SNS が要るときは、2026-12-24 の決定どおり、タグのコードを参考に新しい世界に合わせて作る。
+
 ## 4. 種類ごとの一覧
 
 ### 4-1. 新しい側に残る、古い世界のためのもの
@@ -193,11 +226,11 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 | 残す | `tests/game_world`、`being`、`play_session`、`eventing`、`persistence`、`experiment`、`docs` |
 | 消す | `tests/application`、`domain`、`infrastructure`、`presentation`、`integration`、`demos`、`e2e` (SNS の分を除く)、`tests/fixtures` |
 | 残す (`tests/` の直下と `tests/support`) | `conftest.py`、`event_handoff_helpers.py` (Being の試験 16 ファイルと play_session の試験の部品が使う)、`support/being_scope.py` (Being の 13 ファイルと play_session の部品)、`support/acquaintance_roster.py` (Being の 1 ファイル)。`being_scope.py` は `OldWorldBeingStore` とインメモリの保存先を使い、`acquaintance_roster.py` もインメモリの保存先を使うので、4-1 でそれらを消す前に SQLite の保存先に替える |
-| 使う試験と一緒に消す (`tests/` の直下と `tests/support`) | `support` の `command_scope_stack.py`。使うのは SNS の試験だけなので、SNS と一緒に扱う。ほかは順 3、6-1、6-3、6-4 で消した |
+| 消した (`tests/` の直下と `tests/support`) | `support` の `command_scope_stack.py` と `player_status_examples.py` (順 8、9)。ほかは順 3、6-1、6-3、6-4 で消した |
 | 残す (`tests/quality`) | `test_deepseek_v4_flash_0731_required_probe.py`。新しい側の `LiteLLMClient` だけを使う |
 | 消した (`tests/quality`) | `-m quality` で回す `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験 (6-5)、`test_scenario_state_display_inventory.py` (6-4)、`test_jev_typed_judgment_probe.py` (順 4) |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
-| 消す (`tests/architecture`) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` (最後の 2 つは順 4 で消した) |
+| 消した (`tests/architecture`、順 4 と順 8) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` (最後の 2 つは順 4 で消した) |
 | 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |
 
 `-m quality` で回る試験が無くなったので、CI の `quality-goldens` の job と、`pytest.ini` の `quality` の marker も 6-5 で消した。
@@ -206,9 +239,11 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 
 | 試験 | 借りているもの | 直す時期 |
 |---|---|---|
-| `tests/being/application/test_episode_index_revision_tool.py`、`tests/eventing/test_aggregate_root.py` | `action_argument_classification`、`domain/common` の集約の基底 | 順 8 |
+| `tests/being/application/test_episode_index_revision_tool.py`、`tests/eventing/test_aggregate_root.py` | `action_argument_classification`、`domain/common` の集約の基底 | 順 8 で直した |
 
 ### 4-4. SNS を残すときに切る所
+
+2026-12-24 に SNS も消すと決まったので、この節の切り分けはしていない (順 8 と 9)。SNS を作り直すときの参考に残す。
 
 SNS の本体は `domain/sns` (43 ファイル)、`application/social` (51)、`infrastructure/social` (1)、保存先 (14)。
 
@@ -254,7 +289,7 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 
 ### 4-7. demos と依存ライブラリ
 
-- `demos/escape_game`、`demos/survival_island` は消した (順 2)。`demos/sns` は SNS と一緒に決める。`demo_sns_auto_test.py` は今も動く。`demo_sns_system.py` は、無くなったモジュールを import していて今も動かない
+- `demos/escape_game`、`demos/survival_island` は消した (順 2)。`demos/sns` は SNS と一緒に消した (順 9)
 - 外した: `fastapi`、`uvicorn` (順 2)
 - 外せる見込み: `semantic-resolver` (使うのは `application` だけ。順 4)
 - 確かめてから決める: `httpx`、`pydantic`、`anyio`。自分のコードでは古い側だけが使うが、`litellm` も使う

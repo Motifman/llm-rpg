@@ -35,10 +35,3 @@ def test_clear_removes_only_own_events() -> None:
     assert first.get_events() == []
     assert second.get_events() == [event]
     assert retrieved == [event]
-
-
-def test_game_aggregate_inherits_event_buffer() -> None:
-    """ゲームの集約は、共通の基底でイベントをためる。"""
-    from ai_rpg_world.domain.common.aggregate_root import AggregateRoot as GameAggregateRoot
-
-    assert issubclass(GameAggregateRoot, AggregateRoot)
