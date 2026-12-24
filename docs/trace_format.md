@@ -27,5 +27,6 @@ JSON Lines。1 行が 1 つの記録。
 | `run_start` | run を始めたとき | 解決した設定 (profile、シナリオ、巡りの上限、LLM と記憶の設定、乱数の種) |
 | `game_world.aux_llm_call` | いきさつやエピソードを書き起こす LLM を呼んだとき。実 LLM の run だけ | `call`: 呼び出しの種類、トークン、費用など |
 | `run_end` | run を終えたとき | 結末、最後の tick、終えたターンの数、断られた行動、選べない選択、環境を離れたときの記憶の書き起こし、記録できた数とできなかった数など。`report.md` はこれを読んで書く |
+| `run_end` | run が例外で止まったとき | `world`、`outcome` (`"ERROR"`)、`error` (例外の repr。秘密の値は伏せる) |
 
 行動を選ぶ呼び出しの費用とトークンは、`prompt_dataset/calls.jsonl` の `metrics` にある。
