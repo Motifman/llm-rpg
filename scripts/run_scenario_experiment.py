@@ -121,6 +121,7 @@ _REMOVED_CONFIG_FIELDS = {
         "記憶だけを持ち越して世界を最初からやり直す replay は外しました (design_decisions D1514 の「その後」)。"
         "止めた run の続きは --resume-from で回し、いつも世界も記憶も続きから始めます"
     ),
+    "snapshot_save": "新しい世界は snapshot を使いません。止めた run の続きは --resume-from で回します",
 }
 
 
@@ -235,8 +236,6 @@ def run_game_world(
     config_source_path: Path | None,
     runtime_config_source: Mapping[str, str],
 ) -> int:
-    if config_source.get("snapshot_save"):
-        parser.error("the game world cannot save or load snapshots yet")
     if args.max_world_ticks < 1:
         parser.error(f"max_world_ticks must be >= 1 for the game world, got {args.max_world_ticks}")
     # 終わりの世界と記憶は OUT のファイルに残す。前の run のものが残っていると、どちらの終わりか分からなくなる

@@ -96,7 +96,8 @@ def _leave(*, finished: bool) -> _Leaving:
     memory.perceive(_seen("鐘が鳴った"), current_turn=2)
     memories.save(memory)
     clock = InMemoryMemoryTurnClock()
-    clock.replace_all_by_being(GEN, turn=3)
+    for _ in range(3 - clock.current_turn(GEN)):
+        clock.advance_turn(GEN)
     writer = _RecordingWriter(steps)
     episodes = InMemoryEpisodeRepository(handoff=discard_events)
     left = LeaveEnvironment(
@@ -255,7 +256,8 @@ class TestGensFirstMoveAfterLeaving:
         )
         memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
         clock = InMemoryMemoryTurnClock()
-        clock.replace_all_by_being(GEN, turn=5)
+        for _ in range(5 - clock.current_turn(GEN)):
+            clock.advance_turn(GEN)
         memory = ShortTermMemory.empty(GEN)
         memory.perceive(_seen("坑道で鍵を拾った"), current_turn=4)
         memory.perceive(_seen("鐘が鳴った"), current_turn=5)
@@ -365,7 +367,8 @@ class TestEpisodesFinishedAfterLeaving:
         memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
         clock = InMemoryMemoryTurnClock()
-        clock.replace_all_by_being(GEN, turn=20)
+        for _ in range(20 - clock.current_turn(GEN)):
+            clock.advance_turn(GEN)
         memory = ShortTermMemory.empty(GEN)
         for turn in range(1, 21):
             memory.perceive(_seen(f"出来事{turn}"), current_turn=turn)
@@ -425,7 +428,8 @@ class TestEpisodesFinishedAfterLeaving:
         memories = InMemoryShortTermMemoryRepository(handoff=discard_events)
         episodes = InMemoryEpisodeRepository(handoff=discard_events)
         clock = InMemoryMemoryTurnClock()
-        clock.replace_all_by_being(GEN, turn=40)
+        for _ in range(40 - clock.current_turn(GEN)):
+            clock.advance_turn(GEN)
         memory = ShortTermMemory.empty(GEN)
         for turn in range(1, 41):
             memory.perceive(_seen(f"出来事{turn}"), current_turn=turn)

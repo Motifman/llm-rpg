@@ -67,30 +67,12 @@ class TestInMemoryShortTermMemoryRepository:
 
         assert _flows(repository.get(ADA)) == ["水門を見に行った"]
 
-    def test_replace_all_with_an_empty_memory_leaves_nothing(self) -> None:
-        """持ち越しから空の短期記憶で戻すと、前に保存したものは残らず、空の短期記憶を返す。"""
-        repository = InMemoryShortTermMemoryRepository(handoff=discard_events)
-        repository.save(_memory())
-
-        repository.replace_all_by_being(ShortTermMemory.empty(ADA))
-
-        assert repository.get(ADA).is_empty()
-
-    def test_replace_all_puts_the_given_memory(self) -> None:
-        """持ち越しから戻すと、渡した短期記憶がそのまま入る。"""
-        repository = InMemoryShortTermMemoryRepository(handoff=discard_events)
-
-        repository.replace_all_by_being(_memory())
-
-        assert _flows(repository.get(ADA)) == ["坑道の奥で鍵を探していた"]
-
-    @pytest.mark.parametrize("method", ["save", "replace_all_by_being"])
-    def test_non_memory_value_is_rejected(self, method: str) -> None:
+    def test_non_memory_value_is_rejected(self) -> None:
         """短期記憶でない値を保存しようとすると TypeError を投げ、何も保存しない。"""
         repository = InMemoryShortTermMemoryRepository(handoff=discard_events)
 
         with pytest.raises(TypeError):
-            getattr(repository, method)({"events": []})
+            repository.save({"events": []})  # type: ignore[arg-type]
         assert repository.get(ADA).is_empty()
 
 

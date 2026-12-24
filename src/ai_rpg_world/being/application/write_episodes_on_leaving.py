@@ -33,14 +33,10 @@ class EpisodesOnLeaving:
     """``result`` が None なら、まとめていない出来事が行にならず、書き手を呼ばなかったか、書き手が使える返事を得られなかった。
 
     ``not_written_because`` があるときは、出来事に印を付けていない。
-
-    ``awaited_until_turn`` は、まだいきさつを待っている範囲の終わり (待っていなければ None)。その範囲のエピソードを
-    裏で書き終えていなければ、ここで一緒に書く。
     """
 
     experience_count: int
     result: EpisodeWritingResult | None
-    awaited_until_turn: int | None = None
     written_in_episodes_until: int | None = None
     not_written_because: str | None = None
 
@@ -58,13 +54,12 @@ class WriteEpisodesOnLeaving:
 
     def execute(self, command: WriteEpisodesOnLeavingCommand) -> EpisodesOnLeaving:
         # 書き手 (LLM) を待つあいだは範囲を開かない。材料を読む範囲と、書いたものを入れる範囲に分ける
-        experiences, span, awaited_until_turn = self._scope.run(lambda session: self._material(session, command))
+        experiences, span = self._scope.run(lambda session: self._material(session, command))
         if experience_lines(experiences) is None:
             written_until = self._scope.run(lambda session: self._mark_without_writing(session, command, span))
             return EpisodesOnLeaving(
                 experience_count=len(experiences),
                 result=None,
-                awaited_until_turn=awaited_until_turn,
                 written_in_episodes_until=written_until,
             )
         try:
@@ -83,7 +78,6 @@ class WriteEpisodesOnLeaving:
             return EpisodesOnLeaving(
                 experience_count=len(experiences),
                 result=None,
-                awaited_until_turn=awaited_until_turn,
                 written_in_episodes_until=self._scope.run(
                     lambda session: session.short_term_memories().get(command.being_id).written_in_episodes_until
                 ),
@@ -105,20 +99,14 @@ class WriteEpisodesOnLeaving:
         return EpisodesOnLeaving(
             experience_count=len(experiences),
             result=result,
-            awaited_until_turn=awaited_until_turn,
             written_in_episodes_until=written_until,
         )
 
     def _material(
         self, session: BeingSession, command: WriteEpisodesOnLeavingCommand
-    ) -> tuple[tuple[Experience, ...], TurnSpan | None, int | None]:
+    ) -> tuple[tuple[Experience, ...], TurnSpan | None]:
         memory = session.short_term_memories().get(command.being_id)
-        awaited = memory.awaited_backstory
-        return (
-            memory.unsummarized(),
-            memory.span_of_unsummarized(),
-            awaited.until_turn if awaited is not None else None,
-        )
+        return memory.unsummarized(), memory.span_of_unsummarized()
 
     def _mark_without_writing(
         self, session: BeingSession, command: WriteEpisodesOnLeavingCommand, span: TurnSpan | None

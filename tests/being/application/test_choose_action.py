@@ -74,9 +74,9 @@ from ai_rpg_world.being.infrastructure.in_memory_short_term_memory_repository im
 )
 from ai_rpg_world.being.infrastructure.in_memory_visited_places_repository import InMemoryVisitedPlacesRepository
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import SqliteBeingStore
-from ai_rpg_world.being.infrastructure.scripted_action_choosing import ScriptedActionChoosing
 from tests.event_handoff_helpers import discard_events
 from tests.support.being_scope import in_memory_being_scope
+from tests.support.scripted_action_choosing import ScriptedActionChoosing
 
 GEN = BeingId("being_gen")
 SAYO = PersonInText(handle=2, appearance="綿入れを着込んだ若い娘", visible_name="サヨ")

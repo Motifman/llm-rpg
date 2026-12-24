@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from abc import ABC, abstractmethod
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from types import MappingProxyType
@@ -430,13 +430,6 @@ class EpisodeRepository(ABC):
 
         記録に無ければ ``EpisodeNotFoundException``、記録からの後の版でなければ
         (``Episode.follows``) ``EpisodeConflictException`` を投げる。ためたイベントは取り出して配送器に渡す。
-        """
-
-    @abstractmethod
-    def replace_all_by_being(self, being_id: BeingId, episodes: Sequence[Episode]) -> None:
-        """記憶の持ち越しから戻すときに使う。空ならその Being の記録を消す。
-
-        ``being_id`` は空のときに誰の記録を消すかに要る。別の Being のエピソードが混ざっていれば ``EpisodeConflictException`` を投げる。
         """
 
 

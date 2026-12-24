@@ -4,7 +4,6 @@
   "world": "game_world",
   "scenario": "data/scenarios/survival_island_v5_coop.yaml",
   "max_world_ticks": 216,
-  "snapshot_save": false,
   "runtime_config": {
     "LLM_CLIENT": "litellm",
     "LLM_MODEL": "openrouter/deepseek/deepseek-v4.1-flash",

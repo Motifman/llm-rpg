@@ -79,20 +79,5 @@ class InMemoryEpisodeRepository(EpisodeRepository):
 
         save_and_hand_off(episode, self._handoff, store)
 
-    def replace_all_by_being(self, being_id: BeingId, episodes: Sequence[Episode]) -> None:
-        strangers = [e.episode_id for e in episodes if e.being_id != being_id]
-        if strangers:
-            raise EpisodeConflictException(f"episodes of another being cannot be put under {being_id}: {strangers}")
-        _require_no_overlap(episodes)
-        if not episodes:
-            self._by_being.pop(being_id, None)
-            return
-        pending = [e for e in episodes if e.get_events()]
-        if pending and self._handoff is None:
-            raise RuntimeError(f"{len(pending)} episode(s) have pending events but the repository has no handoff")
-        self._by_being[being_id] = {e.episode_id: _copy(e) for e in episodes}
-        for episode in pending:
-            save_and_hand_off(episode, self._handoff, lambda: None)
-
 
 __all__ = ["InMemoryEpisodeRepository"]

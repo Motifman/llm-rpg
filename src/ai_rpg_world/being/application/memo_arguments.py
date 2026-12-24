@@ -7,14 +7,13 @@ provider は JSON の形を強制しないので、受け取った側で操作�
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from ai_rpg_world.being.application.memo_argument import (
     MEMO_FIELD_NAME,
 )
-from ai_rpg_world.being.application.memo_kind_names import MEMO_KIND_NAMES
 from ai_rpg_world.being.domain.being_exceptions import (
     MemoEpisodeSourceFromMissingException,
     MemoHeardSourceFromMissingException,
@@ -28,8 +27,6 @@ from ai_rpg_world.being.domain.being_exceptions import (
     MemoValidationException,
 )
 from ai_rpg_world.being.domain.memo_book import (
-    KIND_LIMITS,
-    MEMO_TEXT_MAX_LENGTH,
     MemoAddition,
     MemoCertainty,
     MemoKind,
@@ -212,59 +209,7 @@ def _read_item(item: Any, *, episode_source_offered: bool, known_source_offered:
     return MemoAddition(kind, text, provenance)
 
 
-PROVENANCE_DROPPED_TEXT = "source・certainty・from は分かったこと (fact) にだけ残ります。"
-
-_REASON_TEXTS = {
-    REJECTED_NOT_A_LIST: "memo は操作の配列で書いてください。",
-    REJECTED_NOT_AN_OBJECT: '操作は {"do": ...} の形で書いてください。',
-    REJECTED_UNKNOWN_DO: "do は add / edit / remove のどれかです。",
-    REJECTED_UNKNOWN_KIND: "kind は todo / fact / person のどれかです。",
-    REJECTED_MISSING_TEXT: "text が空です。",
-    REJECTED_TEXT_TOO_LONG: f"text は {MEMO_TEXT_MAX_LENGTH} 字までです。",
-    REJECTED_MISSING_ID: "id に書き換える・消すメモの呼び名 (m_ で始まる) を書いてください。",
-    REJECTED_MISSING_PROVENANCE: (
-        "分かったこと (fact) には source (self / heard など) と certainty (sure / guess) を書いてください。"
-    ),
-    REJECTED_MISSING_FROM: "人から聞いたこと (heard) には、from に誰から聞いたかを書いてください。",
-    REJECTED_MISSING_EPISODE_FROM: (
-        "エピソードから分かったこと (episode) には、from にエピソードの呼び名 (ep_ で始まる) を書いてください。"
-    ),
-    REJECTED_FROM_NOT_NEEDED: "自分で確かめたこと (self) には from を書きません。",
-    REJECTED_KNOWN_FROM_NOT_NEEDED: "前から知っていたこと (known) には from を書きません。",
-    REJECTED_INVALID: "書けませんでした。",
-}
-
-
-def rejection_text(reason: str, *, kind: MemoKind | None = None, detail: str | None = None) -> str:
-    """外した理由を、本人に返す文にする。"""
-    if reason == REJECTED_LIMIT_REACHED and kind is not None:
-        return f"{MEMO_KIND_NAMES[kind]}が上限 ({KIND_LIMITS[kind]} 件) です。消すか書き換えてください。"
-    if reason == REJECTED_NO_SUCH_MEMO:
-        return f"{detail} というメモはありません。" if detail else "そのメモはありません。"
-    if reason == REJECTED_UNKNOWN_EPISODE:
-        return f"{detail} というエピソードはありません。" if detail else "そのエピソードはありません。"
-    return _REASON_TEXTS.get(reason, _REASON_TEXTS[REJECTED_INVALID])
-
-
-def feedback_text(
-    rejections: Iterable[tuple[int | None, str]], *, provenance_dropped_indices: Iterable[int] = ()
-) -> str:
-    """``rejections`` は (配列の中の位置, 理由の文)。``provenance_dropped_indices`` は出どころを捨てて書いた操作の位置。
-
-    どちらも無ければ空文字。
-    """
-    text = ""
-    lines = [f"- {'memo' if index is None else f'{index + 1} 件目'}: {reason}" for index, reason in rejections]
-    if lines:
-        text += "\n\n[メモ] 次の操作は書けませんでした。\n" + "\n".join(lines)
-    dropped = [f"- {index + 1} 件目: {PROVENANCE_DROPPED_TEXT}" for index in sorted(provenance_dropped_indices)]
-    if dropped:
-        text += "\n\n[メモ] 次の操作は書きましたが、出どころは残していません。\n" + "\n".join(dropped)
-    return text
-
-
 __all__ = [
-    "PROVENANCE_DROPPED_TEXT",
     "REJECTED_FROM_NOT_NEEDED",
     "REJECTED_KNOWN_FROM_NOT_NEEDED",
     "REJECTED_INVALID",
@@ -286,7 +231,5 @@ __all__ = [
     "ReadMemoOperations",
     "RejectedMemoArgument",
     "refusal_reason",
-    "feedback_text",
     "read_memo_operations",
-    "rejection_text",
 ]

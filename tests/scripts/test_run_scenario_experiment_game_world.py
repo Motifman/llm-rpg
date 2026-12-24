@@ -160,17 +160,18 @@ class TestGameWorldStopsAtTheEntrance:
         assert stopped.value.code == 2
         assert "LLM_IDLE_TIMEOUT_TICKS" in capsys.readouterr().err
 
-    def test_snapshot_cannot_be_saved_in_the_game_world_yet(
-        self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    @pytest.mark.parametrize("written", [True, False])
+    def test_snapshot_save_is_refused_as_a_removed_field(
+        self, written: bool, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """profile の snapshot_save を真にすると、保存できないと断る。"""
-        profile = _profile(tmp_path, snapshot_save=True)
+        """外した欄 snapshot_save を書くと、真でも偽でも、黙って無視せずに断る。"""
+        profile = _profile(tmp_path, snapshot_save=written)
 
         with pytest.raises(SystemExit) as stopped:
             main(["--experiment-config", str(profile), "--out", str(tmp_path / "run")])
 
         assert stopped.value.code == 2
-        assert "cannot save or load snapshots" in capsys.readouterr().err
+        assert "snapshot_save" in capsys.readouterr().err
 
     def test_unknown_world_is_refused(self, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
         """world に知らない名前を書くと、run を始めずに断る。"""

@@ -46,14 +46,6 @@ class BeingNotAttachedException(BeingDomainException):
     error_code = "BEING.NOT_ATTACHED"
 
 
-class BeingSnapshotIncompleteException(BeingDomainException):
-    error_code = "BEING.SNAPSHOT_INCOMPLETE"
-
-
-class BeingSnapshotVersionException(BeingDomainException):
-    error_code = "BEING.SNAPSHOT_VERSION"
-
-
 class EpisodeValidationException(BeingDomainException):
     error_code = "BEING.EPISODE_VALIDATION"
 
@@ -182,8 +174,6 @@ __all__ = [
     "BeingIntroducedToItselfException",
     "BeingNotAttachedException",
     "BeingNotFoundException",
-    "BeingSnapshotIncompleteException",
-    "BeingSnapshotVersionException",
     "BeingValidationException",
     "EpisodeConflictException",
     "EpisodeNotFoundException",

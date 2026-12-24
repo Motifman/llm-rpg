@@ -22,7 +22,6 @@ from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load
 
 _MINE_VILLAGE_V2 = Path(__file__).parents[3] / "data" / "scenarios" / "mine_village_v2.yaml"
 _HANDLER_BASES = (EventHandler, AsyncEventHandler)
-_OLD_WORLD_PACKAGES = frozenset({"application", "domain", "infrastructure"})
 _REGISTRATIONS = (
     (CommittedEventsDistributor, "register_handler"),
     (EventDispatcher, "register_required_before_commit"),
@@ -48,7 +47,7 @@ def _handlers_defined_in(package: ModuleType) -> set[type]:
 def _handlers_of_the_new_world() -> set[type]:
     found: set[type] = set()
     for package_info in pkgutil.iter_modules(ai_rpg_world.__path__, f"{ai_rpg_world.__name__}."):
-        if package_info.ispkg and package_info.name.rsplit(".", 1)[1] not in _OLD_WORLD_PACKAGES:
+        if package_info.ispkg:
             found |= _handlers_defined_in(importlib.import_module(package_info.name))
     return found
 
@@ -90,7 +89,7 @@ def registered_in_the_run(monkeypatch: pytest.MonkeyPatch) -> set[tuple[type, ob
 
 
 class TestGameWorldPlayRegistersEveryHandler:
-    """古い世界のパッケージの外で定義したハンドラが、受けると型引数に書いたイベントのすべてについて、run の配線 (GameWorldPlay) に登録されていることを保証する。"""
+    """ai_rpg_world で定義したハンドラが、受けると型引数に書いたイベントのすべてについて、run の配線 (GameWorldPlay) に登録されていることを保証する。"""
 
     def test_every_handler_is_registered_for_every_event_it_handles(
         self, registered_in_the_run: set[tuple[type, object]]

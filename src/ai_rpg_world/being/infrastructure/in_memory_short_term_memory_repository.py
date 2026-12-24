@@ -49,11 +49,5 @@ class InMemoryShortTermMemoryRepository(ShortTermMemoryRepository):
 
         save_and_hand_off(memory, self._handoff, store)
 
-    def replace_all_by_being(self, memory: ShortTermMemory) -> None:
-        if _require_memory(memory).is_empty():
-            self._by_being.pop(memory.being_id, None)
-            return
-        self.save(memory)
-
 
 __all__ = ["InMemoryShortTermMemoryRepository"]

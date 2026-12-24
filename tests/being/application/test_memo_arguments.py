@@ -7,22 +7,18 @@ import pytest
 from ai_rpg_world.being.application.memo_arguments import (
     REJECTED_FROM_NOT_NEEDED,
     REJECTED_KNOWN_FROM_NOT_NEEDED,
-    REJECTED_LIMIT_REACHED,
     REJECTED_MISSING_EPISODE_FROM,
     REJECTED_MISSING_FROM,
     REJECTED_MISSING_ID,
     REJECTED_MISSING_PROVENANCE,
     REJECTED_MISSING_TEXT,
-    REJECTED_NO_SUCH_MEMO,
     REJECTED_NOT_A_LIST,
     REJECTED_NOT_AN_OBJECT,
     REJECTED_UNKNOWN_DO,
     REJECTED_UNKNOWN_EPISODE,
     REJECTED_UNKNOWN_KIND,
     ReadMemoOperations,
-    feedback_text,
     read_memo_operations,
-    rejection_text,
 )
 from ai_rpg_world.being.domain.memo_book import (
     MemoAddition,
@@ -202,15 +198,12 @@ class TestReadingMemoOperations:
         ]
 
     def test_episode_source_without_from_asks_for_the_episode_handle(self) -> None:
-        """エピソードから分かったことに from が無ければ、人から聞いたときとは別の理由で外し、文はエピソードの呼び名を求める。"""
+        """エピソードから分かったことに from が無ければ、人から聞いたときとは別の理由で外す。"""
         item = {"do": "add", "kind": "fact", "text": "籠は 3 人まで", "source": "episode", "certainty": "sure"}
 
         read = _read(item, episode=True)
 
         assert [(r.reason, r.raw) for r in read.rejected] == [(REJECTED_MISSING_EPISODE_FROM, item)]
-        assert rejection_text(REJECTED_MISSING_EPISODE_FROM) == (
-            "エピソードから分かったこと (episode) には、from にエピソードの呼び名 (ep_ で始まる) を書いてください。"
-        )
 
     def test_episode_source_not_shaped_as_a_handle_is_an_unknown_episode(self) -> None:
         """エピソードから分かったことの from が ep_ で始まらなければ、呼び名を添えずに知らないエピソードとして外す。"""
@@ -226,7 +219,6 @@ class TestReadingMemoOperations:
         read = _read(item, episode=True)
 
         assert [r.reason for r in read.rejected] == [REJECTED_UNKNOWN_EPISODE]
-        assert rejection_text(REJECTED_UNKNOWN_EPISODE) == "そのエピソードはありません。"
 
     def test_known_source_is_read_when_offered(self) -> None:
         """出どころに「前から知っていた」を出す設定では、from の無い known を出どころとして読む (#2377)。"""
@@ -263,50 +255,3 @@ class TestReadingMemoOperations:
         )
 
         assert [r.reason for r in read.rejected] == [REJECTED_KNOWN_FROM_NOT_NEEDED]
-        assert "前から知っていたこと (known) には from を書きません" in rejection_text(REJECTED_KNOWN_FROM_NOT_NEEDED)
-
-
-class TestFeedback:
-    """外した操作を、本人が直し方の分かる文で返すことを保証する。"""
-
-    def test_limit_names_the_kind_and_its_limit(self) -> None:
-        """上限で外れたやることには、分類と件数と直し方を返す。"""
-        assert rejection_text(REJECTED_LIMIT_REACHED, kind=MemoKind.TODO) == (
-            "やることが上限 (5 件) です。消すか書き換えてください。"
-        )
-
-    def test_limit_of_facts_is_twenty(self) -> None:
-        """上限で外れた分かったことには、上限の 20 件を返す。"""
-        assert rejection_text(REJECTED_LIMIT_REACHED, kind=MemoKind.FACT) == (
-            "分かったことが上限 (20 件) です。消すか書き換えてください。"
-        )
-
-    def test_unknown_handle_names_the_handle(self) -> None:
-        """無い呼び名で外れた操作には、その呼び名を添えて返す。"""
-        assert rejection_text(REJECTED_NO_SUCH_MEMO, detail="m_000000") == "m_000000 というメモはありません。"
-
-    def test_feedback_lists_each_rejection_by_position(self) -> None:
-        """外した操作を、配列の何件目かと理由の文を 1 行ずつ並べて返す。"""
-        text = feedback_text([(0, "text が空です。"), (None, "memo は操作の配列で書いてください。")])
-
-        assert text == (
-            "\n\n[メモ] 次の操作は書けませんでした。\n"
-            "- 1 件目: text が空です。\n"
-            "- memo: memo は操作の配列で書いてください。"
-        )
-
-    def test_no_rejection_gives_no_feedback(self) -> None:
-        """外した操作も出どころを捨てた操作も無ければ、結果の文に何も足さない。"""
-        assert feedback_text([]) == ""
-
-    def test_feedback_tells_which_operations_were_written_without_provenance(self) -> None:
-        """出どころを捨てて書いた操作は、書けなかった操作の後ろに、何件目かと「分かったこと (fact) にだけ残る」を添えて返す (#2403)。"""
-        text = feedback_text([(0, "text が空です。")], provenance_dropped_indices=[2, 1])
-
-        assert text == (
-            "\n\n[メモ] 次の操作は書けませんでした。\n"
-            "- 1 件目: text が空です。"
-            "\n\n[メモ] 次の操作は書きましたが、出どころは残していません。\n"
-            "- 2 件目: source・certainty・from は分かったこと (fact) にだけ残ります。\n"
-            "- 3 件目: source・certainty・from は分かったこと (fact) にだけ残ります。"
-        )

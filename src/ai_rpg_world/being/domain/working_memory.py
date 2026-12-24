@@ -145,16 +145,6 @@ class WorkingMemory:
             closing=closing,
         )
 
-    def with_scene(self, scene: Scene) -> WorkingMemory:
-        """場面だけを差し替えた作業記憶。出すツールが決まって候補表が場面に入ったときに使う。"""
-        steadier = tuple(s for s in self.message if s.steadiness is not Steadiness.EVERY_TURN)
-        return WorkingMemory(
-            system=self.system,
-            message=(*steadier, *_from_descriptions(scene.descriptions, Steadiness.EVERY_TURN)),
-            notices=_from_descriptions(scene.notices, Steadiness.EVERY_TURN),
-            closing=self.closing,
-        )
-
     def section(self, heading: str) -> Section | None:
         """システムプロンプトとメッセージの区画を見出しで引く。無ければ None。"""
         return next((s for s in (*self.system, *self.message) if s.heading == heading), None)

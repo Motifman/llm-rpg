@@ -734,10 +734,6 @@ class ShortTermMemoryRepository(ABC):
     def save(self, memory: ShortTermMemory) -> None:
         """保存したあとで渡した集約を書き換えても、保存先は変わらない。ためたイベントは取り出して配送器に渡す。"""
 
-    @abstractmethod
-    def replace_all_by_being(self, memory: ShortTermMemory) -> None:
-        """記憶の持ち越しから戻すときに使う。空ならその Being の記録を消す。"""
-
 
 __all__ = [
     "BACKSTORY_GENERATIONS",
