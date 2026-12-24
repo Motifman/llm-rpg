@@ -40,7 +40,7 @@
 | 7 | `domain` のうち SNS が引き連れていないもの (`world_graph` の 82 ファイルほか) | 118 ファイル、11,375 行 | 87 ファイル | 待たない |
 | 8 | SNS が引き連れて残ったもの。ここで古い側が空になる | 317 ファイル、25,251 行 | 7 のあとに残る試験のうち、SNS 以外 | 消すと決まった (2026-12-24)。済み |
 | 9 | SNS の本体 | 109 ファイル、13,474 行 | 77 ファイル (うち 16 は順 1〜7 で一緒に消えるものも使う) | 消すと決まった (2026-12-24)。済み |
-| 10 | 新しい側に残る、古い世界のためのもの (4-1)、依存ライブラリ、文書 | | | 待たない。ただし順 7 のあと |
+| 10 | 新しい側に残る、古い世界のためのもの (4-1)、依存ライブラリ、文書 | | | 一部済み。残りは判断を待つ |
 
 「関係する試験」は、消すものを import しているファイルの数。前の順で数えたものは含めない。まるごと消すものと、直して残すものの両方が入る。
 
@@ -183,6 +183,30 @@ git restore --source=47825ff93 -- src/ai_rpg_world/domain/sns                # �
 
 戻したコードは古い側の基底 (`domain/common` など) を使うので、そのままでは import できない。SNS が要るときは、2026-12-24 の決定どおり、`47825ff93` のコードを参考に新しい世界に合わせて作る。
 
+### 順 10 で外したもの
+
+使われていないことを 1 つずつ確かめてから外した (#2747)。外す前と後で、廃坑の山村・観測所・無人島のスタブの run のプロンプト、行動の結果、届いた観測が同じだった (違ったのは、乱数で決まるエピソードの呼び名と、それを含む文のハッシュだけ)。
+
+- コード: 使われていない例外 2 つ (`BeingSnapshotIncompleteException`、`BeingSnapshotVersionException`)、`Being.move_to`、`WorkingMemory.with_scene`、`new_llm_call_id`、メモの理由の文 (`rejection_text`、`feedback_text` とそれだけが使う文。新しい世界は `unwritten_memo_text.py` で伝える)、保存先の `replace_all_by_being`、`MemoryTurnReader` (`MemoryTurnClock` にまとめた)、`EpisodesOnLeaving.awaited_until_turn`
+- `scripted_action_choosing.py` は `tests/support/` へ移した
+- profile の `snapshot_save`: 5 本の profile から外し、外した欄 (`_REMOVED_CONFIG_FIELDS`) に載せた。書かれていたら、黙って無視せずに断る
+- 依存の `semantic-resolver`、`data/maps` の 4 つ、`.ci_test_file_seconds.json` の消した試験の行
+- 文書: `docs/domain_events_sync_async_rules.md` を消し、`docs/game/world_architecture.md`、`docs/trace_format.md`、`.env.example`、CLAUDE.md を直した。古い側を見張る `tests/architecture/test_new_packages_do_not_use_the_old_ones.py` を消した
+
+4-1 の表と違っていたこと: `ShortTermMemoryOldestTurnsDroppedEvent` には、今は受け手 (`ranges_forgotten_without_backstory.py`) があるので残す。`aux_llm_call.py` の `question_names` は使われていないが、trace の `game_world.aux_llm_call` に空のまま書かれている。
+
+次のものは、保存の形・プロンプト・trace が変わるか、判断が割れるので、外していない:
+
+| もの | 外さない理由 |
+|---|---|
+| `OldWorldPreformattedLine`、`lapse` と `Lapse`、`AcquaintanceRoster.meet` と `met_count` | 短期記憶と名簿の保存の形 (codec) が変わる。外すなら codec の `version` と `STORAGE_VERSION` を上げる |
+| `Closing.warning` | 新しい世界で同じ手の警告を出すかを、#2700 で決める |
+| `TYPED_JUDGMENT`、`question_names` | 新しい世界で Jev を使うかを決める。`question_names` は trace の形も変わる |
+| `LiteLLMClient.invoke` の `session_id`、`call_phase`、`tool_choice` | `session_id` は、プレフィックスキャッシュのために送るかを決める (#2668)。要求の形が変わりうる |
+| Being のユースケースの余分な `save` | 振る舞いが変わる |
+| `being/infrastructure/in_memory_*.py` の 7 ファイルと `old_world/old_world_being_store.py` | 使うのは試験だけ。試験を SQLite の保存先に替えるか、`tests/support/` へ移すかを決める |
+| 依存の `httpx`、`pydantic`、`anyio` | 自分のコードでは使わないが、`litellm` が使う。直接の指定が版を固めているので、外すと次に lock を作り直したときに版が動きうる |
+
 ## 4. 種類ごとの一覧
 
 ### 4-1. 新しい側に残る、古い世界のためのもの
@@ -233,7 +257,7 @@ git restore --source=47825ff93 -- src/ai_rpg_world/domain/sns                # �
 | 消した (`tests/quality`) | `-m quality` で回す `test_ambiguous_action_name_inventory.py`、番号をならす `_stable_ids.py` とその試験 (6-5)、`test_scenario_state_display_inventory.py` (6-4)、`test_jev_typed_judgment_probe.py` (順 4) |
 | スキルと一緒に決める | `tests/skills/trace_analysis`。`trace-analysis` スキル (4-6) を消すなら消し、作り直すなら直す |
 | 消した (`tests/architecture`、順 4 と順 8) | 古い側の一部を消したことを見張る試験: `test_legacy_*`、`test_*_removed`、`test_*_elimination`、`test_*_removal`、`test_prompt_path_convergence`、`test_runtime_path_capability_contracts` (最後の 2 つは順 4 で消した) |
-| 最後に消す | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要る |
+| 消した (順 10) | `test_new_packages_do_not_use_the_old_ones.py`。古い側が空になるまで要った |
 
 `-m quality` で回る試験が無くなったので、CI の `quality-goldens` の job と、`pytest.ini` の `quality` の marker も 6-5 で消した。
 
@@ -275,16 +299,16 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 - 残す: `game_world_*` の 2 本、`smoke_stub_game_world*` の 2 本、`data/scenarios/*.yaml` の 4 本、`data/scenarios/common/`
 - 消した (順 2): ほかの profile など 19 本 (run の profile 17 本と、`issue_1429_*` の実験の定義 2 本)
 - 消した (6-5): `data/scenarios/*.json` の 19 本。中身はタグ `before-old-world-removal` から読める
-- 消してよさそう: `data/maps/*.json` の 4 つ。コード、試験、文書から名前で参照されていない
+- 消した (順 10): `data/maps/*.json` の 4 つ。コード、試験、文書から名前で参照されていなかった
 
 ### 4-6. 文書とスキル
 
 | 扱い | もの |
 |---|---|
 | 消した (順 2) | `docs/old_world_runs.md` と、CLAUDE.md の「古い世界の run」。`docs/README.md`、`docs/running_scenarios.md`、`.env.example` からの参照と、`docs/running_scenarios.md` の JSON のシナリオの注意も外す |
-| SNS と一緒に消す | `docs/domain_events_sync_async_rules.md`。表にある登録のうち、残るのは SNS のものだけ |
+| 消した (順 10) | `docs/domain_events_sync_async_rules.md`。表にある登録のうち、残っていたのは SNS のものだけだった |
 | 直した (順 7 のあと) | CLAUDE.md の「アーキテクチャ」、ドメイン例外の参考先、`-m quality` の説明、消したクラスを使った例 |
-| 直す | `docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`.env.example` |
+| 直した (順 10) | `docs/game/world_architecture.md` (全体が古い世界の案内)、`docs/trace_format.md`、`.env.example` |
 | 直す (古い側を消すのを待たずにできる) | `docs/trace_observability_review.md`。CLAUDE.md と PR のテンプレートから案内され、これからも使う。「発火・配信・表示」の節が、recipient strategy、formatter、`schedules_turn` という古い世界の仕組みで書かれているので、新しい世界の言葉 (ドメインイベント、刺激への翻訳と知覚、本人の観測とプロンプト) に書き直す |
 | 作り直す (#2672) | `trace-analysis` スキル (古い trace の種類を読む) |
 | 記録として残す | `docs/design_decisions/`、`docs/memory_system/`、`docs/experiments/`、`docs/quality_checks/` の過去の検証、`docs/test_audits/`、`docs/refactoring/`、`docs/refactor_plans/`、この `inventory/` |
@@ -293,7 +317,7 @@ SNS をエージェントに見せていた部分 (`application/llm/services/exe
 
 - `demos/escape_game`、`demos/survival_island` は消した (順 2)。`demos/sns` は SNS と一緒に消した (順 9)
 - 外した: `fastapi`、`uvicorn` (順 2)
-- 外せる見込み: `semantic-resolver` (使うのは `application` だけ。順 4)
+- 外した: `semantic-resolver` (順 10)
 - 確かめてから決める: `httpx`、`pydantic`、`anyio`。自分のコードでは古い側だけが使うが、`litellm` も使う
 
 ## 5. 確かめたことと、確かめていないこと
