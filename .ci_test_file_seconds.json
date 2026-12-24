@@ -5,7 +5,6 @@
 "tests/architecture/test_game_world_application_keeps_rules_in_domain.py": 0.2,
 "tests/architecture/test_game_world_package_import_boundary.py": 0.7,
 "tests/architecture/test_llm_clients_are_given_the_call_sink.py": 1.9,
-"tests/architecture/test_new_packages_do_not_use_the_old_ones.py": 5.7,
 "tests/architecture/test_new_packages_import_standalone.py": 2.6,
 "tests/architecture/test_no_branching_on_japanese_text.py": 1.9,
 "tests/architecture/test_no_merge_conflict_markers.py": 0.3,

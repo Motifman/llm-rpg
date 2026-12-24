@@ -133,7 +133,7 @@ infrastructure/ ← 保存 (SQLite)、シナリオの読み込み、LLM での�
 
 世界の設計は [環境のモデル](docs/environment_model/design/README.md) を参照してください。
 
-`src/ai_rpg_world/` 直下の `domain/`、`application/`、`infrastructure/` は、古い世界のコードです。SNS と、SNS が使うものだけが残っています (#2668)。ここには新しいコードを足しません。上の 6 つのパッケージから import しないことは `tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張ります。何が残っているかは [世界の現在の構成](docs/game/world_architecture.md) にあります。
+古い世界のコード (`src/ai_rpg_world/` 直下の `domain/`、`application/`、`infrastructure/`) は、すべて消しました (#2668、#2747)。消したものの戻し方は [古い側のコードを消すときの一覧](docs/environment_model/inventory/i_old_side_removal.md) にあります。
 
 ### Bounded Context
 
