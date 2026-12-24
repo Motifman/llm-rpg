@@ -1,6 +1,6 @@
 # 古い側のコードを消すときの一覧
 
-古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜9 は消し終えた (#2668、#2747)。消したものの戻し方は「順 8 と 9 で消したもの」にある。数は、消し始める前に調べたときのもの。
+古い世界のコード (`src/ai_rpg_world/` の `domain`、`application`、`infrastructure`、`presentation`。以下「古い側」) を消すとき (#2236) の、消すもの・直すもの・残すものと、消す順番。順 1〜9 は消し終えた (#2668、#2747)。消したものの戻し方は「順 8 と 9 で消したもの」の「戻し方」にある。数は、消し始める前に調べたときのもの。
 
 - 調べた版: origin/main `fe4546ee3` (2026-12-20)。make のターゲットと文書は、`make experiment` の既定を替えた #2614 のあとの形で書いた
 - 古い側は 1,198 ファイル、約 16.0 万行。新しい側 (それ以外のパッケージ) から古い側への import は 0 件で、`tests/architecture/test_new_packages_do_not_use_the_old_ones.py` が見張っている
@@ -164,22 +164,24 @@ SNS の試験の補助 `tests/support/command_scope_stack.py` は、6-4 で消�
 
 #### 戻し方
 
-消したものは、タグ `before-old-world-removal` (`7541d3339`、GitHub にある) から読める。タグのあと、SNS の場所に足したり書き換えたりしたのは、使われない部品を外した削除だけなので、タグの版が最後の形になる。
+消したものは、この PR の直前の main の commit `47825ff93` から、消したときの形のまま戻せる。この commit は main の履歴に残る。
 
-| もの | タグの中の場所 |
+| もの | `47825ff93` の中の場所 |
 |---|---|
 | SNS のドメイン (投稿、返信、利用者、通知) | `src/ai_rpg_world/domain/sns/` (43 ファイル) |
 | SNS のユースケース | `src/ai_rpg_world/application/social/` (51 ファイル) |
 | SNS の保存先 | `src/ai_rpg_world/infrastructure/repository/` の `*sns*`、`*post*`、`*reply*`、`public_sns_*` と `infrastructure/social/` |
 | 集約の基底、トランザクションの範囲 | `src/ai_rpg_world/domain/common/`、`application/common/`、`infrastructure/unit_of_work/` |
-| SNS の試験とデモ | `tests/domain/sns/`、`tests/application/social/`、`tests/infrastructure/repository/`、`demos/sns/` |
+| SNS の試験とデモ | `tests/domain/sns/`、`tests/application/social/`、`tests/infrastructure/repository/`、`tests/infrastructure/events/`、`demos/sns/` |
 
 ```bash
-git show before-old-world-removal:src/ai_rpg_world/domain/sns/aggregate/post_aggregate.py   # 1 ファイルを読む
-git restore --source=before-old-world-removal -- src/ai_rpg_world/domain/sns                # フォルダごと作業ツリーへ戻す
+git show 47825ff93:src/ai_rpg_world/domain/sns/aggregate/post_aggregate.py   # 1 ファイルを読む
+git restore --source=47825ff93 -- src/ai_rpg_world/domain/sns                # フォルダごと作業ツリーへ戻す
 ```
 
-戻したコードは古い側の基底 (`domain/common` など) を使うので、そのままでは import できない。SNS が要るときは、2026-12-24 の決定どおり、タグのコードを参考に新しい世界に合わせて作る。
+タグ `before-old-world-removal` (`7541d3339`、GitHub にある) は、古い世界を消し始める前 (順 1 の前) の版。古い世界をまるごと見たいときに使う。SNS を戻す元にはしない。タグからフォルダごと戻すと、順 1〜7 で消したものまで戻り、タグのあとに足した `tests/infrastructure/events/test_sns_event_handler_registry.py` は無いため。
+
+戻したコードは古い側の基底 (`domain/common` など) を使うので、そのままでは import できない。SNS が要るときは、2026-12-24 の決定どおり、`47825ff93` のコードを参考に新しい世界に合わせて作る。
 
 ## 4. 種類ごとの一覧
 
