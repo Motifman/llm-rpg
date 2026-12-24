@@ -31,9 +31,6 @@ class InMemoryMemoryTurnClock(MemoryTurnClock):
         turn.separate_on_leaving(written_in_episodes_until=written_in_episodes_until)
         self._put(turn)
 
-    def replace_all_by_being(self, being_id: BeingId, *, turn: int) -> None:
-        self._put(MemoryTurn(_require_being_id(being_id), turn))
-
     def _get(self, being_id: BeingId) -> MemoryTurn:
         stored = self._turns.get(_require_being_id(being_id))
         return MemoryTurn.start(being_id) if stored is None else MemoryTurn.from_memento(stored)

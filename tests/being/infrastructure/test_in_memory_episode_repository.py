@@ -259,44 +259,6 @@ class TestInMemoryEpisodeRepository:
             repo.save(_recalled(_first(), 5))
         assert _shapes(repo.list_by_being(ADA)) == [_shape(recalled)]
 
-    def test_replace_all_overwrites_the_being(self) -> None:
-        """全部を書き戻すと、その Being の記録が渡した並びに置き換わり、前の記録は残らない。"""
-        repo = InMemoryEpisodeRepository(handoff=discard_events)
-        repo.add(_first())
-
-        repo.replace_all_by_being(ADA, [_second()])
-
-        assert _shapes(repo.list_by_being(ADA)) == [_shape(_second())]
-        assert repo.find_by_handle(ADA, _first().handle) is None
-
-    def test_replace_all_with_nothing_empties_the_being(self) -> None:
-        """空の並びで全部を書き戻すと、その Being の記録が無くなり、ほかの Being は変わらない。"""
-        repo = InMemoryEpisodeRepository(handoff=discard_events)
-        repo.add(_first())
-        repo.add(_second(KAI))
-
-        repo.replace_all_by_being(ADA, [])
-
-        assert repo.list_by_being(ADA) == ()
-        assert _shapes(repo.list_by_being(KAI)) == [_shape(_second(KAI))]
-
-    @pytest.mark.parametrize(
-        "episodes",
-        [
-            [_first(), _recalled(_first(), 5)],
-            [_first(), _episode("3f2a7bcc-1d2e-4f00-8a00-000000000003")],
-        ],
-        ids=["same_id", "same_handle"],
-    )
-    def test_replace_all_with_overlaps_is_rejected(self, episodes: list[Episode]) -> None:
-        """ID か呼び名が重なる並びで全部を書き戻すと EpisodeConflictException を投げ、前の記録が残る。"""
-        repo = InMemoryEpisodeRepository(handoff=discard_events)
-        repo.add(_second())
-
-        with pytest.raises(EpisodeConflictException):
-            repo.replace_all_by_being(ADA, episodes)
-        assert _shapes(repo.list_by_being(ADA)) == [_shape(_second())]
-
 
 class TestTheRepositoryHandsOutCopies:
     """InMemoryEpisodeRepository が、出し入れのたびに写しを渡し、save し忘れた書き換えを保存したように見せないことを保証する。"""
@@ -322,18 +284,16 @@ class TestTheRepositoryHandsOutCopies:
 
         assert _shapes(repo.list_by_being(ADA)) == [_shape(_first())]
 
-    @pytest.mark.parametrize("how", ["add", "save", "replace_all"])
+    @pytest.mark.parametrize("how", ["add", "save"])
     def test_changing_an_episode_after_storing_leaves_the_store(self, how: str) -> None:
-        """足した・書き戻した・全部を書き戻したあとで渡したエピソードを呼び出しても、記録は渡した時のまま。"""
+        """足した・書き戻したあとで渡したエピソードを呼び出しても、記録は渡した時のまま。"""
         repo = InMemoryEpisodeRepository(handoff=discard_events)
         episode = _first()
         if how == "add":
             repo.add(episode)
-        elif how == "save":
+        else:
             repo.add(_first())
             repo.save(episode)
-        else:
-            repo.replace_all_by_being(ADA, [episode])
 
         episode.recall(turn=8)
 
@@ -375,15 +335,6 @@ class TestTheRepositoryFilesEpisodesByTheirOwner:
         repo.add(_second(KAI))
 
         assert (repo.list_by_being(ADA), [e.being_id for e in repo.list_by_being(KAI)]) == ((), [KAI])
-
-    def test_replace_all_with_an_episode_of_another_being_is_rejected(self) -> None:
-        """全部を書き戻す並びに別の Being のエピソードが混ざっていると EpisodeConflictException を投げ、前の記録が残る。"""
-        repo = InMemoryEpisodeRepository(handoff=discard_events)
-        repo.add(_first())
-
-        with pytest.raises(EpisodeConflictException):
-            repo.replace_all_by_being(ADA, [_second(KAI)])
-        assert _shapes(repo.list_by_being(ADA)) == [_shape(_first())]
 
     def test_save_does_not_reach_an_episode_of_another_being(self) -> None:
         """同じ ID でも別の Being のエピソードとして書き戻すと、その Being には記録が無いので EpisodeNotFoundException を投げる。"""
@@ -433,25 +384,3 @@ class TestHandoff:
         with pytest.raises(RuntimeError):
             repo.save(episode)
         assert repo.list_by_being(ADA)[0].recall_count == 0
-
-    def test_restored_episodes_with_events_are_handed_off(self) -> None:
-        """持ち越しから戻すときに、イベントのたまったエピソードがあれば、保存と同じく配送器に渡す。"""
-        handed: list[object] = []
-        repo = InMemoryEpisodeRepository(handoff=handed.extend)
-        episode = _first()
-        episode.recall(turn=5)
-
-        repo.replace_all_by_being(ADA, [episode])
-
-        assert [type(e) for e in handed] == [EpisodeRecalledEvent]
-        assert repo.list_by_being(ADA)[0].recall_count == 1
-
-    def test_restored_episodes_with_events_without_handoff_stop_before_storing(self) -> None:
-        """配送器の無い保存先に、イベントのたまったエピソードを戻そうとすると、入れる前に RuntimeError で止まる。"""
-        repo = InMemoryEpisodeRepository()
-        episode = _first()
-        episode.recall(turn=5)
-
-        with pytest.raises(RuntimeError):
-            repo.replace_all_by_being(ADA, [episode])
-        assert repo.list_by_being(ADA) == ()

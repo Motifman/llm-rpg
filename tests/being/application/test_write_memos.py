@@ -151,9 +151,6 @@ class TestWritingMemos:
             def save(self, book: MemoBook) -> None:
                 self.saved.append(book)
 
-            def replace_all_by_being(self, book: MemoBook) -> None:
-                raise AssertionError
-
         repository = _StaleRepository()
         use_case = WriteMemos(memo_books=repository, episodes=InMemoryEpisodeRepository(), new_memo_id=_new_id)
         command = WriteMemosCommand(

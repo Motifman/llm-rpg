@@ -4,7 +4,6 @@
   "world": "game_world",
   "scenario": "data/scenarios/station_drill_v2.yaml",
   "max_world_ticks": 3,
-  "snapshot_save": false,
   "runtime_config": {
     "LLM_CLIENT": "stub",
     "MEMO_TOOLS_ENABLED": true,

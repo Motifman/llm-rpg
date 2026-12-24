@@ -22,6 +22,3 @@ class InMemoryVisitedPlacesRepository(VisitedPlacesRepository):
         if not isinstance(places, VisitedPlaces):
             raise TypeError("places must be VisitedPlaces")
         self._by_being[places.being_id] = _copy(places)
-
-    def replace_all_by_being(self, places: VisitedPlaces) -> None:
-        self.save(places)

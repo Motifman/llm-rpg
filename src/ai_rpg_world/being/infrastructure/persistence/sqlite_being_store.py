@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar, cast, final
@@ -347,12 +347,6 @@ class _SessionShortTermMemories(ShortTermMemoryRepository):
     def save(self, memory: ShortTermMemory) -> None:
         self._session.hold(ShortTermMemoryMemento, memory.being_id, memory.being_id.value, memory)
 
-    def replace_all_by_being(self, memory: ShortTermMemory) -> None:
-        if memory.memento() == ShortTermMemory.empty(memory.being_id).memento():
-            self._session.remove(ShortTermMemoryMemento, memory.being_id, memory.being_id.value)
-            return
-        self.save(memory)
-
 
 @final
 class _SessionMemoBooks(MemoBookRepository):
@@ -366,12 +360,6 @@ class _SessionMemoBooks(MemoBookRepository):
 
     def save(self, book: MemoBook) -> None:
         self._session.hold(MemoBookMemento, book.being_id, book.being_id.value, book)
-
-    def replace_all_by_being(self, book: MemoBook) -> None:
-        if book.memento() == MemoBook.empty(book.being_id).memento():
-            self._session.remove(MemoBookMemento, book.being_id, book.being_id.value)
-            return
-        self.save(book)
 
 
 @final
@@ -391,12 +379,6 @@ class _SessionAcquaintances(AcquaintanceRepository):
     def save(self, roster: AcquaintanceRoster) -> None:
         self._session.hold(AcquaintanceRosterMemento, roster.being_id, roster.being_id.value, roster)
 
-    def replace_all_by_being(self, roster: AcquaintanceRoster) -> None:
-        if roster.memento() == AcquaintanceRoster.empty(roster.being_id).memento():
-            self._session.remove(AcquaintanceRosterMemento, roster.being_id, roster.being_id.value)
-            return
-        self.save(roster)
-
 
 @final
 class _SessionVisitedPlaces(VisitedPlacesRepository):
@@ -415,12 +397,6 @@ class _SessionVisitedPlaces(VisitedPlacesRepository):
     def save(self, places: VisitedPlaces) -> None:
         self._session.hold(VisitedPlacesMemento, places.being_id, places.being_id.value, places)
 
-    def replace_all_by_being(self, places: VisitedPlaces) -> None:
-        if places.memento() == VisitedPlaces.empty(places.being_id).memento():
-            self._session.remove(VisitedPlacesMemento, places.being_id, places.being_id.value)
-            return
-        self.save(places)
-
 
 @final
 class _SessionMemoryTurns(MemoryTurnClock):
@@ -437,13 +413,6 @@ class _SessionMemoryTurns(MemoryTurnClock):
 
     def separate_turns_on_leaving(self, being_id: BeingId, *, written_in_episodes_until: int | None) -> None:
         self._turn(being_id).separate_on_leaving(written_in_episodes_until=written_in_episodes_until)
-
-    def replace_all_by_being(self, being_id: BeingId, *, turn: int) -> None:
-        restored = MemoryTurn(being_id, turn)
-        if restored.turn == 0:
-            self._session.remove(MemoryTurnMemento, being_id, being_id.value)
-            return
-        self._session.hold(MemoryTurnMemento, being_id, being_id.value, restored)
 
     def _turn(self, being_id: BeingId) -> MemoryTurn:
         return self._session.held(
@@ -483,19 +452,6 @@ class _SessionEpisodes(EpisodeRepository):
         if episode is not known and not episode.follows(known):
             raise EpisodeConflictException(f"{episode.episode_id!r} is not a later version of the saved episode")
         self._session.hold(EpisodeMemento, episode.being_id, episode.episode_id, episode)
-
-    def replace_all_by_being(self, being_id: BeingId, episodes: Sequence[Episode]) -> None:
-        strangers = sorted({e.being_id.value for e in episodes if e.being_id != being_id})
-        if strangers:
-            raise EpisodeConflictException(f"episodes of another being cannot be put under {being_id}: {strangers}")
-        for field_name in ("episode_id", "handle"):
-            values = [getattr(e, field_name) for e in episodes]
-            if len(set(values)) != len(values):
-                raise EpisodeConflictException(f"the same {field_name} appears twice")
-        for key in self._session.keys_of(EpisodeMemento, being_id):
-            self._session.remove(EpisodeMemento, being_id, key)
-        for episode in episodes:
-            self.add(episode)
 
 
 __all__ = [

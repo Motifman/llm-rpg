@@ -79,8 +79,5 @@ class VisitedPlacesRepository(ABC):
     @abstractmethod
     def save(self, places: VisitedPlaces) -> None: ...
 
-    @abstractmethod
-    def replace_all_by_being(self, places: VisitedPlaces) -> None: ...
-
 
 __all__ = ["VisitedPlace", "VisitedPlaces", "VisitedPlacesRepository"]

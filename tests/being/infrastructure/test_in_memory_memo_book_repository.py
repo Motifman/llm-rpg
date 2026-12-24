@@ -58,23 +58,6 @@ class TestInMemoryMemoBookRepository:
 
         assert _texts(repository.get(ADA)) == ["水門を見に行く"]
 
-    def test_replace_all_with_an_empty_book_leaves_no_memo(self) -> None:
-        """持ち越しから空のメモ帳で戻すと、前に保存したメモは残らず、空のメモ帳を返す。"""
-        repository = InMemoryMemoBookRepository(handoff=discard_events)
-        repository.save(_book())
-
-        repository.replace_all_by_being(MemoBook.empty(ADA))
-
-        assert repository.get(ADA).memos == ()
-
-    def test_replace_all_puts_the_given_book(self) -> None:
-        """持ち越しから戻すと、渡したメモ帳がそのまま入る。"""
-        repository = InMemoryMemoBookRepository(handoff=discard_events)
-
-        repository.replace_all_by_being(_book())
-
-        assert _texts(repository.get(ADA)) == ["事務所で鍵を取る"]
-
 
 class TestTheRepositoryHandsOutCopies:
     """InMemoryMemoBookRepository が、出し入れのたびに写しを渡し、save し忘れた書き換えを保存したように見せないことを保証する。"""

@@ -12,7 +12,6 @@ import json
 import logging
 import threading
 import time
-import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,12 +50,6 @@ class PromptDatasetCallContext:
     reasoning_effort: str | None = None
     prompt_sections: list[dict[str, Any]] | None = None
     dynamic_argument_candidates: dict[str, Any] | None = None
-
-
-def new_llm_call_id() -> str:
-    """dataset と trace の結合に使う UUID 文字列を発行する。"""
-
-    return str(uuid.uuid4())
 
 
 def canonicalize_request(request: Mapping[str, Any]) -> dict[str, Any]:
@@ -505,6 +498,5 @@ __all__ = [
     "PromptDatasetCaptureSink",
     "canonicalize_request",
     "compute_request_hash",
-    "new_llm_call_id",
     "reconstruct_request",
 ]

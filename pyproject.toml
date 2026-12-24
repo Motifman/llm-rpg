@@ -27,7 +27,6 @@ dependencies = [
     "pydantic==2.8.2",
     "python-dotenv==1.0.1",
     "anyio>=4.0",
-    "semantic-resolver",
 ]
 
 [project.optional-dependencies]
@@ -138,5 +137,3 @@ files = [
 module = "litellm.*"
 implicit_reexport = true
 
-[tool.uv.sources]
-semantic-resolver = { git = "https://github.com/Motifman/semantic-resolver.git", rev = "f164e0973c0cb6aa59aaa75837107f2a962b4d08" }

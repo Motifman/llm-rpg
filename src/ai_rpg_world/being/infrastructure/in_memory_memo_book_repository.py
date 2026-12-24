@@ -38,11 +38,5 @@ class InMemoryMemoBookRepository(MemoBookRepository):
 
         save_and_hand_off(book, self._handoff, store)
 
-    def replace_all_by_being(self, book: MemoBook) -> None:
-        if not _require_book(book).memos:
-            self._by_being.pop(book.being_id, None)
-            return
-        self.save(book)
-
 
 __all__ = ["InMemoryMemoBookRepository"]

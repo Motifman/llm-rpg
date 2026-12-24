@@ -43,24 +43,6 @@ class TestInMemoryAcquaintanceRepository:
 
         assert (_names(repository.get(ADA)), repository.get(KAI).acquaintances) == (["ノア"], ())
 
-    def test_replace_all_with_an_empty_roster_leaves_no_acquaintance(self) -> None:
-        """持ち越しから空の名簿で戻すと、前に保存した記録は残らず、別の Being の記録には触れない。"""
-        repository = InMemoryAcquaintanceRepository(handoff=discard_events)
-        repository.save(_roster())
-        repository.save(_roster(KAI, "リオ"))
-
-        repository.replace_all_by_being(AcquaintanceRoster.empty(ADA))
-
-        assert (repository.get(ADA).acquaintances, _names(repository.get(KAI))) == ((), ["リオ"])
-
-    def test_replace_all_puts_the_given_roster(self) -> None:
-        """持ち越しから戻すと、渡した名簿がそのまま入る。"""
-        repository = InMemoryAcquaintanceRepository(handoff=discard_events)
-
-        repository.replace_all_by_being(_roster())
-
-        assert _names(repository.get(ADA)) == ["ノア"]
-
 
 class TestTheRepositoryHandsOutCopies:
     """InMemoryAcquaintanceRepository が、出し入れのたびに写しを渡し、save し忘れた書き換えを保存したように見せないことを保証する。"""

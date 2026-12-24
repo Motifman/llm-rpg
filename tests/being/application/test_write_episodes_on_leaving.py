@@ -96,7 +96,7 @@ class TestWriteEpisodesOnLeaving:
 
         (events_text,) = writer.events_texts
         assert events_text.splitlines() == [f"- [1日目 朝] ターン {turn} の出来事" for turn in range(11, 22)]
-        assert (outcome.experience_count, outcome.awaited_until_turn) == (11, 10)
+        assert outcome.experience_count == 11
         assert outcome.result is not None
         (written,) = episodes.list_by_being(ADA)
         assert (written.environment_name, written.written_turn, written.index.summary) == ("廃坑の山村", 25, "鐘の記憶")
@@ -118,19 +118,6 @@ class TestWriteEpisodesOnLeaving:
 
         assert writer.events_texts == []
         assert (outcome.experience_count, outcome.result) == (1, None)
-
-    def test_awaited_until_turn_is_none_when_no_backstory_is_awaited(self) -> None:
-        """いきさつを待っていなければ、awaited_until_turn は None になる。"""
-        store = _remembered_turns(3)
-
-        outcome = WriteEpisodesOnLeaving(
-            in_memory_being_scope(
-                short_term_memories=store, episodes=InMemoryEpisodeRepository(handoff=discard_events)
-            ),
-            _Writer(),
-        ).execute(_command())
-
-        assert outcome.awaited_until_turn is None
 
     def test_short_term_memory_is_not_changed(self) -> None:
         """書いても、短期記憶の出来事は外さない。"""
@@ -272,7 +259,7 @@ class TestLeavingBeforeTheBackgroundFinishes:
 
         (events_text,) = writer.events_texts
         assert events_text.splitlines() == [f"- [1日目 朝] ターン {turn} の出来事" for turn in range(1, 24)]
-        assert (outcome.awaited_until_turn, outcome.written_in_episodes_until) == (10, 23)
+        assert outcome.written_in_episodes_until == 23
         assert late.already_written
         assert len(episodes.list_by_being(ADA)) == 1
 

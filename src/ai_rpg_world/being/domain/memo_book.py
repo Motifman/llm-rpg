@@ -455,10 +455,6 @@ class MemoBookRepository(ABC):
     def save(self, book: MemoBook) -> None:
         """保存したあとで渡した集約を書き換えても、保存先は変わらない。ためたイベントは取り出して配り手に渡す。"""
 
-    @abstractmethod
-    def replace_all_by_being(self, book: MemoBook) -> None:
-        """記憶の持ち越しから戻すときに使う。空ならその Being の記録を消す。"""
-
 
 __all__ = [
     "KIND_LIMITS",

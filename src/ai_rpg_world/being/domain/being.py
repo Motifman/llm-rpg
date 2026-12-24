@@ -116,13 +116,6 @@ class Being(AggregateRoot[DomainEvent]):
             raise BeingNotAttachedException(f"Being({self._being_id}) is not attached")
         self._attachment = None
 
-    def move_to(self, attachment: BeingAttachment) -> None:
-        """入っていれば外してから入り、入っていなければそのまま入る。"""
-        if not isinstance(attachment, BeingAttachment):
-            raise BeingValidationException(f"attachment must be BeingAttachment, got {type(attachment).__name__}")
-        self._attachment = None
-        self.attach(attachment)
-
     def __repr__(self) -> str:
         return f"Being(being_id={self._being_id!r}, persona={self._persona!r}, attachment={self._attachment!r})"
 

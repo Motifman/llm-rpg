@@ -20,7 +20,6 @@ from ai_rpg_world.being.contract import Observation, OwnAction
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
 from ai_rpg_world.being.domain.short_term_memory import Attempt, AttemptTaken, Perception
-from ai_rpg_world.being.infrastructure.scripted_action_choosing import ScriptedActionChoosing
 from ai_rpg_world.game_world.application.deliver_perception import DeliverPerceptionCommand
 from ai_rpg_world.game_world.application.world_has_ended import WorldHasEnded, WorldHasEndedCommand
 from ai_rpg_world.game_world.application.world_store import WorldSession
@@ -60,6 +59,7 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     TurnSkipReason,
 )
 from tests.play_session.mine_village_session import WORLD, MineVillageSession, door_breaks_at, mine_village_design
+from tests.support.scripted_action_choosing import ScriptedActionChoosing
 
 _GEN = PersonId("gen")
 _HARU = PersonId("haru")

@@ -149,40 +149,6 @@ class TestBeingAttachDetach:
         assert being.persona == persona
 
 
-class TestBeingMoveTo:
-    """Being.move_to が、入っているかどうかを外に聞かせずに、所属を移すことを保証する。"""
-
-    @pytest.mark.parametrize("world, player", [(1, 2), (2, 2), (2, 99)])
-    def test_attached_being_moves_to_the_new_attachment(self, world: int, player: int) -> None:
-        """入っている Being は、同じ所属も別の所属も、外してから新しい所属に入る。ID と人柄は変わらない。"""
-        persona = _persona()
-        being = Being(being_id=BeingId("ada"), persona=persona, attachment=_attachment(world=1, player=2))
-
-        being.move_to(_attachment(world=world, player=player))
-
-        assert being.attachment == _attachment(world=world, player=player)
-        assert (being.being_id, being.persona) == (BeingId("ada"), persona)
-
-    def test_detached_being_simply_attaches(self) -> None:
-        """どこにも入っていない Being は、そのまま新しい所属に入る。"""
-        being = Being(being_id=BeingId("ada"), persona=_persona())
-
-        being.move_to(_attachment())
-
-        assert being.attachment == _attachment()
-
-    @pytest.mark.parametrize("initially_attached", [False, True])
-    def test_non_attachment_raises_and_keeps_the_attachment(self, initially_attached: bool) -> None:
-        """所属でない値を渡すと BeingValidationException で断り、元の所属を変えない。"""
-        previous = _attachment() if initially_attached else None
-        being = Being(being_id=BeingId("ada"), persona=_persona(), attachment=previous)
-
-        with pytest.raises(BeingValidationException, match="attachment"):
-            being.move_to("not-a-vo")  # type: ignore[arg-type]
-
-        assert being.attachment == previous
-
-
 class TestBeingEnter:
     """Being.enter が、取り決めの環境の名前で環境に入り、自分を紹介する取り決めを断ることを保証する。"""
 

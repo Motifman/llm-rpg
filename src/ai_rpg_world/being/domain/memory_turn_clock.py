@@ -7,20 +7,12 @@ from abc import ABC, abstractmethod
 from ai_rpg_world.being.domain.being_id import BeingId
 
 
-class MemoryTurnReader(ABC):
-    """Being の記憶のターン数を読む。
-
-    進めるのは 1 手を受け取る側と、環境を離れる側だけにする。記憶にターン数を付ける側は読むだけで、
-    時計を進めない。
-    """
+class MemoryTurnClock(ABC):
+    """Being ごとの記憶のターン数を持ち、進める。"""
 
     @abstractmethod
     def current_turn(self, being_id: BeingId) -> int:
         """記憶のターン数。まだ手を受け取っていなければ 0。"""
-
-
-class MemoryTurnClock(MemoryTurnReader):
-    """Being ごとの記憶のターン数を持ち、進める。"""
 
     @abstractmethod
     def advance_turn(self, being_id: BeingId) -> int:
@@ -30,15 +22,5 @@ class MemoryTurnClock(MemoryTurnReader):
     def separate_turns_on_leaving(self, being_id: BeingId, *, written_in_episodes_until: int | None) -> None:
         """環境を離れたときに呼ぶ。進めるかどうかは ``MemoryTurn.separate_on_leaving`` が決める。"""
 
-    @abstractmethod
-    def replace_all_by_being(self, being_id: BeingId, *, turn: int) -> None:
-        """snapshot の復元用に、ターン数を置き換える (design_decisions 27)。
 
-        0 以上の int でなければ、何も変えずに ``MemoryTurnValidationException`` を投げる。
-        """
-
-
-__all__ = [
-    "MemoryTurnClock",
-    "MemoryTurnReader",
-]
+__all__ = ["MemoryTurnClock"]

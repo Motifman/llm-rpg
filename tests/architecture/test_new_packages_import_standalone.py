@@ -18,14 +18,12 @@ import pytest
 from tests.architecture.test_being_package_import_boundary import _package_of, _resolve_from
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
-_OLD = ("application", "domain", "infrastructure")
 
 
-def _modules(source: Path, *, skipping: tuple[str, ...] = ()) -> dict[str, Path]:
+def _modules(source: Path) -> dict[str, Path]:
     return {
         ".".join(path.relative_to(source).with_suffix("").parts).removesuffix(".__init__"): path
         for path in sorted(source.rglob("*.py"))
-        if path.relative_to(source).parts[1] not in skipping
     }
 
 
@@ -105,7 +103,7 @@ def _write(source: Path, files: dict[str, str]) -> dict[str, Path]:
 
 def test_new_modules_in_import_cycles_can_be_imported_first() -> None:
     """新しい側のモジュールのうち import の輪に入るものは、どれも、ほかを先に読み込まない別のプロセスで import できる。"""
-    modules = _modules(_SRC, skipping=_OLD)
+    modules = _modules(_SRC)
 
     assert {"being", "eventing", "experiment", "game_world", "persistence", "play_session"} <= {
         module.split(".")[1] for module in modules if "." in module

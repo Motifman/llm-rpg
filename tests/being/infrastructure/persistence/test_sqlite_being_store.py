@@ -24,9 +24,8 @@ from ai_rpg_world.being.domain.being_exceptions import (
 )
 from ai_rpg_world.being.domain.being_id import BeingId
 from ai_rpg_world.being.domain.episode import Episode, EpisodeIndex
-from ai_rpg_world.being.domain.memo_book import MemoBook, MemoKind
+from ai_rpg_world.being.domain.memo_book import MemoKind
 from ai_rpg_world.being.domain.persona import Persona
-from ai_rpg_world.being.domain.visited_places import VisitedPlaces
 from ai_rpg_world.being.infrastructure.persistence.sqlite_being_store import (
     BeingSessionStillOpenException,
     SqliteBeingStore,
@@ -203,16 +202,6 @@ class TestEpisodes:
         with pytest.raises(EpisodeConflictException):
             BeingScope(store, lambda _: None).run(lambda s: s.episodes().add(longer))
 
-    def test_replace_all_leaves_only_the_given_episodes(self) -> None:
-        """エピソード 1・2 を持つ Being を、エピソード 3 だけで置き換えると、3 だけが残る。"""
-        store = _store()
-        BeingScope(store, lambda _: None).run(lambda s: (s.episodes().add(_episode(1)), s.episodes().add(_episode(2))))
-
-        BeingScope(store, lambda _: None).run(lambda s: s.episodes().replace_all_by_being(GEN, [_episode(3)]))
-
-        listed = BeingScope(store, lambda _: None).run(lambda s: s.episodes().list_by_being(GEN))
-        assert [e.written_turn for e in listed] == [3]
-
 
 class TestBeings:
     """Being を保存先に一度だけ足し、無い Being は作らないことを保証する。"""
@@ -363,32 +352,6 @@ class TestMoreEpisodeRules:
             session.episodes().save(stranger)
         session.roll_back()
 
-    def test_replace_all_with_the_same_id_again_keeps_it(self) -> None:
-        """エピソード 1・2 を持つ Being を、エピソード 2・3 で置き換えると、2・3 がこの順で残る。"""
-        store = _store()
-        BeingScope(store, lambda _: None).run(lambda s: (s.episodes().add(_episode(1)), s.episodes().add(_episode(2))))
-
-        BeingScope(store, lambda _: None).run(
-            lambda s: s.episodes().replace_all_by_being(GEN, [_episode(2), _episode(3)])
-        )
-
-        listed = BeingScope(store, lambda _: None).run(lambda s: s.episodes().list_by_being(GEN))
-        assert [e.written_turn for e in listed] == [2, 3]
-
-    @pytest.mark.parametrize("bad", ["duplicate", "stranger"])
-    def test_replace_all_refused_changes_nothing(self, bad: str) -> None:
-        """重なったエピソードか、別の Being のエピソードで置き換えようとすると EpisodeConflictException で断り、範囲の中でも元のエピソード 1 が残る。"""
-        store = _store()
-        BeingScope(store, lambda _: None).run(lambda s: s.episodes().add(_episode(1)))
-        session = store.session()
-        given = [_episode(2), _episode(2)] if bad == "duplicate" else [_episode(2, being_id=SAYO)]
-
-        with pytest.raises(EpisodeConflictException):
-            session.episodes().replace_all_by_being(GEN, given)
-
-        assert [e.written_turn for e in session.episodes().list_by_being(GEN)] == [1]
-        session.roll_back()
-
 
 class TestOtherAggregates:
     """短期記憶・メモ帳・訪れた場所・記憶のターン・Being も、書いて確定すると次の範囲で読めることを保証する。"""
@@ -432,25 +395,6 @@ class TestOtherAggregates:
         BeingScope(store, lambda _: None).run(lambda s: s.beings().add_if_absent(Being(GEN, Persona(name="ゲンジ"))))
 
         assert BeingScope(store, lambda _: None).run(lambda s: s.beings().get(GEN).persona.name) == "ゲン"
-
-    def test_replacing_with_empty_memory_and_turn_zero_leaves_no_rows(self) -> None:
-        """メモ帳を空で、訪れた場所を空で、記憶のターンを 0 で置き換えると、それぞれの行は残らない。"""
-        store = _store()
-
-        def fill(session: object) -> None:
-            session.memory_turns().advance_turn(GEN)  # type: ignore[attr-defined]
-            session.visited_places().get(GEN).visit(environment_name="廃坑の山村", place="事務所")  # type: ignore[attr-defined]
-
-        def empty(session: object) -> None:
-            session.memory_turns().replace_all_by_being(GEN, turn=0)  # type: ignore[attr-defined]
-            session.visited_places().replace_all_by_being(VisitedPlaces.empty(GEN))  # type: ignore[attr-defined]
-            session.memo_books().replace_all_by_being(MemoBook.empty(GEN))  # type: ignore[attr-defined]
-
-        BeingScope(store, lambda _: None).run(fill)
-        BeingScope(store, lambda _: None).run(empty)
-
-        kinds = {row[0] for row in store._connection.execute("SELECT kind FROM being_state")}
-        assert kinds == {"being"}
 
 
 class TestHandoffOnRollBack:

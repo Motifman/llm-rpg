@@ -35,11 +35,5 @@ class InMemoryAcquaintanceRepository(AcquaintanceRepository):
 
         save_and_hand_off(roster, self._handoff, store)
 
-    def replace_all_by_being(self, roster: AcquaintanceRoster) -> None:
-        if not _require_roster(roster).acquaintances:
-            self._by_being.pop(roster.being_id, None)
-            return
-        self.save(roster)
-
 
 __all__ = ["InMemoryAcquaintanceRepository"]

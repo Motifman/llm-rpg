@@ -28,7 +28,8 @@ def _seen() -> Observation:
 
 def _clock_at(turn: int) -> InMemoryMemoryTurnClock:
     clock = InMemoryMemoryTurnClock()
-    clock.replace_all_by_being(ADA, turn=turn)
+    for _ in range(turn):
+        clock.advance_turn(ADA)
     return clock
 
 

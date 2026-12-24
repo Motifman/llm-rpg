@@ -124,7 +124,8 @@ class _Gen:
             memory.perceive(_seen(f"ターン {turn + 1} の出来事"), current_turn=turn)
         self.memories.save(memory)
         self.clock = clock = InMemoryMemoryTurnClock()
-        clock.replace_all_by_being(GEN, turn=20)
+        for _ in range(20 - clock.current_turn(GEN)):
+            clock.advance_turn(GEN)
         self.end_turn = EndBeingTurn(in_memory_being_scope(short_term_memories=self.memories, memory_turns=clock))
 
 
@@ -143,7 +144,8 @@ def _fill_recent_turns(session: BeingSession) -> None:
     for turn in range(RECENT_TURNS):
         memory.perceive(_seen(f"ターン {turn + 1} の出来事"), current_turn=turn)
     session.short_term_memories().save(memory)
-    session.memory_turns().replace_all_by_being(GEN, turn=RECENT_TURNS)
+    for _ in range(RECENT_TURNS - session.memory_turns().current_turn(GEN)):
+        session.memory_turns().advance_turn(GEN)
 
 
 class TestMemoryWritingOnThreadsIntoSqliteBeingStore:
@@ -325,7 +327,8 @@ class TestMemoryWritingOnThreads:
             gen.writing.shutdown()
             assert gen.writing.failures() == {"capacity": 1, "shutdown_timeout": 1}
 
-            gen.clock.replace_all_by_being(GEN, turn=30)
+            for _ in range(30 - gen.clock.current_turn(GEN)):
+                gen.clock.advance_turn(GEN)
             gen.end_turn.execute(EndBeingTurnCommand(GEN))
             gen.writing.take_in_finished(GEN)
             assert gen.writing.failures() == {"capacity": 1, "shutdown_timeout": 1, "shutdown": 1}
@@ -338,7 +341,8 @@ class TestMemoryWritingOnThreads:
         gen = _Gen(ScriptedEpisodeWriter(), backstory_writer=_BlockedBackstoryWriter(release))
         try:
             gen.end_turn.execute(EndBeingTurnCommand(GEN))
-            gen.clock.replace_all_by_being(GEN, turn=30)
+            for _ in range(30 - gen.clock.current_turn(GEN)):
+                gen.clock.advance_turn(GEN)
             gen.end_turn.execute(EndBeingTurnCommand(GEN))
             release.set()
 
