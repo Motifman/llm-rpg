@@ -117,7 +117,7 @@ class TestSceneHere:
 
     def test_here_is_kept_apart_from_descriptions(self) -> None:
         """現在地の区画は here に入り、descriptions には入らない。省くと None。"""
-        here = Here(place="南の坑道", heading="現在地と周囲", text=self._SURROUNDINGS)
+        here = Here(place="南の坑道", heading="現在地と周囲", text=self._SURROUNDINGS, ways_out=())
 
         scene = Scene(descriptions=(Description(heading="選べる対象", text="金庫"),), here=here)
 
@@ -126,14 +126,20 @@ class TestSceneHere:
 
     def test_text_may_name_people_with_placeholders(self) -> None:
         """本文に人の穴を持てる。"""
-        here = Here(place="南の横坑口", heading="現在地と周囲", text=_SAYO_IS_HERE)
+        here = Here(place="南の横坑口", heading="現在地と周囲", text=_SAYO_IS_HERE, ways_out=())
 
         assert here.text == _SAYO_IS_HERE
 
     @pytest.mark.parametrize(("field", "value"), [("place", " "), ("heading", ""), ("text", "  ")])
     def test_blank_field_is_rejected(self, field: str, value: str) -> None:
         """場所の名前・見出し・本文のどれかが空なら拒む。"""
-        fields = {"place": "南の坑道", "heading": "現在地と周囲", "text": self._SURROUNDINGS, field: value}
+        fields = {
+            "place": "南の坑道",
+            "heading": "現在地と周囲",
+            "text": self._SURROUNDINGS,
+            "ways_out": (),
+            field: value,
+        }
 
         with pytest.raises(ContractViolation):
             Here(**fields)
@@ -141,11 +147,11 @@ class TestSceneHere:
     def test_heading_with_brackets_is_rejected(self) -> None:
         """見出しに【】が入っていれば拒む。囲むのは Being が文にするときの書き方。"""
         with pytest.raises(ContractViolation):
-            Here(place="南の坑道", heading="【現在地と周囲】", text=self._SURROUNDINGS)
+            Here(place="南の坑道", heading="【現在地と周囲】", text=self._SURROUNDINGS, ways_out=())
 
     def test_heading_shared_with_a_description_is_rejected(self) -> None:
         """現在地の区画の見出しが、ほかの説明や知らせの見出しと重なれば拒む。"""
-        here = Here(place="南の坑道", heading="現在地と周囲", text=self._SURROUNDINGS)
+        here = Here(place="南の坑道", heading="現在地と周囲", text=self._SURROUNDINGS, ways_out=())
 
         with pytest.raises(ContractViolation, match="現在地と周囲"):
             Scene(notices=(Description(heading="現在地と周囲", text="揺れた"),), here=here)

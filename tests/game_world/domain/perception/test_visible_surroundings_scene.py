@@ -552,5 +552,10 @@ def test_scene_is_the_place_here() -> None:
     scene = _scene(VisibleSurroundings.seen_with(SeesClearly(), contents(), conditions()))
 
     assert scene == Scene(
-        here=Here(place="mine_depths", heading="現在地と周囲", text=f"{_TOP}\n{_NO_OBJECTS}\n{_NO_PEOPLE}\n{_BODY}")
+        here=Here(
+            place="mine_depths",
+            heading="現在地と周囲",
+            text=f"{_TOP}\n{_NO_OBJECTS}\n{_NO_PEOPLE}\n{_BODY}",
+            ways_out=(),
+        )
     )

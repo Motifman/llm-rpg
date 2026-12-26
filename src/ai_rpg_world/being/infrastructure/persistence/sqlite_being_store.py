@@ -34,7 +34,7 @@ from ai_rpg_world.eventing import AggregateRoot, DomainEvent
 from ai_rpg_world.persistence.aggregate_codecs import StoredMemento
 from ai_rpg_world.persistence.stored_memento_exception import StoredMementoUnreadableException
 
-STORAGE_VERSION = 1
+STORAGE_VERSION = 2
 
 _SCHEMA = (
     """CREATE TABLE IF NOT EXISTS being_storage (

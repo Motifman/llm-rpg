@@ -151,7 +151,11 @@ def _command(being_tools: OfferedBeingTools) -> ChooseActionCommand:
         orientation=Orientation([Description(heading="世界の前提", text="冬が近い山あいの廃村。")]),
         being_tools=being_tools,
         imposed_goal="金庫の中を確かめる",
-        scene=Scene(here=Here(place="鉱山会社の事務所", heading="現在地と周囲", text="  埃をかぶった机と金庫がある。")),
+        scene=Scene(
+            here=Here(
+                place="鉱山会社の事務所", heading="現在地と周囲", text="  埃をかぶった机と金庫がある。", ways_out=()
+            )
+        ),
         closing=Closing(instruction="行動を 1 つ選んでください。"),
         recent_events_preamble="観測と、あなた自身の行動が時系列に並びます。",
         choices=_choices(),
@@ -302,6 +306,7 @@ class TestChooseAction:
             place="鉱山会社の事務所",
             heading="現在地と周囲",
             text=TextWithPeople(template="  - {a}\n  - {b}", people={"a": shadow_a, "b": shadow_b}),
+            ways_out=(),
         )
         give = ActionChoice(
             description="説明。",

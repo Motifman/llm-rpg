@@ -13,7 +13,7 @@ class TestInMemoryVisitedPlacesRepository:
         """訪れた記録を保存すると、次に取り出したときも訪れたことになる。"""
         repository = InMemoryVisitedPlacesRepository()
         places = repository.get(GEN)
-        places.visit(environment_name="廃坑の山村", place="井戸")
+        places.visit(environment_name="廃坑の山村", place="井戸", ways_out=())
 
         repository.save(places)
 
@@ -23,6 +23,6 @@ class TestInMemoryVisitedPlacesRepository:
         """取り出した記録に訪れたことを足しても、保存しなければ保存先は変わらない。"""
         repository = InMemoryVisitedPlacesRepository()
 
-        repository.get(GEN).visit(environment_name="廃坑の山村", place="井戸")
+        repository.get(GEN).visit(environment_name="廃坑の山村", place="井戸", ways_out=())
 
         assert not repository.get(GEN).has_visited(environment_name="廃坑の山村", place="井戸")

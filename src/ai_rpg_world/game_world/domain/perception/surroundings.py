@@ -516,7 +516,14 @@ class VisibleSurroundings:
         oneself: Oneself,
     ) -> Scene:
         described = self._described_with(texts, names, words, clock, oneself).for_being()
-        return Scene(here=Here(place=self.spot.name.text, heading=texts.scene.heading.text, text=described))
+        return Scene(
+            here=Here(
+                place=self.spot.name.text,
+                heading=texts.scene.heading.text,
+                text=described,
+                ways_out=tuple(names.spot_name(far).text for far in self.destinations()),
+            )
+        )
 
     def _described_with(
         self,

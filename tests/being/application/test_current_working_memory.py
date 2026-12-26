@@ -128,7 +128,7 @@ class TestGathering:
         )
         scene = Scene(
             [Description(heading="現在選べる対象引数", text='- travel_to.destination: "井戸"')],
-            here=Here(place="南の坑道", heading="現在地と周囲", text=text),
+            here=Here(place="南の坑道", heading="現在地と周囲", text=text, ways_out=()),
         )
 
         memory = _of(stores, scene=scene)
@@ -144,15 +144,42 @@ class TestGathering:
         visited = stores["visited_places"]
         assert isinstance(visited, InMemoryVisitedPlacesRepository)
         places = visited.get(HAL)
-        places.visit(environment_name="廃坑の山村", place="南の坑道")
+        places.visit(environment_name="廃坑の山村", place="南の坑道", ways_out=())
         visited.save(places)
 
         memory = _of(
-            stores, scene=Scene(here=Here(place="南の坑道", heading="現在地と周囲", text="  上層の南の坑道。"))
+            stores,
+            scene=Scene(here=Here(place="南の坑道", heading="現在地と周囲", text="  上層の南の坑道。", ways_out=())),
         )
 
         surroundings = memory.section("現在地と周囲")
         assert surroundings is not None and surroundings.lines[0] == "現在地: 南の坑道"
+
+    def test_walked_routes_come_last_in_the_here_section(self, stores: dict[str, object]) -> None:
+        """北の竪坑口から歩いて南の坑道に着くと、現在地の区画の世界の本文の後ろに「歩いた道:」と「南の坑道 - 北の竪坑口」の行が付く。"""
+        visited = stores["visited_places"]
+        assert isinstance(visited, InMemoryVisitedPlacesRepository)
+        places = visited.get(HAL)
+        places.visit(environment_name="廃坑の山村", place="北の竪坑口", ways_out=("南の坑道",))
+        visited.save(places)
+        here = Here(
+            place="南の坑道",
+            heading="現在地と周囲",
+            text="  上層の南の坑道。\n身体の状態: 良い",
+            ways_out=("北の竪坑口",),
+        )
+
+        memory = _of(stores, scene=Scene(here=here))
+
+        surroundings = memory.section("現在地と周囲")
+        assert surroundings is not None
+        assert surroundings.lines == (
+            "現在地: 南の坑道 (初めて訪れた)",
+            "  上層の南の坑道。",
+            "身体の状態: 良い",
+            "歩いた道:",
+            "  南の坑道 - 北の竪坑口",
+        )
 
     def test_events_in_short_term_memory_appear_in_recent_events(self, stores: dict[str, object]) -> None:
         """短期記憶に積んだ出来事が【直近の出来事】に出る。"""

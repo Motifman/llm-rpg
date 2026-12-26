@@ -77,7 +77,7 @@ def _write_acquaintance_roster(session: BeingSession) -> None:
 
 
 def _write_visited_places(session: BeingSession) -> None:
-    session.visited_places().get(GEN).visit(environment_name="廃坑の山村", place="鐘楼")
+    session.visited_places().get(GEN).visit(environment_name="廃坑の山村", place="鐘楼", ways_out=())
 
 
 _WRITERS: dict[str, Callable[[BeingSession], None]] = {
