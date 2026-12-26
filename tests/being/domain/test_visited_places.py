@@ -140,6 +140,28 @@ class TestWalkedRoutes:
 
         assert _routes(places, "畑", ("広場",)) == (("畑", "広場", "門"), ("畑", "広場", "塔"))
 
+    def test_equally_short_routes_go_through_the_place_visited_first(self) -> None:
+        """門・広場・塔・畑と四角く歩いて門に戻ると、塔へは広場の側を通る (広場を先に訪れた)。残った「塔 - 畑」は 2 語で出る。"""
+        places = VisitedPlaces.empty(GEN)
+        _walk(
+            places,
+            ("門", ("広場", "畑")),
+            ("広場", ("門", "塔")),
+            ("塔", ("広場", "畑")),
+            ("畑", ("塔", "門")),
+            ("門", ("広場", "畑")),
+        )
+
+        assert _routes(places, "門", ("広場", "畑")) == (("門", "広場", "塔"), ("門", "畑"), ("塔", "畑"))
+
+    def test_paths_walked_in_another_environment_are_not_shown(self) -> None:
+        """別の環境で門から広場へ歩いていても、この環境の門には歩いた道が出ない。"""
+        places = VisitedPlaces.empty(GEN)
+        _walk(places, ("門", ("広場",)), ("広場", ("門",)), environment_name="海辺の町")
+        _walk(places, ("門", ("広場",)))
+
+        assert _routes(places, "門", ("広場",)) == ()
+
     def test_path_left_out_of_the_routes_by_a_loop_is_added_as_two_places(self) -> None:
         """門・広場・塔を輪に歩くと、門からは「門 - 広場」「門 - 塔」に加えて、残った「広場 - 塔」が 2 語で出る。"""
         places = VisitedPlaces.empty(GEN)
