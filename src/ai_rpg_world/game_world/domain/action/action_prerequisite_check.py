@@ -25,7 +25,9 @@ from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
 from ai_rpg_world.game_world.domain.condition.condition import FailureReason, HiddenFailure
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
+from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTexts
 from ai_rpg_world.game_world.domain.exception.action_exception import ActionRefusedException
+from ai_rpg_world.game_world.domain.perception.ongoing_activity import OngoingActivity
 from ai_rpg_world.game_world.domain.whereabouts import DepartedPerson, PersonBody, PersonOccupant
 
 _Attempt = TypeVar("_Attempt", bound=ActionAttempt)
@@ -45,6 +47,9 @@ class CommonRulesOnly:
 
 
 class ActionPrerequisiteCheck:
+    def __init__(self, action_texts: ActionTexts) -> None:
+        self._action_texts = action_texts
+
     def cleared(
         self,
         attempt: _Attempt,
@@ -139,10 +144,10 @@ class ActionPrerequisiteCheck:
         not_in_this_stage = attempt.refusal_in(facts.world_stage().declaration_in(facts.nouns()))
         if not_in_this_stage is not None:
             return not_in_this_stage
+        activity = OngoingActivity.of(attempt.actor, actor, facts, self._action_texts)
+        if activity is not None and not attempt.can_start_while_busy():
+            return Busy(activity.text)
         vitals = facts.vitals(attempt.actor)
-        occupied = vitals.is_busy(facts.now()) or facts.whereabouts().is_travelling(actor)
-        if occupied and not attempt.can_start_while_busy():
-            return Busy()
         if attempt.exertion().is_too_tiring_for(vitals, facts.rules().fatigue):
             return TooTired()
         for requirement in attempt.copresence_requirements():

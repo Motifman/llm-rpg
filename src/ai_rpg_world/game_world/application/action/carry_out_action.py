@@ -35,7 +35,7 @@ class CarryOutAction:
         self._scope = scope
         self._design = design
         self._texts = design.refusal_texts
-        self._check = ActionPrerequisiteCheck()
+        self._check = ActionPrerequisiteCheck(design.action_texts)
 
     def __call__(self, attempt: _Attempt, steps: ActionSteps[_Attempt]) -> ActionReply:
         aimed = attempt

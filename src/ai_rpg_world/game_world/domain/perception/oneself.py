@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, final
 
 from ai_rpg_world.game_world.domain.declaration.time_and_weather import NoDayNight
 from ai_rpg_world.game_world.domain.declaration.time_and_weather.day_and_clock_time import DayAndClockTime
-from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
 from ai_rpg_world.game_world.domain.people import (
     PeopleSeenBy,
     PersonAssignedInText,
@@ -16,7 +15,7 @@ from ai_rpg_world.game_world.domain.people import (
     TextWithUnassignedPeople,
     ViewerInText,
 )
-from ai_rpg_world.game_world.domain.person import Busy
+from ai_rpg_world.game_world.domain.perception.ongoing_activity import OngoingActivity
 from ai_rpg_world.game_world.domain.person.shown_body import BodyChange
 from ai_rpg_world.game_world.domain.rules.hunger_rule import HungerRule, NoHunger
 from ai_rpg_world.game_world.domain.value_object import (
@@ -36,7 +35,6 @@ if TYPE_CHECKING:
     from ai_rpg_world.game_world.domain.declaration.surroundings_texts import SceneTexts
     from ai_rpg_world.game_world.domain.declaration.time_and_weather.clock_wording import ClockWording
     from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTexts
-    from ai_rpg_world.game_world.domain.whereabouts.location import TravelInProgress
 
 
 @final
@@ -229,25 +227,11 @@ def _own_ballots(person: PersonId, facts: WorldFacts) -> tuple[OwnBallot, ...]:
 
 
 def _doing_now(person: PersonId, facts: WorldFacts, action_texts: ActionTexts) -> DoingNow | NotDoingAnything:
-    vitals = facts.vitals(person)
-    now = facts.now()
-    travel = facts.whereabouts().travel_of(vitals.occupant_in_world(facts.rules().departed_persons_act))
-    if travel is not None:
-        return _doing(person, facts, _travelling(person, travel, facts, action_texts), travel.arrives_at(now))
-    busy = vitals.doing_at(now)
-    if not isinstance(busy, Busy):
+    occupant = facts.vitals(person).occupant_in_world(facts.rules().departed_persons_act)
+    activity = OngoingActivity.of(person, occupant, facts, action_texts)
+    if activity is None:
         return NotDoingAnything()
-    return _doing(person, facts, busy.doing, busy.until)
-
-
-def _travelling(
-    person: PersonId, travel: TravelInProgress, facts: WorldFacts, action_texts: ActionTexts
-) -> TextAboutPeople:
-    nouns = facts.nouns()
-    return action_texts.ongoing_of(ActionTextKey.TRAVEL).about_named(
-        {"actor": person},
-        {"origin": nouns.spot_of(travel.route.start).name, "destination": nouns.spot_of(travel.route.destination).name},
-    )
+    return _doing(person, facts, activity.text, activity.until)
 
 
 def _doing(person: PersonId, facts: WorldFacts, text: TextAboutPeople, until: WorldTick) -> DoingNow:

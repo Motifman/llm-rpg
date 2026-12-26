@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import final
 
-from ai_rpg_world.game_world.domain.people import TextWithUnassignedPeople
+from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnassignedPeople
 
 
 class CommonRuleRefusalKind(Enum):
@@ -28,6 +28,8 @@ class ActorCannotAct:
 @final
 @dataclass(frozen=True)
 class Busy:
+    doing: TextAboutPeople
+
     def kind(self) -> CommonRuleRefusalKind:
         return CommonRuleRefusalKind.BUSY
 

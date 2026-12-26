@@ -130,7 +130,19 @@ class TestWhileOnTheWay:
         reply = world.enter_cage(ALICE)
 
         assert isinstance(reply, ActionRefused)
-        assert reply.refusal.reason == Busy()
+        assert isinstance(reply.refusal.reason, Busy)
+
+    def test_busy_refusal_on_the_way_carries_the_travel_text(self) -> None:
+        """梯子を降りている途中の人の BUSY の断りは、いましていることとして、行き先と出発した場所の名前を入れた移動の文を持つ。"""
+        world = WorldForActions()
+        world.travel(ALICE, SHAFT)
+
+        reply = world.enter_cage(ALICE)
+
+        assert isinstance(reply, ActionRefused)
+        assert reply.refusal.reason == Busy(
+            TextAboutPeople(TextWithUnassignedPeople("travelしている shaft landing"), {})
+        )
 
     def test_person_turned_back_by_a_closed_passage_can_act_right_away(self) -> None:
         """梯子が無くなって出発した場所へ戻された人は、本来の到着より前でも、区画に入れる。"""

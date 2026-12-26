@@ -53,7 +53,7 @@ rules:
 refusal_texts:
   common_rules:
     actor_cannot_act: 体が動かなかった。
-    busy: 今していることから手が離せなかった。
+    busy: "{doing}最中で、手が離せなかった。"
     not_together: ここには見当たらなかった。
     out_of_reach: ここからでは手が届かなかった。
     too_tired: 疲れ切っていて、体が言うことを聞かなかった。
