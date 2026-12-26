@@ -32,11 +32,11 @@ class TestCampfire:
         return play_island(island, {"エイダ": plan}, rounds=45)
 
     def test_fire_burns_through_the_storm_as_long_as_its_wood_lasts(self, run: IslandRun) -> None:
-        """嵐の朝 6:00 に起こして 1 本くべた焚き火は、起こした tick を含めて 24 tick 燃え、17:30 に燃え尽きる。燃え尽きる前には火が小さくなって見える。"""
+        """嵐の朝 6:00 に起こして 1 本くべた焚き火は、起こした tick を含めて 24 tick 燃え、17:30 に燃え尽きる。燃え尽きる前には火が小さくなって見え、燃え尽きたあとは薪も枯れ葉も残っていないと見える。"""
         assert "(火が燃えている)" in run.scene("エイダ", 12)
         assert "(火が小さくなり、燃え尽きかけている)" in run.scene("エイダ", 20)
         assert run.told("エイダ", "流木が燃え尽き、焚き火が消えた。")[0] == "Day 1 17:30"
-        assert "(火は消えている)" in run.scene("エイダ", 26)
+        assert "(火は消えていて、薪も枯れ葉も残っていない)" in run.scene("エイダ", 26)
 
     def test_wood_can_be_added_only_to_a_burning_fire(self, run: IslandRun) -> None:
         """燃え尽きたあとに流木をくべると断られ、枯れ葉でもう一度起こせば魚を焼ける。"""
