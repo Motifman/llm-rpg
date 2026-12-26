@@ -58,6 +58,16 @@ class _FailingWriter(EpisodeWriter):
         raise EpisodeWritingGotNoUsableReply("LlmApiCallException: no reply in 95 seconds")
 
 
+class _RefusedForPaymentWriter(EpisodeWriter):
+    def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
+        raise EpisodeWritingGotNoUsableReply("LlmApiCallException: 402", refused_for_payment=True)
+
+
+class _RefusedForPaymentBackstoryWriter(ScriptedBackstoryWriter):
+    def write(self, **_: Any) -> WrittenBackstory:
+        raise BackstoryWritingGotNoUsableReply("LlmApiCallException: 402", refused_for_payment=True)
+
+
 class _BrokenWriter(EpisodeWriter):
     def write(self, *, persona: Persona, persona_text: str, events_text: str) -> EpisodeContents:
         raise KeyError("a bug in our code")
@@ -308,6 +318,18 @@ class TestMemoryWritingOnThreads:
 
             assert (gen.memories.get(GEN).backstories, len(gen.episodes.list_by_being(GEN))) == ((), 1)
             assert gen.writing.failures() == {"handler_failed": 1}
+        finally:
+            gen.writing.shutdown()
+
+    def test_writing_refused_for_payment_is_counted_apart(self) -> None:
+        """いきさつとエピソードの書き手がどちらも支払いを理由に断られると、handler_failed ではなく payment_refused として 2 件数え、止まらない (D2761)。"""
+        gen = _Gen(_RefusedForPaymentWriter(), backstory_writer=_RefusedForPaymentBackstoryWriter())
+        try:
+            gen.end_turn.execute(EndBeingTurnCommand(GEN))
+
+            assert gen.writing.finish(GEN) is True
+
+            assert gen.writing.failures() == {"payment_refused": 2}
         finally:
             gen.writing.shutdown()
 

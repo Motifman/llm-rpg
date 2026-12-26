@@ -142,6 +142,20 @@ class TestFailedCallsAreRecordedToo:
         assert call.error_code == exc_info.value.error_code == "LLM_API_CALL_FAILED"
         assert (call.prompt_tokens, call.cost_usd) == (None, None)
 
+    @pytest.mark.parametrize("method, component", _METHOD_TO_COMPONENT)
+    def test_http_402_records_payment_required(self, method: str, component: AuxLlmComponent) -> None:
+        """書き起こしの呼び出しが HTTP 402 で断られると、LLM_PAYMENT_REQUIRED として記録し、その error_code で投げる。"""
+        import litellm
+
+        sink = _Sink()
+        with patch(_LITELLM) as m_litellm:
+            m_litellm.completion.side_effect = litellm.APIError(402, "insufficient credits", "openrouter", "x")
+            with pytest.raises(LlmApiCallException) as exc_info:
+                getattr(_client(sink), method)([{"role": "user", "content": "x"}])
+
+        assert [(c.component, c.error_code) for c in sink.calls] == [(component, "LLM_PAYMENT_REQUIRED")]
+        assert exc_info.value.refused_for_payment is True
+
     @pytest.mark.parametrize(
         "content",
         ['{"episodes": [' + "1" * 5000, '{"episodes": ' + "[" * 5000],
