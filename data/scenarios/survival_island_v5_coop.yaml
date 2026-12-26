@@ -238,7 +238,7 @@ spots:
     objects:
       fire_pit:
         name: 焚き火跡
-        description: 張り出した岩の陰に石を組んだ焚き火跡。流木と枯れ葉の束に火打ち石で火を付ければ、火を起こせそうだ。
+        description: 張り出した岩の陰に石を組んだ焚き火跡。流木と枯れ葉の束と火打ち石を、一人で揃えて持ってくれば、火を起こせそうだ。
         state_keys:
           lit: { kind: flag, initial: false }
           fuel: { kind: count, initial: 0 }
@@ -249,7 +249,7 @@ spots:
                 - object_count_at_least: { key: fire_pit.fuel, count: 5 }
             text: 火が燃えている
           - { when: { object_value_is: { key: fire_pit.lit, value: true } }, text: 火が小さくなり、燃え尽きかけている }
-          - { when: { all_of: [] }, text: 火は消えている }
+          - { when: { all_of: [] }, text: 火は消えていて、薪も枯れ葉も残っていない }
         interactions:
           build_fire:
             display_label: 焚き火を起こす
@@ -394,7 +394,7 @@ spots:
           read_old_words:
             display_label: 古い走り書きを読む
             precondition: { all_of: [], failure_text: うまくいかなかった。 }
-            success_text: 先に流れ着いた誰かの走り書きが残っていた。「狼煙ハ一人デハ守レヌ。頂ハ風ガ強イ。二人デ火ヲ囲メ」
+            success_text: 先に流れ着いた誰かの走り書きが残っていた。「頂ノ狼煙ハ、一人デハ火ヲ付ケラレヌ。二人ガカリデ風ヲ塞ゲ」
             exertion: does_not_use_body
             perceived_as:
               witness: { clear: "{actor}が板切れの掲示の古い字を読んでいる。" }
