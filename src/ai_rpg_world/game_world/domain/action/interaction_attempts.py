@@ -40,7 +40,7 @@ from ai_rpg_world.game_world.domain.condition.subject import Subject, SubjectKin
 from ai_rpg_world.game_world.domain.declaration.object_and_item import ObjectDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress import WorldStageDeclaration
 from ai_rpg_world.game_world.domain.declaration.progress.no_world_stages import NoWorldStages
-from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey
+from ai_rpg_world.game_world.domain.declaration.verb.interaction_texts import InteractionTextKey
 from ai_rpg_world.game_world.domain.exception.action_exception import (
     ListenerCannotBeLeftOutException,
     UnseenTargetNotAllowedException,
@@ -149,10 +149,10 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
         return self._declared(design, situation.item_specs).success_text.read_in(facts, self)
 
     def summary_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
-        return self._about_this_act(design.action_texts.summary_of(self._summary_key()), design, situation)
+        return self._about_this_act(design.interaction_texts.chosen_of(self._text_key()), design, situation)
 
     def ongoing_in(self, design: WorldDesign, situation: ActorSituation) -> TextAboutPeople:
-        return self._about_this_act(design.action_texts.ongoing_of(self._summary_key()), design, situation)
+        return self._about_this_act(design.interaction_texts.ongoing_of(self._text_key()), design, situation)
 
     def _about_this_act(
         self, text: TextWithUnassignedPeople, design: WorldDesign, situation: ActorSituation
@@ -169,7 +169,7 @@ class _InteractionAttempt(TriggerAnswersNothingByDefault, ABC):
         return ActionFixedBeforeEffect.of(self, design, facts)
 
     @abstractmethod
-    def _summary_key(self) -> ActionTextKey: ...
+    def _text_key(self) -> InteractionTextKey: ...
 
     def _things_named(
         self, design: WorldDesign, item_specs: Mapping[ItemInstanceId, ItemSpecId]
@@ -237,8 +237,8 @@ class ObjectInteractionAttempt(_InteractionAttempt):
     def kind(self) -> ActionKind:
         return ActionKind.INTERACT_WITH_OBJECT
 
-    def _summary_key(self) -> ActionTextKey:
-        return ActionTextKey.INTERACT_WITH_OBJECT
+    def _text_key(self) -> InteractionTextKey:
+        return InteractionTextKey.WITH_OBJECT
 
     def _things_named(
         self, design: WorldDesign, item_specs: Mapping[ItemInstanceId, ItemSpecId]
@@ -277,8 +277,8 @@ class CarriedItemInteractionAttempt(_InteractionAttempt):
     def kind(self) -> ActionKind:
         return ActionKind.INTERACT_WITH_CARRIED_ITEM
 
-    def _summary_key(self) -> ActionTextKey:
-        return ActionTextKey.INTERACT_WITH_CARRIED_ITEM
+    def _text_key(self) -> InteractionTextKey:
+        return InteractionTextKey.WITH_CARRIED_ITEM
 
     def _things_named(
         self, design: WorldDesign, item_specs: Mapping[ItemInstanceId, ItemSpecId]
@@ -336,11 +336,11 @@ class PersonInteractionAttempt(_InteractionAttempt):
     def kind(self) -> ActionKind:
         return ActionKind.INTERACT_WITH_PERSON
 
-    def _summary_key(self) -> ActionTextKey:
+    def _text_key(self) -> InteractionTextKey:
         # 暗がりで相手を選ぶ前に断られると、相手の名前が無い
         if isinstance(self.target, SomeoneInTheDark):
-            return ActionTextKey.INTERACT_WITH_SOMEONE_IN_THE_DARK
-        return ActionTextKey.INTERACT_WITH_PERSON
+            return InteractionTextKey.WITH_SOMEONE_IN_THE_DARK
+        return InteractionTextKey.WITH_PERSON
 
     def aimed_in(self, facts: WorldFacts) -> Self | NoOneFoundInTheDark:
         if isinstance(self.target, PersonId):

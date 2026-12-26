@@ -64,13 +64,13 @@ class TestOutcomeForActorOfRefusal:
     """ActionRefusal.outcome_for_actor が、断りの文と、断った時点で品物を引けるかで決まる要約を、1 つの値として返すことを保証する。"""
 
     def test_refusal_with_every_item_known_is_summarized_with_its_name(self) -> None:
-        """断った時点でランプの種類を引けるとき、結末は断りの文と、ランプの名前を当てた要約を持つ。"""
+        """断った時点でランプの種類を引けるとき、結末は断りの文と、ランプの名前を当てた断られたときの要約を持つ。"""
         situation = _situation({_LAMP_1: _LAMP.item_spec_id})
 
         outcome = _REFUSAL.outcome_for_actor(_DESIGN, situation)
 
         assert outcome == ActionOutcomeForActor(
-            noticed=_REFUSAL.text, summary=TextWithUnassignedPeople("dropした lamp").about({})
+            noticed=_REFUSAL.text, summary=TextWithUnassignedPeople("dropしようとした lamp").about({})
         )
 
     def test_refusal_with_an_item_gone_has_no_summary(self) -> None:
@@ -189,7 +189,7 @@ _REFUSED_AND_DONE = {
 
 
 class TestRefusedBuiltInActsReadAsAttempts:
-    """断られうる組み込みの行為が、断られたときは本人の要約で「〜しようとした」と読め、うまくいったときの要約と見ていた人への知らせは変わらないことを、山村 v2 の文で保証する (#2760)。"""
+    """断られうる組み込みの行為が、断られたときは本人の要約で「〜しようとした」と読め、うまくいったときの要約は変わらないことを、山村 v2 の文で保証する (#2760)。"""
 
     @pytest.fixture(scope="class")
     def acts(self, mine_village: WorldDesign) -> dict[str, ActionAttempt]:
@@ -221,18 +221,3 @@ class TestRefusedBuiltInActsReadAsAttempts:
     ) -> None:
         """うまくいった行為の本人の要約は、表の右の済んだ形のままでいる。"""
         assert acts[act].summary_in(mine_village, situation).template.template == _REFUSED_AND_DONE[act][1]
-
-    @pytest.mark.parametrize("act", sorted(_REFUSED_AND_DONE))
-    def test_witnesses_are_told_nothing_of_the_refused_act(
-        self, mine_village: WorldDesign, acts: dict[str, ActionAttempt], situation: ActorSituation, act: str
-    ) -> None:
-        """世界の状態で断られても、見ていた人には何も届かない。断られたときの要約は本人にだけ出る。"""
-        refusal = ActionRefusal(
-            attempt=acts[act], reason=WorldStateRefusal(RefusalCode("GAME_WORLD.ITEM_NOT_CARRIED")), text=_DOING
-        )
-
-        told = refusal.stimuli_at(
-            mine_village, situation.item_specs, SpotId("company_office"), PersonBody(_ALICE), WorldTick(0)
-        )
-
-        assert told == ()

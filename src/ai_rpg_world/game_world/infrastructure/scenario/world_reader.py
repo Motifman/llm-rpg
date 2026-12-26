@@ -51,6 +51,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldEndingDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
+from ai_rpg_world.game_world.domain.declaration.verb.interaction_texts import InteractionTextKey, InteractionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.declaration.working_memory_texts import WorkingMemoryTexts
 from ai_rpg_world.game_world.domain.declaration.world_introduction import WorldIntroduction
@@ -147,20 +148,33 @@ def refusal_texts(node: YamlNode) -> RefusalTexts:
 
 def action_texts(node: YamlNode) -> ActionTexts:
     keys = {key.written_as: key for key in ActionTextKey}
-    rows = node.fields(*keys)
+    rows = node.fields(*keys, retired=_MOVED_TO_INTERACTION_TEXTS)
     summaries = {}
     refused_summaries = {}
     ongoing = {}
     for written_as, key in keys.items():
         row = rows.required(written_as).fields("summary", "refused_summary", "ongoing")
         summaries[key] = people_text(row.required("summary"))
-        written_refused = row.optional("refused_summary")
-        if written_refused is not None:
-            refused_summaries[key] = people_text(written_refused)
-        written_ongoing = row.optional("ongoing")
-        if written_ongoing is not None:
-            ongoing[key] = people_text(written_ongoing)
+        refused_summaries[key] = people_text(row.required("refused_summary"))
+        ongoing[key] = people_text(row.required("ongoing"))
     return node.build(lambda: ActionTexts(summaries=summaries, refused_summaries=refused_summaries, ongoing=ongoing))
+
+
+_MOVED_TO_INTERACTION_TEXTS = {
+    key.written_as: "write it under interaction_texts with chosen and ongoing" for key in InteractionTextKey
+}
+
+
+def interaction_texts(node: YamlNode) -> InteractionTexts:
+    keys = {key.written_as: key for key in InteractionTextKey}
+    rows = node.fields(*keys)
+    chosen = {}
+    ongoing = {}
+    for written_as, key in keys.items():
+        row = rows.required(written_as).fields("chosen", "ongoing")
+        chosen[key] = people_text(row.required("chosen"))
+        ongoing[key] = people_text(row.required("ongoing"))
+    return node.build(lambda: InteractionTexts(chosen=chosen, ongoing=ongoing))
 
 
 _ITEM_JOINER = "item_joiner"

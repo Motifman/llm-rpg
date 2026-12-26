@@ -15,17 +15,22 @@ def _with(
     *,
     summaries: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
     without_summary: ActionTextKey | None = None,
+    refused: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
+    without_refused: ActionTextKey | None = None,
     ongoing: dict[ActionTextKey, TextWithUnassignedPeople] | None = None,
     without_ongoing: ActionTextKey | None = None,
 ) -> ActionTexts:
     base = action_texts()
     all_summaries = {**base.summaries, **(summaries or {})}
+    all_refused = {**base.refused_summaries, **(refused or {})}
     all_ongoing = {**base.ongoing, **(ongoing or {})}
     if without_summary is not None:
         del all_summaries[without_summary]
+    if without_refused is not None:
+        del all_refused[without_refused]
     if without_ongoing is not None:
         del all_ongoing[without_ongoing]
-    return ActionTexts(summaries=all_summaries, ongoing=all_ongoing)
+    return ActionTexts(summaries=all_summaries, refused_summaries=all_refused, ongoing=all_ongoing)
 
 
 class TestActionTexts:
@@ -59,40 +64,19 @@ class TestActionTexts:
 
 
 class TestRefusedSummary:
-    """ActionTexts が、断られたときの要約を、書いた行だけ答え、書ける名前だけを書いていることを確かめることを保証する。"""
+    """ActionTexts が、断られたときの要約を全部の行に求め、書ける名前だけを書いていることを確かめることを保証する。"""
 
-    def test_refused_summary_is_answered_only_for_the_row_that_writes_it(self) -> None:
-        """移動の行にだけ断られたときの要約を書くと、移動では答え、待つ行では None を答える。"""
-        base = action_texts()
-        texts = ActionTexts(
-            summaries=base.summaries,
-            ongoing=base.ongoing,
-            refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{destination}」へ向かおうとした")},
-        )
-
-        assert (texts.refused_summary_of(ActionTextKey.TRAVEL), texts.refused_summary_of(ActionTextKey.WAIT)) == (
-            TextWithUnassignedPeople("「{destination}」へ向かおうとした"),
-            None,
-        )
+    def test_every_row_needs_a_refused_summary(self) -> None:
+        """待つ行の断られたときの要約が無いと、作るときに ActionTextMissingException を投げる。"""
+        with pytest.raises(ActionTextMissingException, match="wait.refused_summary"):
+            _with(without_refused=ActionTextKey.WAIT)
 
     def test_refused_summary_naming_what_the_row_cannot_fill_is_refused(self) -> None:
         """移動の行の断られたときの要約に {item} を書くと UnfilledNameInActionTextException を投げる。"""
-        base = action_texts()
-
         with pytest.raises(UnfilledNameInActionTextException):
-            ActionTexts(
-                summaries=base.summaries,
-                ongoing=base.ongoing,
-                refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{item}」へ向かおうとした")},
-            )
+            _with(refused={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{item}」へ向かおうとした")})
 
     def test_refused_travel_summary_naming_the_origin_is_refused(self) -> None:
         """断られた移動は出発していないので、移動の行の断られたときの要約に {origin} を書くと UnfilledNameInActionTextException を投げる。"""
-        base = action_texts()
-
         with pytest.raises(UnfilledNameInActionTextException):
-            ActionTexts(
-                summaries=base.summaries,
-                ongoing=base.ongoing,
-                refused_summaries={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{origin}」を出ようとした")},
-            )
+            _with(refused={ActionTextKey.TRAVEL: TextWithUnassignedPeople("「{origin}」を出ようとした")})

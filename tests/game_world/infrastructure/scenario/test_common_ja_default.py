@@ -119,6 +119,7 @@ class TestCommonJaDefaultReads:
             "refusal_texts",
             "built_in_action_perceptions",
             "action_texts",
+            "interaction_texts",
             "world_map",
             "choice_descriptions",
             "working_memory_texts",

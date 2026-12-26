@@ -96,6 +96,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
+from ai_rpg_world.game_world.domain.declaration.verb.interaction_texts import InteractionTextKey, InteractionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.item_name_joiner import ItemNameJoiner
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import MonsterPerceptions
 from ai_rpg_world.game_world.domain.declaration.verb.person_perceptions import PersonPerceptions
@@ -324,14 +325,35 @@ def refusal_texts() -> RefusalTexts:
 
 
 def action_texts() -> ActionTexts:
-    """要約は「{行の書き方}した」、していることの文は「{行の書き方}している」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
+    """要約は「{行の書き方}した」、断られたときの要約は「{行の書き方}しようとした」、していることの文は「{行の書き方}している」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
 
-    def names(key: ActionTextKey) -> str:
-        return "".join(f" {{{name}}}" for name in sorted(key.nameable - {"actor"}))
+    def names(key: ActionTextKey, nameable: frozenset[str]) -> str:
+        return "".join(f" {{{name}}}" for name in sorted(nameable - {"actor"}))
 
     return ActionTexts(
-        summaries={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in ActionTextKey},
-        ongoing={key: TextWithUnassignedPeople(f"{key.written_as}している{names(key)}") for key in ActionTextKey},
+        summaries={
+            key: TextWithUnassignedPeople(f"{key.written_as}した{names(key, key.nameable)}") for key in ActionTextKey
+        },
+        refused_summaries={
+            key: TextWithUnassignedPeople(f"{key.written_as}しようとした{names(key, key.nameable_when_refused)}")
+            for key in ActionTextKey
+        },
+        ongoing={
+            key: TextWithUnassignedPeople(f"{key.written_as}している{names(key, key.nameable)}")
+            for key in ActionTextKey
+        },
+    )
+
+
+def interaction_texts() -> InteractionTexts:
+    """選んだ操作の文は「{行の書き方}した」、していることの文は「{行の書き方}している」に、その行で書ける名前を (人も含めて) 並べた文にする。"""
+
+    def names(key: InteractionTextKey) -> str:
+        return "".join(f" {{{name}}}" for name in sorted(key.nameable - {"actor"}))
+
+    return InteractionTexts(
+        chosen={key: TextWithUnassignedPeople(f"{key.written_as}した{names(key)}") for key in InteractionTextKey},
+        ongoing={key: TextWithUnassignedPeople(f"{key.written_as}している{names(key)}") for key in InteractionTextKey},
     )
 
 
@@ -629,6 +651,7 @@ def compose_world(
             else built_in_action_perceptions(without=(ActionKind.TEND,))
         ),
         action_texts=action_texts(),
+        interaction_texts=interaction_texts(),
         surroundings_texts=surroundings_texts(),
         clock_wording=clock_wording(),
         belongings_texts=belongings_texts(),
