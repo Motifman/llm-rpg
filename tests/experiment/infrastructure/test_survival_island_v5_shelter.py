@@ -100,6 +100,39 @@ class TestStormyNightInTheShelter:
         assert '"救急用品"' not in run.scene("ノア", 53)
 
 
+class TestRefusedEntryIsNotRecordedAsDone:
+    """区画に入るのを断られた 1 手が、本人の【直近の出来事】に、済んだこととしてではなく、しようとしたこととして残ることを、本物の run の配線で保証する (#2760)。"""
+
+    @pytest.fixture(scope="class")
+    def recent(self, tmp_path_factory: pytest.TempPathFactory) -> str:
+        """拠点のエイダが、屋根の無い避難所に入ろうとして断られ、屋根を葺いてからもう一度入ったあとの【直近の出来事】。"""
+        island = write_arranged_island(
+            tmp_path_factory.mktemp("refused_entry"),
+            {"ada": Standing("campsite", ("driftwood", "driftwood", "vine_rope"))},
+            CLEAR_ALL_ALONG,
+        )
+        plans = {
+            "エイダ": [
+                Step(0, "set_sub_location", _ENTER),
+                do(0, _FRAME, "屋根を葺く"),
+                Step(0, "set_sub_location", _ENTER),
+            ]
+        }
+        _, last_prompt = play_island(island, plans, rounds=5).prompts["エイダ"][-1]
+        return last_prompt[last_prompt.index("【直近の出来事】") : last_prompt.index("【思い出せる出来事】")]
+
+    def test_refused_entry_reads_as_an_attempt(self, recent: str) -> None:
+        """断られた 1 手は「[行動] 避難所の中へ位置を移そうとした」の行になり、そのあとに断りの文が届く。"""
+        attempted = recent.index("] [行動] 避難所の中へ位置を移そうとした\n")
+        assert recent.index("避難所には屋根が無く、入っても雨風はしのげそうになかった。") > attempted
+
+    def test_entry_reads_as_done_only_once_it_succeeds(self, recent: str) -> None:
+        """「[行動] 避難所の中へ位置を移した」の行は、屋根を葺いたあとに入れた 1 回だけ出て、その前の断られた 1 手には出ない。"""
+        done = "] [行動] 避難所の中へ位置を移した\n"
+        assert recent.count(done) == 1
+        assert recent.index(done) > recent.index("] [行動] 「避難所」で屋根を葺く\n")
+
+
 class TestBelongingsOfTheDead:
     """火打ち石を持ったまま亡くなった人がいても、残った人が狼煙を上げられることを、本物の run の配線で保証する。"""
 

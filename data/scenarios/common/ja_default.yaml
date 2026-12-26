@@ -167,6 +167,7 @@ action_texts:
     ongoing: 「{target}」へ投票している
   enter_section:
     summary: "{section}へ位置を移した"
+    refused_summary: "{section}へ位置を移そうとした"
     ongoing: 「{section}」へ移っている
   leave_section:
     summary: 「{section}」から出た

@@ -994,7 +994,7 @@ spots:
           read_old_words:
             display_label: 古い字を読む
             precondition: { all_of: [], failure_text: うまくいかなかった。 }
-            success_text: 石にたどたどしく彫られた覚え書きが残っていた。「頂ノ狼煙ニ細切レノ流木ハ役立タヌ。三本ハ焚カネバ煙ハ谷ヲ越エヌ」
+            success_text: 石にたどたどしく彫られた覚え書きが残っていた。「頂ノ狼煙ハ、流木ヲ三本ハ焚カネバ、煙ガ谷ヲ越エヌ」
             exertion: does_not_use_body
             perceived_as:
               witness: { clear: "{actor}が石積みの目印の古い字を読んでいる。" }
@@ -1097,7 +1097,7 @@ spots:
           examine_mural:
             display_label: 壁画を調べる
             precondition: { all_of: [], failure_text: うまくいかなかった。 }
-            success_text: 狼煙の焚き方が描かれていた。太い流木を三本、乾いた枯れ葉を二掴み積み、火打ち石で火花を落としている。台の脇の人影は二人で、一人が火を熾し、もう一人が体で風を防いでいる。
+            success_text: 狼煙の焚き方が描かれていた。流木を三本、乾いた枯れ葉を二掴み積み、火打ち石で火花を落としている。台の脇の人影は二人で、一人が火を熾し、もう一人が体で風を防いでいる。
             exertion: does_not_use_body
             perceived_as:
               witness: { clear: "{actor}が洞窟の壁画を調べている。" }
