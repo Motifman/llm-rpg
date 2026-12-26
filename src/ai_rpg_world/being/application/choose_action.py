@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol, final
 from uuid import uuid4
 
@@ -294,6 +294,7 @@ class ChooseAction:
                     being_id=command.being_id,
                     environment_name=parts.session.beings().get(command.being_id).current_environment_name(),
                     place=command.scene.here.place,
+                    ways_out=command.scene.here.ways_out,
                 )
             )
         return outcome
@@ -502,7 +503,7 @@ def _named_by(tools: ActionTools, description: Description) -> Description:
 
 def _here_named_by(tools: ActionTools, here: Here) -> Here:
     text = here.text if not isinstance(here.text, TextWithPeople) else tools.text_naming_people(here.text)
-    return Here(place=here.place, heading=here.heading, text=text)
+    return replace(here, text=text)
 
 
 __all__ = [

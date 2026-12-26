@@ -10,7 +10,7 @@ GEN = BeingId("being-gen")
 
 def _remember(repository: InMemoryVisitedPlacesRepository, place: str) -> None:
     RememberVisitedPlace(visited_places=repository).execute(
-        RememberVisitedPlaceCommand(being_id=GEN, environment_name="廃坑の山村", place=place)
+        RememberVisitedPlaceCommand(being_id=GEN, environment_name="廃坑の山村", place=place, ways_out=())
     )
 
 

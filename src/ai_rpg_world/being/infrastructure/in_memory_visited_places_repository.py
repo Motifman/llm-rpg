@@ -5,7 +5,7 @@ from ai_rpg_world.being.domain.visited_places import VisitedPlaces, VisitedPlace
 
 
 def _copy(places: VisitedPlaces) -> VisitedPlaces:
-    return VisitedPlaces(places.being_id, places.places)
+    return VisitedPlaces.from_memento(places.memento())
 
 
 class InMemoryVisitedPlacesRepository(VisitedPlacesRepository):

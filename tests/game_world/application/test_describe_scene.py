@@ -82,6 +82,7 @@ def test_gen_in_the_office_sees_the_safe_the_ways_out_and_sayo(mine_village: Wor
         here=Here(
             place="鉱山会社の事務所",
             heading="現在地と周囲",
+            ways_out=("井戸", "鍛冶場", "南の横坑口"),
             text=TextWithPeople(
                 template="\n".join(
                     (

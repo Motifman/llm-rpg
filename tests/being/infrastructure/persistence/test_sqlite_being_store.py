@@ -372,7 +372,7 @@ class TestOtherAggregates:
                 turn=2,
                 environment_name="廃坑の山村",
             )
-            session.visited_places().get(GEN).visit(environment_name="廃坑の山村", place="事務所")  # type: ignore[attr-defined]
+            session.visited_places().get(GEN).visit(environment_name="廃坑の山村", place="事務所", ways_out=())  # type: ignore[attr-defined]
             session.beings().add_if_absent(Being(SAYO, Persona(name="サヨ")))  # type: ignore[attr-defined]
 
         BeingScope(store, lambda _: None).run(work)

@@ -26,6 +26,7 @@ from ai_rpg_world.being.domain.working_memory import Closing, MemoryTexts, Worki
 
 CURRENT_PLACE_LABEL = "現在地"
 FIRST_VISIT_MARK = "(初めて訪れた)"
+WALKED_ROUTES_LABEL = "歩いた道"
 
 
 class BeingLookup(Protocol):
@@ -114,9 +115,14 @@ class CurrentWorkingMemory:
     def _surroundings(self, being_id: BeingId, here: Here | None, *, environment_name: str) -> tuple[Description, ...]:
         if here is None:
             return ()
-        first = not self._visited_places.get(being_id).has_visited(environment_name=environment_name, place=here.place)
+        visited = self._visited_places.get(being_id)
+        first = not visited.has_visited(environment_name=environment_name, place=here.place)
         place = f"{here.place} {FIRST_VISIT_MARK}" if first else here.place
         text = text_naming_people(here.text) if isinstance(here.text, TextWithPeople) else here.text
+        routes = visited.walked_routes_from(environment_name=environment_name, place=here.place, ways_out=here.ways_out)
+        walked = "".join(f"\n  {' - '.join(route)}" for route in routes)
+        if walked:
+            text = f"{text}\n{WALKED_ROUTES_LABEL}:{walked}"
         return (Description(heading=here.heading, text=f"{CURRENT_PLACE_LABEL}: {place}\n{text}"),)
 
     def persona(self, being_id: BeingId) -> Description:

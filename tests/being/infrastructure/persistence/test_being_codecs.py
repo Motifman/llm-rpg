@@ -100,8 +100,8 @@ def _roster() -> AcquaintanceRoster:
 
 def _visited_places() -> VisitedPlaces:
     places = VisitedPlaces.empty(GEN)
-    places.visit(environment_name="廃坑の山村", place="南の坑道")
-    places.visit(environment_name="廃坑の山村", place="事務所")
+    places.visit(environment_name="廃坑の山村", place="南の坑道", ways_out=())
+    places.visit(environment_name="廃坑の山村", place="事務所", ways_out=("南の坑道",))
     return places
 
 

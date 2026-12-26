@@ -61,14 +61,20 @@ class Here:
     """今いる場所の区画。``text`` は現在地の行より下の本文 (雰囲気、接続先、物など)。
 
     現在地の行は Being が書く。初めて訪れたかは Being の記憶から決まるため。``place`` はその鍵になる。
+    ``ways_out`` は本文の接続先に書いた行き先の名前。Being はこれで、歩いて来た道かを見分ける。
     """
 
     place: str
     heading: str
     text: str | TextWithPeople
+    ways_out: tuple[str, ...]
 
     def __post_init__(self) -> None:
         require_text(self.place, "place")
+        if not isinstance(self.ways_out, tuple):
+            raise ContractViolation("ways_out must be a tuple")
+        for name in self.ways_out:
+            require_text(name, "ways_out")
         Description(heading=self.heading, text=self.text)
 
 
