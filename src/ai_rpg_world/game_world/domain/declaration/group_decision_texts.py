@@ -90,9 +90,7 @@ class GroupDecisionTexts:
         at: WorldTick,
     ) -> AnnouncementStimulus:
         tally = self.tally_of(ballots)
-        text = announcement.with_text("tally", tally.template)
-        written = text.placeholders()
-        result = text.about({key: person for key, person in {**people, **tally.people}.items() if key in written})
+        result = announcement.about_with_text("tally", tally, people)
         breakdown = self.breakdown_of(ballots) if reveals_ballots else None
         if breakdown is not None:
             result = result.followed_by(breakdown)
@@ -140,8 +138,8 @@ class GroupDecisionTexts:
                 ],
                 self.name_separator,
             )
-            parts.append(_spliced(self.abstainers, "voters", names))
-        return _spliced(self.breakdown, "ballots", _joined(parts, self.separator))
+            parts.append(self.abstainers.about_with_text("voters", names, {}))
+        return self.breakdown.about_with_text("ballots", _joined(parts, self.separator), {})
 
 
 def _votes(ballots: Iterable[Ballot]) -> list[tuple[PersonId, int]]:
@@ -161,10 +159,6 @@ def _joined(parts: list[TextAboutPeople], separator: str) -> TextAboutPeople:
     for part in parts[1:]:
         joined = joined.followed_by(TextWithUnassignedPeople.literal(separator).about({})).followed_by(part)
     return joined
-
-
-def _spliced(text: TextWithUnassignedPeople, placeholder: str, inner: TextAboutPeople) -> TextAboutPeople:
-    return text.with_text(placeholder, inner.template).about(dict(inner.people))
 
 
 def _require(field: str, text: TextWithUnassignedPeople, placeholders: set[str]) -> None:
