@@ -856,7 +856,7 @@ def _given_up() -> TurnRounds:
 
 
 class TestStoppingAndResumingRounds:
-    """TurnRounds の stop と resume が、中断は巡りの切れ目にだけ置き、止めた巡りだけを続けさせることを保証する (#2346)。"""
+    """TurnRounds の stop と resume が、止めた巡りだけを続けさせ、終わりで止めた開いたままの巡りは続けさせないことを保証する (#2346、D2761)。"""
 
     def test_interrupted_rounds_open_no_more_rounds(self) -> None:
         """3 巡り閉じたあとで中断すると、止め方が中断になり、次の巡りを開こうとすると RoundsStoppedException で断る。"""
@@ -868,14 +868,16 @@ class TestStoppingAndResumingRounds:
         with pytest.raises(RoundsStoppedException):
             rounds.open_round(_ALL_FREE)
 
-    def test_rounds_cannot_be_interrupted_in_the_middle_of_a_round(self) -> None:
-        """巡りを開いたままで中断しようとすると、RoundLeftOpenException で断り、止まらない。"""
+    def test_rounds_can_be_interrupted_in_the_middle_of_a_round(self) -> None:
+        """巡りを開いたままでも中断でき、開いていた巡りと、残りの手番はそのまま残る (D2761)。"""
         rounds = _rounds()
         rounds.open_round(_ALL_FREE)
+        rounds.finish_turn(_HARU, Acted())
 
-        with pytest.raises(RoundLeftOpenException):
-            rounds.stop(RoundsStoppedAs.INTERRUPTED)
-        assert rounds.stopped_as is None
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+
+        assert rounds.stopped_as is RoundsStoppedAs.INTERRUPTED
+        assert rounds.due_turns() == (_SAYO, _GEN, _MIO)
 
     def test_rounds_can_end_in_the_middle_of_a_round(self) -> None:
         """巡りの途中 (世界が終わった、など) でも、終わりとして止められる。"""
@@ -992,9 +994,130 @@ class TestStoppingAndResumingRounds:
 
         assert restored.stopped_as is RoundsStoppedAs.INTERRUPTED
 
-    def test_memento_interrupted_with_an_open_round_is_refused(self) -> None:
-        """開いている巡りがあるのに中断と書かれた memento は、RoundValidationException で断る。"""
+    def test_memento_interrupted_with_an_open_round_keeps_the_round_open(self) -> None:
+        """開いている巡りがある中断の memento から作り直すと、巡りは開いたまま、残りの手番も同じに残る (D2761)。"""
         memento = replace(turn_rounds_in_the_middle_of_round_two().memento(), stopped_as=RoundsStoppedAs.INTERRUPTED)
 
-        with pytest.raises(RoundValidationException):
-            TurnRounds.from_memento(memento)
+        restored = TurnRounds.from_memento(memento)
+
+        assert restored.memento() == memento
+        assert restored.due_turns() == turn_rounds_in_the_middle_of_round_two().due_turns()
+
+
+def _interrupted_with_gen_left_due() -> TurnRounds:
+    """1 巡り目でハル・サヨ・ミオが手を打ち、ゲンの手番だけを残して中断した巡り。"""
+    rounds = _rounds(round_limit=10)
+    rounds.open_round(_ALL_FREE)
+    rounds.begin_choosing(rounds.due_turns())
+    for person in (_HARU, _SAYO, _MIO):
+        rounds.finish_choosing(person)
+        rounds.finish_turn(person, Acted())
+    rounds.finish_choosing(_GEN)
+    rounds.leave_turn_due(_GEN)
+    rounds.stop(RoundsStoppedAs.INTERRUPTED)
+    rounds.clear_events()
+    return rounds
+
+
+class TestTurnsLeftDue:
+    """TurnRounds.leave_turn_due と take_up_round が、断られた人の手番だけを巡りに残し、続きでその手番から巡りを続けることを保証する (D2761)。"""
+
+    def test_turn_left_due_stays_in_the_round(self) -> None:
+        """ゲンの手番を残すと、巡りにはゲンの手番だけが残り、巡りは閉じられない。"""
+        rounds = _interrupted_with_gen_left_due()
+
+        assert rounds.due_turns() == (_GEN,)
+
+    def test_leaving_a_turn_due_is_not_counted_as_a_failure(self) -> None:
+        """手番を残すのは選べなかったことにならないので、TurnFinishedEvent を出さず、失敗の連続にも人ごとの失敗にも数えない。"""
+        rounds = _rounds()
+        for _ in range(3):
+            rounds.open_round({_GEN: FreeToAct()})
+            rounds.begin_choosing((_GEN,))
+            rounds.finish_choosing(_GEN)
+            rounds.leave_turn_due(_GEN)
+            rounds.stop(RoundsStoppedAs.INTERRUPTED)
+            rounds.resume(RoundCount(10))
+            rounds.take_up_round({_GEN: FreeToAct()})
+            rounds.finish_turn(_GEN, Acted())
+            rounds.close_round()
+
+        rounds.open_round({_GEN: FreeToAct()})
+
+        assert rounds.due_turns() == (_GEN,)
+        assert rounds.memento().failure_streak.reasons == ()
+        assert not any(
+            isinstance(e, TurnFinishedEvent) and isinstance(e.outcome, ChoiceFailed) for e in rounds.get_events()
+        )
+
+    def test_observation_held_for_the_person_left_due_is_passed_on_before_later_ones(self) -> None:
+        """ゲンが考えているあいだに届いた観測は、手番を残した時点で回り、そのあとに届いた観測より前に並ぶ。"""
+        rounds = _rounds()
+        rounds.open_round({_GEN: FreeToAct(), _MIO: FreeToAct()})
+        rounds.begin_choosing((_GEN, _MIO))
+        rounds.notice_observation(_GEN, _observation(False, body="考えているあいだの音"))
+        rounds.finish_choosing(_GEN)
+
+        rounds.leave_turn_due(_GEN)
+        rounds.notice_observation(_GEN, _observation(False, body="あとの音"))
+
+        assert _passed_on(rounds) == [(_GEN, "考えているあいだの音"), (_GEN, "あとの音")]
+
+    def test_turn_cannot_be_left_due_twice(self) -> None:
+        """手番を終えたハルの手番を残そうとすると TurnNotDueException で断る。"""
+        rounds = _rounds()
+        rounds.open_round(_ALL_FREE)
+        rounds.finish_turn(_HARU, Acted())
+
+        with pytest.raises(TurnNotDueException):
+            rounds.leave_turn_due(_HARU)
+
+    def test_resumed_round_is_taken_up_without_opening_a_new_one(self) -> None:
+        """中断した巡りを続けて take_up_round を呼ぶと、新しい巡りを開かず (RoundOpenedEvent を出さず)、ゲンの手番だけが回る。"""
+        rounds = _interrupted_with_gen_left_due()
+        rounds.resume(RoundCount(3))
+
+        rounds.take_up_round(_ALL_FREE)
+
+        assert rounds.due_turns() == (_GEN,)
+        assert not any(isinstance(e, RoundOpenedEvent) for e in rounds.get_events())
+
+    def test_people_who_acted_before_stopping_get_no_second_turn_in_the_round(self) -> None:
+        """続きの巡りでゲンが手を打つと巡りを閉じられ、ハル・サヨ・ミオはその巡りで 2 回目の手番をもらわない。閉じた巡りは 1 つになる。"""
+        rounds = _interrupted_with_gen_left_due()
+        rounds.resume(RoundCount(3))
+        rounds.take_up_round(_ALL_FREE)
+
+        rounds.finish_turn(_GEN, Acted())
+        rounds.close_round()
+
+        assert rounds.memento().closed_rounds == 1
+        finished = [e.person for e in rounds.get_events() if isinstance(e, TurnFinishedEvent)]
+        assert finished == [_GEN]
+
+    def test_resumed_round_counts_as_the_first_of_the_more_rounds(self) -> None:
+        """中断した巡りを 1 巡り延ばして続けると、残りの手番を回して巡りを閉じたところで上限で止まる。"""
+        rounds = _interrupted_with_gen_left_due()
+        rounds.resume(RoundCount(1))
+        rounds.take_up_round(_ALL_FREE)
+
+        rounds.finish_turn(_GEN, Acted())
+        rounds.close_round()
+
+        assert rounds.reason_to_stop() == RoundLimitReached()
+
+    def test_take_up_round_opens_a_new_round_when_none_is_open(self) -> None:
+        """開いている巡りが無いときの take_up_round は、open_round と同じく新しい巡りを開く。"""
+        rounds = _rounds()
+
+        rounds.take_up_round(_ALL_FREE)
+
+        assert rounds.due_turns() == (_HARU, _SAYO, _GEN, _MIO)
+        assert any(isinstance(e, RoundOpenedEvent) for e in rounds.get_events())
+
+    def test_stopped_round_is_not_taken_up(self) -> None:
+        """中断したまま続けていない巡りに take_up_round を呼ぶと、RoundsStoppedException で断る。"""
+        rounds = _interrupted_with_gen_left_due()
+
+        with pytest.raises(RoundsStoppedException):
+            rounds.take_up_round(_ALL_FREE)

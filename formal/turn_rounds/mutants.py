@@ -242,6 +242,48 @@ MUTANTS = [
         "resuming_at_once.cfg",
         "EndedWorldIsNotResumed",
     ),
+    (
+        "TurnRounds.leave_turn_due が、断られた人に預かった観測を渡さずに残す",
+        "              /\\ held' = [held EXCEPT ![p] = {}]\n              /\\ passedOn' = [x \\in Observations |-> IF x \\in mine",
+        "              /\\ held' = held\n              /\\ passedOn' = [x \\in Observations |-> IF x \\in mine",
+        "held_when_stopped.cfg",
+        "NothingHeldWhenStopped",
+    ),
+    (
+        "PlayRounds が、断られた人の手番を残さない (TurnRounds.leave_turn_due の代わりに何もしない)",
+        "              /\\ refused' = refused \\cup {p}\n",
+        "              /\\ refused' = refused\n",
+        "resuming_at_once.cfg",
+        "Deadlock",
+    ),
+    (
+        "TurnRounds.take_up_round が、中断した巡りの残りの手番を誰にも考えさせない",
+        "    /\\ choosing' = IF refused # {} THEN refused ELSE choosing\n",
+        "    /\\ choosing' = choosing\n",
+        "resuming_at_once.cfg",
+        "Deadlock",
+    ),
+    (
+        "TurnRounds.take_up_round が、中断した巡りで手を打った人にも、もう一度考えさせる",
+        "    /\\ choosing' = IF refused # {} THEN refused ELSE choosing\n",
+        "    /\\ choosing' = IF refused # {} THEN due ELSE choosing\n",
+        "resuming_at_once.cfg",
+        "TypeOK",
+    ),
+    (
+        "PlayRounds が、断られた人の手番を残したまま巡りを閉じて時間を進める",
+        "    /\\ finished = due\n",
+        "    /\\ finished \\cup refused = due /\\ choosing = {}\n",
+        "resuming_at_once.cfg",
+        "NoTimePassesWithTurnsLeft",
+    ),
+    (
+        "1 人ずつ考えるとき、断られた人を、まだ考えていない人として先頭に残す",
+        "            Order[i] \\in choosing /\\ \\A k \\in 1..(i - 1) : Order[k] \\notin choosing]",
+        "            Order[i] \\in due \\ finished /\\ \\A k \\in 1..(i - 1) : Order[k] \\notin due \\ finished]",
+        "resuming_one_by_one.cfg",
+        "Deadlock",
+    ),
 ]
 
 

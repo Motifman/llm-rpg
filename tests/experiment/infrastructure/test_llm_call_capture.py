@@ -530,3 +530,24 @@ class TestWritersTellingNoUsableReply:
         for error in (KeyError("bug"), ValueError("bug")):
             with pytest.raises(type(error), match="bug"):
                 write(error)
+
+    @pytest.mark.parametrize(
+        ("write", "told"),
+        [
+            (_write_episodes_after, EpisodeWritingGotNoUsableReply),
+            (_write_backstory_after, BackstoryWritingGotNoUsableReply),
+        ],
+        ids=["episodes", "backstory"],
+    )
+    def test_payment_refusal_is_marked_on_the_wrapped_error(
+        self, write: Callable[[Exception], None], told: type[Exception]
+    ) -> None:
+        """支払いの断り (LLM_PAYMENT_REQUIRED) を包んだ例外には refused_for_payment が付き、ほかの呼び出しの失敗や形の崩れには付かない。"""
+        refused = LlmApiCallException("LLM aux JSON completion failed: 402", error_code="LLM_PAYMENT_REQUIRED")
+        marks = []
+        for error in (refused, _EMPTY_REPLY):
+            with pytest.raises(told) as raised:
+                write(error)
+            marks.append(getattr(raised.value, "refused_for_payment"))
+
+        assert marks == [True, False]

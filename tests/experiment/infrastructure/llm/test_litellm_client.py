@@ -650,6 +650,38 @@ class TestLiteLLMClientInvokeExceptions:
         assert exc_info.value.error_code == "LLM_RATE_LIMIT"
         assert exc_info.value.cause is not None
 
+    @pytest.mark.parametrize(
+        "error",
+        [
+            pytest.param(
+                lambda ll: ll.APIError(402, "in_flight_budget_exhausted", "openrouter", "x"), id="api-error-402"
+            ),
+            pytest.param(lambda ll: ll.APIError(402, "insufficient credits", "openai", "x"), id="other-provider"),
+        ],
+    )
+    def test_http_402_raises_with_payment_required_code_without_retrying(self, client, error):
+        """提供元を問わず HTTP 402 が返ると、送り直さずに 1 回で、error_code が LLM_PAYMENT_REQUIRED の例外になる。"""
+        import litellm
+
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
+            m_litellm.completion.side_effect = error(litellm)
+            with pytest.raises(LlmApiCallException) as exc_info:
+                client.invoke(messages=[], tools=[], tool_choice="required")
+        assert exc_info.value.error_code == "LLM_PAYMENT_REQUIRED"
+        assert exc_info.value.refused_for_payment is True
+        assert m_litellm.completion.call_count == 1
+
+    def test_other_http_errors_are_not_payment_refusals(self, client):
+        """HTTP 500 の APIError は、支払いの断りにせず LLM_API_CALL_FAILED のままにする。"""
+        import litellm
+
+        with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:
+            m_litellm.completion.side_effect = litellm.APIError(500, "boom", "openrouter", "x")
+            with pytest.raises(LlmApiCallException) as exc_info:
+                client.invoke(messages=[], tools=[], tool_choice="required")
+        assert exc_info.value.error_code == "LLM_API_CALL_FAILED"
+        assert exc_info.value.refused_for_payment is False
+
     def test_generic_exception_raises_with_api_call_failed_code(self, client):
         """その他の例外のとき error_code が LLM_API_CALL_FAILED"""
         with patch("ai_rpg_world.experiment.infrastructure.llm.litellm_client.litellm") as m_litellm:

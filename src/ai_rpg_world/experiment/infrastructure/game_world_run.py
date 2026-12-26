@@ -33,7 +33,7 @@ from ai_rpg_world.experiment.infrastructure.murmuring_action_choosing import Mur
 from ai_rpg_world.experiment.infrastructure.outcomes_in_order_decided import OutcomeDecidedInOccurrence
 from ai_rpg_world.game_world.domain.person import Died
 from ai_rpg_world.game_world.infrastructure.scenario.scenario_loader import load_scenario
-from ai_rpg_world.play_session.application.play_rounds import WorldEnded
+from ai_rpg_world.play_session.application.play_rounds import ChoosingRefusedForPayment, WorldEnded
 from ai_rpg_world.play_session.domain.turn_rounds import ChoosingKeptFailing, RoundLimitReached
 
 GAME_WORLD = "game_world"
@@ -82,6 +82,9 @@ def run_summary(result: GameWorldPlayResult) -> dict[str, Any]:
             outcome = "ROUND_LIMIT_REACHED"
         case ChoosingKeptFailing():
             outcome = "CHOOSING_KEPT_FAILING"
+            reasons = list(reason.reasons)
+        case ChoosingRefusedForPayment():
+            outcome = "CHOOSING_REFUSED_FOR_PAYMENT"
             reasons = list(reason.reasons)
         case _:
             assert_never(reason)

@@ -10,10 +10,13 @@ from ai_rpg_world.game_world.application.settle_world_conditions import WorldCon
 from ai_rpg_world.game_world.domain.perception.perception_cause import TimePassed
 from ai_rpg_world.game_world.domain.value_object import PersonId, SpotId, WorldTick
 from ai_rpg_world.play_session.application.play_rounds import (
+    ChoosingRefusedForPayment,
     DiscardedChoice,
     FinishedTurn,
     PlayRoundsCommand,
     PlayStopped,
+    TakenTurn,
+    TurnRefusedForPayment,
     WorldEnded,
 )
 from ai_rpg_world.play_session.domain.turn_rounds import (
@@ -21,15 +24,19 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
     ChoosingKeptFailing,
     RoundClosedEvent,
+    RoundCount,
     RoundLimitReached,
+    RoundsStoppedAs,
     TurnFinishedEvent,
     TurnOutcome,
+    TurnRounds,
     Waited,
 )
 from tests.play_session.mine_village_session import WORLD, MineVillageSession, door_breaks_at
 
 _HARU, _SAYO, _GEN, _MIO = PersonId("haru"), PersonId("sayo"), PersonId("gen"), PersonId("mio")
 _EVERYONE = frozenset({_HARU, _SAYO, _GEN, _MIO})
+_PAYMENT_REFUSAL = "LlmApiCallException: LLM API call failed: 402 Payment Required"
 
 
 class _TurnTakersForTests:
@@ -42,8 +49,10 @@ class _TurnTakersForTests:
         during: Callable[[PersonId], None] = lambda person: None,
         discarded: tuple[DiscardedChoice, ...] = (),
         fails_to_let_go: bool = False,
+        refusing: frozenset[PersonId] = frozenset(),
     ) -> None:
         self.fails_to_let_go = fails_to_let_go
+        self._refusing = refusing
         self._outcomes = outcomes or {}
         self._during = during
         self._discarded = discarded
@@ -55,7 +64,9 @@ class _TurnTakersForTests:
         self.turns = _TurnsForTests(self, tuple(people), self._discarded)
         return self.turns
 
-    def finish(self, person: PersonId) -> FinishedTurn:
+    def finish(self, person: PersonId) -> TakenTurn:
+        if person in self._refusing:
+            return TurnRefusedForPayment(person, _PAYMENT_REFUSAL)
         self._during(person)
         self.finished.append(person)
         return FinishedTurn(person, self._outcomes.get(person, Acted()))
@@ -70,7 +81,7 @@ class _TurnsForTests:
         self._discarded = discarded
         self.let_go_count = 0
 
-    def __iter__(self) -> Iterator[FinishedTurn]:
+    def __iter__(self) -> Iterator[TakenTurn]:
         for person in self._people:
             yield self._takers.finish(person)
 
@@ -207,6 +218,76 @@ class TestPlayRoundsStops:
         assert stopped == PlayStopped(ChoosingKeptFailing(("Timeout: no reply",) * 8))
         assert len(takers.finished) == 12
         assert session.turn_rounds.get(WORLD).memento().open_round is None
+
+
+def _interrupt_and_resume(session: MineVillageSession) -> None:
+    def interrupt_and_resume(rounds: TurnRounds) -> None:
+        rounds.stop(RoundsStoppedAs.INTERRUPTED)
+        rounds.resume(RoundCount(3))
+
+    rounds = session.turn_rounds.get(WORLD)
+    interrupt_and_resume(rounds)
+    session.turn_rounds.save(rounds)
+
+
+class TestPlayRoundsStopsOnPaymentRefusal:
+    """PlayRounds が、支払いを理由に断られた人の手番を巡りに残し、時間を進めずに止まり、続きでその手番から回すことを保証する (D2761)。"""
+
+    def test_refused_turn_stops_the_play_without_closing_the_round(self) -> None:
+        """1 巡り目でゲンが断られると、ほかの 3 人は手を打ち、巡りを閉じず時間も進めずに、理由を持つ ChoosingRefusedForPayment で止まる。"""
+        session = MineVillageSession().started()
+        before = _now(session)
+        takers = _TurnTakersForTests(refusing=frozenset({_GEN}))
+
+        stopped = session.play_rounds(takers)(PlayRoundsCommand(WORLD))
+
+        assert stopped == PlayStopped(ChoosingRefusedForPayment((_PAYMENT_REFUSAL,)))
+        assert set(takers.finished) == {_HARU, _SAYO, _MIO}
+        assert _now(session) == before
+        assert session.turn_rounds.get(WORLD).due_turns() == (_GEN,)
+
+    def test_resumed_play_starts_with_the_refused_turn(self) -> None:
+        """止まった遊びを続けると、最初にゲンだけに手番を頼み、巡りを閉じて時間を 1 進め、そのあとは 4 人に頼む。"""
+        session = MineVillageSession(round_limit=2).started()
+        before = _now(session)
+        session.play_rounds(_TurnTakersForTests(refusing=frozenset({_GEN})))(PlayRoundsCommand(WORLD))
+        _interrupt_and_resume(session)
+        takers = _TurnTakersForTests()
+
+        stopped = session.play_rounds(takers)(PlayRoundsCommand(WORLD))
+
+        assert takers.asked[:2] == [frozenset({_GEN}), _EVERYONE]
+        assert stopped == PlayStopped(RoundLimitReached())
+        assert _now(session).value - before.value == 3
+
+    def test_refused_again_after_resuming_stops_at_once_each_time(self) -> None:
+        """続けてもまたゲンが断られると、そのたびにゲンだけに頼んで時間を進めずに止まり、3 回繰り返しても手番を終えた記録は増えない。"""
+        session = MineVillageSession().started()
+        session.play_rounds(_TurnTakersForTests(refusing=frozenset({_GEN})))(PlayRoundsCommand(WORLD))
+        before = _now(session)
+        open_round_before = session.turn_rounds.get(WORLD).memento().open_round
+
+        results = []
+        for _ in range(3):
+            _interrupt_and_resume(session)
+            takers = _TurnTakersForTests(refusing=frozenset({_GEN}))
+            results.append((session.play_rounds(takers)(PlayRoundsCommand(WORLD)), takers.asked))
+
+        assert results == [(PlayStopped(ChoosingRefusedForPayment((_PAYMENT_REFUSAL,))), [frozenset({_GEN})])] * 3
+        assert _now(session) == before
+        assert session.turn_rounds.get(WORLD).memento().open_round == open_round_before
+
+    def test_transient_failure_in_the_same_round_is_still_counted(self) -> None:
+        """同じ巡りでハル・サヨ・ミオが一時的な失敗、ゲンが支払いの断りを受けると、失敗の連続にはハル・サヨ・ミオの 3 件だけが数えられる。"""
+        session = MineVillageSession().started()
+        failed = ChoiceFailed("Timeout: no reply")
+        takers = _TurnTakersForTests(
+            outcomes={person: failed for person in (_HARU, _SAYO, _MIO)}, refusing=frozenset({_GEN})
+        )
+
+        session.play_rounds(takers)(PlayRoundsCommand(WORLD))
+
+        assert session.turn_rounds.get(WORLD).memento().failure_streak.reasons == ("Timeout: no reply",) * 3
 
 
 class TestPlayRoundsTurns:

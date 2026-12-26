@@ -20,11 +20,14 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 - **世界が終わったあとに、巡りは続かない** (`NoRoundAfterTheWorldEnds`)。
 - **巡りの頭で動けない人には、その巡りの手番が回らない** (`UnablePeopleGetNoTurn`)。巡りの途中で倒れた人には手番が残り、その人の行為は世界の側が断る。
 - **行為の途中の人に手番が回るのは、呼ばれたときだけ** (`MiddleTurnOnlyWhenCalled`)。手番の無い巡り (気を失っていた、移動していた) に届いた呼びかけは、その次の巡りまでで消える。いつまでも持ち越されない。
-- **巡りの途中で止まるのは、世界が終わったときだけ** (`OnlyTheWorldEndingStopsMidRound`)。選べない失敗が続いたときは、その巡りを閉じてから止まる。
+- **巡りの途中で、考えている人を手放して止まるのは、世界が終わったときだけ** (`OnlyTheWorldEndingStopsMidRound`)。選べない失敗が続いたときは、その巡りを閉じてから止まる。
 - **1 つの巡りの中の失敗だけでは諦めない** (`NobodyGivesUpWithinOneRound`)。同じ巡りで誰かが選べたあとや、諦めた run を続けた最初の巡りで、諦めることは無い。
-- **続きから回した run は、巡りを 1 つも回さずに止まることが無い** (`ResumedPlayDoesNotStopAtOnce`)。
+- **続きから回した run は、巡りを 1 つも回さずに止まることが無い** (`ResumedPlayDoesNotStopAtOnce`)。支払いの断りで開いたまま止めた巡りを続けるときは見ない。続けてもまた断られれば、すぐ止まるのが決まり (D2761)。
 - **諦めた run を続けたら、自分で待つと決めたことの無い人は、手が空いていれば最初の巡りで手番になる** (`EveryoneWhoOnlyFailedActsAfterResuming`)。失敗で入った待ちを残さない。
 - **世界が終わった run は続けられない** (`EndedWorldIsNotResumed`)。
+- **巡りを開いたまま止まるのは、世界が終わったときか、支払いを理由に断られた人の手番が残っているときだけ** (`RoundLeftOpenOnlyForAReason`)。
+- **手番の残った巡りを閉じない** (`NoTimePassesWithTurnsLeft`)。支払いを理由に断られた人の手番が残るあいだは、時間が進まない。
+- **断られた人の手番は、巡りに残り、考えている人とは重ならない** (`TypeOK` の `refused`)。続きでは、その人たちだけが考え、先に手を打った人は、その巡りで 2 回目の手番をもらわない (`TypeOK` の `choosing \subseteq due \ finished`)。
 - **止まらなくなる状態が無い。** TLC の deadlock 検査で見る。巡りが閉じられない、誰も手を打てない、といった状態のこと。
 
 並べて考える (`BeingsTakingTurnsAtOnce`) と、手は考え終わった順に確定する。その順によって、誰の観測を預かるか、誰が待つか、いつ止まるかが変わる。順の組み合わせをすべてたどるため、TLC (TLA+ のモデル検査器) を使う。
@@ -59,20 +62,20 @@ sync commit: ba880db4f1d67a7147c2cfcac6453a32bc07efb1
 
 ```bash
 formal/turn_rounds/check.sh            # 7 つの設定。1 分ほど
-formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル 33 個が捕まることも確かめる。100 秒ほど
+formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル 39 個が捕まることも確かめる。100 秒ほど
 ```
 
 同時に 2 つ回さない。ログと TLC の作業用の置き場所 (`out/`) を共有しているので、正しいモデルでも `FAIL ... got error` になることがある。
 
 | 行 | 意味 |
 |---|---|
-| `OK at_once.cfg twelve-safety-properties holds` | 並べて考えるとき、上の性質のうち `NothingHeldWhenStopped` と、その下の 5 つを除く 12 個が成り立ち、止まらなくなる状態も無い |
+| `OK at_once.cfg twelve-safety-properties holds` | 並べて考えるとき、上の性質のうち `NothingHeldWhenStopped` と、その下の 5 つと、支払いの断りの 3 つを除く 12 個が成り立ち、止まらなくなる状態も無い |
 | `OK at_once_three_people.cfg twelve-safety-properties holds` | 3 人で並べて考えるときも同じ。1 人に観測が 2 つ預かられる状態は、この設定で見る |
 | `OK one_by_one.cfg twelve-safety-properties holds` | 1 人ずつ考えるときも同じ。並べて考えるときの順のうち、手番の並びのとおりに考え終わるものだけをたどる |
 | `OK one_by_one_longer_rest.cfg twelve-safety-properties holds` | 待つ人を起こす巡り数が 2 のときも同じ。1 のままでは、巡り数の設定を見ずに起こす誤りが見えない |
-| `OK held_when_stopped.cfg NothingHeldWhenStopped holds` | 巡りの途中で止まっても、預かった観測は残らない (F1 の直し) |
-| `OK resuming_at_once.cfg eighteen-safety-properties holds` | 並べて考え、一度だけ続きから回すとき、上の性質がすべて成り立つ。諦めて止めた run と、巡りの上限で止めた run の両方を続ける |
-| `OK resuming_one_by_one.cfg eighteen-safety-properties holds` | 1 人ずつ考えるときも同じ |
+| `OK held_when_stopped.cfg NothingHeldWhenStopped holds` | 巡りの途中で止まっても、預かった観測は残らない (F1 の直し)。支払いの断りで止まるときも見る |
+| `OK resuming_at_once.cfg twenty-safety-properties holds` | 並べて考え、一度だけ続きから回すとき、上の性質がすべて成り立つ。諦めて止めた run、巡りの上限で止めた run、支払いの断りで巡りを開いたまま止めた run を続ける |
+| `OK resuming_one_by_one.cfg twenty-safety-properties holds` | 1 人ずつ考えるときも同じ |
 | `FAIL ... got deadlock` | 止まらなくなる状態がある。反例は `formal/turn_rounds/out/<設定>.log` |
 | `FAIL ...` | 期待と違う。反例は `formal/turn_rounds/out/<設定>.log` |
 | `covered code changed since sync commit ...` | 対象のコードが変わった。モデルがまだ合っているかを確かめる |
@@ -112,6 +115,14 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433 。決まりと理由は 
 
 本物の run の配線では、`tests/experiment/infrastructure/test_play_resumes_after_choosing_kept_failing.py` が見る。
 
+### F3: 支払いを理由に断られても、手番を失い、世界が進んだ (直した)
+
+Issue: https://github.com/Motifman/llm-rpg/issues/2761 。決まりと理由は [D2761](../../../docs/design_decisions/D2761.md)。
+
+402 の断りは一時的な失敗と同じく、選べなかった手番として数えられ、巡りを閉じて時間が進んでいた。いまは、断られた人の手番を巡りに残し (`TurnRounds.leave_turn_due`)、ほかの人の手を待ってから、巡りを開いたまま中断する。続きは `TurnRounds.take_up_round` が、開いている巡りの残りの手番から回す。モデルでは `RefuseTurn`、`StopForRefusal`、`Resume` の `refused # {}` の枝に当たる。`MayRefuse` が `TRUE` の設定 (`held_when_stopped.cfg` と `resuming_*.cfg`) でだけ起きる。
+
+本物の run の配線では、`tests/experiment/infrastructure/test_play_resumes_after_payment_refusal.py` が見る。
+
 ## モデルとコードの対応
 
 | モデル | コード |
@@ -120,7 +131,10 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433 。決まりと理由は 
 | `OpenRound` | `TurnRounds.open_round`。`waiting` を `WaitingPeople.woken_after` で起こす。手番 (`due`) は、手が空いていて待っていない人と、行為の途中で呼ばれている人。`held` を空にし、`addressed` を `due` に絞る |
 | `r \in [People -> Readiness]` | `CheckReadinessToAct` の結果。移動の途中 (`TravellingBetweenSpots`) と動けない (`UnableToAct`) は `"unable"` にまとめた |
 | `choosing' = d` | `BeingTurnSteps.begin_choosing`。並べて考えるときも 1 人ずつ考えるときも、巡りの頭で全員の場面を組み、全員を考えている人にする |
-| `TakeTurn` の `p \in choosing` | 考え終わった人。並べて考えるときは `as_completed` の順で、考えている人の誰からでも。1 人ずつ考えるとき (`FirstRemaining`) は `due` の並びの先頭 |
+| `TakeTurn` の `p \in choosing` | 考え終わった人。並べて考えるときは `as_completed` の順で、考えている人の誰からでも。1 人ずつ考えるとき (`FirstRemaining`) は、まだ考えている人のうち `due` の並びの先頭。断られた人は考えている人から外れるので、次の人に進む |
+| `RefuseTurn` | `BeingTurnSteps.take_turn` が `ActionChoosingRefusedForPayment` を受けて `TurnRefusedForPayment` を返し、`PlayRounds` が `TurnRounds.leave_turn_due` を呼ぶ。考えるのをやめさせ、預かった観測を渡す。手番を終えず、失敗も数えず、世界にも触れない |
+| `StopForRefusal` | 巡りの全員の返事が返ったあと、断られた人がいれば、`PlayRounds._play_one_round` が巡りを閉じずに `PlayStopped(ChoosingRefusedForPayment(...))` を返す。`GameWorldPlay._stopped_as` は中断にする |
+| `refused` | この巡りで断られ、手番が残っている人。コードには対応する欄が無く、`OpenRound` の `due` から `finished` を引いた残りに当たる |
 | `TakeTurn` の `emit`、`q`、`wk`、`cl`、`ended` | `_carry_out` で世界が出す観測を、1 人に 1 つまで。`wants_wake` と `addressed_to_self` を持つ。手を打った本人に届くこともある (自分の行為で別の場所へ移され、着いた場面を見る、など)。本人はもう考えていないので、すぐに渡る。自分の行為で自分に届いた呼びかけと目立つ出来事は、次の手番を約束しない。観測と世界の終わりは、手を打った (`Acted` / `Waited`) ときだけ。`ChoseNoAction` と `ChoiceFailed` では世界に触れない。`ChoiceFailed` になるのは LLM の呼び出しの失敗 (`ActionChoosingCallFailed`) だけで、ほかの例外は run を止める |
 | `isHeld` / `passedNow` | `TurnRounds.notice_observation`。考えている人宛てなら預け、そうでなければ `_pass_on` |
 | `TakeTurn` の後半 | `TurnRounds.finish_turn`。`finish_choosing`、`addressed` から本人を外す、結果ごとの待ちと失敗の数え、預かった観測を渡す (`_pass_on`) の順 |
@@ -130,7 +144,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433 。決まりと理由は 
 | `phase' = "stopping"` (巡りの途中) | `PlayRounds._play_one_round` が `PlayStopped(reason, turns.let_go())` を返す |
 | `LetEveryoneStopChoosing` | `EndPlaySession` が、環境を離れさせる前に呼ぶ `TurnRounds.let_everyone_stop_choosing`。`finish_turn` は呼ばないので、手番を終えた人も失敗の数えも変わらない。コードは巡りの切れ目で終わったときにも呼ぶ。そのとき預かりは無いので、モデルの `StopBetweenRounds` は直接 `"stopped"` へ進む |
 | `CloseRound` | `TurnRounds.close_round` と、時間を進めること (`AcceptWorldTimePassage`) を 1 つの確定で行う。時間を進めたあとの片付けで世界が終わることがあり、誰か 1 人に観測が 1 つ届くことがある。そのとき考えている人はいないので、観測はそのまま渡る |
-| `Resume`、`roundLimit` | `_resumable_from` の確かめのあとの `ResumePlaySession` と `TurnRounds.resume`。上限を、閉じた巡りに `MaxRounds` を足した数へ延ばす。諦めて止めた巡りなら、`ChoiceFailureStreak` と `FailuresByPerson` を空にし、失敗で入った待ちを消す (`WaitingPeople.without_waits_for`)。環境に入り直すことは省いた |
+| `Resume`、`roundLimit` | `_resumable_from` の確かめのあとの `ResumePlaySession` と `TurnRounds.resume`。断られた人の手番が残っていれば、`TurnRounds.take_up_round` が巡りを開き直さずに続け、その人たちだけが考える (`phase' = "open"`)。考える場面を組み直すので、その人たちへの呼びかけと目立つ出来事は、続きの手番で受け取ったことにする (`calledPending`、`wokenPending` から外す)。上限を、閉じた巡りに `MaxRounds` を足した数へ延ばす。諦めて止めた巡りなら、`ChoiceFailureStreak` と `FailuresByPerson` を空にし、失敗で入った待ちを消す (`WaitingPeople.without_waits_for`)。環境に入り直すことは省いた |
 | `waitingAfterFailing` | `WaitingSince.reason` が `WAITING_AFTER_CHOICES_KEPT_FAILING` の人 |
 | `MaxResumes` | 続きから回す回数の上限 |
 | `skippedFree`、`calledPending`、`callMissed`、`wokenPending`、`wakeMissed`、`uncalledTurn`、`restLeft`、`restCutShort`、`unableTurn`、`restReason`、`skippedWithoutReason`、`passedWhileChoosing`、`justResumed`、`everChoseToWait`、`someoneChose`、`gaveUpWithinOneRound`、`stillSkippedAfterResuming` | モデルだけの記録。性質を書くために使う |
@@ -154,13 +168,14 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2433 。決まりと理由は 
 - **巡りの途中の例外は省いた。** 場面を組めないときと、選んだ手を記憶に残せないときも、その人の失敗には数えず、例外として run を止める。預かりは渡されない (F1 の節の終わり)。
 - **続けて選べなかった人が待つことは、性質にしていない。** モデルには入れている。待ち始めたかどうかを決めるには、コードと同じ数え方で失敗を数えるしかなく、独立に書けないため。`RestEndsOnlyForAReason` が見るのは、自分で待つと決めた人だけ。
 - **いつ失敗の連続で止めるかは、性質にしていない。** 1 つの巡りの中の失敗だけでは諦めないことだけを見る。モデルには入れているので、ほかの性質と混ざる順は確かめている。止めるかどうかは、考え終わった順で変わる。たとえば、ある巡りでハルが失敗し、ミオが選べたとする。ミオが後に終われば、連続は切れる。ハルが後に終われば、連続は 1 から続く。これは決まりそのもので、正しい答えをコードと独立に書けないため。
+- **支払いの断りを失敗に数えないことは、性質にしていない。** `RefuseTurn` は数えを変えないが、数えないことを独立に書けないため。捕まえるのは単体の試験 (`tests/play_session/application/test_play_rounds.py` の `test_transient_failure_in_the_same_round_is_still_counted`)。
 - **続けるときに失敗の数えを消すことは、モデルでは捕まらない。** `Resume` で `streak` や `failures` を消し忘れても、続きから回す 2 つの設定はどちらも通る。捕まえるのは単体の試験 (`tests/play_session/domain/test_turn_rounds.py` の `test_rounds_resumed_after_giving_up_count_failures_from_the_start` と `test_rounds_resumed_after_giving_up_count_each_persons_failures_from_the_start`)。
 
 ## 範囲
 
 人 2 人、巡り 4 つ、観測 3 つまでを、並べて考える場合と 1 人ずつ考える場合で、すべてたどる。`one_by_one_longer_rest.cfg` は 1 人ずつ考える場合だけを、`at_once_three_people.cfg` は並べて考える場合だけを、上の「大きさ」の範囲でたどる。これより大きな run での振る舞いは保証しない。
 
-`--mutants` の 33 個の変異は、待つ人を巡りの数で起こすことと目立つ出来事で起こすこと、待つと決めた人を早く起こさないこと、動けない人に手番を回さないこと、待つ理由の無い人を飛ばさないこと、考えている最中の人に渡さないこと、世界が終わったあとに巡りを始めないこと、呼ばれたときの手番、呼びかけを持ち越さないこと、預かりの受け渡し、観測を 2 回渡さないことと捨てないこと、2 つ以上預かった観測をすべて渡すこと、止まるときに残りの人の考えるのをやめさせてから預かりを渡すこと、失敗の連続では巡りの途中で止まらないこと、続けるときに諦めた印・失敗がまたがった巡り・失敗で入った待ちを消すこと、続けるときに自分で決めた待ちを残すこと、続けるときに上限を延ばすこと、世界が終わった run を続けないこと、止まらなくなる状態、自分の行為で自分に届いた呼びかけ、失敗の連続が切れること、をそれぞれ落とす。何回失敗したら止めるかを落とす変異は無い。上の「省いたもの」のとおり、その数は性質にしていない。
+`--mutants` の 39 個の変異は、待つ人を巡りの数で起こすことと目立つ出来事で起こすこと、待つと決めた人を早く起こさないこと、動けない人に手番を回さないこと、待つ理由の無い人を飛ばさないこと、考えている最中の人に渡さないこと、世界が終わったあとに巡りを始めないこと、呼ばれたときの手番、呼びかけを持ち越さないこと、預かりの受け渡し、観測を 2 回渡さないことと捨てないこと、2 つ以上預かった観測をすべて渡すこと、止まるときに残りの人の考えるのをやめさせてから預かりを渡すこと、失敗の連続では巡りの途中で止まらないこと、続けるときに諦めた印・失敗がまたがった巡り・失敗で入った待ちを消すこと、続けるときに自分で決めた待ちを残すこと、続けるときに上限を延ばすこと、世界が終わった run を続けないこと、止まらなくなる状態、自分の行為で自分に届いた呼びかけ、失敗の連続が切れること、断られた人に預かった観測を渡すこと、断られた人の手番を残すこと、続きでその手番の人に考えさせること、続きで手を打った人に考えさせないこと、手番の残った巡りを閉じないこと、1 人ずつ考えるときに断られた人を飛ばすこと、をそれぞれ落とす。何回失敗したら止めるかを落とす変異は無い。上の「省いたもの」のとおり、その数は性質にしていない。
 
 性質を足したら、それを破る変異も足す。失敗の連続で止まるときに預かりが無いことを見る性質 (いまは無い) は、はじめ 2 人の設定に足したとき、通っていたが何も確かめていなかった。変異が捕まらないことで分かった。
 

@@ -12,6 +12,7 @@ import pytest
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
     ActionChoosingCompletion,
+    ActionChoosingRefusedForPayment,
     ActionChoosingReply,
     ToolCallReply,
 )
@@ -43,6 +44,7 @@ from ai_rpg_world.game_world.domain.value_object.readiness_to_act import FreeToA
 from ai_rpg_world.game_world.domain.whereabouts import AtSpot, OpenArea, PersonBody
 from ai_rpg_world.play_session.application.beings_taking_turns import BeingsTakingTurnsAtOnce
 from ai_rpg_world.play_session.application.play_rounds import (
+    ChoosingRefusedForPayment,
     DiscardedChoice,
     PlayRoundsCommand,
     PlayStopped,
@@ -52,8 +54,10 @@ from ai_rpg_world.play_session.domain.turn_rounds import (
     ChoiceFailed,
     ChoseNoAction,
     ObservationPassedOnEvent,
+    RoundCount,
     RoundLimitReached,
     RoundOpenedEvent,
+    RoundsStoppedAs,
     SkippedTurn,
     TurnFinishedEvent,
     TurnSkipReason,
@@ -1469,3 +1473,107 @@ class TestClosingComesFromTheWorld:
         content = completion.calls[0].messages[-1]["content"]
         assert "【直近の出来事】\n観測（世界から届いた事象）と、あなた自身の行動が時系列に並ぶ。\n" in content
         assert "行動の結果" not in content
+
+
+_REFUSED_FOR_PAYMENT = "LlmApiCallException: LLM API call failed: 402 Payment Required"
+_SAYO_SPEAKS = _reply("speak", "sayo_speaks", reach="ふつうの声で話す", content="灯りを点けよう")
+_SAYOS_WORDS = "サヨが「灯りを点けよう」と言った。"
+
+
+def _interrupt_and_resume(session: MineVillageSession) -> None:
+    rounds = session.turn_rounds.get(WORLD)
+    rounds.stop(RoundsStoppedAs.INTERRUPTED)
+    rounds.resume(RoundCount(1))
+    session.turn_rounds.save(rounds)
+
+
+def _gens_perceptions(session: MineVillageSession, body: str) -> int:
+    return sum(
+        1
+        for e in session.short_term_memories.get(BeingId(_GEN.value)).unsummarized()
+        if isinstance(e, Perception) and e.observation.body == body
+    )
+
+
+class TestStoppingOnPaymentRefusalWhileThinkingAtOnce:
+    """並べて考える 4 人のうちゲンが支払いを理由に断られたとき、ゲンの手番だけを残して止まり、続きでその手番から回ることを保証する (D2761)。"""
+
+    def _refused_while_sayo_speaks(self) -> tuple[MineVillageSession, PlayStopped, WorldTick]:
+        session = MineVillageSession(round_limit=1, delivers_world_events=True).started()
+        before = session.scope.run(lambda world: world.clock().now())
+        completion = _ThinkingAtOnce(
+            {
+                _SAYO: [_Planned(_SAYO_SPEAKS)],
+                _GEN: [
+                    _Planned(
+                        ActionChoosingRefusedForPayment(_REFUSED_FOR_PAYMENT),
+                        returns_after=_has_finished(session, _SAYO),
+                    )
+                ],
+            }
+        )
+        stopped = session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
+        assert completion.timed_out == []
+        return session, stopped, before
+
+    def test_refused_turn_stops_the_play_and_the_others_act(self) -> None:
+        """ゲンが断られると、ほかの 3 人の手は確定し、ゲンには手番を終えた記録も試みも無く、時間を進めずに ChoosingRefusedForPayment で止まる。"""
+        session, stopped, before = self._refused_while_sayo_speaks()
+
+        assert stopped == PlayStopped(ChoosingRefusedForPayment((_REFUSED_FOR_PAYMENT,)))
+        assert {e.person for e in _finished_turns(session)} == {_HARU, _SAYO, _MIO}
+        assert _answered_attempts(session, _GEN) == []
+        assert session.scope.run(lambda world: world.clock().now()) == before
+        assert session.turn_rounds.get(WORLD).due_turns() == (_GEN,)
+
+    def test_what_gen_perceived_while_refused_reaches_him_once(self) -> None:
+        """ゲンが考えているあいだに確定したサヨの言葉は、断られたあとでゲンの短期記憶に 1 回だけ入る。"""
+        session, _, _ = self._refused_while_sayo_speaks()
+
+        assert _gens_perceptions(session, _SAYOS_WORDS) == 1
+
+    def test_resumed_play_asks_only_gen_and_he_sees_what_the_others_did_once(self) -> None:
+        """止まった遊びを続けると、その巡りではゲンだけに頼み、ゲンのプロンプトにはサヨの言葉が 1 回だけ出る。ほかの人は同じ巡りで 2 回目の手番をもらわない。"""
+        session, _, before = self._refused_while_sayo_speaks()
+        _interrupt_and_resume(session)
+        completion = _ThinkingAtOnce({})
+
+        stopped = session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
+
+        assert stopped == PlayStopped(RoundLimitReached())
+        assert completion.asked == [_GEN]
+        [(_, gens_prompt)] = completion.prompts
+        assert gens_prompt.count(_SAYOS_WORDS) == 1
+        assert _gens_perceptions(session, _SAYOS_WORDS) == 1
+        assert [e.person for e in _finished_turns(session)].count(_SAYO) == 1
+        assert session.scope.run(lambda world: world.clock().now()).value - before.value == 1
+
+    def test_refused_again_after_resuming_changes_nothing(self) -> None:
+        """続けてもゲンがまた断られると、時間を進めずにすぐ止まり、3 回繰り返してもゲンの手番は残ったまま、サヨの言葉も 1 回しか入らない。"""
+        session, _, before = self._refused_while_sayo_speaks()
+
+        for _ in range(3):
+            _interrupt_and_resume(session)
+            completion = _ThinkingAtOnce({_GEN: [_Planned(ActionChoosingRefusedForPayment(_REFUSED_FOR_PAYMENT))]})
+            stopped = session.play_rounds(session.beings_taking_turns_at_once(completion))(PlayRoundsCommand(WORLD))
+            assert (stopped, completion.asked) == (
+                PlayStopped(ChoosingRefusedForPayment((_REFUSED_FOR_PAYMENT,))),
+                [_GEN],
+            )
+
+        assert session.scope.run(lambda world: world.clock().now()) == before
+        assert session.turn_rounds.get(WORLD).due_turns() == (_GEN,)
+        assert {e.person for e in _finished_turns(session)} == {_HARU, _SAYO, _MIO}
+        assert _gens_perceptions(session, _SAYOS_WORDS) == 1
+
+    def test_refused_turn_one_by_one_also_keeps_the_turn(self) -> None:
+        """1 人ずつ回すときもゲンの手番だけが残り、ほかの 3 人には頼んで手を確定させる。"""
+        session = MineVillageSession(round_limit=1).started()
+        completion = _ThinkingAtOnce({_GEN: [_Planned(ActionChoosingRefusedForPayment(_REFUSED_FOR_PAYMENT))]})
+
+        stopped = session.play_rounds(session.beings_taking_turns(completion))(PlayRoundsCommand(WORLD))
+
+        assert stopped == PlayStopped(ChoosingRefusedForPayment((_REFUSED_FOR_PAYMENT,)))
+        assert {e.person for e in _finished_turns(session)} == {_HARU, _SAYO, _MIO}
+        assert session.turn_rounds.get(WORLD).due_turns() == (_GEN,)
+        assert sorted(p.value for p in completion.asked) == ["gen", "haru", "mio", "sayo"]

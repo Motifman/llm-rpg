@@ -169,8 +169,6 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             raise RoundValidationException(
                 f"the open round must follow the {closed} closed rounds, got round {memento.open_round.number}"
             )
-        if memento.stopped_as is RoundsStoppedAs.INTERRUPTED and memento.open_round is not None:
-            raise RoundValidationException(f"rounds were interrupted while round {closed + 1} was open")
         if any(waiting.since_round > closed + 1 for waiting in memento.waiting.by_person.values()):
             raise RoundValidationException(f"someone started waiting after round {closed + 1}, the current round")
         rounds = cls(memento.world, round_limit=memento.round_limit, wake_waiting_after=memento.wake_waiting_after)
@@ -212,18 +210,14 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             raise RoundsStoppedException(
                 f"rounds of {self._world.value} were already stopped as {self._stopped_as.value}"
             )
-        # 中断は続きから回すためのものなので、巡りの切れ目にだけ置く。途中で止めると、開き直して半分の巡りを続けられない
-        if how is RoundsStoppedAs.INTERRUPTED and self._open is not None:
-            raise RoundLeftOpenException(
-                f"round {self._current_round} of {self._world.value} is open; it cannot be interrupted"
-            )
         self._stopped_as = how
 
     def resume(self, more_rounds: RoundCount) -> None:
         # 止めずに落ちた run は、世界と Being の記憶がどこで食い違っているか分からないので、続けない
         if self._stopped_as is None:
             raise RoundsStillRunningException(f"rounds of {self._world.value} were not stopped, so they cannot resume")
-        if self._open is not None:
+        # 終わりで止めた巡りは、全員が環境を離れたあとなので、残りの手番を回せない。中断した巡りは残りの手番から続ける (D2761)
+        if self._open is not None and self._stopped_as is RoundsStoppedAs.ENDED:
             raise RoundLeftOpenException(f"round {self._current_round} of {self._world.value} was left open")
         self._stopped_as = None
         self._round_limit = RoundCount(self._closed_rounds + more_rounds.value)
@@ -252,6 +246,12 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
                 skipped=tuple(SkippedTurn(person, reason) for person, reason in skips.items() if reason is not None),
             )
         )
+
+    def take_up_round(self, readiness: Mapping[PersonId, ReadinessToAct]) -> None:
+        # 支払いの断りで中断した巡りは開いたままなので、開き直さずに残りの手番を続ける (D2761)
+        if self._open is not None and self._stopped_as is None:
+            return
+        self.open_round(readiness)
 
     def due_turns(self) -> tuple[PersonId, ...]:
         return self._opened().remaining()
@@ -298,6 +298,14 @@ class TurnRounds(AggregateRoot[TurnRoundsEvent]):
             )
         )
         # 消したあとで数えるので、選んでいるあいだに届いた呼びかけは次の巡りに残る
+        held = self._held.held_for(person)
+        self._held = self._held.released(person)
+        for observation in held:
+            self._pass_on(person, observation)
+
+    def leave_turn_due(self, person: PersonId) -> None:
+        self._opened().check_turn_left(person)
+        # 手番は残しても考えるのはやめたので、預かった観測は、あとから届く観測より先に、ここで渡す
         held = self._held.held_for(person)
         self._held = self._held.released(person)
         for observation in held:

@@ -135,7 +135,13 @@ from ai_rpg_world.play_session.application.hand_observation_to_being import Hand
 from ai_rpg_world.play_session.application.handlers.pass_observation_to_being_handler import (
     PassObservationToBeingHandler,
 )
-from ai_rpg_world.play_session.application.play_rounds import PlayRounds, PlayRoundsCommand, PlayStopped, WorldEnded
+from ai_rpg_world.play_session.application.play_rounds import (
+    ChoosingRefusedForPayment,
+    PlayRounds,
+    PlayRoundsCommand,
+    PlayStopped,
+    WorldEnded,
+)
 from ai_rpg_world.play_session.application.play_state_store import PlayScope, PlayStateSession
 from ai_rpg_world.play_session.application.resume_play_session import ResumePlaySession, ResumePlaySessionCommand
 from ai_rpg_world.play_session.application.start_play_session import StartPlaySession, StartPlaySessionCommand
@@ -479,6 +485,8 @@ class GameWorldPlay:
         if resuming:
             try:
                 self._closed_rounds_at_start = self._resumable_from()
+                # 中断した巡りを続けるときは巡りを開かないので、開いたときに覚える tick を、ここで覚える
+                self._last_tick = self._closed_rounds_at_start
             except BaseException:
                 self._world_file.close()
                 self._beings_store.close()
@@ -567,10 +575,10 @@ class GameWorldPlay:
             )
         if self._world_has_ended(WorldHasEndedCommand()):
             raise ResumeRefusedError(f"the world has ended in {self.world.value}; there is nothing left to resume")
-        if rounds.open_round is not None:
+        if rounds.open_round is not None and rounds.stopped_as is RoundsStoppedAs.ENDED:
             raise ResumeRefusedError(
                 f"world.sqlite was stopped in the middle of round {rounds.open_round.number}; "
-                "only a run stopped between rounds can be resumed"
+                "only a run stopped between rounds or interrupted can be resumed"
             )
         closed = rounds.closed_rounds
         cast_names = {member.being_id: member.being_name for member in members}
@@ -601,7 +609,7 @@ class GameWorldPlay:
         match stopped.reason:
             case WorldEnded():
                 return RoundsStoppedAs.ENDED
-            case ChoosingKeptFailing():
+            case ChoosingKeptFailing() | ChoosingRefusedForPayment():
                 # 世界は続いているので、環境を離れさせない。離れさせると、落ちている LLM に書き起こしまで頼むことになる
                 return RoundsStoppedAs.INTERRUPTED
             case RoundLimitReached():

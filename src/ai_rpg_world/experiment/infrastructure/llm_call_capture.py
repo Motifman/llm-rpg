@@ -290,6 +290,10 @@ def captured_backstory_writing(client: LiteLLMClient, capture: LlmCallCapture) -
     return lambda messages: client.complete_short_term_summary_json(messages, prompt_capture_context=capture.capture())
 
 
+def _refused_for_payment(error: Exception) -> bool:
+    return isinstance(error, LlmApiCallException) and error.refused_for_payment
+
+
 @final
 class EpisodeWriterTellingNoUsableReply(EpisodeWriter):
     """LLM の呼び出しの失敗と返事の形の崩れだけを包み直す。ほかの例外は不具合なので、そのまま上げる。"""
@@ -301,7 +305,9 @@ class EpisodeWriterTellingNoUsableReply(EpisodeWriter):
         try:
             return self._inner.write(persona=persona, persona_text=persona_text, events_text=events_text)
         except (LlmApiCallException, EpisodeWritingResponseException) as error:
-            raise EpisodeWritingGotNoUsableReply(f"{type(error).__name__}: {error}") from error
+            raise EpisodeWritingGotNoUsableReply(
+                f"{type(error).__name__}: {error}", refused_for_payment=_refused_for_payment(error)
+            ) from error
 
 
 @final
@@ -329,7 +335,9 @@ class BackstoryWriterTellingNoUsableReply(BackstoryWriter):
                 written_turn=written_turn,
             )
         except (LlmApiCallException, BackstoryWritingResponseException) as error:
-            raise BackstoryWritingGotNoUsableReply(f"{type(error).__name__}: {error}") from error
+            raise BackstoryWritingGotNoUsableReply(
+                f"{type(error).__name__}: {error}", refused_for_payment=_refused_for_payment(error)
+            ) from error
 
 
 @final

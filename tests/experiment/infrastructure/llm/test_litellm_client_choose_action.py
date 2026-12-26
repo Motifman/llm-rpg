@@ -5,7 +5,12 @@ from typing import Any
 
 import pytest
 
-from ai_rpg_world.being.application.choose_action import ActionChoosingCallFailed, ActionChoosingReply, ToolCallReply
+from ai_rpg_world.being.application.choose_action import (
+    ActionChoosingCallFailed,
+    ActionChoosingRefusedForPayment,
+    ActionChoosingReply,
+    ToolCallReply,
+)
 from ai_rpg_world.experiment.infrastructure.llm.litellm_client import LiteLLMClient
 from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
 
@@ -93,6 +98,28 @@ class TestFailedCallOfChooseAction:
 
         assert str(raised.value) == "LlmApiCallException: LLM API call failed: rate limited"
         assert raised.value.__cause__ is failure
+
+    def test_payment_refusal_becomes_action_choosing_refused_for_payment(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """invoke が支払いの断り (LLM_PAYMENT_REQUIRED) を投げると、ActionChoosingRefusedForPayment になる。"""
+        failure = LlmApiCallException("LLM API call failed: 402", error_code="LLM_PAYMENT_REQUIRED")
+        client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-dummy")
+        monkeypatch.setattr(client, "invoke", _failing_invoke(failure))
+
+        with pytest.raises(ActionChoosingRefusedForPayment) as raised:
+            client.choose_action([], [], reasoning_off=False)
+
+        assert raised.value.__cause__ is failure
+
+    def test_transient_failure_is_not_a_payment_refusal(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """invoke が 429 (LLM_RATE_LIMIT) を投げたときは、支払いの断りにしない。"""
+        failure = LlmApiCallException("LLM API call failed: rate limited", error_code="LLM_RATE_LIMIT")
+        client = LiteLLMClient(model="openai/gpt-5-mini", api_key="sk-dummy")
+        monkeypatch.setattr(client, "invoke", _failing_invoke(failure))
+
+        with pytest.raises(ActionChoosingCallFailed) as raised:
+            client.choose_action([], [], reasoning_off=False)
+
+        assert not isinstance(raised.value, ActionChoosingRefusedForPayment)
 
     def test_other_exception_is_not_wrapped(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """invoke が LLM の呼び出しの失敗でない例外 (KeyError) を投げると、包まずにそのまま上がる。"""
