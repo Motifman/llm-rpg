@@ -165,7 +165,7 @@ class TestSearchSpot:
         reply = world.search(ALICE)
 
         assert isinstance(reply, ActionRefused)
-        assert reply.refusal.reason == Busy()
+        assert isinstance(reply.refusal.reason, Busy)
         session = world.read()
         assert session.facts().search_progress(CAVE).search_count(ALICE) == Count(0)
         session.roll_back()

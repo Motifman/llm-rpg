@@ -33,6 +33,7 @@ from ai_rpg_world.game_world.domain.action.available_actions import AvailableAct
 from ai_rpg_world.game_world.domain.action.built_in_attempts import GroupDecisionBallotAttempt
 from ai_rpg_world.game_world.domain.condition.world_facts import WorldFacts
 from ai_rpg_world.game_world.domain.declaration.refusal_texts import RefusalTexts
+from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTexts
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
 from ai_rpg_world.game_world.domain.perception.surroundings import VisibleSurroundings
 from ai_rpg_world.game_world.domain.value_object import PersonId
@@ -76,7 +77,7 @@ class ListAvailableActions:
     def available_in(self, facts: WorldFacts, person: PersonId) -> AvailableActions:
         seen = VisibleSurroundings.seen_by_person(person, facts, self._design)
         candidates = ActionCandidates(person, seen, facts, self._design)
-        judge = _Judge(facts, self._design.refusal_texts)
+        judge = _Judge(facts, self._design.refusal_texts, self._design.action_texts)
         return AvailableActions.of(
             (
                 *judge(candidates.spot_searches(), self._search_spot),
@@ -106,10 +107,10 @@ class ListAvailableActions:
 
 @final
 class _Judge:
-    def __init__(self, facts: WorldFacts, refusal_texts: RefusalTexts) -> None:
+    def __init__(self, facts: WorldFacts, refusal_texts: RefusalTexts, action_texts: ActionTexts) -> None:
         self._facts = facts
         self._texts = refusal_texts
-        self._check = ActionPrerequisiteCheck()
+        self._check = ActionPrerequisiteCheck(action_texts)
 
     def __call__(
         self, attempts: tuple[_Attempt, ...], precondition: ActionPrecondition[_Attempt]

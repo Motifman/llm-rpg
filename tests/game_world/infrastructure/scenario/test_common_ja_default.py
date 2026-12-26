@@ -426,11 +426,13 @@ class TestPlaceholders:
 
     @pytest.mark.parametrize("section", ["refusal_texts", "perception_defaults", "defaults", "rules"])
     def test_texts_name_only_people(self, section: str) -> None:
-        """組み込みの行為の知覚の文のほかは、人のプレースホルダー actor・target・chosen_by_group・each_person しか書かない。"""
+        """組み込みの行為の知覚の文のほかは、人のプレースホルダー actor・target・chosen_by_group・each_person しか書かない。
+        手が離せない断り (busy) だけは、していることを入れる {doing} も書ける。"""
+        also_allowed = {"refusal_texts.common_rules.busy": {"doing"}}
         unknown = {
-            path: sorted(person_placeholders_in(text) - _PEOPLE)
+            path: sorted(person_placeholders_in(text) - _PEOPLE - also_allowed.get(path, set()))
             for path, text in _texts(_common()[section], section)
-            if person_placeholders_in(text) - _PEOPLE
+            if person_placeholders_in(text) - _PEOPLE - also_allowed.get(path, set())
         }
 
         assert unknown == {}

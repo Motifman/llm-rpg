@@ -6,6 +6,7 @@ from types import MappingProxyType
 from typing import final
 
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import (
+    Busy,
     CommonRuleRefusal,
     CommonRuleRefusalKind,
     NotAllowedInThisStage,
@@ -20,6 +21,7 @@ from ai_rpg_world.game_world.domain.people import TextAboutPeople, TextWithUnass
 from ai_rpg_world.game_world.domain.value_object import PersonId
 
 _ACTOR = "actor"
+_DOING = "doing"
 
 
 @final
@@ -34,11 +36,15 @@ class RefusalTexts:
         missing = sorted(kind.name for kind in set(CommonRuleRefusalKind) - self.common_rules.keys())
         if missing:
             raise MissingCommonRuleRefusalTextException(f"RefusalTexts.common_rules lacks {missing}")
-        for text in (*self.common_rules.values(), *self.world_state.values(), self.hidden, self.unlisted):
-            unknown = sorted(text.placeholders() - {_ACTOR})
+        texts = (
+            *((text, _allowed_in(kind)) for kind, text in self.common_rules.items()),
+            *((text, {_ACTOR}) for text in (*self.world_state.values(), self.hidden, self.unlisted)),
+        )
+        for text, allowed in texts:
+            unknown = sorted(text.placeholders() - allowed)
             if unknown:
                 raise UnknownPersonInRefusalTextException(
-                    f"a refusal text can name only {{{_ACTOR}}}, but {text.template!r} names {unknown}"
+                    f"this refusal text can name only {sorted(allowed)}, but {text.template!r} names {unknown}"
                 )
         object.__setattr__(self, "common_rules", MappingProxyType(dict(self.common_rules)))
         object.__setattr__(self, "world_state", MappingProxyType(dict(self.world_state)))
@@ -47,6 +53,8 @@ class RefusalTexts:
         text = self.common_rules[refusal.kind()]
         if isinstance(refusal, NotAllowedInThisStage):
             text = text.followed_by(refusal.told_when_not_allowed)
+        if isinstance(refusal, Busy):
+            return text.about_with_text(_DOING, refusal.doing, {_ACTOR: actor})
         return _about_actor(text, actor)
 
     def world_state_text(self, code: RefusalCode, actor: PersonId) -> TextAboutPeople:
@@ -56,6 +64,10 @@ class RefusalTexts:
         if isinstance(failure, FailureReason) and isinstance(failure.text, TextAboutPeople):
             return failure.text
         return _about_actor(self.hidden, actor)
+
+
+def _allowed_in(kind: CommonRuleRefusalKind) -> set[str]:
+    return {_ACTOR, _DOING} if kind is CommonRuleRefusalKind.BUSY else {_ACTOR}
 
 
 def _about_actor(text: TextWithUnassignedPeople, actor: PersonId) -> TextAboutPeople:

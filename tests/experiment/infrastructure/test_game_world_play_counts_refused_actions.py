@@ -68,7 +68,7 @@ def _note_refused_of_every_reason(session: WorldSession) -> None:
     facts = session.facts()
     snow_pass = facts.nouns().spot_of(SpotId("snow_pass"))
     for refusal in (
-        _refused(WaitAttempt(HARU, NoReason()), Busy()),
+        _refused(WaitAttempt(HARU, NoReason()), Busy(TextWithUnassignedPeople("待っている").about({}))),
         _refused(TravelAttempt(HARU, snow_pass), PreconditionRefusal(HiddenFailure(ConditionPath.root()))),
         _refused(TravelAttempt(HARU, snow_pass), WorldStateRefusal(RefusalCode.of(NoRouteToDestinationException("")))),
         _refused(TravelAttempt(HARU, snow_pass), WorldStateRefusal(RefusalCode.of(NoRouteToDestinationException("")))),

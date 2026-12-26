@@ -69,7 +69,7 @@ class TestCarryOutActionRefused:
         reply = world.leave_cage(ALICE)
 
         assert isinstance(reply, ActionRefused)
-        assert reply.refusal.reason == Busy()
+        assert isinstance(reply.refusal.reason, Busy)
         assert world.read().facts().whereabouts().location_of(PersonBody(ALICE)) == AtSpot(
             spot=CAGE.spot_id, section=CAGE.section_id
         )

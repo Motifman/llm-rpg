@@ -4,12 +4,14 @@ import pytest
 
 from ai_rpg_world.game_world.domain.exception.people_exception import (
     MalformedTemplateException,
+    PlaceholderNamesTwoPeopleException,
     PlaceholdersAndPeopleMismatchException,
 )
 from ai_rpg_world.game_world.domain.people import (
     NoVisibleName,
     PersonHandle,
     PersonRef,
+    TextAboutPeople,
     TextWithAssignedPeople,
     TextWithUnassignedPeople,
     Unidentified,
@@ -118,3 +120,41 @@ class TestTextWithUnassignedPeopleNames:
         text = TextWithUnassignedPeople.literal("{灯}が消えた。")
 
         assert (text.template, text.placeholders()) == ("{{灯}}が消えた。", frozenset())
+
+
+class TestTextWithUnassignedPeopleAboutWithText:
+    """about_with_text が、人を名指す文を穴に入れ、入れた文の人と外の文の人を合わせて当てることを保証する。"""
+
+    def test_inserted_text_brings_its_people(self) -> None:
+        """「{actor}は{doing}最中だ。」の {doing} に「「{target}」を介抱している」を入れると、{actor} と {target} の両方が当たる。"""
+        inner = TextAboutPeople(TextWithUnassignedPeople("「{target}」を介抱している"), {"target": PersonId("bob")})
+
+        about = TextWithUnassignedPeople("{actor}は{doing}最中だ。").about_with_text(
+            "doing", inner, {"actor": PersonId("alice")}
+        )
+
+        assert about == TextAboutPeople(
+            TextWithUnassignedPeople("{actor}は「{target}」を介抱している最中だ。"),
+            {"actor": PersonId("alice"), "target": PersonId("bob")},
+        )
+
+    def test_text_without_the_placeholder_drops_the_inserted_people(self) -> None:
+        """外の文に穴が無いときは、入れる文もその人も使わない。入れる文が同じ {actor} に別の人を当てていても、外の文の人だけを当てる。"""
+        inner = TextAboutPeople(TextWithUnassignedPeople("{actor}が探している"), {"actor": PersonId("bob")})
+
+        about = TextWithUnassignedPeople("{actor}は手が離せなかった。").about_with_text(
+            "doing", inner, {"actor": PersonId("alice")}
+        )
+
+        assert about == TextAboutPeople(
+            TextWithUnassignedPeople("{actor}は手が離せなかった。"), {"actor": PersonId("alice")}
+        )
+
+    def test_same_placeholder_naming_two_people_raises(self) -> None:
+        """入れる文と外の文が同じ穴 {actor} に別の人を当てると PlaceholderNamesTwoPeopleException を投げる。"""
+        inner = TextAboutPeople(TextWithUnassignedPeople("{actor}が探している"), {"actor": PersonId("bob")})
+
+        with pytest.raises(PlaceholderNamesTwoPeopleException):
+            TextWithUnassignedPeople("{actor}は{doing}最中だ。").about_with_text(
+                "doing", inner, {"actor": PersonId("alice")}
+            )

@@ -1494,7 +1494,7 @@ spots:
                 - not: { object_value_is: { key: loose_floorboard.emptied, value: true } }
                   failure_text: 床板の下にはもう何も無かった。
                 - any_of: [{ has_item: { who: actor, item_spec: bone_knife, count: 1 } }, { has_item: { who: actor, item_spec: sharp_stone, count: 1 } }]
-                  failure_text: 床板は固く釘付けされていて、素手では剥がせなかった。
+                  failure_text: 床板は固く釘付けされていて、釘の隙間に差し込める薄くて硬い物が無いと、剥がせそうになかった。
               failure_text: うまくいかなかった。
             effect:
               sequence:

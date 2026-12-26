@@ -28,6 +28,7 @@ from ai_rpg_world.game_world.domain.value_object import InteractionId, Ticks, Wo
 from tests.game_world.domain.action.test_action_prerequisite_check import ALICE, LEVER, TEXTS, _world
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.declarations_for_tests import InteractionForTests
+from tests.game_world.support.world_design_for_tests import action_texts
 
 _WAITS = TickAtLeastCondition(WorldTick(3), TextWithUnassignedPeople("まだ間があった。"))
 _TIME_CANNOT_HELP = TickModuloCondition(Ticks(2), Ticks(1), TextWithUnassignedPeople("巡り合わせが悪かった。"))
@@ -64,7 +65,9 @@ def _offered(
     precondition: _Declared | _HiddenOnceTimePasses, *, hidden_while_unmet: bool, world: WorldSession | None = None
 ) -> tuple[AvailableAction | HiddenAction, ...]:
     facts = (world or _within_reach()).facts()
-    return ActionPrerequisiteCheck().offered(_pull(hidden_while_unmet=hidden_while_unmet), precondition, facts, TEXTS)
+    return ActionPrerequisiteCheck(action_texts()).offered(
+        _pull(hidden_while_unmet=hidden_while_unmet), precondition, facts, TEXTS
+    )
 
 
 def _all(*children: Condition) -> _Declared:

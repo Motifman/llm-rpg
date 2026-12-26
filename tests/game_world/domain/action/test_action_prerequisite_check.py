@@ -74,6 +74,7 @@ from tests.game_world.domain.whereabouts._builders import WORLD, section, spot, 
 from tests.game_world.support.busy_for_tests import busy_until
 from tests.game_world.support.declarations_for_tests import InteractionForTests
 from tests.game_world.support.unwatched_for_tests import UNWATCHED
+from tests.game_world.support.world_design_for_tests import action_texts
 from tests.game_world.support.world_in_memory import world_in_memory
 from tests.game_world.support.world_rules_for_tests import world_rules_for_tests
 
@@ -97,7 +98,7 @@ TEXTS = RefusalTexts(
     unlisted=TextWithUnassignedPeople("うまくいかなかった。"),
 )
 
-_CHECK = ActionPrerequisiteCheck()
+_CHECK = ActionPrerequisiteCheck(action_texts())
 
 
 def _world(**overrides: object) -> WorldSession:
@@ -154,7 +155,7 @@ class TestBusy:
         world = _world()
         world.aggregates().vitals(ALICE).start_action(busy_until(WorldTick(5)))
 
-        assert _reason(SpotSearchAttempt(ALICE), world) == Busy()
+        assert isinstance(_reason(SpotSearchAttempt(ALICE), world), Busy)
         assert _reason(_speak(), world) is None
 
     def test_person_whose_action_has_ended_is_not_busy(self) -> None:
@@ -389,7 +390,7 @@ class TestRefusalText:
 
         assert _CHECK.refusal(attempt, world.facts(), TEXTS) == ActionRefusal(
             attempt=attempt,
-            reason=Busy(),
+            reason=Busy(TextAboutPeople(TextWithUnassignedPeople("何かをしている"), {})),
             text=TextAboutPeople(TextWithUnassignedPeople("{actor}は BUSY でできない。"), {"actor": ALICE}),
         )
 
@@ -512,7 +513,7 @@ class TestCleared:
         with pytest.raises(ActionRefusedException) as broken:
             _CHECK.cleared(_tap_in_the_dark(), CommonRulesOnly(), world.facts(), TEXTS)
 
-        assert broken.value.refusal.reason == Busy()
+        assert isinstance(broken.value.refusal.reason, Busy)
 
 
 class _PreconditionForTests:
@@ -585,5 +586,5 @@ class TestClearedPrecondition:
                 TEXTS,
             )
 
-        assert refused.value.refusal.reason == Busy()
+        assert isinstance(refused.value.refusal.reason, Busy)
         assert precondition.asked == []

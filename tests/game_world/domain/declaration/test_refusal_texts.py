@@ -28,7 +28,9 @@ from ai_rpg_world.game_world.domain.value_object import PersonId
 ALICE = PersonId("alice")
 HIDDEN = TextWithUnassignedPeople("今はできない。")
 UNLISTED = TextWithUnassignedPeople("うまくいかなかった。")
+BOB = PersonId("bob")
 SECTION_FULL = RefusalCode("GAME_WORLD.WHEREABOUTS.SECTION_FULL")
+SEARCHING = TextAboutPeople(TextWithUnassignedPeople("この場所を探している"), {})
 
 
 def _common_rules(**overrides: str) -> dict[CommonRuleRefusalKind, TextWithUnassignedPeople]:
@@ -45,7 +47,7 @@ class TestCommonRuleKinds:
         ("refusal", "kind"),
         [
             (ActorCannotAct(), CommonRuleRefusalKind.ACTOR_CANNOT_ACT),
-            (Busy(), CommonRuleRefusalKind.BUSY),
+            (Busy(SEARCHING), CommonRuleRefusalKind.BUSY),
             (NotTogether(), CommonRuleRefusalKind.NOT_TOGETHER),
             (OutOfReach(), CommonRuleRefusalKind.OUT_OF_REACH),
             (TooTired(), CommonRuleRefusalKind.TOO_TIRED),
@@ -74,7 +76,7 @@ class TestRefusalTexts:
             unlisted=UNLISTED,
         )
 
-        assert texts.common_rule_text(Busy(), ALICE) == TextAboutPeople(
+        assert texts.common_rule_text(Busy(SEARCHING), ALICE) == TextAboutPeople(
             TextWithUnassignedPeople("{actor}は手が離せない。"), {"actor": ALICE}
         )
 
@@ -104,6 +106,44 @@ class TestRefusalTexts:
         assert texts.common_rule_text(refusal, ALICE) == TextAboutPeople(
             TextWithUnassignedPeople("今は、それはできなかった。今できるのは、話すことと投票だけだ。"), {}
         )
+
+    def test_busy_refusal_says_what_the_actor_is_in_the_middle_of(self) -> None:
+        """BUSY の文「{doing}最中で、手が離せなかった。」の {doing} には、断られた人がしている途中のこと「この場所を探している」が入る。"""
+        texts = RefusalTexts(
+            common_rules=_common_rules(BUSY="{doing}最中で、手が離せなかった。"),
+            world_state={},
+            hidden=HIDDEN,
+            unlisted=UNLISTED,
+        )
+
+        assert texts.common_rule_text(Busy(SEARCHING), ALICE) == TextAboutPeople(
+            TextWithUnassignedPeople("この場所を探している最中で、手が離せなかった。"), {}
+        )
+
+    def test_busy_refusal_keeps_the_people_named_in_what_the_actor_is_doing(self) -> None:
+        """していることが人を名指すとき (「{target}」を介抱している)、BUSY の文はその人の穴を残し、{actor} と並べて当てる。"""
+        texts = RefusalTexts(
+            common_rules=_common_rules(BUSY="{actor}は{doing}最中で、手が離せなかった。"),
+            world_state={},
+            hidden=HIDDEN,
+            unlisted=UNLISTED,
+        )
+        tending = TextAboutPeople(TextWithUnassignedPeople("「{target}」を介抱している"), {"target": BOB})
+
+        assert texts.common_rule_text(Busy(tending), ALICE) == TextAboutPeople(
+            TextWithUnassignedPeople("{actor}は「{target}」を介抱している最中で、手が離せなかった。"),
+            {"actor": ALICE, "target": BOB},
+        )
+
+    def test_doing_outside_the_busy_text_raises(self) -> None:
+        """{doing} は BUSY の文にだけ書ける。ほかの共通の決まりの文に書くと、作るときに UnknownPersonInRefusalTextException を投げる。"""
+        with pytest.raises(UnknownPersonInRefusalTextException):
+            RefusalTexts(
+                common_rules=_common_rules(TOO_TIRED="{doing}最中で、疲れ切っていた。"),
+                world_state={},
+                hidden=HIDDEN,
+                unlisted=UNLISTED,
+            )
 
     def test_missing_common_rule_text_raises(self) -> None:
         """共通の決まりの種類のうち 1 つでも文が無いと、作るときに MissingCommonRuleRefusalTextException を投げる。"""
