@@ -54,15 +54,15 @@ description: ターンの巡り (TurnRounds、BeingsTakingTurnsAtOnce / OneByOne
 - `src/ai_rpg_world/game_world/application/accept_world_time_passage.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`_stopped_as` と、止めたあとの流れ)
 
-sync commit: ba880db4f1d67a7147c2cfcac6453a32bc07efb1
+sync commit: 78832e951d757c538c93f889b5eb6ab9cf84cf2e
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。PR は squash でマージされ、ブランチのコミットは `main` に残らない。sync commit には、マージしたあとの `main` のコミットを書く。
 
 ## 回し方
 
 ```bash
-formal/turn_rounds/check.sh            # 7 つの設定。1 分ほど
-formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル 39 個が捕まることも確かめる。100 秒ほど
+formal/turn_rounds/check.sh            # 7 つの設定。1 分半ほど
+formal/turn_rounds/check.sh --mutants  # 加えて、わざと壊したモデル 39 個が捕まることも確かめる。2 分半ほど
 ```
 
 同時に 2 つ回さない。ログと TLC の作業用の置き場所 (`out/`) を共有しているので、正しいモデルでも `FAIL ... got error` になることがある。

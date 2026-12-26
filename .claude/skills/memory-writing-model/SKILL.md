@@ -10,7 +10,7 @@ description: 短期記憶からエピソードといきさつを裏で書き起�
 - **エピソードは 2 回書かれない** (`NoEpisodeWrittenTwice`)。同じ出来事が 2 つのエピソードに入ると、思い出すたびに同じ話が重なって見える。
 - **出来事は、黙って消えない** (`NoSilentLoss`)。起きた出来事は、いつでも次のどれかに当てはまる。
   - エピソードに書かれた
-  - 書けなかったことが失敗として数えられた (`handler_failed`、`capacity`、`shutdown_timeout`)か、不具合として error ログに残った
+  - 書けなかったことが失敗として数えられた (`handler_failed`、`payment_refused`、`capacity`、`shutdown_timeout`)か、不具合として error ログに残った
   - 書き起こしの途中にある
   - まだ短期記憶にあり、書いた所の印より後にある
 
@@ -41,15 +41,15 @@ description: 短期記憶からエピソードといきさつを裏で書き起�
 - `src/ai_rpg_world/play_session/application/resume_play_session.py`
 - `src/ai_rpg_world/experiment/infrastructure/game_world_play.py` (`play` で止める所)
 
-sync commit: c7b4276df28492cb864c073c98947dc4593b5d05
+sync commit: 78832e951d757c538c93f889b5eb6ab9cf84cf2e
 
 モデルが上のコードを写していることは、この commit で確かめた。sync commit を新しい commit に進めてよいのは、コードを読み直して、モデルと合っていると確かめたときだけ。PR は squash でマージされ、ブランチのコミットは `main` に残らない。sync commit には、マージしたあとの `main` のコミットを書く。
 
 ## 回し方
 
 ```bash
-formal/memory_writing/check.sh            # 6 つの設定。1 分半ほど
-formal/memory_writing/check.sh --mutants  # 加えて、わざと壊したモデル 9 つが捕まることも確かめる。3 分ほど
+formal/memory_writing/check.sh            # 6 つの設定。3 分ほど
+formal/memory_writing/check.sh --mutants  # 加えて、わざと壊したモデル 9 つが捕まることも確かめる。3 分半ほど
 ```
 
 設定は 2 系統ある。短い系統は、ターンを 8 までとし、次のターンに入る観測と入り直しを含める。長い系統は、ターンを 11 までとし、上限で外すことが何度も起きる。ただし次のターンに入る観測は含めない。
@@ -92,7 +92,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2417 / design_decisions D2417
 | `Submit` の 2 つの仕事の順 (いきさつ → エピソード) | `MemoryWritingOnThreads.write_with` で登録する順と、`EventDispatcher` が登録順に投入すること。どちらの仕事も、受け手のキーは `being_id` |
 | `Submit` の上限 (`MaxPending`) | `AsyncEventExecutor._accept` の `pending_count >= max_pending`。`capacity` で断ったエピソードは失敗として数えられる |
 | `pending`、`ready` (先頭から 1 つずつ) | `AsyncEventExecutor._queues[key]`、`_ready[key]`。Being ごとに届いた順 |
-| `RunJob` / `FailJob` | `_run_recipient` の `work.run()` の成功と、LLM から使える返事を得られなかった失敗 (`handler_failed` と数える) |
+| `RunJob` / `FailJob` | `_run_recipient` の `work.run()` の成功と、LLM から使える返事を得られなかった失敗 (`handler_failed` と数える。支払いで断られたとき (HTTP 402) は `payment_refused` と数える) |
 | `BreakJob` / `BreakOnApply` | `work.run()` と `handler.apply` の不具合。`MemoryWritingOnThreads._note_defect` が覚え、error ログに残す。モデルでは、ログに残ったことも `counted` に入れる |
 | `defect` | `MemoryWritingOnThreads._first_defect` |
 | `StopOnDefect` → `"broken"` | `_raise_defect` が `take_in_finished`・`finish`・`shutdown` で投げ、`GameWorldPlay.play` が書き終わった分を記憶に入れてから抜けること。モデルは不具合のあともしばらく進めてよい (起きうる順はモデルのほうが多い) |
@@ -106,7 +106,7 @@ Issue: https://github.com/Motifman/llm-rpg/issues/2417 / design_decisions D2417
 | エピソードの材料 (`eps.material`) | `ShortTermMemoryRangeFilledEvent.experiences_to_write_in_episodes` |
 | `StartLeaving` → `ApplyResult` → `WriteOnLeaving` / `FailOnLeaving` | `EndPlaySession` が Being ごとに呼ぶ `LeaveEnvironment.execute`。`finish` で待ち、終わった分を反映する。そのあと `WriteEpisodesOnLeaving.execute` が `unsummarized()` を書き、印を最後のターンへ進める。離れるときに書いた範囲は、材料を読んだときの `span_of_unsummarized()`。外れた範囲は含めない。コードは読むことと書いたとすることを別の確定の範囲で行うが、書いたとする範囲は読んだときに決めるので、モデルでは 1 手にまとめた。書き手が使える返事を得られなければ、理由を返して離れ終え、範囲は増えない |
 | `LeaveWaitMayRunOut` | `finish` の `wait_for` が `writing_wait_limit_seconds` で切れるか |
-| `Interrupt` → `Resume` | `GameWorldPlay.play` が `INTERRUPTED` で止めるときに呼ぶ `memory_writing.shutdown()` と、続きから回す run。新しい run では、仕事の列は空から始まり、短期記憶はそのまま続く |
+| `Interrupt` → `Resume` | `GameWorldPlay.play` が `INTERRUPTED` で止めるとき (支払いの断りで巡りの途中で止めるときも同じ) に呼ぶ `memory_writing.shutdown()` と、続きから回す run。新しい run では、仕事の列は空から始まり、短期記憶はそのまま続く |
 | `ShutDown` → `Finish` | run の終わりの `memory_writing.shutdown()`。`AsyncEventExecutor.shutdown` が残った仕事を `shutdown_timeout` として捨て、`apply_all_results` が終わった分を反映する |
 | `Reenter` | 終わり (`ENDED`) で止め、世界がまだ続いている run を続きから回すとき、`ResumePlaySession` が `EnterEnvironment` で入り直させる。短期記憶はそのまま続く。ターンは、離れたときの `MemoryTurn.separate_on_leaving` で、書いた所が今のターンより先なら 1 進んでいる |
 | `MaxRestarts` | `Resume` と `Reenter` を合わせた回数 |
