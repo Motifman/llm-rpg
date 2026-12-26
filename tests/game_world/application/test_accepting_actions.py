@@ -79,7 +79,7 @@ class TestActionsAfterWorldEnded:
         assert reply.refusal.text == TextAboutPeople(TextWithUnassignedPeople(WORLD_ENDED_TEXT), {})
 
     def test_action_after_world_ended_replies_with_the_text_and_summary_of_the_refusal(self) -> None:
-        """世界が終わったあとにゲンが籠に乗ろうとして断られると、返事の結末は「世界はもう終わった。」の文と、籠に乗り込む要約を持つ。"""
+        """世界が終わったあとにゲンが籠に乗ろうとして断られると、返事の結末は「世界はもう終わった。」の文と、籠に乗り込もうとした要約を持つ。"""
         world = WorldForAccepting()
         world.end_world()
 
@@ -87,7 +87,7 @@ class TestActionsAfterWorldEnded:
 
         assert isinstance(reply, ActionRefused)
         assert reply.outcome.noticed == TextAboutPeople(TextWithUnassignedPeople(WORLD_ENDED_TEXT), {})
-        assert reply.outcome.summary == TextWithUnassignedPeople("enter_sectionした cage").about({})
+        assert reply.outcome.summary == TextWithUnassignedPeople("enter_sectionしようとした cage").about({})
 
     def test_action_after_world_ended_changes_nothing(self) -> None:
         """世界が終わったあとのアリスの乗り込みは、アリスを籠に入れず、鐘も鳴らさず、断られた試みのイベントも含めて何も配らない。"""

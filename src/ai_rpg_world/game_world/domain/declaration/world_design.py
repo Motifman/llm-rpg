@@ -52,6 +52,7 @@ from ai_rpg_world.game_world.domain.declaration.verb import (
     WorldStageEffectsDeclaration,
 )
 from ai_rpg_world.game_world.domain.declaration.verb.action_texts import ActionTextKey, ActionTexts
+from ai_rpg_world.game_world.domain.declaration.verb.interaction_texts import InteractionTexts
 from ai_rpg_world.game_world.domain.declaration.verb.monster_perceptions import (
     MonsterPerceptions,
     MonsterPerceptionsDeclaration,
@@ -167,6 +168,7 @@ class WorldDesign:
         refusal_texts: RefusalTexts,
         built_in_action_perceptions: BuiltInActionPerceptions,
         action_texts: ActionTexts,
+        interaction_texts: InteractionTexts,
         surroundings_texts: SurroundingsTexts,
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
@@ -220,6 +222,7 @@ class WorldDesign:
         self._refusal_texts = refusal_texts
         self._built_in_action_perceptions = built_in_action_perceptions
         self._action_texts = action_texts
+        self._interaction_texts = interaction_texts
         self._surroundings_texts = surroundings_texts
         self._clock_wording = clock_wording
         self._belongings_texts = belongings_texts
@@ -266,6 +269,7 @@ class WorldDesign:
         refusal_texts: RefusalTexts,
         built_in_action_perceptions: BuiltInActionPerceptions,
         action_texts: ActionTexts,
+        interaction_texts: InteractionTexts,
         surroundings_texts: SurroundingsTexts,
         clock_wording: ClockWording,
         belongings_texts: BelongingsTexts,
@@ -542,6 +546,7 @@ class WorldDesign:
             refusal_texts=refusal_texts,
             built_in_action_perceptions=built_in_action_perceptions,
             action_texts=action_texts,
+            interaction_texts=interaction_texts,
             surroundings_texts=surroundings_texts,
             clock_wording=clock_wording,
             belongings_texts=belongings_texts,
@@ -598,6 +603,10 @@ class WorldDesign:
     @property
     def action_texts(self) -> ActionTexts:
         return self._action_texts
+
+    @property
+    def interaction_texts(self) -> InteractionTexts:
+        return self._interaction_texts
 
     @property
     def surroundings_texts(self) -> SurroundingsTexts:

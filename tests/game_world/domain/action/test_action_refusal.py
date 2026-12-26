@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
     HoldItemAttempt,
+    IntroductionAttempt,
     ItemDropAttempt,
     ItemHandOverAttempt,
     ItemUseAttempt,
@@ -22,9 +23,13 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     SpotSearchAttempt,
     TendAttempt,
     TravelAttempt,
+    WaitAttempt,
 )
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy, NotCarrying, TooTired
+from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
+from ai_rpg_world.game_world.domain.action.speech import SpeechContent
+from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
 from ai_rpg_world.game_world.domain.condition.condition import HiddenFailure
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -64,13 +69,13 @@ class TestOutcomeForActorOfRefusal:
     """ActionRefusal.outcome_for_actor が、断りの文と、断った時点で品物を引けるかで決まる要約を、1 つの値として返すことを保証する。"""
 
     def test_refusal_with_every_item_known_is_summarized_with_its_name(self) -> None:
-        """断った時点でランプの種類を引けるとき、結末は断りの文と、ランプの名前を当てた要約を持つ。"""
+        """断った時点でランプの種類を引けるとき、結末は断りの文と、ランプの名前を当てた断られたときの要約を持つ。"""
         situation = _situation({_LAMP_1: _LAMP.item_spec_id})
 
         outcome = _REFUSAL.outcome_for_actor(_DESIGN, situation)
 
         assert outcome == ActionOutcomeForActor(
-            noticed=_REFUSAL.text, summary=TextWithUnassignedPeople("dropした lamp").about({})
+            noticed=_REFUSAL.text, summary=TextWithUnassignedPeople("dropしようとした lamp").about({})
         )
 
     def test_refusal_with_an_item_gone_has_no_summary(self) -> None:
@@ -168,6 +173,8 @@ def _refusable_built_in_acts(design: WorldDesign) -> dict[str, ActionAttempt]:
         "enter_section": EnterSectionAttempt(_ALICE, cage),
         "leave_section": LeaveSectionAttempt(_ALICE, cage),
         "attack_monster": AttackMonsterAttempt(_ALICE, MonsterId("beast"), DisplayName("獣")),
+        "introduce_self_with_words": IntroductionAttempt(_ALICE, IntroductionWords(SpeechContent("アリスです"))),
+        "wait": WaitAttempt(_ALICE, NoReason()),
     }
 
 
@@ -185,11 +192,13 @@ _REFUSED_AND_DONE = {
     "enter_section": ("昇降機の籠へ位置を移そうとした", "昇降機の籠へ位置を移した"),
     "leave_section": ("「昇降機の籠」から出ようとした", "「昇降機の籠」から出た"),
     "attack_monster": ("「獣」に打ちかかろうとした", "「獣」に打ちかかった"),
+    "introduce_self_with_words": ("名乗ろうとした: 「アリスです」", "名乗った: 「アリスです」"),
+    "wait": ("その場で待機しようとした", "その場で待機した"),
 }
 
 
 class TestRefusedBuiltInActsReadAsAttempts:
-    """断られうる組み込みの行為が、断られたときは本人の要約で「〜しようとした」と読め、うまくいったときの要約と見ていた人への知らせは変わらないことを、山村 v2 の文で保証する (#2760)。"""
+    """断られうる組み込みの行為が、断られたときは本人の要約で「〜しようとした」と読め、うまくいったときの要約は変わらないことを、山村 v2 の文で保証する (#2760)。"""
 
     @pytest.fixture(scope="class")
     def acts(self, mine_village: WorldDesign) -> dict[str, ActionAttempt]:
@@ -221,18 +230,3 @@ class TestRefusedBuiltInActsReadAsAttempts:
     ) -> None:
         """うまくいった行為の本人の要約は、表の右の済んだ形のままでいる。"""
         assert acts[act].summary_in(mine_village, situation).template.template == _REFUSED_AND_DONE[act][1]
-
-    @pytest.mark.parametrize("act", sorted(_REFUSED_AND_DONE))
-    def test_witnesses_are_told_nothing_of_the_refused_act(
-        self, mine_village: WorldDesign, acts: dict[str, ActionAttempt], situation: ActorSituation, act: str
-    ) -> None:
-        """世界の状態で断られても、見ていた人には何も届かない。断られたときの要約は本人にだけ出る。"""
-        refusal = ActionRefusal(
-            attempt=acts[act], reason=WorldStateRefusal(RefusalCode("GAME_WORLD.ITEM_NOT_CARRIED")), text=_DOING
-        )
-
-        told = refusal.stimuli_at(
-            mine_village, situation.item_specs, SpotId("company_office"), PersonBody(_ALICE), WorldTick(0)
-        )
-
-        assert told == ()

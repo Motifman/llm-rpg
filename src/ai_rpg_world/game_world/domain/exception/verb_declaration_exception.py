@@ -45,6 +45,14 @@ class UnfilledNameInActionTextException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_ACTION_TEXT"
 
 
+class InteractionTextMissingException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.INTERACTION_TEXT_MISSING"
+
+
+class UnfilledNameInInteractionTextException(GameWorldDomainException):
+    error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_INTERACTION_TEXT"
+
+
 class UnfilledNameInSeenArrivingException(GameWorldDomainException):
     error_code = "GAME_WORLD.VERB_DECLARATION.UNFILLED_NAME_IN_SEEN_ARRIVING"
 

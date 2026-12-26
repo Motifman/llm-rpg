@@ -55,6 +55,7 @@ _TOP_FIELDS = (
     "refusal_texts",
     "built_in_action_perceptions",
     "action_texts",
+    "interaction_texts",
     "surroundings_texts",
     "clock",
     "belongings_texts",
@@ -170,6 +171,9 @@ class _ScenarioLoading:
             )
         )
         action_texts = collector.attempt(lambda: world_reader.action_texts(self._fields.required("action_texts")))
+        interaction_texts = collector.attempt(
+            lambda: world_reader.interaction_texts(self._fields.required("interaction_texts"))
+        )
         clock_wording = collector.attempt(lambda: world_reader.clock_wording(self._fields.required("clock")))
         belongings_texts = collector.attempt(
             lambda: world_reader.belongings_texts(self._fields.required("belongings_texts"))
@@ -226,6 +230,7 @@ class _ScenarioLoading:
             or refusal_texts is None
             or built_in is None
             or action_texts is None
+            or interaction_texts is None
             or surroundings_texts is None
             or clock_wording is None
             or belongings_texts is None
@@ -269,6 +274,7 @@ class _ScenarioLoading:
                 refusal_texts=refusal_texts,
                 built_in_action_perceptions=built_in,
                 action_texts=action_texts,
+                interaction_texts=interaction_texts,
                 surroundings_texts=surroundings_texts,
                 clock_wording=clock_wording,
                 belongings_texts=belongings_texts,

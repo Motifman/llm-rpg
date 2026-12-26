@@ -58,85 +58,110 @@ refusal_texts:
 action_texts:
   travel:
     summary: 「{origin}」から「{destination}」へ向かって出発した
+    refused_summary: 「{destination}」へ向かおうとした
     ongoing: 「{destination}」へ向かっている
   whisper:
     summary: "「{target}」に囁いた: 「{speech}」"
+    refused_summary: "「{target}」に囁こうとした: 「{speech}」"
     ongoing: 「{target}」にささやいている
   speak:
     summary: "あなたは言った: 「{speech}」"
+    refused_summary: "あなたは言おうとした: 「{speech}」"
     ongoing: 話している
   shout:
     summary: "あなたは叫んだ: 「{speech}」"
+    refused_summary: "あなたは叫ぼうとした: 「{speech}」"
     ongoing: 叫んでいる
   speak_to:
     summary: "あなたは「{target}」に向かって言った: 「{speech}」"
+    refused_summary: "あなたは「{target}」に向かって言おうとした: 「{speech}」"
     ongoing: 「{target}」に向かって話している
   shout_to:
     summary: "あなたは「{target}」に向かって叫んだ: 「{speech}」"
+    refused_summary: "あなたは「{target}」に向かって叫ぼうとした: 「{speech}」"
     ongoing: 「{target}」に向かって叫んでいる
   introduce_self:
     summary: 名乗った
+    refused_summary: 名乗ろうとした
     ongoing: 名乗っている
   introduce_self_with_words:
     summary: "名乗った: 「{speech}」"
+    refused_summary: "名乗ろうとした: 「{speech}」"
     ongoing: 名乗っている
   listen:
     summary: 耳を澄ました
+    refused_summary: 耳を澄まそうとした
     ongoing: 耳を澄ましている
   wait:
     summary: その場で待機した
+    refused_summary: その場で待機しようとした
     ongoing: その場で待っている
   tend:
     summary: 「{target}」を介抱した
+    refused_summary: 「{target}」を介抱しようとした
     ongoing: 「{target}」を介抱している
   hand_over:
     summary: 「{target}」に「{item}」を渡した
+    refused_summary: 「{target}」に「{item}」を渡そうとした
     ongoing: 「{target}」に「{item}」を渡している
   pick_up:
     summary: 「{item}」を拾った
+    refused_summary: 「{item}」を拾おうとした
     ongoing: 「{item}」を拾っている
   drop:
     summary: 「{item}」を地面に置いた
+    refused_summary: 「{item}」を地面に置こうとした
     ongoing: 「{item}」を地面に置いている
   search:
     summary: この場所を探索した
+    refused_summary: この場所を探索しようとした
     ongoing: この場所を探している
   use_item:
     summary: 「{item}」を使った
+    refused_summary: 「{item}」を使おうとした
     ongoing: 「{item}」を使っている
   hold:
     summary: 「{item}」を手に持った
+    refused_summary: 「{item}」を手に持とうとした
     ongoing: 「{item}」を手に持とうとしている
   put_away:
     summary: 「{item}」をしまった
+    refused_summary: 「{item}」をしまおうとした
     ongoing: 「{item}」をしまっている
   cast_ballot:
     summary: 投票した
+    refused_summary: 投票しようとした
     ongoing: 投票している
   vote_for:
     summary: 「{target}」へ投票した
+    refused_summary: 「{target}」へ投票しようとした
     ongoing: 「{target}」へ投票している
   enter_section:
     summary: "{section}へ位置を移した"
+    refused_summary: "{section}へ位置を移そうとした"
     ongoing: 「{section}」へ移っている
   leave_section:
     summary: 「{section}」から出た
+    refused_summary: 「{section}」から出ようとした
     ongoing: 「{section}」から出ている
-  interact_with_object:
-    summary: 「{object}」で{how}
-    ongoing: 「{object}」で「{how}」
-  interact_with_carried_item:
-    summary: 「{item}」で{how}
-    ongoing: 「{item}」で「{how}」
-  interact_with_person:
-    summary: 「{target}」に対して{how}
-    ongoing: 「{target}」に対して「{how}」
-  interact_with_someone_in_the_dark:
-    summary: 暗がりで誰かに対して{how}
-    ongoing: 暗がりで誰かに対して「{how}」
   attack_monster:
     summary: 「{monster}」に打ちかかった
+    refused_summary: 「{monster}」に打ちかかろうとした
     ongoing: 「{monster}」に打ちかかっている
+
+interaction_texts:
+  interact_with_object:
+    chosen: 「{object}」で{how}
+    ongoing: 「{object}」で「{how}」
+  interact_with_carried_item:
+    chosen: 「{item}」で{how}
+    ongoing: 「{item}」で「{how}」
+  interact_with_person:
+    chosen: 「{target}」に対して{how}
+    ongoing: 「{target}」に対して「{how}」
+  interact_with_someone_in_the_dark:
+    chosen: 暗がりで誰かに対して{how}
+    ongoing: 暗がりで誰かに対して「{how}」
 
 built_in_action_perceptions:
   item_joiner: と

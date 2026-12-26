@@ -750,6 +750,45 @@ class TestBuiltInTargetTexts:
         ]
 
 
+def _common_without_a_line(tmp_path: Path, line: str) -> str:
+    common = _COMMON.read_text(encoding="utf-8")
+    assert common.count(line) == 1, line
+    (tmp_path / "common.yaml").write_text(common.replace(line, ""), encoding="utf-8")
+    path = tmp_path / "mine.yaml"
+    path.write_text(_LIFT_LANDING, encoding="utf-8")
+    with pytest.raises(WorldDesignFlawsException) as raised:
+        load_scenario(path)
+    (flaw,) = raised.value.flaws
+    return f"{flaw.location.field}: {flaw.reason}"
+
+
+class TestActionAndInteractionTextsMustBeComplete:
+    """組み込みの行為の文 (action_texts) と操作の文 (interaction_texts) が、行ごとに全部の欄を書いていないと、その場所で読み込みが止まることを保証する (#2760)。"""
+
+    def test_action_row_without_a_refused_summary_stops_the_load(self, tmp_path: Path) -> None:
+        """待つ行の断られたときの要約 (refused_summary) を消すと、action_texts.wait.refused_summary が要るという DesignFlaw になる。"""
+        assert _common_without_a_line(tmp_path, "    refused_summary: その場で待機しようとした\n") == (
+            "action_texts.wait.refused_summary: field 'refused_summary' is required"
+        )
+
+    def test_interaction_row_without_a_chosen_text_stops_the_load(self, tmp_path: Path) -> None:
+        """物への操作の行の選んだ操作の文 (chosen) を消すと、interaction_texts.interact_with_object.chosen が要るという DesignFlaw になる。"""
+        assert _common_without_a_line(tmp_path, "    chosen: 「{object}」で{how}\n") == (
+            "interaction_texts.interact_with_object.chosen: field 'chosen' is required"
+        )
+
+    def test_interaction_row_left_in_action_texts_stops_the_load(self, tmp_path: Path) -> None:
+        """操作の行を前の書き方のまま action_texts に書くと、黙って無視せず、interaction_texts に書くよう促す DesignFlaw になる。"""
+        text = _LIFT_LANDING + (
+            "action_texts:\n  interact_with_object:\n    summary: 「{object}」で{how}\n    ongoing: 「{object}」で「{how}」\n"
+        )
+
+        (flaw,) = _flaws(tmp_path, text)
+
+        assert flaw.location.field == "action_texts.interact_with_object"
+        assert "interaction_texts" in flaw.reason
+
+
 class TestFlawsWhileLoading:
     """読み込みの誤りが、素の例外ではなく場所つきの DesignFlaw にまとまることを保証する。"""
 
