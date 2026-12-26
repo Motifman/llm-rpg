@@ -8,6 +8,7 @@ from typing import Protocol, final
 
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
+    ActionChoosingRefusedForPayment,
     ActionChosen,
     ActionNotChosen,
     ActionPrompt,
@@ -36,7 +37,13 @@ from ai_rpg_world.game_world.application.take_chosen_action import (
 )
 from ai_rpg_world.game_world.application.tell_current_time import TellCurrentTime, TellCurrentTimeCommand
 from ai_rpg_world.game_world.domain.value_object import PersonId, WorldId
-from ai_rpg_world.play_session.application.play_rounds import DiscardedChoice, FinishedTurn, TurnsInProgress
+from ai_rpg_world.play_session.application.play_rounds import (
+    DiscardedChoice,
+    FinishedTurn,
+    TakenTurn,
+    TurnRefusedForPayment,
+    TurnsInProgress,
+)
 from ai_rpg_world.play_session.application.play_state_store import PlayScope
 from ai_rpg_world.play_session.domain.cast import Cast
 from ai_rpg_world.play_session.domain.turn_rounds import (
@@ -120,20 +127,27 @@ class BeingTurnSteps:
     def think(self, prompt: ActionPrompt) -> ActionThought:
         return self._choose_action.think(prompt)
 
-    def take_turn(self, person: PersonId, thinking: Callable[[], ActionThought]) -> FinishedTurn:
-        outcome = self._outcome_of(person, thinking)
+    def take_turn(self, person: PersonId, thinking: Callable[[], ActionThought]) -> TakenTurn:
+        # LLM の呼び出しの失敗だけを、選べなかったターンとして数える。それ以外の例外は世界か記憶の不具合なので、隠さずに run を止める
+        try:
+            thought = self._thought_of(person, thinking)
+        except ActionChoosingRefusedForPayment as refusal:
+            # 手番は始まらなかったので、Being のターンも終えない
+            self._choice_results.choosing_failed(person, refusal)
+            return TurnRefusedForPayment(person, str(refusal))
+        except ActionChoosingCallFailed as error:
+            outcome: TurnOutcome = self._choosing_failed(person, error)
+        else:
+            outcome = self._carry_out(person, self._choose_action.settle(thought))
         self._end_being_turn.execute(EndBeingTurnCommand(self.being_of(person)))
         return FinishedTurn(person, outcome)
 
-    def _outcome_of(self, person: PersonId, thinking: Callable[[], ActionThought]) -> TurnOutcome:
-        # LLM の呼び出しの失敗だけを、選べなかったターンとして数える。それ以外の例外は世界か記憶の不具合なので、隠さずに run を止める
+    def _thought_of(self, person: PersonId, thinking: Callable[[], ActionThought]) -> ActionThought:
+        # 預かるのは考えているあいだに届いた観測だけなので、行為を世界に渡す前に考え終えたことにする
         try:
-            thought = thinking()
-        except ActionChoosingCallFailed as error:
-            return self._choosing_failed(person, error)
+            return thinking()
         finally:
             self._finish_choosing(person)
-        return self._carry_out(person, self._choose_action.settle(thought))
 
     def _command_for(self, person: PersonId) -> ChooseActionCommand:
         being_id, orientation, imposed_goal = self._scope.run(
@@ -203,7 +217,7 @@ class _TurnsOneByOne:
         self._people = tuple(people)
         self._not_asked: deque[tuple[PersonId, ActionPrompt]] = deque()
 
-    def __iter__(self) -> Iterator[FinishedTurn]:
+    def __iter__(self) -> Iterator[TakenTurn]:
         self._not_asked = deque(self._steps.begin_choosing(self._people))
         while self._not_asked:
             person, prompt = self._not_asked.popleft()
@@ -237,7 +251,7 @@ class _TurnsAtOnce:
         self._thinking: dict[Future[ActionThought], PersonId] = {}
         self._let_go = False
 
-    def __iter__(self) -> Iterator[FinishedTurn]:
+    def __iter__(self) -> Iterator[TakenTurn]:
         prompts = self._steps.begin_choosing(self._people)
         if prompts:
             self._executor = ThreadPoolExecutor(

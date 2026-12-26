@@ -69,12 +69,16 @@ class ActionChoosingCallFailed(Exception):
     pass
 
 
+class ActionChoosingRefusedForPayment(ActionChoosingCallFailed):
+    """支払いを理由に呼び出しを断られた。待っても直らないので、手番を失わせずに run を止める (D2761)。"""
+
+
 class ActionChoosingCompletion(ABC):
     @abstractmethod
     def choose_action(
         self, messages: list[dict[str, str]], tools: list[dict[str, Any]], *, reasoning_off: bool
     ) -> ActionChoosingReply:
-        """呼び出しに失敗したら ActionChoosingCallFailed を投げる。それ以外の例外は不具合として、受け止めずに run を止める。"""
+        """呼び出しに失敗したら ActionChoosingCallFailed を投げる。支払いを理由に断られたときは、その下の ActionChoosingRefusedForPayment を投げる。それ以外の例外は不具合として、受け止めずに run を止める。"""
 
 
 @dataclass(frozen=True)

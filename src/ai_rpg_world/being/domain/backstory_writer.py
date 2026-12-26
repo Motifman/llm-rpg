@@ -21,7 +21,9 @@ class WrittenBackstory:
 
 
 class BackstoryWritingGotNoUsableReply(Exception):
-    pass
+    def __init__(self, message: str, *, refused_for_payment: bool = False) -> None:
+        super().__init__(message)
+        self.refused_for_payment = refused_for_payment
 
 
 class BackstoryWriter(ABC):

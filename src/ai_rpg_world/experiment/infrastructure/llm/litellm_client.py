@@ -31,6 +31,7 @@ from typing_extensions import Self
 from ai_rpg_world.being.application.choose_action import (
     ActionChoosingCallFailed,
     ActionChoosingCompletion,
+    ActionChoosingRefusedForPayment,
     ActionChoosingReply,
     ToolCallReply,
 )
@@ -45,7 +46,7 @@ from ai_rpg_world.experiment.infrastructure.llm.litellm_client_settings import (
     VALID_REASONING_EFFORTS,
     LiteLlmClientSettings,
 )
-from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import LlmApiCallException
+from ai_rpg_world.experiment.infrastructure.llm.llm_api_call_exception import PAYMENT_REQUIRED, LlmApiCallException
 from ai_rpg_world.experiment.infrastructure.llm.llm_call_metrics import (
     LlmCallMetrics,
     LlmCallMetricsSink,
@@ -147,6 +148,17 @@ def _is_retryable_transient_error(exc: BaseException) -> bool:
         exc,
         (LitellmRateLimitError, LitellmInternalServerError, LitellmServiceUnavailableError),
     )
+
+
+def _error_code_of(failure: BaseException) -> str:
+    # 支払いの断りは提供元を問わず HTTP 402 で返る。litellm は提供元によって別の例外の型にするので、型ではなく番号で見る (D2761)
+    if getattr(failure, "status_code", None) == 402:
+        return PAYMENT_REQUIRED
+    if isinstance(failure, LitellmAuthenticationError):
+        return "LLM_AUTHENTICATION_ERROR"
+    if isinstance(failure, LitellmRateLimitError):
+        return "LLM_RATE_LIMIT"
+    return "LLM_API_CALL_FAILED"
 
 
 def _detect_openrouter_base(api_base: str | None) -> bool:
@@ -671,13 +683,10 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
         if failure is not None:
             # except の中で記録すると、書き込みの失敗や上に出す例外の表示に、伏せていない元の例外が付く
             wall_latency_ms = int((time.monotonic() - start_monotonic) * 1000)
-            error_code = "LLM_API_CALL_FAILED"
-            if isinstance(failure, LitellmAuthenticationError):
-                error_code = "LLM_AUTHENTICATION_ERROR"
-            elif isinstance(failure, LitellmRateLimitError):
-                error_code = "LLM_RATE_LIMIT"
-            elif (
-                effective_reasoning_effort not in {"", "none"}
+            error_code = _error_code_of(failure)
+            if (
+                error_code == "LLM_API_CALL_FAILED"
+                and effective_reasoning_effort not in {"", "none"}
                 and tool_choice == "required"
                 and "does not support this tool_choice" in str(failure)
             ):
@@ -1109,14 +1118,9 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
             failure = error
         # except の中で上げると、上に出す例外に、伏せていない元の例外が付く
         self._log_failure("LiteLLM aux JSON completion failed", failure)
-        error_code = "LLM_API_CALL_FAILED"
-        if isinstance(failure, LitellmAuthenticationError):
-            error_code = "LLM_AUTHENTICATION_ERROR"
-        elif isinstance(failure, LitellmRateLimitError):
-            error_code = "LLM_RATE_LIMIT"
         raise LlmApiCallException(
             f"LLM aux JSON completion failed: {self._masked(str(failure))}",
-            error_code=error_code,
+            error_code=_error_code_of(failure),
             cause=failure,
         )
 
@@ -1181,6 +1185,8 @@ class LiteLLMClient(EpisodeWritingCompletion, ActionChoosingCompletion):
                 prompt_capture_context=prompt_capture_context,
             )
         except LlmApiCallException as error:
+            if error.refused_for_payment:
+                raise ActionChoosingRefusedForPayment(f"{type(error).__name__}: {error}") from error
             raise ActionChoosingCallFailed(f"{type(error).__name__}: {error}") from error
         tool_call = (
             None

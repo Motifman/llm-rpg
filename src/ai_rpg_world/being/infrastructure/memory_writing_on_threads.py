@@ -123,6 +123,8 @@ class MemoryWritingOnThreads(MemoryWritingInBackground):
 
     def _note_failure(self, failure: AsyncFailure) -> None:
         match failure.error:
+            case EpisodeWritingGotNoUsableReply() | BackstoryWritingGotNoUsableReply() if failure.error.refused_for_payment:
+                self._count("payment_refused")
             case None | EpisodeWritingGotNoUsableReply() | BackstoryWritingGotNoUsableReply():
                 self._count(failure.reason)
             case ShortTermMemoryStaleBackstoryException():

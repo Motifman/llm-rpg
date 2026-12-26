@@ -345,8 +345,8 @@ def run_game_world(
     print(f"[report] {report_path}", flush=True)
     print(f"[trace] {trace_path}", flush=True)
     print(f"[done] outcome={summary['outcome']} last_tick={summary['last_tick']}", flush=True)
-    # 選び続けて失敗して止まった run は、成果物は残すが比べる材料にならない
-    return 1 if summary["outcome"] == "CHOOSING_KEPT_FAILING" else 0
+    # 選び続けて失敗したか、支払いを理由に断られて止まった run は、成果物は残すが比べる材料にならない
+    return 1 if summary["outcome"] in {"CHOOSING_KEPT_FAILING", "CHOOSING_REFUSED_FOR_PAYMENT"} else 0
 
 
 def _prepared_without_leaving_a_world(out_dir: Path, prepare: Callable[[], Any]) -> Any:
