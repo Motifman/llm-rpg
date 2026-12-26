@@ -249,7 +249,7 @@ spots:
                 - object_count_at_least: { key: fire_pit.fuel, count: 5 }
             text: 火が燃えている
           - { when: { object_value_is: { key: fire_pit.lit, value: true } }, text: 火が小さくなり、燃え尽きかけている }
-          - { when: { all_of: [] }, text: 火は消えていて、薪も枯れ葉も残っていない }
+          - { when: { all_of: [] }, text: 火は消えていて、流木も枯れ葉も残っていない }
         interactions:
           build_fire:
             display_label: 焚き火を起こす
