@@ -137,39 +137,51 @@ action_texts:
     ongoing: その場で待っている
   tend:
     summary: 「{target}」を介抱した
+    refused_summary: 「{target}」を介抱しようとした
     ongoing: 「{target}」を介抱している
   hand_over:
     summary: 「{target}」に「{item}」を渡した
+    refused_summary: 「{target}」に「{item}」を渡そうとした
     ongoing: 「{target}」に「{item}」を渡している
   pick_up:
     summary: 「{item}」を拾った
+    refused_summary: 「{item}」を拾おうとした
     ongoing: 「{item}」を拾っている
   drop:
     summary: 「{item}」を地面に置いた
+    refused_summary: 「{item}」を地面に置こうとした
     ongoing: 「{item}」を地面に置いている
   search:
     summary: この場所を探索した
+    refused_summary: この場所を探索しようとした
     ongoing: この場所を探している
   use_item:
     summary: 「{item}」を使った
+    refused_summary: 「{item}」を使おうとした
     ongoing: 「{item}」を使っている
   hold:
     summary: 「{item}」を手に持った
+    refused_summary: 「{item}」を手に持とうとした
     ongoing: 「{item}」を手に持とうとしている
   put_away:
     summary: 「{item}」をしまった
+    refused_summary: 「{item}」をしまおうとした
     ongoing: 「{item}」をしまっている
   cast_ballot:
     summary: 投票した
+    refused_summary: 投票しようとした
     ongoing: 投票している
   vote_for:
     summary: 「{target}」へ投票した
+    refused_summary: 「{target}」へ投票しようとした
     ongoing: 「{target}」へ投票している
   enter_section:
     summary: "{section}へ位置を移した"
+    refused_summary: "{section}へ位置を移そうとした"
     ongoing: 「{section}」へ移っている
   leave_section:
     summary: 「{section}」から出た
+    refused_summary: 「{section}」から出ようとした
     ongoing: 「{section}」から出ている
   interact_with_object:
     summary: 「{object}」で{how}
@@ -185,6 +197,7 @@ action_texts:
     ongoing: 暗がりで誰かに対して「{how}」
   attack_monster:
     summary: 「{monster}」に打ちかかった
+    refused_summary: 「{monster}」に打ちかかろうとした
     ongoing: 「{monster}」に打ちかかっている
 
 built_in_action_perceptions:
