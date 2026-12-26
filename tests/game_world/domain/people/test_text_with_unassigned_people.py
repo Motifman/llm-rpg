@@ -139,14 +139,16 @@ class TestTextWithUnassignedPeopleAboutWithText:
         )
 
     def test_text_without_the_placeholder_drops_the_inserted_people(self) -> None:
-        """外の文に穴が無いときは、入れる文もその人も使わず、外の文の人だけを当てる。"""
-        inner = TextAboutPeople(TextWithUnassignedPeople("「{target}」を介抱している"), {"target": PersonId("bob")})
+        """外の文に穴が無いときは、入れる文もその人も使わない。入れる文が同じ {actor} に別の人を当てていても、外の文の人だけを当てる。"""
+        inner = TextAboutPeople(TextWithUnassignedPeople("{actor}が探している"), {"actor": PersonId("bob")})
 
-        about = TextWithUnassignedPeople("手が離せなかった。").about_with_text(
+        about = TextWithUnassignedPeople("{actor}は手が離せなかった。").about_with_text(
             "doing", inner, {"actor": PersonId("alice")}
         )
 
-        assert about == TextAboutPeople(TextWithUnassignedPeople("手が離せなかった。"), {})
+        assert about == TextAboutPeople(
+            TextWithUnassignedPeople("{actor}は手が離せなかった。"), {"actor": PersonId("alice")}
+        )
 
     def test_same_placeholder_naming_two_people_raises(self) -> None:
         """入れる文と外の文が同じ穴 {actor} に別の人を当てると PlaceholderNamesTwoPeopleException を投げる。"""
