@@ -101,7 +101,7 @@ class TestWalkedRoutes:
         places = VisitedPlaces.empty(GEN)
         _walk(places, ("門", ("畑",)), ("広場", ("塔",)))
 
-        assert places.paths == ()
+        assert places.memento().paths == ()
         assert _routes(places, "広場", ("塔",)) == ()
 
     def test_staying_in_the_same_place_joins_nothing(self) -> None:
@@ -109,14 +109,14 @@ class TestWalkedRoutes:
         places = VisitedPlaces.empty(GEN)
         _walk(places, ("門", ("門",)), ("門", ("門",)))
 
-        assert places.paths == ()
+        assert places.memento().paths == ()
 
     def test_walking_back_and_forth_keeps_one_path(self) -> None:
         """門と広場を行き来しても、つながりは 1 本のまま。"""
         places = VisitedPlaces.empty(GEN)
         _walk(places, ("門", ("広場",)), ("広場", ("門",)), ("門", ("広場",)), ("広場", ("門",)))
 
-        assert places.paths == (WalkedPath(environment_name=ENV, one_end="門", other_end="広場"),)
+        assert places.memento().paths == (WalkedPath(environment_name=ENV, one_end="門", other_end="広場"),)
 
     def test_last_place_in_another_environment_is_not_joined(self) -> None:
         """前にいた場所が別の環境なら、同じ名前が接続先にあってもつながない。"""
@@ -124,7 +124,7 @@ class TestWalkedRoutes:
         _walk(places, ("門", ("広場",)), environment_name="海辺の町")
         _walk(places, ("広場", ("門",)))
 
-        assert places.paths == ()
+        assert places.memento().paths == ()
 
     def test_branches_are_one_route_per_dead_end_in_the_order_first_visited(self) -> None:
         """門から広場、塔へ歩き、広場に戻って畑へ歩くと、畑からは「畑 - 広場 - 門」「畑 - 広場 - 塔」の 2 つ。先に訪れた門の側が前。"""

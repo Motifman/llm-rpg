@@ -108,11 +108,6 @@ class VisitedPlaces(AggregateRoot[DomainEvent]):
         """訪れた順。"""
         return self._places
 
-    @property
-    def paths(self) -> tuple[WalkedPath, ...]:
-        """歩いた順。"""
-        return self._paths
-
     def visit(self, *, environment_name: str, place: str, ways_out: tuple[str, ...]) -> None:
         visited = VisitedPlace(environment_name=environment_name, place=place)
         came_by = self._path_walked_to(visited, ways_out)
