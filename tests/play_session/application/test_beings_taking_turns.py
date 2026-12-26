@@ -450,7 +450,6 @@ class TestRefusalsReadAsPastEvents:
             == "「北の坑道」は選べなかった。「行き先」に選べるのは「鍛冶場」「鉱山会社の事務所」「倉庫」「南の横坑の奥」。"
         )
 
-
     def test_searching_again_while_searching_reads_as_an_attempt(self) -> None:
         """探している最中のゲンが、ささやかれて呼ばれたときにもう一度探そうとすると、2 つ目の行動の行は「この場所を探索しようとした」になり、すぐ後に手が離せなかったことが出る。「この場所を探索した」は最初の 1 回だけ出る (#2760)。"""
         session = MineVillageSession(delivers_world_events=True, round_limit=2).started()
@@ -468,6 +467,7 @@ class TestRefusalsReadAsPastEvents:
         tried = lines.index("[行動] この場所を探索しようとした")
         assert lines[tried + 1] == "この場所を探している最中で、手が離せなかった。"
         assert lines.count("[行動] この場所を探索した") == 1
+
 
 class TestWarningsAboutUnusedArguments:
     """BeingTurnSteps が、Being が世界に渡さなかった引数の警告と世界が使わなかった引数の警告を、行動の行のすぐ後に、この順で結果より先に並べることを保証する (#2459)。"""
