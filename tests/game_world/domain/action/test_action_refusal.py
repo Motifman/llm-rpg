@@ -14,6 +14,7 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     GroundItemPickupAttempt,
     GroupDecisionBallotAttempt,
     HoldItemAttempt,
+    IntroductionAttempt,
     ItemDropAttempt,
     ItemHandOverAttempt,
     ItemUseAttempt,
@@ -22,9 +23,13 @@ from ai_rpg_world.game_world.domain.action.built_in_attempts import (
     SpotSearchAttempt,
     TendAttempt,
     TravelAttempt,
+    WaitAttempt,
 )
 from ai_rpg_world.game_world.domain.action.common_rule_refusal import Busy, NotCarrying, TooTired
+from ai_rpg_world.game_world.domain.action.introduction_words import IntroductionWords
 from ai_rpg_world.game_world.domain.action.refusal_code import RefusalCode
+from ai_rpg_world.game_world.domain.action.speech import SpeechContent
+from ai_rpg_world.game_world.domain.action.wait_reason import NoReason
 from ai_rpg_world.game_world.domain.condition.condition import HiddenFailure
 from ai_rpg_world.game_world.domain.condition.condition_path import ConditionPath
 from ai_rpg_world.game_world.domain.declaration.world_design import WorldDesign
@@ -168,6 +173,8 @@ def _refusable_built_in_acts(design: WorldDesign) -> dict[str, ActionAttempt]:
         "enter_section": EnterSectionAttempt(_ALICE, cage),
         "leave_section": LeaveSectionAttempt(_ALICE, cage),
         "attack_monster": AttackMonsterAttempt(_ALICE, MonsterId("beast"), DisplayName("獣")),
+        "introduce_self_with_words": IntroductionAttempt(_ALICE, IntroductionWords(SpeechContent("アリスです"))),
+        "wait": WaitAttempt(_ALICE, NoReason()),
     }
 
 
@@ -185,6 +192,8 @@ _REFUSED_AND_DONE = {
     "enter_section": ("昇降機の籠へ位置を移そうとした", "昇降機の籠へ位置を移した"),
     "leave_section": ("「昇降機の籠」から出ようとした", "「昇降機の籠」から出た"),
     "attack_monster": ("「獣」に打ちかかろうとした", "「獣」に打ちかかった"),
+    "introduce_self_with_words": ("名乗ろうとした: 「アリスです」", "名乗った: 「アリスです」"),
+    "wait": ("その場で待機しようとした", "その場で待機した"),
 }
 
 
