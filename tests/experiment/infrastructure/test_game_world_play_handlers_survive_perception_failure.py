@@ -136,5 +136,5 @@ class TestGameWorldPlayRefusesTravellerQuietly:
         else:
             reply = _travel(carry_out, design, "assembly_hall")
 
-        assert isinstance(reply, ActionRefused) and reply.refusal.reason == Busy()
+        assert isinstance(reply, ActionRefused) and isinstance(reply.refusal.reason, Busy)
         assert len(refusals_received) == 1

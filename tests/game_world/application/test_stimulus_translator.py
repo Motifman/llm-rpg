@@ -687,7 +687,9 @@ class TestStimulusTranslatorFailedActs:
 
     def test_refusal_by_a_common_rule_makes_no_stimulus(self) -> None:
         """行っている最中 (Busy) で断られた拾う行為は、失敗の文を宣言していても、刺激を作らない。周りから見て何も起きていないため。"""
-        stimuli = _translated(_failed(Busy()), _acts_design(failure_witness=True))
+        stimuli = _translated(
+            _failed(Busy(TextWithUnassignedPeople("探している").about({}))), _acts_design(failure_witness=True)
+        )
 
         assert stimuli == ()
 
